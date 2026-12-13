@@ -120,6 +120,82 @@ func _packet(kind: String, final: bool, pair: bool) -> Dictionary:
 	return packet
 
 
+func _distance() -> void:
+	var levels := []
+	for distance in [1, 4, 7, 8]:
+		fx.stop_all()
+		fx.set_listener(Vector2i(2 + distance, 12))
+		fx.confirmed_impact(_cue(1, 0, "quick", 0.0, false))
+		if distance == 8:
+			_check(_voices() == 0, "silent at edge")
+		else:
+			_check(_voices() == 1 and fx._impacts[2].playing, "one observer voice")
+			levels.append(fx._impacts[2].volume_db)
+	_check(levels[0] < -22 and levels[0] > levels[1] and levels[1] > levels[2], "distance falloff")
+	var cave := _cue(2, 0, "quick", 0.0, false)
+	cave.x = 34
+	cave.y = 23
+	fx.set_listener(Grid.HOLLOW_GATE)
+	fx.confirmed_impact(cave)
+	_check(fx._impacts[2].playing and fx._impacts[2].volume_db < levels[0] - 8.0, "muffled at cave mouth")
+	fx.stop_all()
+	fx.confirmed_impact(cave)
+	_check(_voices() == 0, "no old listener on reconnect")
+	fx.set_listener(Vector2i(3, 12))
+	fx.confirmed_impact(_cue(3, 0, "power", 0.4, false))
+	_check(fx._pending.size() == 1, "audible observer windup")
+	fx.set_listener(Vector2i(10, 12))
+	fx._process(0.41)
+	_check(_voices() == 0 and fx._pending.is_empty(), "ran out of earshot")
+	var start := Time.get_ticks_usec()
+	for tick in range(4, 36):
+		for index in 32:
+			fx.confirmed_impact(_cue(tick, index, "power", 0.4, false))
+	var cost := Time.get_ticks_usec() - start
+	_check(not fx.is_processing() and fx._pending.is_empty(), "no distant queue")
+	fx.set_listener(Vector2i(3, 12))
+	for index in 30:
+		fx.confirmed_impact(_cue(36, index, "quick", 0.0, false))
+	_check(_voices() == 2, "peer voice cap")
+	fx.confirmed_impact(_cue(36, 30, "quick", 0.0))
+	fx.confirmed_impact(_cue(36, 31, "hurt", 0.0))
+	_check(_voices() == 4 and is_equal_approx(fx._impacts[1].volume_db, -17.5), "local pair at full level")
+	fx.set_enabled(false, false)
+	_check(_voices() == 0 and fx._ear == Effects.DETACHED, "mute releases listener and voices")
+	fx.set_enabled(true, false)
+	print("Distance 1/4/7 tiles %.2f %.2f %.2f dB, 1024 distant events %d us" % [
+		levels[0], levels[1], levels[2], cost])
+
+
+func _observer(panel: Control, splats: Control) -> void:
+	var packet := _packet("power", false, true)
+	packet.you = "Wren"
+	packet.players.append({"name": "Wren", "x": 3, "y": 12, "action": "idle"})
+	for distance in [1, 5, 8]:
+		fx.stop_all()
+		panel.call("reset_impacts")
+		splats.call("clear")
+		packet.players[1].x = 2 + distance
+		var parsed := Protocol.parse(JSON.stringify(packet))
+		_check(parsed.ok, "observer snapshot parses")
+		var state := WorldState.new()
+		state.apply(parsed.state)
+		var me := state.local_player()
+		fx.set_listener(Vector2i(me.x, me.y))
+		panel.call("consume_impacts", state)
+		var live: Array = splats.get("_live")
+		_check(live.size() == 2 and _voices() == 0, "observer sees pair in windup")
+		if splats.has_method("delay_of") and distance < 8:
+			for i in 2:
+				_check(is_equal_approx(splats.call("delay_of", live[i].info), fx._pending[i].left),
+					"observer waits for the same splash")
+		splats.call("_process", 0.41)
+		fx._process(0.41)
+		_check(_voices() == (2 if distance < 8 else 0), "peer pair follows confirmed position")
+		_check(not fx._impacts[0].playing and not fx._impacts[1].playing, "observer preserves local voices")
+	print("Observer real encounter at 1/5/8 tiles, splash delay API ", splats.has_method("delay_of"))
+
+
 func _combined() -> void:
 	var path := "res://scripts/combat/hit_splats.gd"
 	if not ResourceLoader.exists(path):
@@ -185,6 +261,7 @@ func _combined() -> void:
 				actor._process(1.6)
 				await process_frame
 	print("Contact rig and splash %d cases, slowest dispatch %d us" % [runs, slowest])
+	_observer(panel, splats)
 	fx.stop_all()
 	panel.free()
 	splats.free()
@@ -197,6 +274,7 @@ func _run() -> void:
 	_prepare()
 	_timing()
 	await _combined()
+	_distance()
 	# A long synthesis frame can consume a SceneTree timer immediately.
 	# Give the Dummy mixer real time to release its stopped playback refs.
 	var deadline := Time.get_ticks_msec() + 200

@@ -6,10 +6,14 @@ const Render := preload("res://scripts/audio/pcm_render.gd")
 const TAKES := 4
 const VOICES := 4
 const MAX_PENDING := 16
+const EARSHOT := 8.0
+const DETACHED := Vector2i(-1, -1)
 const LENGTH := {"quick": 0.14, "power": 0.26, "ward": 0.32, "spark": 0.36, "hurt": 0.22}
 # Even four coincident peaks at maximum gain sum to less than 0.64.
 const TRIM_DB := {"quick": -18.0, "power": -16.0, "ward": -18.0, "spark": -19.0, "hurt": -17.0}
 
+var _spatial := false
+var _ear := DETACHED
 var _bake: Render
 var _warming := false
 var _next := 0
@@ -30,6 +34,24 @@ func _ready() -> void:
 		var voice := AudioStreamPlayer.new()
 		add_child(voice)
 		_impacts.append(voice)
+
+
+## Opt in by feeding the accepted local tile before Encounter.consume_impacts.
+## Keep direct and pre-integration callers at their original levels.
+func set_listener(tile: Vector2i) -> void:
+	_spatial = true
+	_ear = tile if Grid.in_bounds(tile) else DETACHED
+
+
+func _reach(source: Vector2i) -> float:
+	if _ear == DETACHED or not Grid.in_bounds(source):
+		return 0.0
+	var distance := _ear.distance_to(source)
+	if distance >= EARSHOT:
+		return 0.0
+	# The cave mouth muffles the outside world in either direction.
+	var crossing := (Grid.region_of(_ear) == "hollow") != (Grid.region_of(source) == "hollow")
+	return (0.19 if crossing else 0.56) * (1.0 - smoothstep(1.0, EARSHOT, distance))
 
 
 ## Connect Encounter.impact here instead of also connecting impact_cue.
@@ -57,13 +79,22 @@ func confirmed_impact(info: Dictionary) -> void:
 	_barrier = maxf(_barrier, wait)
 	var mine: bool = info.get("mine", false)
 	var local_target := mine and kind in ["hurt", "ward"]
+	# Keep splash order even when the preceding contact was out of range.
+	var source := DETACHED
+	var reach := 1.0
+	if _spatial and not mine:
+		source = Vector2i(info.get("x", -1), info.get("y", -1))
+		reach = _reach(source)
+		if reach == 0.0:
+			return
 	if _barrier == 0.0:
-		impact_cue(kind, amount, local_target)
+		_play_impact(kind, amount, local_target, reach)
 		return
 	# Two server batches can overlap. Keep room for a local pair.
 	if _pending.size() >= (MAX_PENDING if mine else MAX_PENDING - 2):
 		return
-	_pending.append({"left": _barrier, "kind": kind, "amount": amount, "local": local_target})
+	_pending.append({"left": _barrier, "kind": kind, "amount": amount, "local": local_target,
+		"source": source})
 	set_process(true)
 
 
@@ -99,7 +130,10 @@ func _process(delta: float) -> void:
 	for hit: Dictionary in _pending:
 		hit.left -= delta
 		if hit.left <= 0.0:
-			impact_cue(hit.kind, hit.amount, hit.local)
+			# A runner may have left earshot during the windup.
+			var reach := 1.0 if hit.source == DETACHED else _reach(hit.source)
+			if reach > 0.0:
+				_play_impact(hit.kind, hit.amount, hit.local, reach)
 		else:
 			_pending[keep] = hit
 			keep += 1
@@ -117,9 +151,14 @@ func impact_cue(kind: String, amount: int, local_target: bool) -> void:
 	if amount < 0 or (amount == 0) != (kind == "ward"):
 		return
 
-	# Keep the first voice free for a local guard or hurt in a crowded tick.
+	_play_impact(kind, amount, local_target, 1.0)
+
+
+func _play_impact(kind: String, amount: int, local_target: bool, reach: float) -> void:
+	# A crowd can use the last two voices. Keep a local strike and reply free.
 	# Discard overflow instead of cutting a tail or queuing stale impacts.
-	for i in range(0 if local_target else 1, VOICES):
+	var first := 0 if local_target else (2 if reach < 1.0 else 1)
+	for i in range(first, VOICES):
 		var voice := _impacts[i]
 		if voice.playing:
 			continue
@@ -143,12 +182,13 @@ func impact_cue(kind: String, amount: int, local_target: bool) -> void:
 		voice.stream = _bank[key]
 		voice.pitch_scale = _rng.randf_range(0.985, 1.015) - 0.04 * weight
 		var gain: float = TRIM_DB[kind] + weight * 2.0
-		voice.volume_db = minf(-15.0, gain + (1.0 if local_target else 0.0))
+		voice.volume_db = minf(-15.0, gain + (1.0 if local_target else 0.0)) + linear_to_db(reach)
 		voice.play()
 		return
 
 
 func stop_all() -> bool:
+	_ear = DETACHED
 	set_process(false)
 	_pending.clear()
 	_bake = null
