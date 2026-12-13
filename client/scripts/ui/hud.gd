@@ -76,6 +76,7 @@ const SKILL_NAMES := {"woodcutting": "Woodcutting", "mining": "Mining", "craftin
 
 var minimap: Minimap
 var _root: Control
+var _overlay: Control   # unscaled, under every panel: world-anchored marks (hit splats)
 var _name_label: Label
 var _status_glyph: Glyph
 var _status_label: Label
@@ -138,6 +139,11 @@ func _ready() -> void:
 	_heading_font.font_weight = 700
 	_body_font = SystemFont.new()
 	_body_font.font_names = PackedStringArray(["Segoe UI", "Trebuchet MS", "Verdana", "sans-serif"])
+	_overlay = Control.new()
+	_overlay.name = "Overlay"
+	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_overlay)   # first child: drawn beneath the HUD root and all its panels
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1110,6 +1116,15 @@ func modal_name() -> String:
 ## gating world clicks on it never leaves the world unclickable.
 func blocks_gameplay_input() -> bool:
 	return is_typing() or modal_name() != "" or focused_button() != null
+
+
+## A full-screen layer for marks placed in viewport units at world points
+## (Combat's hit splats): drawn beneath every HUD panel, ignoring the
+## mouse, and never scaled with the panels. Parent such marks here, not to
+## the panels' root, so a later small-window enlargement of the panels
+## cannot move them off their targets.
+func overlay_layer() -> Control:
+	return _overlay
 
 
 ## The centre window in front, or null: an exchange first, as it hides the rest.

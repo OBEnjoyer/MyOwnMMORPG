@@ -506,3 +506,21 @@ func test_keyboard_focus_stays_in_view_in_long_lists() -> void:
 		t.check(_in_view(bscroll, cells[-1]), "the last strongbox stack scrolls into view at %s" % res)
 		hud.free()
 	t.root.size = Vector2i(1600, 900)
+
+
+## The layer for world-anchored marks (Combat's splats) stays unscaled,
+## full-screen, under every panel and transparent to the mouse.
+func test_overlay_layer_for_world_marks() -> void:
+	for res: Vector2i in [Vector2i(1024, 576), Vector2i(3440, 1440)]:
+		t.root.size = res
+		var hud := Hud.new()
+		t.root.add_child(hud)
+		await _frames()
+		var layer := hud.overlay_layer()
+		t.check(layer != null and layer.get_parent() == hud and not hud._root.is_ancestor_of(layer), "the overlay is its own layer beside the panels at %s" % res)
+		t.check(layer.get_index() < hud._root.get_index(), "and draws beneath them")
+		t.eq(layer.mouse_filter, Control.MOUSE_FILTER_IGNORE, "it never takes the pointer")
+		t.check(layer.get_global_rect().size.is_equal_approx(hud._root.get_global_rect().size), "it covers the same screen at %s" % res)
+		t.eq(layer.get_global_transform().get_scale(), Vector2.ONE, "and it is not scaled")
+		hud.free()
+	t.root.size = Vector2i(1600, 900)
