@@ -1,5 +1,7 @@
 extends SceneTree
 ## No network or settings. Exercise parsed state and the actual event diff.
+signal mixer_done(finished: bool)
+
 const Gather := preload("res://scripts/audio/gather_sfx.gd")
 const JOBS := [
 	["woodcutting", "tree", "t4", "willow", 16],
@@ -143,6 +145,25 @@ func _last_tick() -> void:
 	print("Gather last-tick cancellations and retries: %d" % cases)
 
 
+# The Dummy driver mixes in real time even with a fixed simulation rate.
+# Finish on the actual voice signal, with a monotonic deadline for a stuck
+# player. Without a player, give pending stop requests a real drain period.
+func _drain(ms: int, voice: AudioStreamPlayer = null) -> bool:
+	var deadline := Time.get_ticks_msec() + ms
+	var expire := func() -> void:
+		if Time.get_ticks_msec() >= deadline:
+			mixer_done.emit(false)
+	var ended := func() -> void: mixer_done.emit(true)
+	process_frame.connect(expire)
+	if voice != null:
+		voice.finished.connect(ended)
+	var finished: bool = await mixer_done
+	process_frame.disconnect(expire)
+	if voice != null:
+		voice.finished.disconnect(ended)
+	return finished
+
+
 func _interruptions() -> void:
 	var fish: Array = JOBS[3]
 	_start(fish)
@@ -160,8 +181,10 @@ func _interruptions() -> void:
 	_update(fish, 24, "walk", 0)
 	_check(audio._work.stream == audio._bank.release and not audio._result.playing, "release on walk")
 	var time := Time.get_ticks_msec()
-	await create_timer(0.35, true, false, true).timeout
-	_check(Time.get_ticks_msec() - time >= 200, "real mixer time for release")
+	_check(audio._work.playing, "release started")
+	var ended := await _drain(1500, audio._work)
+	_check(ended, "release finished before wall-clock deadline")
+	print("Gather release finished after %d ms" % [Time.get_ticks_msec() - time])
 	audio.sync_motion("pool", 3.4)
 	_check(not audio._work.playing, "interrupted voice ends")
 	_start(fish, 12)
@@ -345,15 +368,11 @@ func _run() -> void:
 	_preparation()
 	_confirmations()
 	_last_tick()
-	# Discard startup deltas from loading the rig and synthesizing
-	# the first sounds before timing a real Dummy-driver release.
-	await process_frame
-	await process_frame
 	await _interruptions()
 	await _stress()
 	await _rig_checks()
 	audio.stop_all()
-	await create_timer(0.15, true, false, true).timeout
+	await _drain(150)
 	audio.free()
 	await process_frame
 	print("Gather audio: %d failures" % failures)
