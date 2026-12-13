@@ -317,6 +317,13 @@ a separate optional account bucket. Existing accounts start without a
 code. Validation rejects malformed entries and orphaned keys. Recovery
 never joins the world or rewrites the gameplay save.
 
+The [checkpoint drill](docs/account-pilot.md#reopening-the-checkpoint-index)
+uses an exclusive index database in the test harness. A successful
+restore consumes a digest before the next session starts. A clean stop
+publishes the verified backup before writing its digest. A failed or
+interrupted run can leave an unusable backup. This protocol is confined
+to tests and cannot recover an interrupted live service.
+
 The editor integration harness passes the account endpoint and temporary
 public root directly to the test. Each attempt begins on a fresh verified
 connection. The panel requires an explicit choice and clears secrets

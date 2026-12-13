@@ -14,6 +14,7 @@ local access can select an offline slot or edit its files.
 | Double award or duplicate login | Serialize world changes, use one active name and a shared cooldown | Simultaneous clients and relog tests |
 | Replaying a deposit or withdrawal | Bind both balances to the current character, check location and revision, commit both stacks together | [Rollback](server/game/bank_test.go) and [restart](server/bank_test.go) tests |
 | Changing an offer after consent or settling it twice | Check participant, token, range and revision. Clear both confirmations on edits. Commit both balances together | [Conservation](server/game/exchange_test.go) and [two-socket](server/exchange_test.go) tests |
+| Old account backup reactivates a spent code | In the pilot drill, match an independently held digest and invalidate it before starting a writable session | [Reopen tests](server/checkpoint_test.go). Protecting the index from rollback and resolving a crash are still pending |
 | Save corruption or failed writes | Keep the last committed state, validate schema, refuse destructive recovery | Fault injection and restart tests |
 
 Never expose this version through a tunnel or port forward. Before networked

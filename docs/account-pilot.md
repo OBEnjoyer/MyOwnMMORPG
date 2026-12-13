@@ -81,7 +81,7 @@ entry. Gameplay continues during password hashing.
 If the reply is lost after commit, the new password is already active.
 A test can request another code with that password. A raw copy of an older
 account backup can restore an older verifier and a previously used code.
-Before real use we need independent checkpoint storage,
+Before real use we need a separately protected checkpoint service,
 recovery notifications, secure offline handling and a reviewed enrollment
 flow. No player should provide account data in this build.
 
@@ -148,8 +148,37 @@ completed quest. The old password and spent code still fail.
 
 This works only with an independently trusted current digest. Taking
 a checksum of the candidate backup itself cannot establish freshness.
-Opening an old file directly bypasses the copy routine. The test has
-no persistent checkpoint service or automatic disaster recovery.
+Opening an old file directly bypasses the copy routine.
+
+### Reopening the checkpoint index
+
+The [second drill](../server/checkpoint_test.go) opens and closes two
+bbolt databases in separate temporary directories. One holds the live
+village and its account records. The other holds one SHA-256 digest for
+Bellwater 1. Backups go into a third directory.
+
+1. Start a fresh test world with a new, exclusively created index.
+   Register a generated account, earn a log and issue a recovery code.
+2. Stop the world. Copy its database to a fresh filename, verify the
+   bytes against the stopped world and store the digest in the index.
+3. Reopen the index. Copy the backup to a fresh working file only if
+   its contents match. Remove the old digest in the transaction before
+   letting the test start a writable world.
+4. Reset the account over WSS. Stop the world and record the next
+   backup. Reopen the index and try both backups. Only the latest
+   succeeds. Verify the original XP and inventory with the new login.
+   The earlier password and spent code must fail.
+
+After an interrupted run the index has no usable digest. The test
+refuses to start from the previous backup. It also checks a missing
+index, a second concurrent opener, a mismatched world, malformed digests
+and an occupied backup path. Run `go test ./server -run AccountCheckpoint`.
+
+All data here lives on the same test machine. The harness assumes the
+index and the live file are trusted. Rolling back both the index and
+the backup defeats this check. A real service needs independent
+protection for the index and a procedure to reconcile interrupted
+sessions. The test adds no command to the game or release server.
 
 The public client, certificate provisioning and renewal, multi-source
 abuse controls, player-facing recovery, operational backups, security review and a

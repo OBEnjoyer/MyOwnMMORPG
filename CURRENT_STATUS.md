@@ -51,7 +51,11 @@ completion and inventory. The local build rejects these commands.
 For the account restore drill, the test held the latest stopped
 village’s SHA-256 digest in memory. It rejected the pre-reset backup,
 restored the current copy and denied the old password and spent code.
-No independent production store for the digest exists yet.
+A [second drill](server/checkpoint_test.go) closed and reopened a
+separate index database between backups. The new password, inventory
+and XP survived. A concurrent opener and a resume after an interrupted
+run both failed. The two databases share one test machine. An
+independently protected service and crash recovery remain pending.
 
 The desktop client has [two connected villagers](docs/screenshots/bellwater-villagers.png),
 click movement, gathering, fishing, foraging, a scrollable inventory and
@@ -486,6 +490,6 @@ stage of the story. New encounters in Lowmere are pending.
 
 Retest camera clearance on new terrain, including moving viewpoints.
 Connect the story of the lantern eels to a new underground encounter.
-Recovery UI, notifications, independent checkpoint storage
+Recovery UI, notifications, independent protection for checkpoints
 and further equipment animations are pending.
 No public access or deployment.

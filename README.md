@@ -445,8 +445,9 @@ character, gathers a log, then signs back in to the same server save.*
 
 [Server tests](docs/account-pilot.md#saved-recovery-codes) also reset a
 test account with a single-use code and check its quest rewards after
-restart. The restore drill rejects a copy from before the reset using a
-separately held checksum. There is no player recovery screen.
+restart. A [second restore drill](docs/account-pilot.md#reopening-the-checkpoint-index)
+checks the backup against a separate test database. It refuses an old
+copy after a reset or an interrupted session. There is no player recovery screen.
 
 Only automated tests use the account screen. The ordinary local game
 has no passwords and cannot host friends on other computers. No public
