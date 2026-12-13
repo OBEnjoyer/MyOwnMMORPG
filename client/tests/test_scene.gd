@@ -906,7 +906,7 @@ func _quest(id: String, status: String) -> Dictionary:
 
 func test_journal_scrolls_seven_stories_and_more() -> void:
 	var titles := ["A Frame for the Bell", "Where the Water Turns", "An Answer in the Reeds", "A Lantern for the Ridge", "A Thread of Night",
-		"A Colour for the Crossing", "Beneath the Ferry Wake", "Soundings Past the Old Weir and the Drowned Lane", "The Ninth Story"]
+		"A Colour for the Crossing", "Beneath the Ferry Wake", "Soundings Past the Old Weir and the Drowned Lane", "The Ninth Story", "The Long Measure"]   # DEV-036: a tenth story
 	var qs: Array = []
 	for i in titles.size():
 		var q := _quest("q%d" % i, "complete" if i < 7 else ("active" if i == 7 else "locked"))
@@ -920,7 +920,7 @@ func test_journal_scrolls_seven_stories_and_more() -> void:
 		await t.process_frame
 	var scroll: ScrollContainer = j.find_child("ListScroll", true, false)
 	var rows: Array = j._list.get_children()
-	t.check(j._list.get_combined_minimum_size().y > scroll.size.y, "nine stories overflow the list, so it scrolls")
+	t.check(j._list.get_combined_minimum_size().y > scroll.size.y, "ten stories overflow the list, so it scrolls")
 	t.eq(j.get_combined_minimum_size().x, 660.0, "long titles never widen the journal")
 	var fits := true
 	for b: Button in rows:
@@ -939,6 +939,8 @@ func test_journal_scrolls_seven_stories_and_more() -> void:
 	await t.process_frame
 	var bottom := scroll.scroll_vertical
 	t.check(bottom > 0, "the list scrolls down")
+	var last: Button = j._list.get_node("Quest_q9")
+	t.check(last.position.y >= bottom - 0.5 and last.position.y + last.size.y <= bottom + scroll.size.y + 0.5, "scrolled down, the tenth story shows whole")
 	(j._list.get_node("Quest_q8") as Button).pressed.emit()
 	for k in 3:
 		await t.process_frame
