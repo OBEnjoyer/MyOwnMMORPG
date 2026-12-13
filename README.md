@@ -314,6 +314,11 @@ bar and press **3** Ward during the warning. **Esc** retreats.
 The Veilfin guards Starwell. The [Cairnweaver](#bellglass-hollow) waits
 under the eastern hill in Lowmere. Both require personal quest progress.
 
+The server now reports [each impact](TECHNICAL_ARCHITECTURE.md#confirmed-impacts)
+in order, including the final hit, blocked damage and actual healing.
+The illustrated combat controls, new animations and synchronized sound
+are still in development. The images below show the existing controls.
+
 ![The Glimmer moth signals its pulse while Fern prepares a ward](docs/screenshots/bellwater-glimmer.png)
 
 *The Glimmer moth gives you a second to react. Win with a mix of moves to

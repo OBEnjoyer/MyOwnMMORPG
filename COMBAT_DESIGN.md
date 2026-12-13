@@ -42,6 +42,16 @@ save failure, a forged damage field, victory and reloading a resting sprite.
 
 ## Creatures of the crossing
 
+The first playfield combat pass focuses on the Glimmer moth. Read the
+wing flare, choose a technique and watch the response at the target.
+The planned controls keep the opponent visible during each windup,
+contact and recovery. Compact illustrated hotkeys should work without
+selecting a text row. Locally generated motions can anticipate an action.
+Only [confirmed impacts](TECHNICAL_ARCHITECTURE.md#confirmed-impacts)
+can show damage, a successful block, a heal or the finishing blow.
+
+### Current controls
+
 Open **M** or click a creature. **1–4** select Quick, Power, Ward and
 Spark. **Esc** retreats. The Glimmer moth flares over the meadow. A
 Mireback near the eastern bank sends out stronger, more frequent pulses.

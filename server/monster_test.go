@@ -2,8 +2,10 @@ package main
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 
+	"github.com/OBEnjoyer/MyOwnMMORPG/server/game"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -63,6 +65,10 @@ func TestMonsterSocketMigrationAndRewards(t *testing.T) {
 		t.Fatal(result.Inventory, result.XP)
 	}
 	other := b.until(func(r response) bool { return r.Monsters[0].Phase == "rest" })
+	last := game.Impact{Tick: result.Tick, Player: "Fern", MonsterID: "glimmer", Tile: game.Tile{X: 4, Y: 12}, Kind: "spark", Amount: 3, Final: true}
+	if !slices.Equal(result.Impacts, []game.Impact{last}) || !slices.Equal(other.Impacts, result.Impacts) {
+		t.Fatal("different finishing strikes", result.Impacts, other.Impacts)
+	}
 	if other.Inventory.Dust != 0 || other.XP.Magic != 0 {
 		t.Fatal("shared loot", other)
 	}
@@ -72,7 +78,7 @@ func TestMonsterSocketMigrationAndRewards(t *testing.T) {
 	url, _ = village(t, path)
 	a = dial(t, url)
 	restored := a.hello("fern")
-	if restored.Inventory != result.Inventory || restored.XP != result.XP || restored.Monsters[0].Phase != "rest" ||
+	if len(restored.Impacts) != 0 || restored.Inventory != result.Inventory || restored.XP != result.XP || restored.Monsters[0].Phase != "rest" ||
 		restored.Quests[0].Status != "complete" || restored.Project.Parts[0].Contributor != "Fern" {
 		t.Fatal("missing victory after restart", restored)
 	}

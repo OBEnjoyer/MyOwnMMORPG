@@ -9,6 +9,12 @@ describe development on main.
 
 | Task | Priority | Depends on | Scope, owner and verification gate | State and evidence |
 | --- | --- | --- | --- | --- |
+| DEV-039 | P0 | 014 | Resolve exact impacts for all fighters and spectators, including simultaneous turns, absorption and finishing hits. | [Server events](TECHNICAL_ARCHITECTURE.md#confirmed-impacts) verified. Earlier release export predates this field |
+| ACTION-01 | P0 | 039 | Combat • Fight the Glimmer moth from the playfield with pointer input and illustrated keys. Show confirmed effects at the target. | Client work in progress |
+| MOTION-01 | P0 | 014 | Animation • Give Quick, Power, Ward and Spark distinct full-body anticipation, contact and recovery. Check other activities and remote poses. | In progress |
+| SOUND-01 | P0 | ACTION-01 | Audio • Create original sounds for confirmed contacts and verify effects controls. | In progress |
+| QUALITY-01 | P0 | ACTION-01 | QA • Independently check timing, private rewards, interruption, text entry, duplicate effects and rejoining. | In progress |
+| STORY-01 | P1 | 010 | Story • Prototype an original story with a dedicated fixture. Client & QA retains the world, NPCs and speech. | Separate design work pending review |
 | DEV-013 | P0 | 010, 012 | Skill-only gathering with visible progress, distinct animations and level-gated higher XP resources. Test cancellation, timing with different gear, migration and reconnect. | Verified complete • [timed gathering](docs/screenshots/bellwater-fishing.png), all four unlocks and save upgrade tested |
 | DEV-014 | P1 | 013 | Classless active PvE with original monsters, Attack, Strength, Defence, Magic and Harmony, gear effects and server-rolled loot. Test rare probabilities and once-only rewards. | In progress • [four playable encounters](README.md#creatures-of-the-crossing) verified through Godot. [Worn gear effects](COMBAT_DESIGN.md#creatures-of-the-crossing) tested. More creatures and move-specific animation pending |
 | DEV-015 | P1 | 014 | Craft equipment upgrades, change clothes, introduce NPC shops and magic staves. Connect biomes and cities with quest-gated dungeons and secrets. | In progress • [Nella’s cart](README.md#trading-with-nella) and [nine wearable upgrades](README.md#wear-what-you-make) tested. [Bracken Rise](README.md#take-the-east-road) adds a secret area. [Bellglass Hollow](README.md#bellglass-hollow) adds a dungeon. More clothing cuts and cities pending |

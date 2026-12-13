@@ -400,6 +400,38 @@ and database between editor processes. The next process uses a fresh
 socket and public test root. A private pipe supplies generated input.
 The harness checks the temporary profiles for that input after exit.
 
+## Confirmed impacts
+
+An optional v1 `state.impacts` array holds contacts resolved during this
+tick, in order. An absent list means no contacts. All viewers already
+connected for the tick receive the same sequence. A new connection starts
+empty. A client processes each array index once per connection and tick.
+Clear effects on disconnect. Never infer an impact from a missing opponent,
+an input, a stance or the difference between successive health displays.
+
+```json
+{"tick":125,"monster_id":"mire","player":"Fern","kind":"power","amount":4,"absorbed":0,"healed":0,"final":false,"x":17,"y":11}
+```
+
+The tick matches the enclosing frame. The player stands at `(x,y)` at
+contact, even if defeat immediately returns them to the village. Locate
+the creature through `monster_id`. Fields are present even at zero.
+
+| Kind | Target | Values |
+| --- | --- | --- |
+| `quick`, `power`, `spark` | Creature | `amount` is HP lost, capped by remaining health |
+| `hurt` | Player | `amount` is HP lost. `absorbed` is the reduction from protection before capping damage at remaining HP |
+| `ward` | Player | `amount` is zero. `absorbed` is the blocked pulse. `healed` counts only actual health restored |
+
+`final` marks a defeat. Each fight resolves at most one strike, then
+one pulse. A finishing strike cancels the pulse. A rejected move or
+retreat has no contact of its own. New contacts stay private to the
+simulation until any required save succeeds. On failure the entire
+batch is discarded. No events are stored in the save. An impact and
+its removal each force a full snapshot before motion frames can resume.
+The [four-fight test](server/game/impact_test.go) checks eight contacts
+for sixteen observers, including their order, across the four creatures.
+
 ## Shared sky and movement
 
 `state.world` carries `id`, `name`, `day`, fractional `minute` in [0,1440),

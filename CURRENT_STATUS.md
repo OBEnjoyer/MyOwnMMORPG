@@ -285,6 +285,14 @@ times are pending. Existing captures predate those changes.
 
 ## Verification
 
+- DEV-039 added [ordered combat impacts](TECHNICAL_ARCHITECTURE.md#confirmed-impacts).
+  Four fights resolved eight contacts in one tick. All sixteen players
+  saw them in the same order. The largest test frame was 26,253 bytes.
+  [Two clients](server/monster_test.go) received the same final Spark.
+  The reward went only to its caster. Failed saves discarded the hits.
+  The new presentation remains in development and the earlier Windows
+  export predates the impact field.
+
 - [Broadcast checks](server/game/broadcast_test.go) matched 480 complete
   JSON frames against individual snapshots. A queued frame still described
   the original harvest after the player left. Sixteen connections received
@@ -314,7 +322,7 @@ times are pending. Existing captures predate those changes.
   for a counter after recovery. Retreat gave no XP.
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=1 ./...`
-  passed with 84.1% server, 95.0% game and 71.0% launcher coverage. `go vet ./...` and
+  passed with 84.1% server, 95.2% game and 71.0% launcher coverage. `go vet ./...` and
   `go mod verify` passed.
 - The [mantle tests](server/game/mantle_test.go) checked each tick of
   the Ward window, extra health from boots, an interrupted fight, slot
