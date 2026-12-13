@@ -353,6 +353,10 @@ func _update_gesture(delta: float, calm: bool) -> void:
 		idle_gesture = ""   # walking, working or fighting: the pose takes over at once
 		_gesture_wait = maxf(_gesture_wait, 2.5)
 		return
+	if idle_gesture != "" and (carry != "" or shield) and not CARRY_GESTURES.has(idle_gesture):
+		idle_gesture = ""   # a staff, blade or guard taken up mid-stretch ends it
+		_gesture_wait = maxf(_gesture_wait, 2.5)
+		return
 	if idle_gesture != "":
 		_gesture_time += delta
 		if _gesture_time >= GESTURES[idle_gesture]:

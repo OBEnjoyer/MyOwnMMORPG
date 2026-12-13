@@ -1250,6 +1250,27 @@ func test_idle_gestures() -> void:
 	v.play_gesture("look")
 	v._process(0.05)
 	t.eq(v.idle_gesture, "", "work never plays an idle gesture")
+	v.set_server_state(v.tile, "idle")
+	v.position = Grid.tile_to_world(v.tile)
+	for k in 10:
+		v._process(0.05)
+	v.play_gesture("stretch")
+	v._process(0.5)
+	v.carry = "reed_staff"
+	v._process(0.05)
+	t.eq(v.idle_gesture, "", "taking up a staff mid-stretch ends the stretch")
+	v.carry = ""
+	for k in 10:
+		v._process(0.05)
+	v.play_gesture("rub")
+	v._process(0.5)
+	v.shield = true
+	v._process(0.05)
+	t.eq(v.idle_gesture, "", "and a guard on the forearm ends a hand rub")
+	v.play_gesture("look")
+	v._process(0.5)
+	t.eq(v.idle_gesture, "look", "looking round goes on with a guard")
+	v.shield = false
 	var armed: CharacterView = views[1]
 	armed.carry = "tidebrand"
 	var picked := {}
