@@ -439,7 +439,9 @@ func test_guide_pages_fit_and_title_music_stops() -> void:
 	await t.process_frame
 	intro.replay()
 	var tallest := 0.0
-	for p in 5:
+	var pages: int = intro.PAGES.size()
+	t.check(pages >= 7, "the guide covers the trader and gear")
+	for p in pages:
 		await t.process_frame
 		await t.process_frame
 		t.check(intro.size.y <= intro.get_combined_minimum_size().y + 1.0, "guide page %d sized to its text (%.0f)" % [p + 1, intro.size.y])

@@ -5,7 +5,9 @@ const PAGES := [
 	["Earn your first XP", "Click an alder or fishing spot. Stay until the progress bar fills. The satchel holds your loot. Raise the matching skill to gather faster."],
 	["A village promise", "Press J to open your journal. Accept a quest, meet its requirements and return to the journal for a one-time reward."],
 	["Meet the Glimmer moth", "Press M and choose the moth. Try Quick or Spark, then Ward when the warning appears. A victory grants XP for the techniques you used. Esc retreats."],
-	["Make something", "Press B for the village workshop. Turn your materials into goods and help restore the ferry bell. Press H anytime to replay this guide."]
+	["Make something", "Press B for the village workshop. Turn your materials into goods and help restore the ferry bell."],
+	["Visit the trader", "Find Nella's trade cart in the village and click her. Sell spare loot for marks or buy a Reedglass staff; each offer shows its price and what you hold."],
+	["Wear your gear", "Press G for gear patterns at the workbench. Each shows the skill level and materials it needs. Click a piece in your satchel to wear it; gear helps only in battle. Press H anytime to replay this guide."]
 ]
 var _page := 0
 var _heading := Label.new()

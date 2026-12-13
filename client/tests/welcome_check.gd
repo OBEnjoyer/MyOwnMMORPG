@@ -50,7 +50,7 @@ func _initialize() -> void:
 	server.send_all(MockServer.state(1, "Hazel", 10, 8))
 	await _pump(12)
 	_check(scene.welcome == null and scene.introduction.visible and scene.hud.visible, "arrival guide opens")
-	for i in 5:
+	for i in scene.introduction.PAGES.size():
 		scene.introduction.next.pressed.emit()
 		await _pump(2)
 	_check(not scene.introduction.visible, "guide completes")
