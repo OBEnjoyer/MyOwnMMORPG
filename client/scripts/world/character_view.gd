@@ -58,6 +58,8 @@ var _final_hold := false
 var _won := false            # MOTION-08: this villager landed the finishing blow
 var _victory_time := 9.0     # seconds of settle since that strike played out
 var _engage_time := 9.0      # MOTION-09: seconds since the fight began
+var _work_exit := 9.0        # MOTION-10: seconds since leaving a fight, gathering or bench work
+const WORK_ACTIONS := ["craft", "inlay", "trade"]
 var exertion := 0.0          # 0 rested .. 1 winded
 var _breath_phase := 0.0
 ## MOTION-04: locomotion that leans into turns, shifts weight on starting and
@@ -97,6 +99,11 @@ var idle_gesture := ""
 var _gesture_time := 0.0
 var _gesture_wait := 0.0
 var _gesture_rng := RandomNumberGenerator.new()
+const GESTURE_CUT := 0.45   # seconds a cut gesture takes to ease out
+var _cut_id := ""
+var _cut_time := 0.0
+var _cut_weight := 0.0
+var _cut_fade := 0.0
 
 
 func setup(p_name: String, p_local: bool, p_tile: Vector2i) -> void:
@@ -142,6 +149,8 @@ func set_server_state(p_tile: Vector2i, p_action: String) -> void:
 		if p_action != "idle":
 			_won = false   # only a fight ending where the villager stands settles
 		_engage_time = 0.0 if p_action == "duel" else 9.0
+		if action == "gather" or action == "duel" or action in WORK_ACTIONS:
+			_work_exit = 0.0
 	action = p_action
 
 
@@ -486,6 +495,7 @@ func _process(delta: float) -> void:
 	_track_guard(delta)
 	_finish_time += delta
 	_engage_time += delta
+	_work_exit += delta
 	var target := Grid.tile_to_world(tile)
 	var offset := target - position
 	var flat := Vector2(offset.x, offset.z)
@@ -531,8 +541,11 @@ func _process(delta: float) -> void:
 	var rate := 30.0 if fighting else 19.0
 	if _squaring_up():
 		rate = 14.0   # arriving mid-stride, the step absorbs the difference
-	if gathering:
+	if gathering or (action in WORK_ACTIONS and _speed < 0.3):
 		rate = lerpf(5.0, 19.0, smoothstep(0.0, 0.45, _activity_time))   # ease into the work
+	elif _work_exit < 0.45 and (not fighting or _squaring_up()):
+		# MOTION-10: rise out of it; walking off answers the player faster.
+		rate = minf(rate, lerpf(12.0 if _speed > 0.05 else 6.0, 19.0, smoothstep(0.0, 0.45, _work_exit)))
 	_weight = 1.0 - exp(-delta * rate)
 	# Effort winds the villager; rest brings the breath back down.
 	if running and travel.length() > 0.001:
@@ -548,6 +561,7 @@ func _process(delta: float) -> void:
 func play_gesture(id: String) -> void:
 	idle_gesture = id if GESTURES.has(id) else ""
 	_gesture_time = 0.0
+	_cut_fade = 0.0
 
 
 ## How far the current gesture is blended in, 0..1.
@@ -558,13 +572,26 @@ func gesture_weight() -> float:
 	return smoothstep(0.0, 0.55, _gesture_time) * (1.0 - smoothstep(span - 0.65, span, _gesture_time))
 
 
+## MOTION-10: a cut gesture ends at once (idle_gesture clears) but its pose
+## eases out over GESTURE_CUT, so raised arms come down instead of popping.
+func _cut_gesture() -> void:
+	if idle_gesture != "":
+		_cut_id = idle_gesture
+		_cut_time = _gesture_time
+		_cut_weight = gesture_weight()
+		_cut_fade = 1.0
+	idle_gesture = ""
+
+
 func _update_gesture(delta: float, calm: bool) -> void:
+	_cut_fade = maxf(0.0, _cut_fade - delta / GESTURE_CUT)
+	_cut_time += delta
 	if not calm:
-		idle_gesture = ""   # walking, working or fighting: the pose takes over at once
+		_cut_gesture()   # walking, working or fighting: the pose takes over
 		_gesture_wait = maxf(_gesture_wait, 2.5)
 		return
 	if idle_gesture != "" and (carry != "" or shield) and not CARRY_GESTURES.has(idle_gesture):
-		idle_gesture = ""   # a staff, blade or guard taken up mid-stretch ends it
+		_cut_gesture()   # a staff, blade or guard taken up mid-stretch ends it
 		_gesture_wait = maxf(_gesture_wait, 2.5)
 		return
 	if idle_gesture != "":
@@ -764,20 +791,25 @@ func _pose(gathering: bool, fighting := false, finishing := false, settling := f
 		_stance = m
 	var hip := 0.0
 	var g := gesture_weight()
+	var gid := idle_gesture
+	var gt := _gesture_time
+	if gid == "" and _cut_fade > 0.0:
+		gid = _cut_id   # MOTION-10: a cut gesture easing out
+		gt = _cut_time
+		g = _cut_weight * smoothstep(0.0, 1.0, _cut_fade)
 	# MOTION-06: standing at rest, the weight sits on the right leg; the left
 	# knee eases forward with the heel just lifted, the hip on that side drops
 	# and the chest tilts back against it. The "weight" gesture swaps sides.
 	var hip_roll := 0.0
 	var chest_roll := 0.0
 	if m.is_empty() and action == "idle" and not gathering:
-		var poise := clampf(1.0 - _speed * 2.0, 0.0, 1.0) * (1.0 - (g if idle_gesture == "weight" else 0.0))
+		var poise := clampf(1.0 - _speed * 2.0, 0.0, 1.0) * (1.0 - (g if gid == "weight" else 0.0))
 		if poise > 0.0:
 			_stance = {"shift_x": -0.03 * poise, "foot_l": 0.07 * poise, "lift_l": 0.022 * poise, "toe_l": 0.3 * poise}
 			hip_roll = -0.05 * poise
 			chest_roll = 0.035 * poise
 	if g > 0.0:
-		var gt := _gesture_time
-		match idle_gesture:
+		match gid:
 			"look":   # turn the head one way, then the other, the chest following a little
 				var side := sin(gt * 1.9)
 				gaze = lerpf(gaze, 0.66 * side, g)
