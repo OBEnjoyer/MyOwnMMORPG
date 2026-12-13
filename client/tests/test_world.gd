@@ -1631,3 +1631,57 @@ func test_trader_lines() -> void:
 	t.eq(NpcLines.line("greet", "tamsin", NpcLines.GREET.tamsin.size()), NpcLines.GREET.tamsin[0], "and round again after the last")
 	t.eq(NpcLines.line("thanks", "iven", 0), "", "Iven has no trade thanks: his window sells colours, not goods")
 	t.eq(NpcLines.line("greet", "nobody", 3), "", "unknown traders say nothing")
+
+
+## QA QUALITY-02 #2: backed against the Hollow's walls (QA's worst view was
+## (42, 27), yaw 90, pitch 22, distance 26), the spring arm used to stop at
+## its 0.8 m minimum inside the hillside. The eye must stay at least 0.3 m
+## above the ground at every bearing, with the focus still centred.
+func test_camera_never_buried_against_walls() -> void:
+	var world := _world()
+	var rig := CameraRig.new()
+	t.root.add_child(rig)
+	rig.obstruction = world.camera_reach
+	var tiles: Array[Vector2i] = [Vector2i(4, 12), Grid.BRIDGE, Grid.SOUTH_BRIDGE, Vector2i(41, 11), Vector2i(47, 10),
+		Vector2i(0, 0), Vector2i(0, 28), Vector2i(55, 0), Vector2i(55, 16)]
+	for y in range(Grid.HOLLOW.position.y, Grid.HOLLOW.end.y):
+		for x in range(Grid.HOLLOW.position.x, Grid.HOLLOW.end.x):
+			var tile := Vector2i(x, y)
+			if not Grid.is_walkable(tile):
+				continue
+			for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if not Grid.is_walkable(tile + d):
+					tiles.append(tile)   # against a wall or pillar
+					break
+	t.check(tiles.has(Vector2i(42, 27)), "QA's corner is among the wall tiles")
+	var worst := INF
+	var where := ""
+	var buried := 0
+	var drift := 0
+	var samples := 0
+	for tile: Vector2i in tiles:
+		if not Grid.is_walkable(tile):
+			continue
+		world.hollow.set_inside(Grid.HOLLOW.has_point(tile))
+		for yaw in range(0, 360, 45):
+			for orbit: Vector2 in [Vector2(6, 2.2), Vector2(42, 11), Vector2(22, 26)]:
+				rig._yaw_goal = yaw
+				rig._pitch_goal = orbit.x
+				rig._dist_goal = orbit.y
+				rig._apply(1.0)
+				rig.focus = Grid.tile_to_world(tile) + Vector3.UP * rig.focus_height()
+				rig._apply(1.0)
+				var eye := rig.camera.global_position
+				var clear := eye.y - world.height_at(eye.x, eye.z)
+				samples += 1
+				if clear < worst:
+					worst = clear
+					where = "%s yaw %d pitch %d dist %.1f eye %s" % [tile, yaw, orbit.x, orbit.y, eye]
+				if clear < 0.3:
+					buried += 1
+				if rig.camera.unproject_position(rig.focus).distance_to(rig.camera.get_viewport().get_visible_rect().get_center()) > 1.0:
+					drift += 1
+	t.eq(buried, 0, "no eye within 0.3 m of the ground over %d views (worst %.3f m at %s)" % [samples, worst, where])
+	t.eq(drift, 0, "the focus stays centred while the arm swings up")
+	rig.free()
+	world.free()
