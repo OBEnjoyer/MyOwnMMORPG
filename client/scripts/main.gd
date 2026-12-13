@@ -156,9 +156,15 @@ func _enter_village(chosen: String, show_guide: bool) -> void:
 	get_window().title = "Bellwater \u2014 %s" % config.player_name
 
 
-## Account build: the sign-in screen replaces the local selector. Nothing is
-## typed for the player and nothing is remembered between launches.
+## Account pilot (editor QA harness only; config fields are set in code, never
+## from the command line). The sign-in screen replaces the local selector.
+## Nothing is typed for the player and nothing is remembered between launches.
+## The generic capture, report and scripted-intent paths are switched off for
+## the whole run so no name or password length can reach a file.
 func _open_account() -> void:
+	config.screenshot_path = ""
+	config.report_path = ""
+	config.auto_steps = PackedStringArray()
 	get_window().title = "Bellwater 1"
 	hud.hide()
 	rig.set_process_unhandled_input(false)
@@ -166,13 +172,16 @@ func _open_account() -> void:
 	account = AccountPanel.new()
 	account.entered.connect(_enter_account)
 	add_child(account)
-	var ca: X509Certificate = null
-	if config.account_ca != "":
-		ca = X509Certificate.new()
-		if ca.load(config.account_ca) != OK:
-			# Fail closed: never fall back to another trust store silently.
-			account._on_refused("The trusted certificate for this server could not be loaded.")
-			return
+	# Reject a bad target before touching the certificate file or the network.
+	var problem := AccountGate.target_problem(config.account_url, config.account_host)
+	if problem != "":
+		account.gate.refuse(problem)
+		return
+	var ca := X509Certificate.new()
+	if config.account_ca == "" or not FileAccess.file_exists(config.account_ca) or FileAccess.get_file_as_bytes(config.account_ca).is_empty() or ca.load(config.account_ca) != OK:
+		# Fail closed: never fall back to another trust store.
+		account.gate.refuse("The trusted certificate for this server could not be loaded.")
+		return
 	account.start(config.account_url, config.account_host, ca)
 
 

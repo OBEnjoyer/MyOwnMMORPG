@@ -1,6 +1,6 @@
 class_name AccountPanel
 extends Control
-## Account sign-in for Bellwater 1 (only with --account=wss://...). Every launch
+## Account sign-in for Bellwater 1 (editor QA harness only). Every launch
 ## the player must explicitly choose Sign in or Create account; nothing is
 ## preselected or remembered. The name and password fields stay hidden until
 ## AccountGate has verified the certificate and the server's account mode.
@@ -129,11 +129,12 @@ func _ready() -> void:
 
 
 ## Begins a verified connection. Fields stay hidden until it is ready.
-func start(url: String, host: String = "", ca: X509Certificate = null) -> void:
+func start(url: String, host: String = AccountGate.QA_HOST, ca: X509Certificate = null) -> void:
 	_url = url
 	_host = host
 	_ca = ca
 	retry.visible = false
+	_reset_choice()
 	_lock(true)
 	gate.open(url, host, ca)
 	status.text = gate.message
@@ -141,9 +142,12 @@ func start(url: String, host: String = "", ca: X509Certificate = null) -> void:
 
 
 func _process(_delta: float) -> void:
-	if gate.status in [AccountGate.Status.CONNECTING, AccountGate.Status.PROBING] and status.text != gate.message:
-		_lock(true)
-		status.text = gate.message
+	if gate.status in [AccountGate.Status.CONNECTING, AccountGate.Status.PROBING]:
+		if form.visible or choice != "":
+			_reset_choice()   # no longer verified: a fresh choice on the new socket
+		if status.text != gate.message:
+			_lock(true)
+			status.text = gate.message
 
 
 func _on_ready() -> void:
@@ -153,16 +157,15 @@ func _on_ready() -> void:
 
 
 func _on_refused(reason: String) -> void:
-	_clear_secrets()
+	_reset_choice()
 	status.text = reason
 	status.add_theme_color_override("font_color", WARN)
 	_lock(true)
-	form.visible = false
 	retry.visible = true
 
 
 func _on_rejected(reason: String) -> void:
-	_clear_secrets()
+	_reset_choice()
 	status.text = reason
 	status.add_theme_color_override("font_color", WARN)
 	_lock(true)
@@ -209,6 +212,19 @@ func _send() -> void:
 func _clear_secrets() -> void:
 	password.clear()
 	confirm.clear()
+
+
+## Hides and empties every field and un-picks Sign in / Create account, so
+## each verified connection starts from an explicit choice.
+func _reset_choice() -> void:
+	_clear_secrets()
+	username.clear()
+	hint.text = ""
+	choice = ""
+	sign_in.set_pressed_no_signal(false)
+	create.set_pressed_no_signal(false)
+	form.visible = false
+	_layout.call_deferred()
 
 
 func _lock(on: bool) -> void:
