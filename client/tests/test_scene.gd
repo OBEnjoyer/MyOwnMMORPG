@@ -250,6 +250,42 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	(main.hud.trader.find_child("buy_reed_staff", true, false).get_node("Trade") as Button).pressed.emit()
 	await _pump(server, 200, func() -> bool: return server.raw.size() > trade_mark)
 	t.eq(server.raw[-1], '{"type":"buy","id":"reed_staff"}', "buy intent sent")
+	main.hud.trader.hide()
+	# A rejected event answer (full stack) re-offers the card while it stands.
+	se.tick = 56
+	se.event = {"id": "gift2", "title": "A gift", "text": "Take it.", "reward": "Heartwood"}
+	server.send_all(se)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 56)
+	await _pump(server, 3)
+	t.check(main.hud.event_card.visible and main.hud.event_card.event_id == "gift2", "second offer shown")
+	var accept_mark: int = server.raw.size()
+	main.hud.event_card.accept()
+	await _pump(server, 200, func() -> bool: return server.raw.size() > accept_mark)
+	t.eq(server.raw[-1], '{"type":"event_accept","id":"gift2"}', "accept sent with the offer id")
+	t.check(not main.hud.event_card.visible, "card hides while the answer is pending")
+	server.send_all({"type": "error", "code": "invalid", "message": "Make room for the gift or dismiss the event."})
+	await _pump(server, 200, func() -> bool: return main._event_pending == "")
+	se.tick = 57
+	server.send_all(se)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 57)
+	await _pump(server, 3)
+	t.check(main.hud.event_card.visible and main.hud.event_card.event_id == "gift2", "rejected answer re-offers the standing card")
+	main.hud.event_card.dismiss()
+	# The workshop panel folds the chat away and gives it back on close.
+	main.hud.chat.set_collapsed(false)
+	main.workshop.show()
+	main.workshop.toggle()
+	await _pump(server, 3)
+	t.check(main.workshop.panel.visible and main.hud.chat.is_collapsed(), "opening the workshop folds the chat")
+	t.check(not main.workshop.panel.get_global_rect().intersects(main.hud.chat.get_global_rect()), "workshop and chat do not overlap")
+	main.hud.chat.set_collapsed(false)
+	await _pump(server, 3)
+	t.check(not main.workshop.panel.visible, "opening the chat closes the workshop")
+	main.workshop.toggle()
+	await _pump(server, 3)
+	main.workshop.close()
+	await _pump(server, 3)
+	t.check(not main.hud.chat.is_collapsed(), "closing the workshop restores the chat")
 
 	main.queue_free()
 	await t.process_frame
@@ -358,6 +394,30 @@ func test_hud_panels_do_not_overlap() -> void:
 	t.root.size = Vector2i(1600, 900)
 
 
+func test_trader_fits_many_offers() -> void:
+	var offers: Array = []
+	for i in 14:
+		offers.append({"id": "item%d" % i, "name": "Offer %d" % i, "side": "sell" if i < 7 else "buy", "price": i + 1})
+	var m := {"id": "nella", "name": "Nella Vey", "x": 8, "y": 4, "offers": offers}
+	for res: Vector2i in [Vector2i(1280, 720), Vector2i(1024, 600), Vector2i(2560, 1080)]:
+		t.root.size = res
+		var hud := Hud.new()
+		t.root.add_child(hud)
+		for i in 3:
+			await t.process_frame
+		hud.trader.open(m, {"marks": 6, "item0": 1})
+		for i in 3:
+			await t.process_frame
+		var screen := Rect2(Vector2.ZERO, hud._root.size)
+		t.check(screen.encloses(hud.trader.get_global_rect()), "14 offers stay on screen at %s (%s)" % [res, hud.trader.get_global_rect()])
+		var last: Control = hud.trader.find_child("buy_item13", true, false)
+		t.check(last != null and (last.get_node("Trade") as Button).disabled, "last offer present and priced out")
+		var scroll: ScrollContainer = hud.trader.find_child("OfferScroll", true, false)
+		t.check(scroll.get_global_rect().encloses(last.get_global_rect()) or scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO, "every offer visible or reachable by scrolling at %s" % res)
+		hud.free()
+	t.root.size = Vector2i(1600, 900)
+
+
 func test_every_glyph_draws() -> void:
 	var box := HFlowContainer.new()
 	t.root.add_child(box)
@@ -419,10 +479,11 @@ func test_trader_and_gear_clicks() -> void:
 	var buy: Button = offers.get_node("buy_reed_staff/Trade")
 	t.check(sell.disabled and buy.disabled, "nothing to sell and too few marks: both disabled")
 	t.check(buy.tooltip_text.contains("12"), "buy explains the price")
+	var built: int = hud.trader.builds
 	hud.trader.refresh(m, {"marks": 12, "dust": 2})
-	sell = offers.get_node("sell_dust/Trade")
-	buy = offers.get_node("buy_reed_staff/Trade")
+	t.check(offers.get_node("sell_dust/Trade") == sell and hud.trader.builds == built, "snapshots update rows in place: the pressed button survives")
 	t.check(not sell.disabled and not buy.disabled, "stock and marks enable trades")
+	t.check((offers.get_node("sell_dust/Info") as Label).text.contains("have 2"), "stock updated in place")
 	sell.pressed.emit()
 	buy.pressed.emit()
 	t.eq(trades, [["sell", "dust"], ["buy", "reed_staff"]], "trade requests carry side and id")
