@@ -1,16 +1,17 @@
 class_name CameraRig
 extends Node3D
-## Elevated orbit camera that follows a target.
+## Elevated orbit camera that follows a target. Close zoom frames the 1.82 m
+## villager at chest height and allows a low pitch for material close-ups.
 ##   Right- or middle-drag: rotate and tilt.   Wheel / + -: zoom.
 ##   Q/E or Left/Right: rotate.   R/F or Up/Down: tilt.   Home: reset view.
 
-const MIN_DIST := 5.0
+const MIN_DIST := 2.2
 const MAX_DIST := 26.0
-const MIN_PITCH := 24.0
+const MIN_PITCH := 6.0
 const MAX_PITCH := 78.0
 const DEFAULT_YAW := 32.0
-const DEFAULT_PITCH := 48.0
-const DEFAULT_DIST := 13.0
+const DEFAULT_PITCH := 42.0
+const DEFAULT_DIST := 11.0
 
 var target: Node3D
 var focus := Vector3(10, 0, 8)
@@ -87,11 +88,22 @@ func _process(delta: float) -> void:
 		tilt -= 1.0
 	_pitch_goal = clampf(_pitch_goal + tilt * 50.0 * delta, MIN_PITCH, MAX_PITCH)
 	if target != null and is_instance_valid(target):
-		focus = focus.lerp(target.global_position + Vector3(0, 0.6, 0), clampf(delta * 6.0, 0.0, 1.0))
+		focus = focus.lerp(target.global_position + Vector3(0, focus_height(), 0), clampf(delta * 6.0, 0.0, 1.0))
 	_apply(clampf(delta * 8.0, 0.0, 1.0))
 
 
+## Look-at height above the target: chest level up close, waist level far out.
+func focus_height() -> float:
+	return lerpf(1.3, 0.75, clampf((distance - MIN_DIST) / 10.0, 0.0, 1.0))
+
+
+## Steepest pitch allowed for a distance; close views may look across the ground.
+func min_pitch_for(dist: float) -> float:
+	return lerpf(MIN_PITCH, 22.0, clampf((dist - MIN_DIST) / 8.0, 0.0, 1.0))
+
+
 func _apply(t: float) -> void:
+	_pitch_goal = clampf(_pitch_goal, min_pitch_for(_dist_goal), MAX_PITCH)
 	yaw = lerpf(yaw, _yaw_goal, t)
 	pitch = lerpf(pitch, _pitch_goal, t)
 	distance = lerpf(distance, _dist_goal, t)

@@ -1,7 +1,7 @@
 class_name Palette
 extends RefCounted
-## Bellwater art palette (warm late-afternoon village by a teal river) and
-## shared materials. See docs in client/README.md.
+## Shared materials. The colour constants and the low-poly vertex-colour
+## shaders serve the transitional baseline props; the realistic pass uses Pbr. See docs in client/README.md.
 
 const GRASS_A := Color("8cbf5a")
 const GRASS_B := Color("6fa34a")
@@ -64,6 +64,8 @@ static func water() -> ShaderMaterial:
 	if not _materials.has("water"):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/water.gdshader")
+		m.set_shader_parameter("wave_a", _wave_texture(19, 0.018, 5.0))
+		m.set_shader_parameter("wave_b", _wave_texture(23, 0.04, 3.0))
 		_materials["water"] = m
 	return _materials["water"]
 
@@ -101,6 +103,22 @@ static func smoke() -> StandardMaterial3D:
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 		_materials["smoke"] = m
 	return _materials["smoke"]
+
+
+static func _wave_texture(seed_value: int, frequency: float, bump: float) -> NoiseTexture2D:
+	var n := FastNoiseLite.new()
+	n.seed = seed_value
+	n.frequency = frequency
+	n.fractal_octaves = 3
+	var tex := NoiseTexture2D.new()
+	tex.width = 256
+	tex.height = 256
+	tex.seamless = true
+	tex.as_normal_map = true
+	tex.bump_strength = bump
+	tex.generate_mipmaps = true
+	tex.noise = n
+	return tex
 
 
 static func _shader_mat(key: String, sway: float) -> ShaderMaterial:

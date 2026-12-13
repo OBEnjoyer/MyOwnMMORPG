@@ -1,9 +1,10 @@
 class_name WorldBuilder
 extends Node3D
-## Builds the static Bellwater scenery: sky and light, terrain, river, pond,
-## paths, the two contract cottages, bridge, border fence and the village
-## beyond the playable grid. Everything inside the 21x17 grid that blocks
-## movement looks solid; decorations on walkable tiles stay ankle-high.
+## Builds the static Bellwater scenery. Realistic pass: physically based sky
+## and sun, a PBR splat terrain from the shared material library, refractive
+## water and wind-blown grass. Buildings, landmarks, fences and the far trees
+## below still use the transitional low-poly builders (Props) and are being
+## replaced. Inside the 21x17 grid the ground stays flat at y = 0.
 
 const GRID_MIN := Vector2(-0.5, -0.5)
 const GRID_MAX := Vector2(20.5, 16.5)
@@ -11,12 +12,26 @@ const POND := Vector2(-5.0, 11.0)
 const TERRAIN_MIN := Vector2(-16.0, -14.0)
 const TERRAIN_MAX := Vector2(36.0, 30.0)
 const CELL := 0.5
+const SPLAT_PER_M := 5.0
+## Lanes as [from, to, half width] in world metres (tile centres).
+const EARTH_LANES := [
+	[Vector2(4, 6), Vector2(10, 6), 0.55], [Vector2(4, 6), Vector2(4, 7.4), 0.5], [Vector2(10, 6), Vector2(10, 7.4), 0.5],
+	[Vector2(7, -6), Vector2(7, 13), 0.6], [Vector2(7, 13), Vector2(13, 13), 0.5],
+	[Vector2(17, 8), Vector2(17, 11), 0.5], [Vector2(17, 11), Vector2(19, 11), 0.45],
+	[Vector2(24, 2), Vector2(24, 8), 0.55], [Vector2(-4, 8), Vector2(-4, 9), 0.5],
+]
+const COBBLE_ROADS := [[Vector2(-16, 8), Vector2(36, 8), 0.7]]
 
 var noise := FastNoiseLite.new()
 var path_tiles := {}
 var animated: Array[Dictionary] = []   # {node, axis, speed} spinning parts
 var bell: Node3D
 var sun: DirectionalLight3D
+var splat: Image
+var grass_maps := {}
+var grass_clumps := 0
+## Footprints (x, z, w, d in metres) that grass and scatter must avoid.
+const BUILDING_RECTS := [Rect2(2.5, 2.5, 3.0, 3.0), Rect2(8.5, 2.5, 3.0, 3.0)]
 var _time := 0.0
 
 
@@ -28,7 +43,6 @@ func build() -> void:
 	_build_environment()
 	_build_terrain()
 	_build_water()
-	_build_path_stones()
 	_build_cottages()
 	Props.build_bridge(self, Vector3(Grid.BRIDGE.x, 0, Grid.BRIDGE.y))
 	_build_border()
@@ -97,173 +111,258 @@ func is_path(x: float, z: float) -> bool:
 # --- Sky, light, atmosphere --------------------------------------------------
 
 func _build_environment() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("4f8fd0")
-	sky_mat.sky_horizon_color = Color("f3d6ae")
-	sky_mat.ground_horizon_color = Color("e9cfa8")
-	sky_mat.ground_bottom_color = Color("5f7552")
-	sky_mat.sun_angle_max = 20.0
-	sky_mat.sky_curve = 0.12
+	var clouds := NoiseTexture2D.new()
+	clouds.width = 512
+	clouds.height = 512
+	clouds.seamless = true
+	clouds.generate_mipmaps = true
+	var cn := FastNoiseLite.new()
+	cn.seed = 4411
+	cn.frequency = 0.012
+	cn.fractal_octaves = 5
+	clouds.noise = cn
+	var sky_mat := ShaderMaterial.new()
+	sky_mat.shader = load("res://shaders/sky.gdshader")
+	sky_mat.set_shader_parameter("clouds", clouds)
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.75
-	env.ambient_light_sky_contribution = 0.85
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.05
+	env.ambient_light_energy = 0.9
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.0
 	env.ssao_enabled = true
-	env.ssao_radius = 1.2
-	env.ssao_intensity = 1.6
+	env.ssao_radius = 0.9
+	env.ssao_intensity = 2.2
+	env.ssao_detail = 0.6
+	env.ssil_enabled = true
+	env.ssil_radius = 4.0
+	env.ssil_intensity = 0.8
 	env.glow_enabled = true
-	env.glow_intensity = 0.55
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.1
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.02
+	env.glow_hdr_threshold = 1.2
 	env.fog_enabled = true
-	env.fog_light_color = Color("f1dcc0")
-	env.fog_density = 0.006
-	env.fog_aerial_perspective = 0.35
-	env.fog_sky_affect = 0.25
+	env.fog_light_color = Color("c9cfd2")
+	env.fog_density = 0.0045
+	env.fog_aerial_perspective = 0.6
+	env.fog_sky_affect = 0.15
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.006
+	env.volumetric_fog_albedo = Color("e9e3d8")
+	env.volumetric_fog_anisotropy = 0.55
+	env.volumetric_fog_length = 48.0
+	env.volumetric_fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12
-	env.adjustment_contrast = 1.04
+	env.adjustment_saturation = 1.04
+	env.adjustment_contrast = 1.03
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.light_color = Color("ffe2b8")
-	sun.light_energy = 1.25
-	sun.rotation_degrees = Vector3(-42, -38, 0)
+	sun.light_color = Color("ffe6c4")
+	sun.light_energy = 2.4
+	sun.light_angular_distance = 0.6
+	sun.rotation_degrees = Vector3(-34, -42, 0)
 	sun.shadow_enabled = true
-	sun.shadow_blur = 1.4
-	sun.directional_shadow_max_distance = 45.0
+	sun.shadow_blur = 1.0
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 1.2
+	sun.directional_shadow_max_distance = 60.0
+	sun.directional_shadow_split_1 = 0.08
+	sun.directional_shadow_split_2 = 0.22
+	sun.directional_shadow_split_3 = 0.5
+	sun.directional_shadow_blend_splits = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.light_volumetric_fog_energy = 1.2
 	add_child(sun)
-
-	var fill := DirectionalLight3D.new()
-	fill.name = "SkyFill"
-	fill.light_color = Color("a9c8ff")
-	fill.light_energy = 0.22
-	fill.rotation_degrees = Vector3(-60, 140, 0)
-	add_child(fill)
 
 
 # --- Terrain -----------------------------------------------------------------
 
+## Smooth heightfield with one PBR splat shader. Inside the play grid the
+## ground stays at y = 0 so it matches the server's walkable tiles exactly.
 func _build_terrain() -> void:
-	var b := LowPoly.new(5)
 	var nx := int((TERRAIN_MAX.x - TERRAIN_MIN.x) / CELL)
 	var nz := int((TERRAIN_MAX.y - TERRAIN_MIN.y) / CELL)
-	var heights := PackedFloat32Array()
-	heights.resize((nx + 1) * (nz + 1))
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var idx := PackedInt32Array()
+	verts.resize((nx + 1) * (nz + 1))
+	normals.resize(verts.size())
+	uvs.resize(verts.size())
 	for iz in nz + 1:
 		for ix in nx + 1:
 			var x := TERRAIN_MIN.x + ix * CELL
 			var z := TERRAIN_MIN.y + iz * CELL
-			heights[iz * (nx + 1) + ix] = height_at(x, z)
-	var r := b.rng()
+			var i := iz * (nx + 1) + ix
+			verts[i] = Vector3(x, height_at(x, z), z)
+			var e := 0.25
+			var dx := height_at(x + e, z) - height_at(x - e, z)
+			var dz := height_at(x, z + e) - height_at(x, z - e)
+			normals[i] = Vector3(-dx, 2.0 * e, -dz).normalized()
+			uvs[i] = Vector2(x, z)
 	for iz in nz:
 		for ix in nx:
-			var x0 := TERRAIN_MIN.x + ix * CELL
-			var z0 := TERRAIN_MIN.y + iz * CELL
-			var v00 := Vector3(x0, heights[iz * (nx + 1) + ix], z0)
-			var v10 := Vector3(x0 + CELL, heights[iz * (nx + 1) + ix + 1], z0)
-			var v01 := Vector3(x0, heights[(iz + 1) * (nx + 1) + ix], z0 + CELL)
-			var v11 := Vector3(x0 + CELL, heights[(iz + 1) * (nx + 1) + ix + 1], z0 + CELL)
-			var flip := (ix + iz) % 2 == 0
-			var tris := [[v00, v10, v11], [v00, v11, v01]] if flip else [[v00, v10, v01], [v10, v11, v01]]
-			for t in tris:
-				var c: Vector3 = (t[0] + t[1] + t[2]) / 3.0
-				var n: Vector3 = (t[1] - t[0]).cross(t[2] - t[0]).normalized()
-				if n.y < 0:
-					n = -n
-				b.tri(t[0], t[1], t[2], _ground_color(c, n, r), Vector3.UP)
-	var mi := Palette.mesh_instance(b.commit(), Palette.solid(), self)
+			var a := iz * (nx + 1) + ix
+			var b := a + 1
+			var c := a + nx + 1
+			var d := c + 1
+			idx.append_array([a, b, d, a, d, c])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mi := MeshInstance3D.new()
 	mi.name = "Terrain"
+	mi.mesh = mesh
+	mi.material_override = _terrain_material()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+	add_child(mi)
 
 
-func _ground_color(c: Vector3, n: Vector3, r: RandomNumberGenerator) -> Color:
-	var jitter := r.randf_range(-0.035, 0.035)
-	var col: Color
-	if c.y < -0.18:
-		col = Palette.RIVERBED
-	elif c.y < -0.04 or (absf(c.x - Grid.RIVER_X) < 1.0 and absf(c.x - Grid.RIVER_X) > 0.45 and c.y < 0.25):
-		col = Palette.SAND
-	elif is_path(c.x, c.z) and c.y < 0.6:
-		col = Palette.PATH.lerp(Palette.PATH_DARK, (noise.get_noise_2d(c.x * 3.0, c.z * 3.0) + 1.0) * 0.35)
-	elif c.z > 17.6 and c.z < 23.4 and c.x > 0.6 and c.x < 13.4:
-		col = Palette.WHEAT if int(floor(c.x)) % 2 == 0 else Palette.CROP_GREEN
-		col = col.darkened(0.06) if int(floor(c.z * 2.0)) % 2 == 0 else col
-	elif n.y < 0.72:
-		col = Palette.CLIFF.lerp(Palette.GRASS_FAR, 0.25)
-	else:
-		var t := (noise.get_noise_2d(c.x * 1.7, c.z * 1.7) + 1.0) * 0.5
-		col = Palette.GRASS_A.lerp(Palette.GRASS_B, t)
-		if c.y > 1.2:
-			col = col.lerp(Palette.GRASS_FAR, clampf((c.y - 1.2) / 2.5, 0.0, 0.8))
-		if t > 0.78:
-			col = col.lerp(Palette.MEADOW, 0.5)
-	return col.lightened(jitter) if jitter > 0.0 else col.darkened(-jitter)
+func _terrain_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/terrain.gdshader")
+	for key in ["grass", "earth", "cobble", "rock"]:
+		var maps := Pbr.maps(key)
+		m.set_shader_parameter(key + "_albedo", maps.albedo)
+		m.set_shader_parameter(key + "_normal", maps.normal)
+		m.set_shader_parameter(key + "_rough", maps.roughness)
+		m.set_shader_parameter(key + "_scale", maps.scale)
+	grass_maps = Pbr.maps("grass")
+	_paint_splat()
+	m.set_shader_parameter("splat", ImageTexture.create_from_image(splat))
+	m.set_shader_parameter("splat_rect", Vector4(TERRAIN_MIN.x, TERRAIN_MIN.y, TERRAIN_MAX.x - TERRAIN_MIN.x, TERRAIN_MAX.y - TERRAIN_MIN.y))
+	var macro := NoiseTexture2D.new()
+	macro.width = 256
+	macro.height = 256
+	macro.seamless = true
+	macro.generate_mipmaps = true
+	var mn := FastNoiseLite.new()
+	mn.seed = 77
+	mn.frequency = 0.02
+	mn.fractal_octaves = 4
+	macro.noise = mn
+	m.set_shader_parameter("macro", macro)
+	return m
+
+
+## Paints earth lanes, the cobbled road and square, wet banks and a few
+## trodden patches into an RGBA weight image (r earth, g cobble, b rock, a wet).
+func _paint_splat() -> void:
+	var w := int((TERRAIN_MAX.x - TERRAIN_MIN.x) * SPLAT_PER_M)
+	var h := int((TERRAIN_MAX.y - TERRAIN_MIN.y) * SPLAT_PER_M)
+	splat = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var edge := FastNoiseLite.new()
+	edge.seed = 31
+	edge.frequency = 0.9
+	edge.fractal_octaves = 2
+	for py in h:
+		for px in w:
+			var x := TERRAIN_MIN.x + (px + 0.5) / SPLAT_PER_M
+			var z := TERRAIN_MIN.y + (py + 0.5) / SPLAT_PER_M
+			var wobble := edge.get_noise_2d(x, z) * 0.22
+			var earth := 0.0
+			for s in EARTH_LANES:
+				earth = maxf(earth, _band(x, z, s[0], s[1], s[2] + wobble))
+			var cobble := 0.0
+			for s in COBBLE_ROADS:
+				cobble = maxf(cobble, _band(x, z, s[0], s[1], s[2] + wobble * 0.5))
+			if x > 3.6 and x < 14.4 and z > -6.4 and z < -1.6:
+				cobble = maxf(cobble, 1.0 - smoothstep(-0.2, 0.3, _rect_dist(x, z, Vector2(4.0, -6.0), Vector2(14.0, -2.0)) + wobble))
+			# trodden dirt where the road meets the cobbles and around doors
+			earth = maxf(earth, cobble * 0.35)
+			var rd := absf(x - Grid.RIVER_X)
+			var pond := Vector2(x, z).distance_to(POND)
+			var wet := maxf(1.0 - smoothstep(0.75, 1.25 + wobble, rd), 1.0 - smoothstep(2.4, 2.9 + wobble, pond))
+			if Vector2i(roundi(x), roundi(z)) == Grid.BRIDGE:
+				wet *= 0.4
+			var bank := maxf(1.0 - smoothstep(0.9, 1.6 + wobble, rd), 1.0 - smoothstep(2.6, 3.3, pond))
+			earth = maxf(earth, bank * 0.65)
+			var rock := (1.0 - smoothstep(0.0, 0.6, rd)) * 0.8
+			cobble = minf(cobble, 1.0 - rock)
+			earth = minf(earth, 1.0 - cobble - rock)
+			splat.set_pixel(px, py, Color(clampf(earth, 0.0, 1.0), clampf(cobble, 0.0, 1.0), clampf(rock, 0.0, 1.0), clampf(wet, 0.0, 1.0)))
+
+
+func _band(x: float, z: float, a: Vector2, b: Vector2, half_width: float) -> float:
+	var p := Vector2(x, z)
+	var ab := b - a
+	var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+	var d := p.distance_to(a + ab * t)
+	return 1.0 - smoothstep(half_width - 0.18, half_width + 0.18, d)
+
+
+func _rect_dist(x: float, z: float, lo: Vector2, hi: Vector2) -> float:
+	var dx := maxf(maxf(lo.x - x, x - hi.x), 0.0)
+	var dz := maxf(maxf(lo.y - z, z - hi.y), 0.0)
+	return sqrt(dx * dx + dz * dz)
+
+
+## Splat weights at a world point (for placement of grass and props).
+func ground_at(x: float, z: float) -> Color:
+	var px := clampi(int((x - TERRAIN_MIN.x) * SPLAT_PER_M), 0, splat.get_width() - 1)
+	var py := clampi(int((z - TERRAIN_MIN.y) * SPLAT_PER_M), 0, splat.get_height() - 1)
+	return splat.get_pixel(px, py)
 
 
 # --- Water -------------------------------------------------------------------
 
 func _build_water() -> void:
+	var water := Palette.water()
 	var river := PlaneMesh.new()
-	river.size = Vector2(2.2, TERRAIN_MAX.y - TERRAIN_MIN.y)
-	river.subdivide_width = 4
-	river.subdivide_depth = 120
-	var mi := Palette.mesh_instance(river, Palette.water(), self, false)
+	river.size = Vector2(2.6, TERRAIN_MAX.y - TERRAIN_MIN.y)
+	river.subdivide_width = 6
+	river.subdivide_depth = 160
+	var mi := Palette.mesh_instance(river, water, self, false)
 	mi.name = "River"
-	mi.position = Vector3(Grid.RIVER_X, -0.13, (TERRAIN_MIN.y + TERRAIN_MAX.y) * 0.5)
+	mi.position = Vector3(Grid.RIVER_X, -0.13, (TERRAIN_MAX.y + TERRAIN_MIN.y) * 0.5)
 	var pond := PlaneMesh.new()
 	pond.size = Vector2(6.0, 6.0)
 	pond.subdivide_width = 24
 	pond.subdivide_depth = 24
-	var pm := Palette.mesh_instance(pond, Palette.water(), self, false)
+	var pm := Palette.mesh_instance(pond, water, self, false)
 	pm.name = "Pond"
 	pm.position = Vector3(POND.x, -0.13, POND.y)
-	# reeds, lily pads and a little jetty
-	var b := LowPoly.new(61)
-	var r := b.rng()
-	for i in 26:
+	# Reeds around the pond, lily pads and a timber jetty.
+	var b := Pbr.Batch.new()
+	var r := RandomNumberGenerator.new()
+	r.seed = 61
+	var reed := Pbr.plain(Color("6f7f45"), 0.7)
+	for i in 70:
 		var a := r.randf() * TAU
-		var p := POND + Vector2(cos(a), sin(a)) * r.randf_range(2.1, 2.6)
-		b.add(LowPoly.cone(0.03, r.randf_range(0.35, 0.6), 3), LowPoly.at(Vector3(p.x, height_at(p.x, p.y) + 0.2, p.y), Vector3(r.randf_range(-8, 8), 0, r.randf_range(-8, 8))), Color("6c9a46"))
+		var p := POND + Vector2(cos(a), sin(a)) * r.randf_range(2.05, 2.7)
+		var tall := r.randf_range(0.7, 1.3)
+		var lean := Vector3(r.randf_range(-6, 6), r.randf() * 360.0, r.randf_range(-6, 6))
+		b.cylinder(0.008, 0.003, tall, Vector3(p.x, height_at(p.x, p.y) + tall * 0.5 - 0.05, p.y), reed, lean, 4)
+	var pad := Pbr.plain(Color("3f6a32"), 0.45)
+	for i in 9:
+		var a := r.randf() * TAU
+		var p := POND + Vector2(cos(a), sin(a)) * r.randf_range(0.6, 1.8)
+		b.cylinder(0.17, 0.17, 0.008, Vector3(p.x, -0.12, p.y), pad, Vector3.ZERO, 14)
+	var deck := Pbr.material("timber", Color("b9a48c"))
 	for i in 7:
-		var a := r.randf() * TAU
-		var p := POND + Vector2(cos(a), sin(a)) * r.randf_range(0.6, 1.7)
-		b.add(LowPoly.cyl(0.16, 0.16, 0.02, 7), LowPoly.at(Vector3(p.x, -0.11, p.y)), Color("4f8f43"))
-		if i % 3 == 0:
-			b.add(LowPoly.ball(0.05, 5, 2), LowPoly.at(Vector3(p.x, -0.07, p.y)), Color("f6d1e4"))
-	for i in 5:
-		b.add(LowPoly.box(Vector3(0.9, 0.06, 0.22)), LowPoly.at(Vector3(-3.0 - 0.12 * i, 0.08, 9.6 + i * 0.24), Vector3(0, 0, 0)), Palette.WOOD_LIGHT if i % 2 else Palette.WOOD)
+		b.box(Vector3(1.0, 0.05, 0.2), Vector3(-2.9, 0.08, 9.4 + i * 0.22), deck, Vector3(0, r.randf_range(-2, 2), 0))
 	for sx in [-1, 1]:
-		b.add(LowPoly.cyl(0.05, 0.05, 0.6, 5), LowPoly.at(Vector3(-3.0 + sx * 0.4, -0.1, 10.6)), Palette.TIMBER)
-	Palette.mesh_instance(b.commit(), Palette.foliage(), self)
+		for sz in [0, 1]:
+			b.cylinder(0.06, 0.06, 0.9, Vector3(-2.9 + sx * 0.45, -0.25, 9.35 + sz * 1.3), Pbr.material("bark"), Vector3.ZERO, 8)
+	b.commit(self, "Pond")
 
 
 # --- Paths, cottages, fence ---------------------------------------------------
-
-func _build_path_stones() -> void:
-	var b := LowPoly.new(21)
-	var r := b.rng()
-	for t: Vector2i in path_tiles:
-		if t == Grid.BRIDGE or (t.x == Grid.RIVER_X):
-			continue
-		var count := r.randi_range(1, 3)
-		for i in count:
-			var p := Vector3(t.x + r.randf_range(-0.35, 0.35), 0.0, t.y + r.randf_range(-0.35, 0.35))
-			p.y = height_at(p.x, p.z) + 0.005
-			b.add(LowPoly.cyl(r.randf_range(0.09, 0.16), r.randf_range(0.11, 0.18), 0.04, 6), LowPoly.at(p, Vector3(0, r.randf() * 60, 0)), Palette.STONE.lerp(Palette.PATH_DARK, r.randf() * 0.5), 0.01)
-	var mi := Palette.mesh_instance(b.commit(), Palette.solid(), self, false)
-	mi.name = "PathStones"
-
 
 func _build_cottages() -> void:
 	# The two contract houses occupy x3..5 and x9..11 over y3..5; doors face the lane at y=6.
@@ -406,26 +505,31 @@ func _scatter_trees() -> void:
 	Palette.mesh_instance(rocks.commit(), Palette.solid(), self).name = "Boulders"
 
 
-# --- Grass and flowers on walkable tiles ---------------------------------------
+# --- Grass and flowers -------------------------------------------------------
 
 func _build_ground_detail() -> void:
-	var b := LowPoly.new(91)
-	var r := b.rng()
-	var flower_cols := [Color("f5f0e1"), Color("f2c14e"), Color("e86a8a"), Color("b48ee0"), Color("7fc4e8")]
-	for x in range(-4, Grid.WIDTH + 4):
-		for y in range(-4, Grid.HEIGHT + 4):
-			var t := Vector2i(x, y)
-			if path_tiles.has(t) or Grid.is_terrain_blocked(t) or absi(x - Grid.RIVER_X) < 1:
-				continue
-			if Vector2(x, y).distance_to(POND) < 3.0 or (y > 17 and y < 24 and x >= 0 and x <= 14):
-				continue
-			for i in r.randi_range(2, 4):
-				var p := Vector3(x + r.randf_range(-0.45, 0.45), 0, y + r.randf_range(-0.45, 0.45))
-				p.y = height_at(p.x, p.z)
-				Props.add_tuft(b, p, Palette.GRASS_B.lerp(Palette.LEAF_B, r.randf()).darkened(r.randf() * 0.15))
-			if r.randf() < 0.22:
-				var fp := Vector3(x + r.randf_range(-0.4, 0.4), 0, y + r.randf_range(-0.4, 0.4))
-				fp.y = height_at(fp.x, fp.z)
-				Props.add_flower(b, fp, flower_cols[r.randi() % flower_cols.size()])
-	var mi := Palette.mesh_instance(b.commit(), Palette.foliage(), self, false)
-	mi.name = "Grass"
+	var holder := Node3D.new()
+	holder.name = "Grass"
+	add_child(holder)
+	var mat := Meadow.grass_material(grass_maps.albedo, grass_maps.scale)
+	var rect := Rect2(Vector2(-7.0, -6.0), Vector2(35.0, 30.0))
+	grass_clumps = Meadow.scatter(holder, rect, 15.0, _grass_amount, height_at, mat, 501)
+
+
+## 0..1 grass amount at a point: none on paths, banks, buildings or water,
+## thinning with distance outside the play grid and on steep ground.
+func _grass_amount(x: float, z: float) -> float:
+	var g := ground_at(x, z)
+	var bare := maxf(maxf(g.r, g.g), maxf(g.b, g.a))
+	if bare > 0.45 or height_at(x, z) < -0.05:
+		return 0.0
+	for c: Rect2 in BUILDING_RECTS:
+		if c.grow(0.1).has_point(Vector2(x, z)):
+			return 0.0
+	if Vector2(x, z).distance_to(POND) < 3.0:
+		return 0.0
+	var dx := maxf(maxf(GRID_MIN.x - x, x - GRID_MAX.x), 0.0)
+	var dz := maxf(maxf(GRID_MIN.y - z, z - GRID_MAX.y), 0.0)
+	var outside := sqrt(dx * dx + dz * dz)
+	var patch := (noise.get_noise_2d(x * 1.3, z * 1.3) + 1.0) * 0.5
+	return (1.0 - bare * 1.6) * clampf(1.0 - outside / 7.0, 0.0, 1.0) * lerpf(0.55, 1.0, patch)
