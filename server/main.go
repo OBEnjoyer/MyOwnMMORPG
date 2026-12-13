@@ -40,6 +40,7 @@ type hub struct {
 	online    map[string]peer
 	slots     chan struct{}
 	heartbeat time.Duration
+	accounts  *accountGate
 }
 
 func newHub(w *game.World) *hub {
@@ -78,10 +79,16 @@ func (h *hub) run(ctx context.Context) {
 	}
 }
 
-func (h *hub) join(name string, p peer) (string, error) {
+func (h *hub) join(name string, register func(game.Save) error, p peer) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	k, err := h.world.Join(name)
+	var k string
+	var err error
+	if h.accounts == nil {
+		k, err = h.world.Join(name)
+	} else {
+		k, err = h.world.JoinAccount(name, register)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -141,11 +148,12 @@ func read(ctx context.Context, c *websocket.Conn) (game.Command, error) {
 
 func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	host, _, err := net.SplitHostPort(r.Host)
-	if r.URL.Path != "/ws" {
+	if r.URL.Path != "/ws" || r.URL.RawQuery != "" {
 		http.NotFound(w, r)
 		return
 	}
-	if err != nil || host != "127.0.0.1" || len(r.Header.Values("Origin")) != 0 {
+	if err != nil || host != "127.0.0.1" || len(r.Header.Values("Origin")) != 0 ||
+		(h.accounts != nil && r.TLS == nil) {
 		http.Error(w, "local desktop clients only", http.StatusForbidden)
 		return
 	}
@@ -161,19 +169,15 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer c.CloseNow()
-	c.SetReadLimit(512)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	helloCtx, done := context.WithTimeout(ctx, 5*time.Second)
-	first, err := read(helloCtx, c)
-	done()
-	if err != nil || first.Type != "hello" {
-		write(ctx, c, problem{"error", "hello", "Send your character name first."})
-		return
-	}
 	p := peer{make(chan any, 8), cancel}
-	k, err := h.join(first.ID, p)
+	k, err := h.handshake(ctx, c, p)
 	if err != nil {
+		if h.accounts != nil {
+			write(ctx, c, problem{"error", "auth", "Could not enter Bellwater 1. Check your details and try again."})
+			return
+		}
 		msg := problem{"error", "hello", err.Error()}
 		if errors.Is(err, game.ErrStorage) {
 			log.Printf("join: %v", err)
@@ -183,6 +187,7 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer h.leave(k)
+	c.SetReadLimit(512)
 	go sendLoop(ctx, c, p, h.heartbeat)
 	window := time.Now()
 	count := 0

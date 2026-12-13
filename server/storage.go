@@ -16,9 +16,16 @@ import (
 var bucket = []byte("bellwater")
 var key = []byte("village")
 
-type store struct{ *bolt.DB }
+type store struct {
+	*bolt.DB
+	village []byte
+}
 
 func openVillage(path string) (*store, *game.World, error) {
+	return openStore(path, false)
+}
+
+func openStore(path string, accounts bool) (*store, *game.World, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, nil, err
 	}
@@ -34,15 +41,28 @@ func openVillage(path string) (*store, *game.World, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	s := &store{db}
+	s := &store{DB: db, village: bucket}
+	if accounts {
+		s.village = accountWorld
+	}
 	var saved game.Save
 	err = db.Update(func(tx *bolt.Tx) error {
-		b := tx.Bucket(bucket)
+		// A local server, including older versions, must never see account saves.
+		if accounts && tx.Bucket(bucket) != nil ||
+			!accounts && (tx.Bucket(accountWorld) != nil || tx.Bucket(identities) != nil) {
+			return errors.New("incompatible village mode")
+		}
+		b := tx.Bucket(s.village)
 		if b == nil {
 			if !fresh {
 				return errors.New("missing village bucket")
 			}
-			b, e := tx.CreateBucket(bucket)
+			if accounts {
+				if _, e := tx.CreateBucket(identities); e != nil {
+					return e
+				}
+			}
+			b, e := tx.CreateBucket(s.village)
 			if e != nil {
 				return e
 			}
@@ -57,9 +77,23 @@ func openVillage(path string) (*store, *game.World, error) {
 		if _, err := decoder.Token(); err != io.EOF {
 			return errors.New("unexpected content after village")
 		}
+		if accounts {
+			if err := validateIdentities(tx.Bucket(identities), saved); err != nil {
+				return err
+			}
+		}
 		if saved.Version >= 1 && saved.Version < game.SaveVersion {
 			// New counters, equipment and timers start at their zero values.
 			// Validate and upgrade the record in this transaction.
+			if saved.Version < 6 {
+				saved.Contributors = make(map[string]string)
+			}
+			if err := saved.MigrateOccupancy(); err != nil {
+				return err
+			}
+			if saved.Version < 8 {
+				saved.MonsterReadyAt = make(map[string]int64)
+			}
 			saved.Version = game.SaveVersion
 			return put(b, saved)
 		}
@@ -89,5 +123,5 @@ func put(b *bolt.Bucket, s game.Save) error {
 }
 
 func (s *store) commit(save game.Save) error {
-	return s.Update(func(tx *bolt.Tx) error { return put(tx.Bucket(bucket), save) })
+	return s.Update(func(tx *bolt.Tx) error { return put(tx.Bucket(s.village), save) })
 }

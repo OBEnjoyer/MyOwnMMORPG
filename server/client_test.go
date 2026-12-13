@@ -47,9 +47,14 @@ func TestClientLoop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	extended := os.Getenv("BELLWATER_FULL_TRADES") == "1"
 	run := func(t *testing.T, want string, args ...string) {
 		t.Helper()
-		ctx, cancel := context.WithTimeout(t.Context(), 70*time.Second)
+		timeout := 120 * time.Second
+		if extended {
+			timeout = 200 * time.Second
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), timeout)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, bin, append([]string{"--path", project}, args...)...)
 		out, err := cmd.CombinedOutput()
@@ -62,9 +67,33 @@ func TestClientLoop(t *testing.T) {
 	}
 	run(t, "", "--headless", "--import")
 	run(t, "passed, 0 failed", "--headless", "--script", "res://tests/run_tests.gd", "--quit-after", "8000")
+	run(t, "PASS level gates, progress, peer targets", "--headless", "--script", "res://tests/gathering_check.gd")
 	testDir, err := filepath.Abs("../tools/tests")
 	if err != nil {
 		t.Fatal(err)
+	}
+	capture := os.Getenv("BELLWATER_CAPTURE")
+	if capture != "" {
+		if !filepath.IsAbs(capture) || filepath.Ext(capture) != ".png" {
+			t.Fatal("BELLWATER_CAPTURE must be an absolute .png path")
+		}
+		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire"} {
+			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
+				t.Fatal("choose new capture paths")
+			}
+		}
+	}
+	scene := func(t *testing.T, url, script, want string) {
+		t.Helper()
+		mode := "--headless"
+		if capture != "" {
+			mode = "--windowed"
+		}
+		args := []string{mode, "--resolution", "1600x900", "--script", script, "--", "--url=" + url, "--name=Fern"}
+		if capture != "" {
+			args = append(args, "--screenshot="+capture)
+		}
+		run(t, want, args...)
 	}
 	t.Run("network", func(t *testing.T) {
 		url := realtimeVillage(t)
@@ -74,7 +103,7 @@ func TestClientLoop(t *testing.T) {
 		url := realtimeVillage(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		var log bytes.Buffer
-		peer := exec.CommandContext(ctx, bin, "--headless", "--path", project, "--", "--name=Milo", "--url="+url, "--quit-after=65")
+		peer := exec.CommandContext(ctx, bin, "--headless", "--path", project, "--", "--name=Milo", "--url="+url, "--quit-after=110")
 		peer.Stdout, peer.Stderr = &log, &log
 		if err := peer.Start(); err != nil {
 			cancel()
@@ -87,24 +116,20 @@ func TestClientLoop(t *testing.T) {
 				t.Errorf("second client:\n%s", log.String())
 			}
 		}()
-		args := []string{"--headless", "--resolution", "1600x900"}
-		capture := os.Getenv("BELLWATER_CAPTURE")
-		if capture != "" {
-			if !filepath.IsAbs(capture) || filepath.Ext(capture) != ".png" {
-				t.Fatal("BELLWATER_CAPTURE must be an absolute .png path")
-			}
-			for _, suffix := range []string{"", "-journal", "-alder", "-ore"} {
-				if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
-					t.Fatal("choose new capture paths")
-				}
-			}
-			args = []string{"--windowed", "--resolution", "1600x900"}
+		scene(t, url, filepath.Join(testDir, "scene_loop.gd"), "PASS two character views, four activities, two quests")
+	})
+	t.Run("gathering", func(t *testing.T) {
+		scene(t, realtimeVillage(t), "res://tests/gathering_loop.gd", "PASS cancellation, personal speed, willow reward, sustained fishing and HUD")
+	})
+	t.Run("monsters", func(t *testing.T) {
+		scene(t, realtimeVillage(t), "res://tests/monster_loop.gd", "PASS two victories, loot, four techniques and server XP")
+	})
+	t.Run("workshop", func(t *testing.T) {
+		want := "PASS three quests, workshop, equipment, cooking, reed guard and skill XP"
+		if extended {
+			want = "PASS all 15 skills and four permanent ferry contributions"
 		}
-		args = append(args, "--script", filepath.Join(testDir, "scene_loop.gd"), "--", "--url="+url, "--name=Fern")
-		if capture != "" {
-			args = append(args, "--screenshot="+capture)
-		}
-		run(t, "PASS two character views, four activities, two quests", args...)
+		scene(t, realtimeVillage(t), "res://tests/workshop_loop.gd", want)
 	})
 }
 

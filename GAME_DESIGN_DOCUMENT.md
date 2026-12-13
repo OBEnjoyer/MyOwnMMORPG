@@ -1,9 +1,19 @@
 # Bellwater
 
+An original, classless human sandbox MMORPG. Everyone starts human and
+can train every discipline. There are no special classes. Black Desert
+Online informs the fidelity target for natural anatomy, materials and
+animation. Old School RuneScape informs independent skills and practical
+interface organization. Design all layouts, high-resolution sprites and
+icons, characters, lore, sounds and models for this world.
+
 At dawn the river carries a sound the village has almost forgotten. The
 ferry bell has fallen silent, but a reed sprite still answers its call.
 Learn a trade, meet the people who depend on the crossing, and decide how
 to help restore it. The bridge remains open to every visitor.
+
+Use the [world playtest checklist](docs/world-experience.md) to evaluate
+the first minute, travel, weather, social features and lasting progress.
 
 ## Visual direction
 
@@ -18,12 +28,19 @@ Publish only real captures of the running build. Track licenses and sources.
 
 ## Persistent progression
 
+The first priority is interruptible work. Show the resource, current
+action, requirement, progress and XP. Give cutting, mining, fishing,
+foraging and production distinct full-body motions. Each gather takes
+time. Its duration depends only on the activity and matching skill level.
+Gear, other skills and village perks cannot speed it up. A higher tier
+requires the matching level and returns a different material and more XP.
+
 Practice earns XP in the skill used. Each skill has its own level, effects
 and saved XP. Specific quests award named skill XP once. The first six
 tracks are woodcutting, mining, crafting, harmony, fishing and foraging.
 Nine connected trades lead from materials to a survey skiff and restored
 bell fittings. Every server track has a repeatable activity and a level
-benefit. The graphical client is catching up with the server.
+benefit. Village activities show the costs and XP of each work order.
 
 Every quest belongs to one character. Locked entries explain their
 prerequisite. Available entries can be accepted once. Active entries show
@@ -37,7 +54,72 @@ an activity without restricting future practice. Create original settings,
 characters, dialogue and rules. Document all licensed inputs. Other games
 inform broad progression principles only.
 
+## A bell for the whole village
+
+At the west end of the bridge, neighbors can fit an alder board, copper
+rivets, a restored bell fitting and a reed chime. A single character can
+bring everything or neighbors can split the work. Each slot records who
+made the delivery. The bell shortens the wait for new resources from
+eight to six seconds for every character. It never restricts the crossing,
+and the personal stories remain available to players who arrive later.
+
+## Beyond the first crossing
+
+Planned active encounters use movement, readable cues and timed responses.
+Train Attack, Strength, Defence and Magic alongside existing Harmony.
+Gear affects damage and protection. Every monster has an original silhouette,
+behavior, common rewards and explicit server-rolled rare odds. Weak
+creatures have extremely low chances. Stronger ones offer better odds.
+Make upgrades for weapons, armor, amulets, boots, gloves and capes.
+Town merchants will stock magic staves.
+
+Connect biomes and cities with roads, NPC shops and places to change
+clothes. Permanent quest completions can open dungeons and secret areas.
+Keep early training available regardless of other players’ progress.
+Measure frame times and memory before expanding the landscape, and offer
+scalable visual settings for less powerful PCs.
+
 ## Scope
+
+### Opening the game
+
+Write an original melodic instrumental theme with a medieval adventure
+feel. In the planned account build, offer **Create account** and **Log in**
+each launch, with a one-entry selector for **Bellwater 1**. Never remember
+passwords or sign anyone in automatically. New accounts start at the green
+with an empty journal. A returning player keeps every earned item, level,
+quest and unlock on the server. Offer a short, skippable guide to the
+interface, quests, gathering XP, encounter XP and selling loot.
+
+### Finding your way
+
+Keep click-to-walk and add WASD and arrow movement. Put an obvious,
+clickable run toggle beside a round high-resolution terrain minimap.
+Keep paths clear even when the camera passes behind a lamp or a roof.
+Buildings should stand well above human height. Include porch steps,
+crates, barrels and other solid scenery in shared collision data. Walk
+every road and bridge in tests. Fix clipping and misaligned props at
+their source. Train natural starts, turns, stops and changes of pace in
+the animation system. Give each piece of fantasy gear its own handling.
+
+### A shared horizon
+
+All players should see the same weather and time. Follow the sun through
+dawn and sunset. Let the camera look up into star fields and distant
+galaxies at night. Let birds cross the sky, fish breach and boats pass
+in the distance at irregular intervals. Expand the playable landscape
+beyond the village with connected, navigable regions.
+
+### Company on the road
+
+Local chat follows nearby characters. Global chat reaches the world.
+Both collapse out of the way. Overhead speech fades smoothly. Let players
+add and remove friends, with green names in the scene and on the minimap.
+Occasional optional events offer randomized server rewards and an obvious
+dismiss action. Declining one must never block progress. Loot traders
+give repeated excursions a purpose.
+
+### Current limits
 
 Keep the prototype local. Names identify save slots on a trusted computer.
 Identity security must precede any external access or sensitive account data.

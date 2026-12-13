@@ -43,6 +43,16 @@ func is_open() -> bool:
 	return status == Status.OPEN
 
 
+func send_step(step: Vector2i) -> bool:
+	if absi(step.x) + absi(step.y) != 1:
+		return false
+	return _send(Protocol.encode_step(step))
+
+
+func send_run(enabled: bool) -> bool:
+	return _send(Protocol.encode_run(enabled))
+
+
 func send_move(tile: Vector2i) -> bool:
 	return _send(Protocol.encode_move(tile))
 
@@ -61,7 +71,7 @@ func send_guard() -> bool:
 
 ## Only the intent and server-issued identifier are sent.
 func send_intent(kind: String, id: String) -> bool:
-	if not kind in ["accept", "complete", "fish", "forage", "craft", "equip", "unequip", "challenge", "contribute"]:
+	if not kind in ["accept", "complete", "fish", "forage", "craft", "equip", "unequip", "challenge", "contribute", "engage", "technique"]:
 		return false
 	return _send(Protocol.encode_id_intent(kind, id))
 

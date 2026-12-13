@@ -42,7 +42,7 @@ func _process(_delta: float) -> bool:
 					if state.type != "state" or state.v != 1:
 						_fail("unexpected state " + str(state))
 						return false
-					joined[i] = state.players.size() == 2 and state.nodes.size() == 6
+					joined[i] = state.players.size() == 2 and state.nodes.size() == 8
 					var item: String = ["wood", "ore"][i]
 					var skill: String = ["woodcutting", "mining"][i]
 					finished[i] = state.inventory[item] == 1 and state.xp[skill] == 10

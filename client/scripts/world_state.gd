@@ -15,6 +15,8 @@ var project := {}
 var workshop := {}
 var recipes: Array = []
 var encounter := {}
+var monsters := {}
+var scenery := {}
 var activities := {}        # id -> {name, x, y, skill, ready}
 
 
@@ -32,6 +34,8 @@ func reset() -> void:
 	workshop.clear()
 	recipes.clear()
 	encounter.clear()
+	monsters.clear()
+	scenery.clear()
 	quests.clear()
 	skills.clear()
 	activities.clear()
@@ -48,7 +52,10 @@ func apply(s: Dictionary) -> Array:
 	var new_players := {}
 	for p: Dictionary in s.players:
 		new_players[p.name] = {"x": p.x, "y": p.y, "action": p.action, "equipped": p.get("equipped", ""),
+			"monster_id": p.get("monster_id", ""), "technique": p.get("technique", ""),
 			"gather": p.get("gather", {}).duplicate(), "craft_id": p.get("craft_id", "")}
+		if p.has("running"):
+			new_players[p.name].running = p.running
 	var new_nodes := {}
 	for n: Dictionary in s.nodes:
 		new_nodes[n.id] = n.duplicate()
@@ -89,12 +96,19 @@ func apply(s: Dictionary) -> Array:
 	nodes = new_nodes
 	inventory = s.inventory.duplicate()
 	xp = s.xp.duplicate()
+	if s.has("blocked"):
+		scenery.clear()
+		for tile: Vector2i in s.blocked:
+			scenery[tile] = "scenery"
 	if s.has("project"):
 		project = s.project.duplicate(true)
 	if s.has("workshop"):
 		workshop = s.workshop.duplicate(true)
 	if s.has("recipes"):
 		recipes = s.recipes.duplicate(true)
+	monsters.clear()
+	for m: Dictionary in s.get("monsters", []):
+		monsters[m.id] = m.duplicate()
 	if s.has("encounter"):
 		encounter = s.encounter.duplicate(true)
 	if s.has("quests"):
@@ -148,8 +162,10 @@ func activity_tiles() -> Dictionary:
 ## Tiles that block the movement preview: resource nodes and activity spots.
 func blocked_tiles() -> Dictionary:
 	var out := node_tiles()
-	for t: Vector2i in activity_tiles():
-		out[t] = activity_tiles()[t]
+	out.merge(activity_tiles())
+	out.merge(scenery)
+	for m: Dictionary in monsters.values():
+		out[Vector2i(m.x, m.y)] = m.id
 	return out
 
 

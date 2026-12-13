@@ -2,10 +2,29 @@
 
 @AGENTS.md
 
-The visual target is original, richly detailed, realistic 3D. The low-poly
-scene is a transitional baseline. Prioritize detailed PBR surfaces, natural
-human proportions, layered clothes, expressive full-body animation and
-living scenery. Keep the material library under its assigned ownership.
+Build a classless human sandbox. Use natural anatomy, detailed materials,
+layered clothes, expressive full-body animation and a living landscape.
+Black Desert Online informs visual quality only. Old School RuneScape
+informs skill progression and practical UI organization only. Create an
+original layout, high-resolution icons, sprites, characters and sounds.
+Keep the material library under its assigned ownership.
+Show interruptible progress and distinct motions from server activity IDs.
+Only the matching skill level shortens a gather. Equipment and settlement
+perks never shorten it. Explain tier requirements before a player starts.
+Measure render performance and provide scalable quality settings.
+Keep distribution separate from saves and credentials. Do not expose a
+listener or change firewall rules.
+
+Coordinate the round terrain minimap, run toggle, click, WASD and arrow
+movement with the shared collision map. Roads and bridges must stay clear.
+Render server time and weather consistently, including sunset, sunrise
+and a night sky visible from the ground. Support natural gear-specific
+motion, believable scale and occasional wildlife. Keep the interface
+compact with optional guidance, collapsible chat and green friend markers.
+Use original music and artwork. The account screen must require an explicit
+choice every launch for Bellwater 1. Never remember passwords, auto-login
+or send credentials without verified encrypted transport. Local tests
+must remain isolated. See the [roadmap](DEVELOPMENT_ROADMAP.md).
 Implement accessible quest and independent skill views from server snapshots.
 Never reset completed quests or grant XP locally. Each quest is once per
 character. Activities remain repeatable. See [game design](GAME_DESIGN_DOCUMENT.md).

@@ -21,6 +21,10 @@ var gather_target := Vector3.ZERO
 var gather_kind := "tree"
 
 var guarding := false
+var running := false
+var _technique := ""
+var _strike := 0.0
+var _recovery := 0
 var _recipe := ""
 var _work_id := ""
 var _duration := 0.0
@@ -253,14 +257,24 @@ func _prop(grip: Node3D, kind: String) -> Node3D:
 	return prop
 
 
+func set_technique(id: String, recovery: int) -> void:
+	if recovery > _recovery:
+		_strike = 1.0
+		_technique = id
+	_recovery = recovery
+	if id.is_empty():
+		_strike = 0.0
+
+
 func _process(delta: float) -> void:
+	_strike = maxf(0.0, _strike - delta / (0.62 if _technique == "power" else 0.43))
 	var target := Grid.tile_to_world(tile)
 	var offset := target - position
 	var flat := Vector2(offset.x, offset.z)
 	if flat.length() > SNAP_DISTANCE:
 		position = target
 		flat = Vector2.ZERO
-	var travel := flat.limit_length(delta * 1.15 / STEP_SECONDS)
+	var travel := flat.limit_length(delta * (2.3 if running else 1.15) / STEP_SECONDS)
 	position += Vector3(travel.x, 0, travel.y)
 	position.y = lerpf(position.y, target.y, 1.0 - exp(-delta * 10.0))
 	_speed = move_toward(_speed, 1.0 if travel.length() > 0.001 else 0.0, delta * 7.0)
@@ -274,7 +288,7 @@ func _process(delta: float) -> void:
 		_props[kind].visible = gathering and kind == gather_kind
 	_clock += delta
 	_activity_time += delta
-	_stride = fmod(_stride + travel.length() * TAU / 2.45, TAU)
+	_stride = fmod(_stride + travel.length() * TAU / (3.38 if running else 2.45), TAU)
 	_weight = 1.0 - exp(-delta * 19.0)
 	_pose(gathering)
 	_fishing_line(gathering and gather_kind == "fish")
@@ -290,7 +304,7 @@ func _pose(gathering: bool) -> void:
 	var breath := sin(_clock * 2.35)
 	var stride := sin(_stride) * _speed
 	var sway := sin(_clock * 1.35)
-	var lean := 0.018 + 0.014 * breath + 0.14 * _speed
+	var lean := 0.018 + 0.014 * breath + (0.28 if running else 0.14) * _speed
 	var twist := 0.17 * stride + 0.025 * sway
 	var gaze := sin(1.1 * _clock) * 0.16 * (1.0 - _speed)
 	var nod := 0.035 * breath
@@ -362,6 +376,25 @@ func _pose(gathering: bool) -> void:
 		twist = 0.05 if guarding else pulse * 0.28
 		reach = 0.48 if guarding else 0.16
 		crouch = 0.54 if guarding else 0.33
+		var swing := sin(_strike * PI)
+		if not guarding:
+			match _technique:
+				"quick":
+					right -= 0.8 * swing
+					bend_r += 0.62 * swing
+					twist -= 0.36 * swing
+					lean += 0.19 * swing
+				"power":
+					right -= 1.68 * swing
+					twist += sin(_strike * TAU) * 0.68
+					crouch += 0.39 * swing
+					lean += 0.32 * swing
+				"spark":
+					right -= 0.97 * swing
+					left -= 0.97 * swing
+					reach += 0.33 * swing
+					wrist = 0.79 * swing
+					nod = -0.14 * swing
 	elif action in ["craft", "inlay", "trade"]:
 		var sweep := cos(_activity_time * 5.1)
 		lean = 0.31

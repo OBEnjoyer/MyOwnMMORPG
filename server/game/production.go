@@ -11,12 +11,12 @@ func (c Character) validItems() bool {
 			return false
 		}
 	}
-	for _, v := range []int{b.Fish, b.Herbs, b.Inlay} {
+	for _, v := range []int{b.Fish, b.Herbs, b.Inlay, b.Willow, b.Tin, b.Sage, b.Perch, b.Dust, b.MoonGlass, b.Peat, b.Heartwood} {
 		if v < 0 || v > MaxStack {
 			return false
 		}
 	}
-	if c.XP.Fishing < 0 || c.XP.Foraging < 0 {
+	if c.XP.Fishing < 0 || c.XP.Foraging < 0 || c.XP.Attack < 0 || c.XP.Strength < 0 || c.XP.Defence < 0 || c.XP.Magic < 0 {
 		return false
 	}
 	return b.Wood >= 0 && b.Wood <= MaxStack && b.Ore >= 0 && b.Ore <= MaxStack &&
@@ -78,21 +78,4 @@ func (c *Character) produce(action string) error {
 		c.Inventory.Badge = 1
 	}
 	return nil
-}
-
-func (c Character) harvestSteps(kind string) int {
-	steps := HarvestSteps
-	_, xp := c.harvest(kind)
-	if *xp >= threshold(2) {
-		steps--
-	}
-	if c.Equipped == "badge" {
-		steps -= workshop.HarvestBonus
-	}
-	return max(1, steps)
-}
-
-func (c Character) full(kind string) bool {
-	amount, _ := c.harvest(kind)
-	return *amount >= MaxStack
 }

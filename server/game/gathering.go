@@ -1,0 +1,132 @@
+package game
+
+import (
+	"errors"
+	"fmt"
+)
+
+// GatherInfo describes one unit of work for the receiving character. Level is
+// the minimum required rank. Steps includes only time spent beside the target.
+type GatherInfo struct {
+	Name  string `json:"name"`
+	Skill string `json:"skill"`
+	Item  string `json:"item"`
+	Level int    `json:"level"`
+	XP    int    `json:"xp"`
+	Steps int    `json:"steps"`
+}
+
+type GatherProgress struct {
+	ID      string `json:"id"`
+	Skill   string `json:"skill"`
+	Elapsed int    `json:"elapsed"`
+	Steps   int    `json:"steps"`
+}
+
+var activities = []Resource{
+	{"pool", "fish", Tile{15, 10}}, {"herbs", "forage", Tile{6, 10}},
+	{"pool2", "fish", Tile{15, 4}}, {"herbs2", "forage", Tile{17, 12}},
+}
+
+var commonWork = map[string]GatherInfo{
+	"tree":   {"Alder", "woodcutting", "wood", 1, HarvestXP, 12},
+	"rock":   {"Russet ore", "mining", "ore", 1, HarvestXP, 14},
+	"fish":   {"Silverfin pool", "fishing", "fish", 1, HarvestXP, 16},
+	"forage": {"River mint", "foraging", "herbs", 1, HarvestXP, 10},
+}
+
+var skilledWork = map[string]GatherInfo{
+	"t4":     {"Willow", "woodcutting", "willow", 2, 25, 16},
+	"r4":     {"Tin deposit", "mining", "tin", 2, 25, 18},
+	"pool2":  {"Perch shoal", "fishing", "perch", 2, 25, 20},
+	"herbs2": {"River sage", "foraging", "sage", 2, 25, 14},
+}
+
+func (r Resource) work(x XP) GatherInfo {
+	info, ok := skilledWork[r.ID]
+	if !ok {
+		info = commonWork[r.Kind]
+	}
+	// A quarter second at rank two and every four ranks thereafter, capped
+	// at half the base time. Nothing outside the matching track enters here.
+	level := skillLevel(*x.counter(info.Skill))
+	info.Steps -= min(info.Steps/2, (level+2)/4)
+	return info
+}
+
+func (info GatherInfo) eligible(c Character) error {
+	if *c.XP.counter(info.Skill) < threshold(info.Level) {
+		return fmt.Errorf("%s requires level %d %s.", info.Name, info.Level, info.Skill)
+	}
+	if *c.Inventory.stack(info.Item) >= MaxStack {
+		return errors.New("No room in that stack.")
+	}
+	return nil
+}
+
+func (p plan) player(c Character) Player {
+	v := Player{Name: c.Name, Tile: c.Tile, Action: p.action(), Equipped: c.Equipped}
+	if v.Action == "duel" && p.battle.id != "" {
+		v.MonsterID = p.battle.id
+		v.Technique = p.battle.last
+	}
+	if v.Action == "gather" {
+		r, _ := resource(p.target)
+		info := r.work(c.XP)
+		v.Gather = &GatherProgress{r.ID, info.Skill, p.elapsed, p.workSteps(info)}
+	}
+	if v.Action == "craft" {
+		switch {
+		case p.delivery != "":
+			v.CraftID = "contribute"
+		case p.trade != "":
+			v.CraftID = p.trade
+		case p.production == "craft":
+			v.CraftID = "badge"
+		default:
+			v.CraftID = p.production
+		}
+	}
+	return v
+}
+
+// Lock the time at arrival. A quest completion during work may award
+// levels but never moves the finish line of a job already underway.
+func (p plan) workSteps(info GatherInfo) int {
+	if p.duration != 0 {
+		return p.duration
+	}
+	return info.Steps
+}
+
+// Only cells newly occupied since this save was written are eligible.
+// Ordinary invalid tiles must still fail validation.
+func (s *Save) MigrateOccupancy() error {
+	occupied := make(map[Tile]bool)
+	if s.Version < 7 {
+		for _, id := range []string{"t4", "r4", "herbs", "herbs2"} {
+			r, ok := resource(id)
+			if !ok {
+				return errors.New("missing migration resource")
+			}
+			occupied[r.Tile] = true
+		}
+	}
+	if s.Version < 9 {
+		for _, m := range monsters {
+			occupied[m.Tile] = true
+		}
+	}
+	for k, c := range s.Slots {
+		if !occupied[c.Tile] {
+			continue
+		}
+		path, ok := route(c.Tile, Tile.open)
+		if !ok || len(path) == 0 {
+			return errors.New("cannot relocate occupied tile")
+		}
+		c.Tile = path[0]
+		s.Slots[k] = c
+	}
+	return nil
+}
