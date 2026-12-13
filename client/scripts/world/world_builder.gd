@@ -555,17 +555,23 @@ func _drystone(b: Pbr.Batch, a: Vector3, z: Vector3, r: RandomNumberGenerator, t
 				var center := p + n * side * face + Vector3(0, ground + rise * (k + 0.5), 0)
 				_stone(b, center, lean * frame, radii, tints[r.randi() % tints.size()])
 				s += span
-	# Coping: thin slabs set on edge across the top, with the odd moss cushion.
+	# Coping: flat stones set on edge across the top, alternating tall and
+	# short with an irregular lean, and the odd moss cushion between them.
 	var s2 := 0.04
+	var tall := r.randf() < 0.5
 	while s2 < length - 0.04:
 		var p := a + u * s2
 		var ground := minf(height_at(p.x + n.x * 0.46, p.z + n.z * 0.46), height_at(p.x - n.x * 0.46, p.z - n.z * 0.46))
-		var tilt := Basis(n, r.randf_range(-0.14, 0.14)) * Basis(Vector3.UP, r.randf_range(-0.1, 0.1))
-		var slab := Vector3(r.randf_range(0.05, 0.08), r.randf_range(0.14, 0.2), WALL_HALF * 0.95)
-		_stone(b, p + Vector3(0, ground + WALL_HEIGHT + slab.y * 0.6, 0), tilt * frame, slab, tints[r.randi() % tints.size()])
-		if r.randf() < 0.12:
-			_stone(b, p + Vector3(0, ground + WALL_HEIGHT + 0.16, 0), frame, Vector3(0.16, 0.05, 0.2), moss)
-		s2 += slab.x * 2.0 + r.randf_range(0.0, 0.03)
+		var tilt := Basis(n, r.randf_range(-0.2, 0.2)) * Basis(Vector3.UP, r.randf_range(-0.12, 0.12)) * Basis(u, r.randf_range(-0.06, 0.06))
+		var lift := r.randf_range(0.2, 0.27) if tall else r.randf_range(0.11, 0.16)
+		var slab := Vector3(r.randf_range(0.045, 0.085), lift, WALL_HALF * r.randf_range(1.7, 1.95))
+		var box := BoxMesh.new()
+		box.size = slab
+		b.add(box, Transform3D(tilt * frame, p + Vector3(0, ground + WALL_HEIGHT + lift * 0.42, 0)), tints[r.randi() % tints.size()])
+		if r.randf() < 0.1:
+			_stone(b, p + Vector3(0, ground + WALL_HEIGHT + 0.1, 0), frame, Vector3(0.14, 0.05, 0.2), moss)
+		tall = not tall if r.randf() < 0.8 else tall
+		s2 += slab.x + r.randf_range(0.004, 0.025)
 
 
 var _stone_mesh: SphereMesh
