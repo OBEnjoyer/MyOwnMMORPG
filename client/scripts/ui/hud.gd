@@ -27,6 +27,8 @@ signal exchange_offer_requested(token: String, revision: int, id: String, count:
 signal exchange_confirm_requested(token: String, revision: int)
 signal dye_buy_requested(id: String)
 signal dye_wear_requested(id: String)
+## A modal HUD surface opened or closed (see modal_name()).
+signal modal_changed(open: bool)
 
 const INK := Color("f6ead2")
 const INK_DIM := Color("cbb994")
@@ -1055,17 +1057,49 @@ func is_typing() -> bool:
 	return chat.is_typing()
 
 
+## Keys a modal HUD surface (the journal) lets through to the game: J closes
+## it, Enter opens chat, F1 to F4 work the side panel. Ctrl and Alt chords
+## (UI scale) also pass. Everything else waits until the journal closes.
+const MODAL_PASS := [KEY_J, KEY_ENTER, KEY_KP_ENTER, KEY_F1, KEY_F2, KEY_F3, KEY_F4]
+
+
+## The modal HUD surface that is open now ("journal"), or "". While it is
+## open the HUD holds back gameplay keys (1 to 4, Space, movement, M, B, G,
+## H, Esc) before main.gd's _unhandled_input sees them; Esc closes it.
+## Combat and main.gd can read this, or modal_changed, to gate polled input.
+func modal_name() -> String:
+	return "journal" if journal != null and journal.visible else ""
+
+
+## True while typing or while a modal surface is open: no gameplay orders.
+func blocks_gameplay_input() -> bool:
+	return is_typing() or modal_name() != ""
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
-	if k == null or not k.pressed or k.echo:
+	if k == null:
 		return
-	if (k.keycode == KEY_ENTER or k.keycode == KEY_KP_ENTER) and not chat.is_typing():
+	# Godot calls this before any _unhandled_input, so consuming here keeps a
+	# key pressed over the journal from reaching combat or movement.
+	if k.pressed and modal_name() != "" and not chat.is_typing() and not k.ctrl_pressed and not k.alt_pressed and not MODAL_PASS.has(k.keycode):
+		if k.keycode == KEY_ESCAPE and not k.echo:
+			journal.toggle()
+		get_viewport().set_input_as_handled()
+		return
+	# While typing, keys the text field did not take (F-keys, held repeats)
+	# never reach the game; Esc leaves the field.
+	if k.pressed and chat.is_typing():
+		if k.keycode == KEY_ESCAPE and not k.echo:
+			chat.end_typing()
+		get_viewport().set_input_as_handled()
+		return
+	if not k.pressed or k.echo:
+		return
+	if k.keycode == KEY_ENTER or k.keycode == KEY_KP_ENTER:
 		chat.focus_input()
 		get_viewport().set_input_as_handled()
-	elif k.keycode == KEY_ESCAPE and chat.is_typing():
-		get_viewport().gui_release_focus()
-		get_viewport().set_input_as_handled()
-	elif chat.is_typing() or k.ctrl_pressed or k.alt_pressed:
+	elif k.ctrl_pressed or k.alt_pressed:
 		return
 	elif TAB_KEYS.has(k.keycode):
 		side_panel.press(TAB_KEYS[k.keycode])
@@ -1102,6 +1136,7 @@ func _build_journal() -> void:
 	journal = QuestJournal.new()
 	journal.accept_requested.connect(func(id: String) -> void: accept_requested.emit(id))
 	journal.complete_requested.connect(func(id: String) -> void: complete_requested.emit(id))
+	journal.visibility_changed.connect(_on_journal_visibility)
 	_root.add_child(journal)
 
 ## Fits the side panel's pages to the window: one fixed page height for every
@@ -1140,3 +1175,22 @@ func _fit_satchel() -> void:
 ## True when the skills list is taller than its page.
 func satchel_scrolls() -> bool:
 	return skills_panel.get_combined_minimum_size().y > side_panel.page_area.custom_minimum_size.y + 0.5
+
+
+var _focus_before_modal: Control
+
+
+## The journal is modal: it remembers what had keyboard focus when it opened
+## and hands it back on close (a hidden row cannot keep focus), and tells
+## listeners through modal_changed.
+func _on_journal_visibility() -> void:
+	var vp := get_viewport()
+	if journal.visible:
+		var owner_now := vp.gui_get_focus_owner() if vp != null else null
+		_focus_before_modal = owner_now if owner_now != null and not journal.is_ancestor_of(owner_now) else null
+	else:
+		var back := _focus_before_modal
+		_focus_before_modal = null
+		if back != null and is_instance_valid(back) and back.is_visible_in_tree() and back.focus_mode != Control.FOCUS_NONE:
+			back.grab_focus.call_deferred()
+	modal_changed.emit(journal.visible)

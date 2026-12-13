@@ -41,24 +41,51 @@ var _friend_list: VBoxContainer
 var _friend_input: LineEdit
 var _friend_hint: Label
 var _toggle: Button
+var _head: HBoxContainer
+## Folded chat: one small "Chat" button with the unread count; one click reopens.
+var _pill: Button
+var _focus_before: Control   # what had keyboard focus before typing began
+var _active := false         # pointer over the chat or a field focused
+var _quiet_box: StyleBoxFlat
+var _active_box: StyleBoxFlat
 
 
 func _init() -> void:
 	name = "Chat"
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(WIDTH, 0)
+	# Quiet when idle: a light veil behind outlined text; firmer while in use.
+	_quiet_box = UiStyle.box(Color(0.08, 0.06, 0.045, 0.42), Color(0.7, 0.54, 0.29, 0.28), 10, 1, 10.0)
+	_active_box = UiStyle.box(Color(0.12, 0.09, 0.07, 0.88), Color("b48a4a"), 10, 2, 10.0)
+	add_theme_stylebox_override("panel", _quiet_box)
+	mouse_entered.connect(_set_active.bind(true))
+	mouse_exited.connect(_refresh_active)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
 	add_child(v)
+	_pill = Button.new()
+	_pill.name = "Reopen"
+	_pill.visible = false
+	_pill.focus_mode = Control.FOCUS_ALL
+	_pill.custom_minimum_size = Vector2(96, 32)
+	_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_pill.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	UiStyle.style_button(_pill)
+	UiStyle.click_releases_focus(_pill)
+	_pill.pressed.connect(func() -> void: set_collapsed(false))
+	v.add_child(_pill)
 	var head := HBoxContainer.new()
+	head.name = "Header"
 	head.add_theme_constant_override("separation", 4)
 	v.add_child(head)
+	_head = head
 	for key: String in ["local", "global", "friends"]:
 		var b := Button.new()
 		b.name = "Tab_" + key
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 14)
+		UiStyle.style_tab(b)
 		b.pressed.connect(show_tab.bind(key))
 		head.add_child(b)
 		_tabs[key] = b
@@ -71,6 +98,7 @@ func _init() -> void:
 	_toggle.tooltip_text = "Hide chat"
 	_toggle.text = "\u2013"
 	_toggle.custom_minimum_size = Vector2(30, 0)
+	UiStyle.style_tab(_toggle)
 	_toggle.pressed.connect(func() -> void: set_collapsed(not _collapsed))
 	head.add_child(_toggle)
 
@@ -92,10 +120,14 @@ func _init() -> void:
 	_input.max_length = MAX_LEN
 	_input.placeholder_text = "Say something nearby\u2026"
 	_input.add_theme_font_size_override("font_size", 14)
+	_input.context_menu_enabled = false   # no right-click menu over the world
 	_input.text_submitted.connect(func(_t: String) -> void:
 		send()
-		_input.release_focus()   # Enter sends and returns to the world
+		end_typing()   # Enter sends and returns to the world
 	)
+	_input.focus_entered.connect(_set_active.bind(true))
+	_input.gui_input.connect(_leave_on_cancel)
+	_input.focus_exited.connect(func() -> void: _refresh_active.call_deferred())
 	_body.add_child(_input)
 
 	_friend_box = VBoxContainer.new()
@@ -123,6 +155,9 @@ func _init() -> void:
 	_friend_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_friend_input.add_theme_font_size_override("font_size", 14)
 	_friend_input.text_submitted.connect(func(_t: String) -> void: request_add())
+	_friend_input.focus_entered.connect(_set_active.bind(true))
+	_friend_input.gui_input.connect(_leave_on_cancel)
+	_friend_input.focus_exited.connect(func() -> void: _refresh_active.call_deferred())
 	add_row.add_child(_friend_input)
 	var add := Button.new()
 	add.name = "AddFriend"
@@ -184,6 +219,7 @@ func _append_line(ch: String, msg: Dictionary) -> void:
 	var who := Label.new()
 	who.text = str(msg.from) + ":"
 	who.add_theme_font_size_override("font_size", 14)
+	_outline(who)
 	var is_friend := str(msg.from) in friends
 	who.add_theme_color_override("font_color", GOLD if msg.own else (FRIEND if is_friend else (WORLD_TINT if ch == "global" else INK_DIM)))
 	row.add_child(who)
@@ -192,6 +228,7 @@ func _append_line(ch: String, msg: Dictionary) -> void:
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_theme_font_size_override("font_size", 14)
+	_outline(body)
 	row.add_child(body)
 	_list.add_child(row)
 	while _list.get_child_count() > MAX_LINES:
@@ -225,17 +262,29 @@ func _refresh_tabs() -> void:
 	for k: String in _tabs:
 		var n: int = _unread.get(k, 0)
 		(_tabs[k] as Button).text = TITLES[k] + (" (%d)" % n if n > 0 else "")
+	var total := total_unread()
+	_pill.text = "\u25b8 Chat" + ("  %d new" % total if total > 0 else "")
+	_pill.add_theme_color_override("font_color", GOLD if total > 0 else INK_DIM)
+	_pill.tooltip_text = "Show chat (Enter to type)" + ("\n%d unread: %d Local, %d World" % [total, unread("local"), unread("global")] if total > 0 else "")
 
 
+## Folding leaves one small button with the unread count, so the chat costs
+## almost no screen and one click (or Enter) brings it back. A draft in the
+## message field is kept.
 func set_collapsed(on: bool) -> void:
 	if on == _collapsed:
 		return
 	_collapsed = on
 	_toggle.text = "+" if on else "\u2013"
 	_toggle.tooltip_text = "Show chat" if on else "Hide chat"
-	if on and _input.has_focus():
-		_input.release_focus()
+	if on and is_typing():
+		end_typing()
+	_head.visible = not on
+	_pill.visible = on
+	custom_minimum_size.x = 0.0 if on else WIDTH
 	show_tab(channel)
+	if on:
+		reset_size.call_deferred()
 	collapsed_changed.emit(on)
 
 
@@ -247,18 +296,50 @@ func unread(ch: String) -> int:
 	return int(_unread.get(ch, 0))
 
 
+func total_unread() -> int:
+	return unread("local") + unread("global")
+
+
 ## True while a text field has keyboard focus, so movement keys must not move.
 func is_typing() -> bool:
 	return _input.has_focus() or _friend_input.has_focus()
 
 
-## Focuses the message field (Enter opens chat).
+## Focuses the message field (Enter opens chat), remembering what had focus
+## so end_typing() can hand it back.
 func focus_input() -> void:
 	if _collapsed:
 		set_collapsed(false)
 	if not channel in CHANNELS:
 		show_tab("local")
+	var before := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	if before != _input and before != _friend_input:
+		_focus_before = before
 	_input.grab_focus()
+
+
+## Leaves the text field: focus returns to what had it before typing (a tab
+## or journal row) if it is still shown, otherwise to the world.
+func end_typing() -> void:
+	var back := _focus_before
+	_focus_before = null
+	if back != null and is_instance_valid(back) and back.is_visible_in_tree() and back.focus_mode != Control.FOCUS_NONE:
+		back.grab_focus()
+	elif is_inside_tree():
+		var owner_now := get_viewport().gui_get_focus_owner()
+		if owner_now == _input or owner_now == _friend_input:
+			owner_now.release_focus()
+
+
+func _set_active(on: bool) -> void:
+	if on == _active:
+		return
+	_active = on
+	add_theme_stylebox_override("panel", _active_box if on else _quiet_box)
+
+
+func is_quiet() -> bool:
+	return not _active
 
 
 # --- Friends -----------------------------------------------------------------
@@ -313,3 +394,23 @@ func _refresh_friends() -> void:
 		rm.pressed.connect(func() -> void: friend_remove_requested.emit(n))
 		row.add_child(rm)
 		_friend_list.add_child(row)
+
+
+## A dark outline keeps lines readable over bright terrain while the chat is quiet.
+func _outline(l: Label) -> void:
+	l.add_theme_color_override("font_outline_color", Color(0.05, 0.035, 0.02, 0.85))
+	l.add_theme_constant_override("outline_size", 4)
+
+
+## Firm while typing or under the pointer, quiet otherwise.
+func _refresh_active() -> void:
+	if not is_inside_tree():
+		return
+	_set_active(is_typing() or get_global_rect().has_point(get_global_mouse_position()))
+
+
+## Esc in a text field leaves it (the field would otherwise keep the key).
+func _leave_on_cancel(e: InputEvent) -> void:
+	if e.is_action_pressed("ui_cancel"):
+		end_typing()
+		accept_event()
