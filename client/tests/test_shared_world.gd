@@ -212,4 +212,9 @@ func test_veilfin_view_follows_rhythm() -> void:
 	t.check(v.fin_rate() > slow * 2.0, "a rush beats faster than a swell")
 	var fins: Array = v._wings.map(func(w: Node3D) -> float: return w.rotation.z)
 	t.check(absf(fins[0] + fins[3]) < 0.001, "fins mirror each other")
+	var tip_lift := 0.0
+	for i in 40:
+		v._process(0.05)
+		tip_lift = maxf(tip_lift, absf(v._wings[0].rotation.z + v._wings[1].rotation.z + v._wings[2].rotation.z))
+	t.check(tip_lift < 0.7, "fin tips lift gently, never folding upright (%.2f rad)" % tip_lift)
 	v.free()

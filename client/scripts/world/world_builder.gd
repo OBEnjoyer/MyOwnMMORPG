@@ -475,7 +475,7 @@ func _build_ridge() -> void:
 	# Star mosaic: a flush stone disc with pale glowing inlay.
 	var m := Vector3(STARWELL_MOSAIC.x, 0.006, STARWELL_MOSAIC.y)
 	b.cylinder(0.95, 0.95, 0.012, m, mats.masonry, Vector3.ZERO, 28)
-	var glow := Pbr.plain(Color(0.72, 0.86, 1.0), 0.3, 0.0, 1.4)
+	var glow := Pbr.plain(Color(0.5, 0.62, 0.78), 0.35, 0.0, 0.45)   # soft by day, still traced at night
 	for i in 8:
 		var a := i * 45.0
 		var ray := 0.85 if i % 2 == 0 else 0.5

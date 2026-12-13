@@ -284,7 +284,7 @@ func _quarry(spent: bool, kind: String) -> ArrayMesh:
 		amber.roughness = 0.18
 		amber.emission_enabled = true
 		amber.emission = Color("ff9a2e")
-		amber.emission_energy_multiplier = 0.25 if spent else 0.7
+		amber.emission_energy_multiplier = 0.4 if spent else 1.1   # reads in full sun
 		amber.rim_enabled = true
 		amber.rim = 0.4
 		_extra.generate_normals()
@@ -296,14 +296,22 @@ func _quarry(spent: bool, kind: String) -> ArrayMesh:
 ## Sunstone: amber hexagonal crystals breaking out of the warm rock, or a
 ## few broken shards among the rubble once the seam is worked out.
 func _sun_crystals(spent: bool) -> void:
-	var count := 3 if spent else 8
-	for i in count:
-		var out := _radial(i * GOLDEN_ANGLE + 0.3)
-		var lean := _rng.randf_range(0.3, 0.6)
-		var axis := (out * lean + Vector3.UP).normalized()
-		var root := out * _rng.randf_range(0.08, 0.26) + Vector3.UP * (0.12 if spent else _rng.randf_range(0.3, 0.62))
-		var length := _rng.randf_range(0.08, 0.14) if spent else _rng.randf_range(0.14, 0.28)
-		_prism(root, axis, _rng.randf_range(0.035, 0.06) * (0.7 if spent else 1.0), length)
+	if spent:
+		for i in 3:
+			var out := _radial(i * 2.2 + 0.4)
+			_prism(out * 0.26 + Vector3.UP * 0.02, (out * 0.9 + Vector3.UP).normalized(), 0.03, _rng.randf_range(0.07, 0.11))
+		return
+	# Two clusters radiate from the heart of the main boulder and break
+	# through its surface, so most of each crystal stands clear of the rock.
+	var heart := Vector3(0, 0.35, 0)
+	for cluster in 2:
+		var facing := cluster * PI + _rng.randf_range(-0.4, 0.4)
+		for i in 5:
+			var out := _radial(facing + (i - 2) * 0.32)
+			var lean := _rng.randf_range(0.3, 0.6)
+			var axis := (out * lean + Vector3.UP * _rng.randf_range(0.8, 1.2)).normalized()
+			var length := _rng.randf_range(0.2, 0.32) * (1.0 if i != 2 else 1.2)
+			_prism(heart + axis * 0.38, axis, _rng.randf_range(0.04, 0.06), length)
 
 
 ## A hexagonal crystal with a six-faced point. Unindexed for crisp facets.
