@@ -210,8 +210,81 @@ func _camera_check(yaw: float, pitch: float, distance: float, tag: String) -> vo
 	await _shot(tag)
 
 
+func _ensemble(state: WorldState) -> void:
+	root.size = Vector2i(1024, 600)
+	scene.rig._yaw_goal = 37.0
+	scene.rig._pitch_goal = 39.0
+	scene.rig._dist_goal = 4.95
+	await create_timer(1.4).timeout
+	var panel = scene.combat
+	if not _at(Vector2i(40, 23)):
+		_fail("ensemble entry")
+		return
+	var original: Dictionary = state.xp.duplicate()
+	_key(KEY_M)
+	await _wait(func(): return panel.visible and panel.hunts.has("weaver"), "guide")
+	await create_timer(0.3).timeout
+	_click(panel.hunts.weaver)
+	await _wait(func(): return state.monsters.weaver.phase == "duel", "ensemble duel")
+	# Two ordinary Sparks, two Wards and then the late window in beat three.
+	for i in 2:
+		await _wait(func(): return not panel.buttons.spark.disabled, "ready")
+		_click(panel.buttons.spark)
+		await _wait(func(): return state.monsters.weaver.get("rain_notes", 0) == i + 1, "notes")
+	for i in 2:
+		await _wait(func(): return not panel.buttons.ward.disabled, "ward opportunity")
+		_click(panel.buttons.ward)
+		await _wait(func(): return state.monsters.weaver.get("ward_chain", 0) == i + 1, "chain")
+	await _wait(func(): return state.monsters.weaver.pulse_in == 2, "mantle window")
+	await process_frame
+	await process_frame
+	var box: Rect2 = panel.get_global_rect()
+	for other: String in ["Identity", "RightColumn"]:
+		if box.intersects(scene.hud._root.get_node(other).get_global_rect()):
+			_fail("covers " + other)
+			return
+	var cues: Label = panel._timing
+	if not root.get_visible_rect().encloses(box) or cues.get_visible_line_count() != cues.get_line_count():
+		_fail("hidden cues")
+		return
+	for cue: String in ["Aftertone", "Ward", "Chain 2/3", "Next Spark +6", "Late ward mends 2", "Spark charged", "Guard ready"]:
+		if not cues.text.contains(cue):
+			_fail("missing " + cue + " from " + cues.text)
+			return
+	await _shot("ensemble")
+	_click(panel.buttons.ward)
+	await _wait(func(): return state.monsters.weaver.get("ward_chain", 0) == 3, "late Ward")
+	await _wait(func(): return not panel.buttons.spark.disabled, "release")
+	if not panel.buttons.quick.text.contains("+6") or not panel.buttons.spark.text.contains("+6"):
+		_fail("two counters")
+		return
+	var hp: int = state.monsters.weaver.hp
+	var damage := 11
+	for skill: Dictionary in state.skills:
+		if skill.id == "magic":
+			damage += mini(4, int(skill.level) >> 1)
+	_click(panel.buttons.spark)
+	await _wait(func(): return state.monsters.weaver.hp < hp, "charged Spark")
+	var m: Dictionary = state.monsters.weaver
+	if m.get("charged", false) or m.get("rain_notes", 0) != 0 or m.get("ward_chain", 0) != 3 or m.hp != hp - damage:
+		_fail("overlapping bonuses")
+		return
+	await _shot("ensemble-cast")
+	_key(KEY_ESCAPE)
+	await _wait(func(): return state.monsters.weaver.phase == "ready", "retreat")
+	if state.xp != original or not _write_shots():
+		_fail("reward on retreat")
+		return
+	scene.queue_free()
+	await create_timer(0.25).timeout
+	print("PASS combined bonuses in a small window")
+	quit(0)
+
+
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
+	var ensemble := args.has("--ensemble")
+	args.erase("--ensemble")
 	chord = args.has("--chord")
 	args.erase("--chord")
 	var cfg := ClientConfig.from_args(args)
@@ -230,6 +303,9 @@ func _initialize() -> void:
 	await _wait(func(): return state.has_state and scene.characters.has("Fern"), "join")
 	scene.net.server_error.connect(func(code: String, message: String) -> void:
 		_fail("command rejected at tick %d (%s) %s" % [state.tick, code, message]))
+	if ensemble:
+		await _ensemble(state)
+		return
 	if not _at(Vector2i(32, 23)) or state.region() != "lowmere" or not state.map.get("hollow_gate", {}).get("open", false) or not state.monsters.has("weaver"):
 		_fail("missing earned entry")
 		return

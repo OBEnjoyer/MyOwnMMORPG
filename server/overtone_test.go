@@ -20,7 +20,7 @@ func earnChordSupplies(t *testing.T, w *game.World) {
 		t.Fatal(err)
 	}
 	defer w.Leave(k)
-	now := time.Now().Add(-6 * time.Minute)
+	now := time.Now().Add(-18 * time.Minute)
 	for _, cmd := range []game.Command{
 		{Type: "gather", ID: "t1"}, {Type: "gather", ID: "r1"}, {Type: "craft", ID: "inlay"}, {Type: "craft", ID: "plate"},
 		{Type: "move", Tile: game.Tile{X: 32, Y: 23}},

@@ -461,6 +461,19 @@ in the final half second before a pulse. Press **3** during that window.
 Fern [recovered from 8 to 10 HP](docs/screenshots/bellwater-mend.png)
 when the Mireback hit. An earlier Ward still blocks damage.
 
+### Combining bonuses in the Hollow
+
+With Rainchord, a Dusk circlet, a Bracken guard and a Chime mantle
+equipped, cast Spark twice. Ward the first two pulses. Wait until
+the **Late ward mends 2** cue on the third, then press **3**.
+
+![Two notes, two Wards and an incoming pulse in a 1024 by 600 window](docs/screenshots/bellwater-ensemble.png)
+
+*Fern has two Rainchord notes and a charged circlet. A third Ward
+readies Quick too. [Casting Spark](docs/screenshots/bellwater-ensemble-cast.png)
+spends the notes and circlet charge. The Cairnweaver drops from 50 to
+38 HP and Quick keeps its +6 bonus for the next move.*
+
 ### Workshop and shared goals
 
 ![Village activities showing badge ingredients and skill XP](docs/screenshots/bellwater-workshop.png)
@@ -652,7 +665,7 @@ and a trade from a fresh character, run the extended checks.
 
 ```powershell
 $env:BELLWATER_FULL_TRADES = '1'
-go test ./server -run 'TestClientLoop/(workshop|events|market|gear|ridgegear|mantle|rainstaff|idle|outfit)' -count=1 -timeout 12m -v
+go test ./server -run 'TestClientLoop/(workshop|events|market|gear|ridgegear|mantle|rainstaff|ensemble|idle|outfit)' -count=1 -timeout 12m -v
 Remove-Item Env:BELLWATER_FULL_TRADES
 ```
 
@@ -667,6 +680,8 @@ The [camera test](tools/tests/orbit_loop.gd) saves `-orbit-wall.png`,
 and `-orbit-mine.png` for inspection.
 The guide adds `-guide-trader.png` and `-guide-gear.png`.
 The strongbox check saves `-strongbox.png`, `-bank.png` and `-stored.png`.
+The combined gear check saves `-ensemble.png` and `-ensemble-cast.png`
+at 1024×600. Its [setup](server/ensemble_test.go) earns all four pieces.
 The Rainchord check adds `-rain-shop.png`, `-rain-staff.png`,
 `-rain-walk.png`, `-rain-notes.png` and `-rain-win.png`.
 The [idle check](tools/tests/idle_loop.gd) saves `-idle-trader.png`,

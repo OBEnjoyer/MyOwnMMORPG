@@ -19,7 +19,7 @@ func earnMantleSupplies(t *testing.T, w *game.World) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now().Add(-4 * time.Minute)
+	now := time.Now().Add(-16 * time.Minute)
 	if err := w.Order(k, game.Command{Type: "accept", ID: "overtone"}, now); err != nil {
 		t.Fatal(err)
 	}

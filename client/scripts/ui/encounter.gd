@@ -4,6 +4,8 @@ signal order(kind: String, id: String)
 
 const MOVES := ["quick", "power", "ward", "spark"]
 const HINTS := ["Fast contact • Attack", "Heavy blow • Strength", "Block the next pulse • Defence", "Cast an arc • Magic"]
+const GUIDE_WIDTH := 408.0
+const FIGHT_WIDTH := 520.0   # cues wrap inside this rather than widening the strip
 var rows := VBoxContainer.new()
 var buttons := {}
 var hunts := {}
@@ -20,7 +22,7 @@ var _tick := -1
 func _ready() -> void:
 	name = "FieldGuide"
 	grow_horizontal = GROW_DIRECTION_BOTH
-	custom_minimum_size.x = 408
+	custom_minimum_size.x = GUIDE_WIDTH
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color("132724f4")
 	bg.set_corner_radius_all(9)
@@ -117,6 +119,19 @@ static func rain_cue(m: Dictionary, hand: String) -> String:
 	return "Next Spark +6" if notes >= 2 else "Rain notes %d/2" % notes
 
 
+## Joins duel cues with bullets, starting a new line before a cue that would
+## run past width, so every cue stays whole and the strip keeps its width.
+static func pack_cues(cues: Array[String], font: Font, font_size: int, width: float) -> String:
+	const SEP := "    \u2022    "
+	var lines: Array[String] = []
+	for cue: String in cues:
+		if not lines.is_empty() and font.get_string_size(lines[-1] + SEP + cue, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= width:
+			lines[-1] += SEP + cue
+		else:
+			lines.append(cue)
+	return "\n".join(lines)
+
+
 ## Bonuses the server says your gear is holding (DEV-025), or "".
 static func gear_cue(m: Dictionary) -> String:
 	var parts: Array[String] = []
@@ -152,6 +167,7 @@ func refresh(state: WorldState) -> void:
 	if fighting or state.monsters.is_empty():
 		_guide = false
 	visible = fighting or _guide
+	custom_minimum_size.x = FIGHT_WIDTH if fighting else GUIDE_WIDTH
 	if not visible:
 		return
 	for c: Control in [_health, _pulse, _actions]:
@@ -165,29 +181,22 @@ func refresh(state: WorldState) -> void:
 		_pulse.max_value = m.pulse_steps
 		_pulse.value = m.pulse_steps - m.pulse_in
 		var warning: bool = m.pulse_in > 0 and m.pulse_in <= m.guard_steps
-		var cue := "Pulse in %d" % m.pulse_in
+		var pulse := "Pulse in %d" % m.pulse_in
 		if m.guarding:
-			cue = "Ward raised"
+			pulse = "Ward raised"
 		elif warning:
-			cue = "Incoming pulse!   [3] Ward"
-		if m.recovery > 0:
-			cue += "    •    Recovery %d" % m.recovery
+			pulse = "Incoming pulse!   [3] Ward"
+		var cues: Array[String] = []
 		if m.has("rhythm"):
-			cue = rhythm_cue(m) + "    \u2022    " + cue
-		var chain := chain_cue(m)
-		if chain != "":
-			cue += "    \u2022    " + chain
+			cues.append(rhythm_cue(m))
+		cues.append(pulse)
+		if m.recovery > 0:
+			cues.append("Recovery %d" % m.recovery)
 		var worn: Dictionary = state.local_player().get("gear", {})
-		var rain := rain_cue(m, str(worn.get("hand", "")))
-		if rain != "":
-			cue += "    \u2022    " + rain
-		var mend := mantle_cue(m, str(worn.get("cape", "")))
-		if mend != "":
-			cue += "    \u2022    " + mend
-		var held := gear_cue(m)
-		if held != "":
-			cue += "    \u2022    " + held
-		_timing.text = cue
+		for extra: String in [chain_cue(m), rain_cue(m, str(worn.get("hand", ""))), mantle_cue(m, str(worn.get("cape", ""))), gear_cue(m)]:
+			if extra != "":
+				cues.append(extra)
+		_timing.text = pack_cues(cues, _timing.get_theme_font("font"), _timing.get_theme_font_size("font_size"), FIGHT_WIDTH - 24.0)
 		_timing.modulate = Color("ffae69") if warning and not m.guarding else Color("ddece3")
 		for key: String in buttons:
 			buttons[key].disabled = m.recovery > 0 or (key == "ward" and (not warning or m.guarding))

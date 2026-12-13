@@ -567,10 +567,14 @@ func test_chime_mantle_on_the_bench() -> void:
 	t.check(effect != null and effect.text == Hud.SHOP_EFFECTS.rain_staff, "the Rainchord staff row shows its effect")
 	t.check(hud.trader.find_child("buy_reed_staff", true, false).find_child("Effect", true, false) != null, "and so does the reed staff")
 	t.check(hud.trader.find_child("sell_chitin", true, false).find_child("Effect", true, false) == null, "loot rows stay one line")
+	for id: String in ["rain_staff", "reed_staff"]:
+		var line: Label = hud.trader.find_child("buy_" + id, true, false).find_child("Effect", true, false)
+		var need := line.get_theme_font("font").get_string_size(line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, line.get_theme_font_size("font_size")).x
+		t.check(need <= line.size.x + 0.5, "the %s effect is not cut off (%.0f of %.0f)" % [id, need, line.size.x])
 	t.check(Rect2(Vector2.ZERO, hud._root.size).encloses(hud.trader.get_global_rect()), "the counter still fits on screen")
 	hud.trader.hide()
 	hud.set_counts({"rain_staff": 1}, {})
-	t.check(hud._items_box.get_node("Item_rain_staff").tooltip_text.contains("third adds 6"), "the satchel names its effect")
+	t.check(hud._items_box.get_node("Item_rain_staff").tooltip_text.contains("+1, +1, +6"), "the satchel names its effect")
 	hud.free()
 
 

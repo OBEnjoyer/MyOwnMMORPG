@@ -593,6 +593,44 @@ func test_cairnweaver_rhythm_chain_and_loot() -> void:
 	t.eq([Hud.ITEM_NAMES.chitin, Hud.ITEM_NAMES.star_opal], ["Bellglass chitin", "Star opal"], "loot names")
 
 
+## Codex review of DEV-034: every cue at once (beat, warning, recovery,
+## chain, rain notes, late ward, charged spark) must stay readable on small
+## windows without running into the identity card or the minimap column.
+func test_crowded_duel_strip_fits_small_windows() -> void:
+	var Encounter := load("res://scripts/ui/encounter.gd")
+	var ws := WorldState.new()
+	ws.apply(_state(13, ',"monsters":[%s]' % (WEAVER % ["duel", 2, 12, "toll", ',"ward_chain":2,"rain_notes":2,"charged":true'])))
+	ws.monsters.weaver.recovery = 1
+	ws.you = "Fern"
+	ws.players = {"Fern": {"name": "Fern", "x": 40, "y": 23, "action": "idle", "monster_id": "weaver", "gear": {"hand": "rain_staff", "cape": "chime_mantle"}}}
+	for res: Vector2i in [Vector2i(1024, 600), Vector2i(1280, 720), Vector2i(1280, 1024), Vector2i(1600, 900), Vector2i(2560, 1080)]:
+		t.root.size = res
+		var hud := Hud.new()
+		t.root.add_child(hud)
+		var strip: Control = Encounter.new()
+		hud._root.add_child(strip)
+		await t.process_frame
+		strip.refresh(ws)
+		await t.process_frame
+		await t.process_frame
+		var text: String = strip._timing.text
+		for cue: String in ["Toll", "Ward", "Recovery 1", "Chain 2/3", "Next Spark +6", "Late ward mends 2", "Spark charged"]:
+			t.check(text.contains(cue), "%s is named at %s" % [cue, res])
+		t.check(strip._timing.get_visible_line_count() == strip._timing.get_line_count(), "every cue line shows at %s (%d of %d)" % [res, strip._timing.get_visible_line_count(), strip._timing.get_line_count()])
+		var box: Rect2 = strip.get_global_rect()
+		t.check(Rect2(Vector2.ZERO, hud._root.size).encloses(box), "the strip is on screen at %s (%s)" % [res, box])
+		for name: String in ["Identity", "RightColumn"]:
+			var other: Rect2 = (hud._root.get_node(name) as Control).get_global_rect()
+			t.check(not box.intersects(other), "the strip clears %s at %s (%s / %s)" % [name, res, box, other])
+		t.check(box.size.x <= 560.0, "the strip stays compact at %s (%.0f wide)" % [res, box.size.x])
+		var spark: Button = strip.buttons.spark
+		var need := spark.get_theme_font("font").get_string_size(spark.text, HORIZONTAL_ALIGNMENT_LEFT, -1, spark.get_theme_font_size("font_size")).x
+		t.check(spark.text == "4  Spark +6" and need <= spark.size.x, "Spark +6 is not cut off at %s" % res)
+		hud.free()
+		await t.process_frame
+	t.root.size = Vector2i(1600, 900)
+
+
 func test_cairnweaver_view() -> void:
 	var View := load("res://scripts/world/monster_view.gd")
 	var v: Node3D = View.new()

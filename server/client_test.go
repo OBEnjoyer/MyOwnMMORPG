@@ -93,6 +93,7 @@ func TestClientLoop(t *testing.T) {
 			"-mantle-pattern", "-mantle", "-mantle-low", "-late-ward", "-mend",
 			"-idle-stretch", "-idle-trader", "-idle-carry",
 			"-rain-shop", "-rain-staff", "-rain-walk", "-rain-notes", "-rain-win",
+			"-ensemble", "-ensemble-cast",
 		} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
@@ -266,6 +267,9 @@ func TestClientLoop(t *testing.T) {
 	})
 	t.Run("hollow", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnHollow), filepath.Join(testDir, "hollow_loop.gd"), "PASS Bellglass Hollow, three beats, counter, reconnect and return")
+	})
+	t.Run("ensemble", func(t *testing.T) {
+		scene(t, realtimeVillage(t, earnEnsemble), filepath.Join(testDir, "hollow_loop.gd"), "PASS combined bonuses in a small window", "--ensemble")
 	})
 	t.Run("chord", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnChordSupplies), filepath.Join(testDir, "hollow_loop.gd"), "PASS counter, fitting, one claim and restored ninth story", "--chord")

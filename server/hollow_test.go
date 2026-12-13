@@ -21,7 +21,7 @@ func earnHollow(t *testing.T, w *game.World) {
 		t.Fatal(err)
 	}
 	defer w.Leave(k)
-	now := time.Now().Add(-10 * time.Minute)
+	now := time.Now().Add(-21 * time.Minute)
 	for _, cmd := range []game.Command{
 		{Type: "accept", ID: "coldlight"},
 		{Type: "gather", ID: "t6"}, {Type: "forage", ID: "herbs4"}, {Type: "fish", ID: "pool4"}, {Type: "gather", ID: "r6"},

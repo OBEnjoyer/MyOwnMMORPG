@@ -15,7 +15,7 @@ progress and level-gated resource tiers. Larger regions and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
 The unsigned ZIP has no public release. The last two-client extraction
-check was reported at 7b682cd. The Windows export of 8576123 passed
+check was reported at 7b682cd. The Windows export of 1ce5c0f passed
 the [two-client runtime test](server/package_windows_test.go). The test
 ran the release binaries directly with temporary settings and a new
 loopback save. Fern finished the first quest and kept the same inventory,
@@ -26,7 +26,7 @@ The ordinary local build has no credential entry or public listener.
 
 The [offline copy command](README.md#copy-and-restore-a-local-village)
 can back up a stopped development village and restore it under a new
-filename. The Windows test used the 8576123 client export and format 25
+filename. The Windows test used the 1ce5c0f client export and format 25
 server to do both operations before rejoining the restored save.
 The server reported local mode, 19 skills, nine stories, a locked
 Kingfisher blue and matching progression across compact and full updates.
@@ -264,9 +264,11 @@ The staff stays equipped after logout. Unspent notes disappear.
   upgrade, rejection of a client price, a 54-mark purchase and an
   interrupted fight across restart in local and test account modes.
   Two Godot clients saw six Sparks reduce Mireback from 30 HP to zero.
-  Only Fern gained 25 Magic XP. The trader’s effect line can truncate
-  before the third bonus. The [guide](README.md#rainchord-staff) lists
-  the full sequence.
+  Only Fern gained 25 Magic XP. Both [shop descriptions](docs/screenshots/bellwater-rain-shop.png)
+  fit the counter. With [four effects](README.md#combining-bonuses-in-the-hollow)
+  active at 1024×600, the timing strip kept clear of the minimap and
+  identity panel. The charged Spark took 12 HP and left Quick ready
+  for a counter after recovery. Retreat gave no XP.
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
   passed with 84.1% server and 94.9% game coverage. `go vet ./...` and

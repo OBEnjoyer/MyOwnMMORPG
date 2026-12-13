@@ -108,6 +108,12 @@ two more to the next Spark after a successful Ward. The **Spark charged**
 cue stays up through Quick and Power. Warding again holds one charge.
 Changing equipment during a fight ends the encounter.
 
+[Combined cues](README.md#combining-bonuses-in-the-hollow) wrap between
+effects. With two notes, a charged circlet and a full chain, both Spark
+and Quick show **+6**. The Spark label covers only the Rainchord bonus.
+The circlet contributes another 2. Casting Spark leaves the Quick bonus
+in place until you use it or miss a Ward.
+
 Players normally start each fight with 12 HP. Fen boots raise this to 14.
 A Wake cape extends the Ward window from four to five ticks.
 The Chime mantle fits the same slot. It keeps the four-tick window.
