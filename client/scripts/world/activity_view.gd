@@ -120,35 +120,117 @@ func _build_pool() -> void:
 
 
 ## A spring-fed pond inside its own tile (the terrain dips there, see
-## WorldBuilder.height_at): still water, a rim of flat stones and reeds.
+## WorldBuilder.height_at): still water, a bank of rounded fieldstones half
+## sunk in the turf, wet pebbles at the waterline, reed clumps with bulrush
+## heads and a few lily pads. The bank keeps to its own tile (a stone may
+## overhang its edge by a few centimetres).
+const POND_RADIUS := 0.42
+
+static var _pebble_mesh: SphereMesh
+
+
 func _build_pond() -> void:
 	var water := MeshInstance3D.new()
 	water.name = "PondWater"
 	var disc := CylinderMesh.new()
-	disc.top_radius = 0.42
-	disc.bottom_radius = 0.42
+	disc.top_radius = POND_RADIUS
+	disc.bottom_radius = POND_RADIUS
 	disc.height = 0.01
-	disc.radial_segments = 28
+	disc.radial_segments = 48
 	water.mesh = disc
 	water.position.y = -0.07
 	water.material_override = Palette.water()
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
-	var b := LowPoly.new(hash(activity_id) + 7)
-	var r := b.rng()
-	for i in 11:
-		var a := i * TAU / 11.0 + r.randf_range(-0.1, 0.1)
-		var p := Vector3(cos(a), 0, sin(a)) * 0.43
-		b.add(LowPoly.ball(r.randf_range(0.05, 0.075), 6, 3), LowPoly.at(p + Vector3(0, 0.0, 0), Vector3(0, r.randf() * 180.0, 0), Vector3(1.4, 0.55, 1.0)), Color("8d8679").lerp(Color("a49c8c"), r.randf()), 0.0, 0.0)
-	for i in 7:
+	if _pebble_mesh == null:
+		_pebble_mesh = SphereMesh.new()
+		_pebble_mesh.radius = 1.0
+		_pebble_mesh.height = 2.0
+		_pebble_mesh.radial_segments = 16
+		_pebble_mesh.rings = 8
+	var b := Pbr.Batch.new()
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(activity_id) + 7
+	# Fieldstones: flattened, turned to follow the bank, a few mossy.
+	var rock := Pbr.material("rock", Color(0.94, 0.92, 0.87), 2.5)
+	var mossy := Pbr.material("rock", Color(0.7, 0.8, 0.6), 2.5)
+	var count := 13
+	for i in count:
+		var a := i * TAU / count + r.randf_range(-0.1, 0.1)
+		var out := Vector3(cos(a), 0.0, sin(a))
+		var size := r.randf_range(0.05, 0.08)
+		var radii := Vector3(size * r.randf_range(1.25, 1.6), size * r.randf_range(0.45, 0.65), size)
+		var frame := Basis(Vector3.UP, -a + PI * 0.5 + r.randf_range(-0.35, 0.35))
+		frame = Basis(out.cross(Vector3.UP).normalized(), r.randf_range(-0.22, 0.08)) * frame   # lean toward the water
+		var center := out * r.randf_range(0.42, 0.45) + Vector3(0.0, radii.y * 0.3 - 0.035, 0.0)
+		b.add(_pebble_mesh, Transform3D(frame.scaled_local(radii), center), mossy if r.randf() < 0.3 else rock)
+	# Wet pebbles just under the waterline.
+	var wet := Pbr.plain(Color("5f5a52"), 0.3)
+	for i in 14:
 		var a := r.randf() * TAU
-		var p := Vector3(cos(a), 0, sin(a)) * r.randf_range(0.36, 0.44)
-		var tall := r.randf_range(0.35, 0.6)
-		var dir := Vector3(r.randf_range(-0.08, 0.08), 1.0, r.randf_range(-0.08, 0.08)).normalized()
-		var side := dir.cross(Vector3.FORWARD).normalized() * 0.012
-		b.tri(p - side, p + side, p + dir * tall, Color("6f7f45"), Vector3.FORWARD)
-		b.tri(p + side, p - side, p + dir * tall, Color("5f6f3a"), Vector3.BACK)
-	Palette.mesh_instance(b.commit(), Palette.foliage(), self)
+		var s := r.randf_range(0.012, 0.022)
+		var p := Vector3(cos(a), 0.0, sin(a)) * r.randf_range(0.35, 0.41) + Vector3(0.0, -0.072, 0.0)
+		b.add(_pebble_mesh, Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled_local(Vector3(s * 1.3, s * 0.6, s)), p), wet)
+	# Reed clumps on one side of the pond, leaving the angler's side open.
+	var stem := Pbr.plain(Color("74834b"), 0.7)
+	var blade := Pbr.plain(Color("5d6e37"), 0.74)
+	var head := Pbr.plain(Color("5b3e25"), 0.92)
+	var side := r.randf() * TAU
+	for c in 3:
+		var a := side + (c - 1) * 0.75 + r.randf_range(-0.15, 0.15)
+		var base := Vector3(cos(a), 0.0, sin(a)) * r.randf_range(0.36, 0.41)
+		for k in r.randi_range(5, 7):
+			var foot := base + Vector3(r.randf_range(-0.04, 0.04), -0.06, r.randf_range(-0.04, 0.04))
+			var tall := r.randf_range(0.42, 0.74)
+			var tip := foot + Vector3(r.randf_range(-0.05, 0.05), tall, r.randf_range(-0.05, 0.05))
+			_stalk(b, foot, tip, 0.006, 0.002, stem)
+			if k % 3 == 0:   # a bulrush head below the tip
+				var dir := (tip - foot).normalized()
+				var at := foot + dir * tall * 0.8
+				b.add(_pebble_mesh, Transform3D(_along(dir).scaled_local(Vector3(0.011, 0.045, 0.011)), at), head)
+			else:   # a long blade arching away from the clump
+				var away := Vector3(foot.x - base.x, 0.0, foot.z - base.z)
+				if away.length() < 0.01:
+					away = Vector3(base.x, 0.0, base.z)
+				away = away.normalized()
+				var mid := foot + Vector3(0, tall * 0.45, 0) + away * 0.05
+				_stalk(b, foot, mid, 0.007, 0.004, blade)
+				_stalk(b, mid, mid + away * 0.09 + Vector3(0, tall * 0.2, 0), 0.004, 0.0008, blade)
+	# Lily pads of varied size and one pale flower, away from the reeds.
+	var pad := Pbr.plain(Color("3e6a33"), 0.4)
+	var pad_mesh := CylinderMesh.new()
+	pad_mesh.top_radius = 0.05
+	pad_mesh.bottom_radius = 0.05
+	pad_mesh.height = 0.004
+	pad_mesh.radial_segments = 18
+	for i in 3:
+		var a := side + PI + r.randf_range(-0.9, 0.9)
+		var p := Vector3(cos(a), 0.0, sin(a)) * r.randf_range(0.12, 0.27) + Vector3(0.0, -0.063, 0.0)
+		var s := r.randf_range(0.8, 1.2)
+		b.add(pad_mesh, Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled_local(Vector3(s, 1.0, s)), p), pad)
+		if i == 0:
+			b.add(_pebble_mesh, Transform3D(Basis().scaled_local(Vector3(0.018, 0.012, 0.018)), p + Vector3(0.0, 0.012, 0.0)), Pbr.plain(Color("f3eee4"), 0.5))
+	b.commit(self, "PondBank")
+
+
+## A tapered round stalk from one point to another.
+func _stalk(b: Pbr.Batch, from: Vector3, to: Vector3, r0: float, r1: float, mat: Material) -> void:
+	var d := to - from
+	if d.length() < 0.001:
+		return
+	var m := CylinderMesh.new()
+	m.bottom_radius = r0
+	m.top_radius = r1
+	m.height = d.length()
+	m.radial_segments = 6
+	m.rings = 1
+	b.add(m, Transform3D(_along(d.normalized()), (from + to) * 0.5), mat)
+
+
+## A basis whose local up points along dir.
+static func _along(dir: Vector3) -> Basis:
+	var side := dir.cross(Vector3.FORWARD if absf(dir.dot(Vector3.FORWARD)) < 0.95 else Vector3.RIGHT).normalized()
+	return Basis(side, dir, side.cross(dir).normalized())
 
 
 func _build_herbs() -> void:

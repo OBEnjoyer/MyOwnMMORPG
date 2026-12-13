@@ -90,8 +90,10 @@ connections and check registration, exclusive sign-in, failure responses,
 fresh characters, a completed quest, replay rejection, restart, separate
 salts, failed saves, corrupt identities and refusal across modes.
 
-The offline restore test closes the database, writes a backup in a
-temporary directory and opens a separate copy. Both accounts must
+The offline restore test closes the database, uses the
+[copy routine](../server/copy.go) to write a backup in a temporary
+directory and opens a separate copy. It verifies that the ordinary
+`-copy-save` command cannot copy an account world. Both accounts must
 authenticate again. It checks inventory, XP, position, a completed
 story, rejection of a second claim, and byte equality of the untouched
 original and backup. This tests restoration of the whole database.

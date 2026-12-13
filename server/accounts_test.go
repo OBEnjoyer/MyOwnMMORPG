@@ -125,7 +125,10 @@ func TestAccountProgressIsBoundAcrossRestart(t *testing.T) {
 	// stays closed until the restoration and replay checks have finished.
 	t.Run("offline restore", func(t *testing.T) {
 		backup := filepath.Join(t.TempDir(), "backup.db")
-		if err := os.WriteFile(backup, raw, 0600); err != nil {
+		if err := copyVillage(path, backup, false); err == nil {
+			t.Fatal("local copy command accepted an account village")
+		}
+		if err := copyVillage(path, backup, true); err != nil {
 			t.Fatal(err)
 		}
 		copyBytes, err := os.ReadFile(backup)
@@ -133,7 +136,7 @@ func TestAccountProgressIsBoundAcrossRestart(t *testing.T) {
 			t.Fatal("offline copy mismatch")
 		}
 		recovered := filepath.Join(t.TempDir(), "restored.db")
-		if err := os.WriteFile(recovered, copyBytes, 0600); err != nil {
+		if err := copyVillage(backup, recovered, true); err != nil {
 			t.Fatal(err)
 		}
 		if db, _, err := openVillage(recovered); err == nil {

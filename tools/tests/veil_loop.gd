@@ -164,9 +164,9 @@ func _initialize() -> void:
 	await process_frame
 	scene._request_move(Vector2i(29, 13))
 	await _wait(func(): return state.local_player().x == 29 and state.local_player().y == 13, "pond")
-	scene.rig._yaw_goal = 170.0
-	scene.rig._dist_goal = 6.0
-	scene.rig._pitch_goal = 32.0
+	scene.rig._yaw_goal = 208.0
+	scene.rig._dist_goal = 4.0
+	scene.rig._pitch_goal = 47.0
 	await create_timer(1.2).timeout
 	scene._request_activity(scene.activity_views.pool3)
 	await _wait(func(): return state.local_player().action == "gather", "cast")

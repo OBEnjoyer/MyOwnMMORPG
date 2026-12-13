@@ -47,12 +47,10 @@ func openStore(path string, accounts bool) (*store, *game.World, error) {
 	}
 	var saved game.Save
 	err = db.Update(func(tx *bolt.Tx) error {
-		// A local server, including older versions, must never see account saves.
-		if accounts && tx.Bucket(bucket) != nil ||
-			!accounts && (tx.Bucket(accountWorld) != nil || tx.Bucket(identities) != nil) {
-			return errors.New("incompatible village mode")
+		b, err := villageBucket(tx, accounts)
+		if err != nil {
+			return err
 		}
-		b := tx.Bucket(s.village)
 		if b == nil {
 			if !fresh {
 				return errors.New("missing village bucket")
@@ -69,38 +67,14 @@ func openStore(path string, accounts bool) (*store, *game.World, error) {
 			saved = game.NewSave()
 			return put(b, saved)
 		}
-		decoder := json.NewDecoder(bytes.NewReader(b.Get(key)))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&saved); err != nil {
+		upgrade, err := readVillage(tx, b, accounts, &saved)
+		if err != nil {
 			return err
 		}
-		if _, err := decoder.Token(); err != io.EOF {
-			return errors.New("unexpected content after village")
-		}
-		if accounts {
-			if err := validateIdentities(tx.Bucket(identities), saved); err != nil {
-				return err
-			}
-		}
-		if saved.Version >= 1 && saved.Version < game.SaveVersion {
-			// New counters, equipment and timers start at their zero values.
-			// Validate and upgrade the record in this transaction.
-			if saved.Version < 6 {
-				saved.Contributors = make(map[string]string)
-			}
-			if err := saved.MigrateOccupancy(); err != nil {
-				return err
-			}
-			if saved.Version < 8 {
-				saved.MonsterReadyAt = make(map[string]int64)
-			}
-			if saved.Version < 10 {
-				saved.Friends = make(map[string][]string)
-			}
-			saved.Version = game.SaveVersion
+		if upgrade {
 			return put(b, saved)
 		}
-		return saved.Validate()
+		return nil
 	})
 	if err != nil {
 		db.Close()
@@ -112,6 +86,53 @@ func openStore(path string, accounts bool) (*store, *game.World, error) {
 		return nil, nil, err
 	}
 	return s, w, nil
+}
+
+// Local servers and offline copies must never expose account worlds.
+func villageBucket(tx *bolt.Tx, accounts bool) (*bolt.Bucket, error) {
+	if accounts && tx.Bucket(bucket) != nil ||
+		!accounts && (tx.Bucket(accountWorld) != nil || tx.Bucket(identities) != nil) {
+		return nil, errors.New("incompatible village mode")
+	}
+	if accounts {
+		return tx.Bucket(accountWorld), nil
+	}
+	return tx.Bucket(bucket), nil
+}
+
+// Decode and validate the prospective upgrade in memory. Only a normal
+// startup commits it. Copying an older save must preserve its exact bytes.
+func readVillage(tx *bolt.Tx, b *bolt.Bucket, accounts bool, saved *game.Save) (upgrade bool, err error) {
+	decoder := json.NewDecoder(bytes.NewReader(b.Get(key)))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(saved); err != nil {
+		return false, err
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return false, errors.New("unexpected content after village")
+	}
+	if accounts {
+		if err := validateIdentities(tx.Bucket(identities), *saved); err != nil {
+			return false, err
+		}
+	}
+	if saved.Version >= 1 && saved.Version < game.SaveVersion {
+		if saved.Version < 6 {
+			saved.Contributors = make(map[string]string)
+		}
+		if err := saved.MigrateOccupancy(); err != nil {
+			return false, err
+		}
+		if saved.Version < 8 {
+			saved.MonsterReadyAt = make(map[string]int64)
+		}
+		if saved.Version < 10 {
+			saved.Friends = make(map[string][]string)
+		}
+		saved.Version = game.SaveVersion
+		upgrade = true
+	}
+	return upgrade, saved.Validate()
 }
 
 func put(b *bolt.Bucket, s game.Save) error {

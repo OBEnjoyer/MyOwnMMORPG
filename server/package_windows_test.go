@@ -38,11 +38,11 @@ func TestWindowsPackage(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", dir)
 	ctx, cancel := context.WithTimeout(t.Context(), 70*time.Second)
 	defer cancel()
-	startVillage := func() (string, func()) {
+	startVillage := func(dbName string) (string, func()) {
 		t.Helper()
 		run, stop := context.WithCancel(ctx)
 		t.Cleanup(stop)
-		cmd := exec.CommandContext(run, filepath.Join(folder, "Village.exe"), "-port", "0", "-save", filepath.Join(dir, "fresh.db"))
+		cmd := exec.CommandContext(run, filepath.Join(folder, "Village.exe"), "-port", "0", "-save", filepath.Join(dir, dbName))
 		cmd.Dir = dir
 		log, err := cmd.StderrPipe()
 		if err != nil {
@@ -108,7 +108,7 @@ func TestWindowsPackage(t *testing.T) {
 			return r
 		}
 	}
-	url, stop := startVillage()
+	url, stop := startVillage("fresh.db")
 	// The first client stays connected while the other finishes a quest.
 	pip := play(url, "Pip", "witness", "23", "move:9:9")
 	fern := play(url, "Fern", "gather", "18", "accept:frame,wait:1,gather:t1,wait:6,gather:r1,wait:8,complete:frame")
@@ -120,7 +120,15 @@ func TestWindowsPackage(t *testing.T) {
 		t.Fatal("check independent progress", f, p)
 	}
 	stop()
-	url, _ = startVillage()
+	// The shipping command uses the same copy path for backup and recovery.
+	for _, pair := range [][2]string{{"fresh.db", "backup.db"}, {"backup.db", "restored.db"}} {
+		cmd := exec.CommandContext(ctx, filepath.Join(folder, "Village.exe"), "-save", pair[0], "-copy-save", pair[1])
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "Verified local village copy") {
+			t.Fatal("offline copy", err, string(out))
+		}
+	}
+	url, _ = startVillage("restored.db")
 	back := play(url, "Fern", "resume", "5", "accept:frame,wait:1,complete:frame")()
 	if back.Inventory != f.Inventory || back.XP != f.XP || back.Position != f.Position {
 		t.Fatal("unexpected changes after restart and attempted replay", back)
@@ -130,5 +138,5 @@ func TestWindowsPackage(t *testing.T) {
 	if s := check.hello("Fern"); len(s.Quests) == 0 || s.Quests[0].Status != "complete" || s.XP != f.XP {
 		t.Fatal("first quest must stay complete")
 	}
-	t.Log("Two packaged players, movement, harvests, first quest, restart and replay refusal passed")
+	t.Log("Two packaged players, movement, harvests, first quest, offline restore and replay refusal passed")
 }

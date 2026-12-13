@@ -15,14 +15,22 @@ progress and level-gated resource tiers. Larger regions and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
 The unsigned ZIP has no public release. The last two-client extraction
-check was reported at 7b682cd. A fresh Windows export of ea84253 passed
+check was reported at 7b682cd. The Windows release passed
 the [two-client runtime test](server/package_windows_test.go). The test
 ran the release binaries directly with temporary settings and a new
 loopback save. Fern finished the first quest and kept the same inventory,
 position and 20 Woodcutting, 20 Mining and 10 Crafting XP after a server
-restart and attempted replay. Pip moved independently and received no
+restore and attempted replay. Pip moved independently and received no
 rewards. The ZIP and launcher have yet to be retested at this revision.
 The ordinary local build has no credential entry or public listener.
+
+The [offline copy command](README.md#copy-and-restore-a-local-village)
+can back up a stopped development village and restore it under a new
+filename. The Windows test used a 9200f95 client export and the updated
+server to do both operations before rejoining the restored save.
+The [copy tests](server/copy_test.go) cover a live database lock, a
+partial write, a destination collision, mode mismatch, migration and
+independent play after restoring a character with two unlocked colours.
 
 DEV-007 adds an [isolated account pilot](docs/account-pilot.md). The
 playtest reports local mode and Bellwater 1. Only the WSS test harness
@@ -162,7 +170,7 @@ confirm the latest offers. Invite a player by clicking their tile.
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 83.7% server and 93.8% game coverage. `go vet ./...` and
+  passed with 81.9% server and 93.8% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
@@ -352,6 +360,11 @@ confirm the latest offers. Invite a player by clicking their tile.
   passed both checks. The cause remains unconfirmed.
 - Race detection remains outstanding because the current toolchain has
   cgo disabled and no C compiler on PATH. Keep the prototype on loopback.
+- The [dace pool](docs/screenshots/bellwater-dace.png) has fieldstones,
+  bulrushes and lily pads. The running client caught another dace after
+  finishing the fifth story and earned 45 Fishing XP without another
+  quest reward. The pool still occupies one tile. The camera check uses
+  a closer view with the water above the action bar.
 
 ## Next integration
 

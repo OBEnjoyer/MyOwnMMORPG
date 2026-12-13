@@ -255,7 +255,22 @@ func serve(ctx context.Context, port int, path string) error {
 func main() {
 	port := flag.Int("port", 8787, "loopback TCP port")
 	save := flag.String("save", "data/bellwater.db", "local village save")
+	var destination string
+	flag.Func("copy-save", "copy the stopped local village to a new file and exit", func(path string) error {
+		if path == "" || destination != "" {
+			return errors.New("specify one new destination")
+		}
+		destination = path
+		return nil
+	})
 	flag.Parse()
+	if destination != "" {
+		if err := copyVillage(*save, destination, false); err != nil {
+			log.Fatal(err)
+		}
+		log.Print("Verified local village copy. The original is unchanged.")
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if err := serve(ctx, *port, *save); err != nil {

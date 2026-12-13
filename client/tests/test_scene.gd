@@ -634,6 +634,14 @@ func test_bracken_rise_in_the_scene() -> void:
 	t.check(not main.world._gate_open and main.state.blocked_tiles().has(Grid.GATE), "locked gate drawn closed and blocks the preview")
 	t.eq(main.node_views["t5"].position, Grid.tile_to_world(Vector2i(24, 4)), "rowan tree stands on its tile")
 	t.check(main.activity_views["pool3"].has_own_pond() and main.activity_views["pool3"].get_node_or_null("PondWater") != null, "the dace pool has its own pond")
+	var parts: Array = main.activity_views["pool3"].get_children().filter(func(c: Node) -> bool: return c is MeshInstance3D and c.name.begins_with("PondBank"))
+	t.check(parts.size() >= 6, "a bank of fieldstones, pebbles, reeds, bulrushes and pads (%d materials)" % parts.size())
+	if not parts.is_empty():
+		var box: AABB = parts[0].get_aabb()
+		for p: MeshInstance3D in parts:
+			box = box.merge(p.get_aabb())
+		t.check(maxf(absf(box.position.x), absf(box.end.x)) < 0.56 and maxf(absf(box.position.z), absf(box.end.z)) < 0.56, "the bank stays on its tile (%s)" % box)
+		t.check(box.end.y > 0.35 and box.end.y < 0.8, "reeds stand knee high (%.2f m)" % box.end.y)
 	t.check(not main.activity_views["herbs3"].has_own_pond(), "heather is a meadow patch")
 	t.eq(main.state.scenery.size(), 30, "29 permanent solids plus the locked gate")
 	s.tick = 4

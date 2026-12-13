@@ -160,9 +160,12 @@ damage, timing and the odds of moon glass and heartwood.*
 
 ### A Thread of Night
 
-After opening Starwell, accept the fifth story in **J**. Catch a dace
-in the [hill pond](docs/screenshots/bellwater-dace.png) and gather hill
-heather south of the road. Train Fishing and Foraging to level 3 first.
+After opening Starwell, accept the fifth story in **J**. Train Fishing
+and Foraging to level 3. Gather hill heather south of the road and
+catch a dace in the small, stone-lined pool at (30,13).
+
+![Fern fishing between the reeds and lily pads on Bracken Rise](docs/screenshots/bellwater-dace.png)
+
 Return through the gate and select **Veilfin** in **M**.
 At [night](docs/screenshots/bellwater-starlight.png), look for a trail
 of blue lights across its fins just above the star mosaic.
@@ -372,9 +375,31 @@ interface organization. Bellwater uses its own world, stories and layout.
 
 Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
 origins. Names are local slots without passwords. Keep the prototype on
-loopback. Stop the server with Ctrl+C. Back up `data/bellwater.db` while
-the server is stopped before changing versions. Older formats 1–14 upgrade
-on open. To run a separate village use `go run ./server -port 8791 -save data/second.db`.
+loopback. Stop the server with Ctrl+C. Save formats 1–17 upgrade to 18
+when you start the village. Back up the previous version first.
+
+### Copy and restore a local village
+
+With the server stopped, copy your local save to a new file in an
+existing private folder outside the checkout. Use a new filename each
+time. This example uses your home folder in PowerShell.
+
+```powershell
+go run ./server -save data/bellwater.db -copy-save "$HOME/Bellwater-before-upgrade.db"
+```
+
+To restore, make a **separate working copy** and launch that village.
+Keep the backup untouched. Each command must succeed before continuing.
+
+```powershell
+go run ./server -save "$HOME/Bellwater-before-upgrade.db" -copy-save data/restored.db
+if ($LASTEXITCODE -eq 0) { go run ./server -save data/restored.db }
+```
+
+The [copy command](server/copy.go) checks the database and the copied
+bytes. It refuses a running server, account databases and existing
+destinations. The destination filesystem must support hard links.
+Only use trusted local saves. Copies contain the whole village.
 
 ## Art and verification
 
@@ -458,7 +483,7 @@ try {
 
 This [headless test](server/package_windows_test.go) runs two release
 clients and a village with temporary settings and a fresh save. It checks
-movement, harvesting, quest XP and recovery after a restart. Test the
+movement, harvesting, quest XP and recovery from an offline copy. Test the
 launcher and graphics separately using the [play guide](docs/windows.md).
 
 [Status](CURRENT_STATUS.md) · [Roadmap](DEVELOPMENT_ROADMAP.md) ·

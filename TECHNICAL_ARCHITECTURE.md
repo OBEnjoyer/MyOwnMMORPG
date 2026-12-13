@@ -209,6 +209,20 @@ default, including time spent offline. Disconnecting clears pending actions. A f
 cancels plans and keeps the prior in-memory positions, cooldowns and rewards.
 Unsupported versions, empty files and invalid slot values fail startup.
 
+### Offline copies
+
+The [local copy command](server/copy.go) exits before creating a listener.
+It takes a read-only bbolt lock and checks the database, mode and village
+record. Migration runs in memory only. The command reads the locked file
+into a new temporary file in the destination directory, flushes it and
+compares SHA-256 digests. Only then does it link the completed copy to a
+new filename and remove the temporary name. The source remains independent.
+The [tests](server/copy_test.go) cover a short write, a name collision,
+a running server, an older version, recovery and further play.
+
+The account pilot uses the same internal copy routine in isolated tests.
+The local command refuses that mode. Copies are unencrypted and private.
+
 The listener accepts up to 16 local sockets. Hello has a five-second deadline.
 Gameplay has a 1,024-byte input limit per message, a 20-command
 one-second window and eight queued outgoing messages. A slow reader is
