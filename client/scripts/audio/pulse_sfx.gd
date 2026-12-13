@@ -6,7 +6,7 @@ extends Node
 const RATE := 12000
 const FRAMES := 2400
 const BLOCK := 400
-# Proposed DEV-040 contract. No counting pattern on any other creature.
+# DEV-040 millrace countdown. No counting pattern on any other creature.
 const PADDLE_SPANS := {"knock3": 12, "knock2": 9, "knock1": 6}
 const COLORS := {
 	"reed": {"": 1.0},
@@ -181,11 +181,14 @@ func _advance(frames: int) -> void:
 				var ring := TAU * 338.0 * t
 				sample = 0.45 * sin(ring) + 0.23 * sin(ring * 2.36) + 0.12 * sin(ring * 3.11)
 			"racehob":
-				# Broad wet slap, hollow paddle ring, then falling spray.
-				attack = 0.005
-				var paddle := sin(TAU * 234.0 * t) + 0.48 * sin(TAU * 527.0 * t)
-				var wet := smoothstep(0.017, 0.045, t) * exp(-18.0 * t)
-				sample = 0.62 * paddle * exp(-29.0 * t) + 0.32 * n * exp(-96.0 * t) + 0.8 * _air * wet
+				# The paddle starts moving on the snapshot and bottoms out
+				# around 54 ms later. A soft swish leads into the wet slap.
+				var hit := maxf(0.0, t - 0.050)
+				var paddle := sin(TAU * 234.0 * hit) + 0.48 * sin(TAU * 527.0 * hit)
+				var swish := 0.14 * _air * smoothstep(0.0, 0.05, t) * exp(-76.0 * hit)
+				var wet := smoothstep(0.017, 0.045, hit) * exp(-18.0 * hit)
+				var slap := 0.62 * paddle * exp(-29.0 * hit) + 0.32 * n * exp(-96.0 * hit)
+				sample = swish + smoothstep(0.0, 0.005, hit) * slap + 0.8 * _air * wet
 		var gate := smoothstep(0.0, attack, t) * smoothstep(0.0, 0.12, (FRAMES - 1 - i) / float(RATE))
 		_pcm.encode_s16(2 * i, int(sample * gate * 24500.0))
 	_cursor = end
