@@ -59,7 +59,32 @@ func test_scenery_keeps_roads_and_tiles_clear() -> void:
 	t.check(WorldBuilder.map_texture != null, "minimap painted")
 	t.check(world.atmosphere != null and world.sun == world.atmosphere.sun, "world sky and sun come from Atmosphere")
 	t.check(world.atmosphere.lamp_lights.size() == world.lamps.size() and world.lamps.size() >= 6, "every street lamp has a night light")
+	_check_occlusion(world)
 	world.free()
+
+
+func _check_occlusion(world: WorldBuilder) -> void:
+	var occ := world.occlusion
+	t.check(occ.entries.size() >= 9, "houses and bell tower register for occlusion (%d)" % occ.entries.size())
+	for e in occ.entries:
+		t.check(not (e.meshes as Array).is_empty(), "%s has meshes to fade" % (e.node as Node).name)
+	# player south of the west contract house (tile 4,7)
+	occ.update(Vector3(4, 6, -2), Vector3(4, 1, 7))
+	var names: Array[String] = []
+	for n in occ.faded():
+		names.append(String(n.name))
+	t.check(names.size() == 1, "camera behind the west house fades one building (%s)" % [names])
+	occ.update(Vector3(4, 6, 13), Vector3(4, 1, 7))
+	t.check(occ.faded().is_empty(), "open view fades nothing")
+	occ.update(Vector3(4, 40, -2), Vector3(4, 1, 7))
+	t.check(occ.faded().is_empty(), "a high camera looks over the roof")
+	var cam := Camera3D.new()
+	world.add_child(cam)
+	cam.look_at_from_position(Vector3(4, 6, 13), Vector3(4, 1, 7))
+	var f: Variant = Occlusion.focus_of(cam)
+	t.check(f != null and (f as Vector3).distance_to(Vector3(4, 1, 7)) < 0.01, "focus is where the camera ray meets player height")
+	cam.look_at_from_position(Vector3(4, 6, 13), Vector3(4, 9, 7))
+	t.check(Occlusion.focus_of(cam) == null, "upward camera has no focus")
 
 
 func test_atmosphere_follows_server_time_and_weather() -> void:
