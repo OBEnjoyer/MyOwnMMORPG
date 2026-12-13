@@ -20,7 +20,7 @@ func TestHollowEveryGateCombination(t *testing.T) {
 				t.Fatal(err)
 			}
 			blocks := j.blocked()
-			if len(Scenery()) != 78 || slices.Contains(blocks, hollowDoor) == (stage == 2) {
+			if len(Scenery()) != 207 || slices.Contains(blocks, hollowDoor) == (stage == 2) {
 				t.Fatal("manifest", stage)
 			}
 			for i, p := range blocks {
@@ -46,10 +46,10 @@ func TestHollowEveryGateCombination(t *testing.T) {
 					if seen[p] != j.walkable(p) {
 						t.Fatal("preview disagrees with access", p, stage, star)
 					}
-					if x < ValleyWidth {
+					if x < ValleyWidth || y < 17 {
 						continue
 					}
-					if p.InBounds() != (y >= 19 && y <= 27) {
+					if p.InBounds() != (x <= 42 && y >= 19 && y <= 27) {
 						t.Fatal("outside chamber", p)
 					}
 					if !seen[p] {

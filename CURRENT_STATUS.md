@@ -15,13 +15,14 @@ progress and level-gated resource tiers. Larger regions and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
 The unsigned ZIP has no public release. The last two-client extraction
-check was reported at 7b9a09e. The Windows export of 1ce5c0f passed
+check was reported at 7b9a09e. The Windows export of 0b100f1 passed
 the [two-client runtime test](server/package_windows_test.go). The test
 ran the release binaries directly with temporary settings and a new
 loopback save. Fern finished the first quest and kept the same inventory,
 position and 20 Woodcutting, 20 Mining and 10 Crafting XP after a server
-restore and attempted replay. Pip moved independently and received no
-rewards. The 7b9a09e ZIP also passed the two-player test after
+restore and attempted replay. Pip walked to Larkcross and returned
+to the tower steps after the restore with no rewards and all three
+gates still locked. The 7b9a09e ZIP also passed the two-player test after
 extraction, including motion fallback, Lowmere and Hollow entry.
 Older local copies do not update when the source changes.
 
@@ -34,7 +35,7 @@ The ordinary local build has no credential entry or public listener.
 
 The [offline copy command](README.md#copy-and-restore-a-local-village)
 can back up a stopped development village and restore it under a new
-filename. The Windows test used the 1ce5c0f client export and format 25
+filename. The Windows test used the 0b100f1 client export and format 26
 server to do both operations before rejoining the restored save.
 The server reported local mode, 19 skills, nine stories, a locked
 Kingfisher blue and matching progression across compact and full updates.
@@ -105,8 +106,8 @@ with the HUD on one GPU. The horizon is scenery.
 
 The [nine permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
 share one character. Successful actions advance only active quests.
-Completion and all quest XP commit together. Save format 25 migrates
-formats 1 through 24. Existing quests, equipment, items, timers and XP
+Completion and all quest XP commit together. Save format 26 migrates
+formats 1 through 25. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 DEV-026 adds [A Colour for the Crossing](README.md#a-colour-for-the-crossing).
@@ -274,6 +275,14 @@ DEV-034 adds the [Rainchord staff](README.md#rainchord-staff) to Nella’s
 counter. It costs 54 ferry marks. Each third Spark gains 6 damage.
 The staff stays equipped after logout. Unspent notes disappear.
 
+DEV-035 extends the east road through [Larkcross](README.md#larkcross).
+The town adds 262 open tiles. The streets meet at (44,8) and the
+bell tower steps face the road at (41,11).
+Headless checks cover the shared clock, clear streets, building heights,
+lanterns and camera fading. The village spire now tapers upward. The
+north square has continuous cobbles. Rendered views and updated frame
+times are pending. Existing captures predate those changes.
+
 ## Verification
 
 - [Broadcast checks](server/game/broadcast_test.go) matched 480 complete
@@ -283,6 +292,13 @@ The staff stays equipped after logout. Unspent notes disappear.
   mixed run the slowest interval reached 320 ms under concurrent load.
   Shared player lists saved [75 KiB per tick](docs/performance.md#building-the-public-player-list)
   on the 16-player Hollow map.
+
+- The [town test](server/game/larkcross_test.go) checked 2,096 walk
+  and run commands across all 262 open tiles. The route planner
+  matched an independent search in 9,744 cases. [Two players](server/larkcross_test.go)
+  saw the same movement and different region names. Both save modes
+  retained the staff and position after a format 25 upgrade and restart.
+  With 16 players the starting state occupied 24,929 bytes.
 
 - [Rainchord tests](server/game/rain_test.go) covered an interrupted
   purchase, the one-copy limit, changing staves, Ward between Sparks,
@@ -297,8 +313,8 @@ The staff stays equipped after logout. Unspent notes disappear.
   identity panel. The charged Spark took 12 HP and left Quick ready
   for a counter after recovery. Retreat gave no XP.
 
-- Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 84.1% server and 94.9% game coverage. `go vet ./...` and
+- Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=1 ./...`
+  passed with 84.1% server, 95.0% game and 71.0% launcher coverage. `go vet ./...` and
   `go mod verify` passed.
 - The [mantle tests](server/game/mantle_test.go) checked each tick of
   the Ward window, extra health from boots, an interrupted fight, slot
@@ -313,7 +329,10 @@ The staff stays equipped after logout. Unspent notes disappear.
   steps and unchanged gathering times. A [live scene test](tools/tests/arrival_loop.gd)
   joined through the title, advanced through the guide, ran across the bridge
   and tried to leave the bridge over water. The exported world manifest
-  matched all 78 permanent scenery cells on the expanded server map.
+  matched all 207 permanent scenery cells on the Larkcross map.
+  The [road test](tools/tests/lowmere_loop.gd) joined with three closed
+  gates, ran east, reconnected at the bell tower, crossed Market Street
+  and returned to the village.
 - The [migration test](server/regions_test.go) used both local names
   and temporary WSS accounts. It checked a version 13 save, a locked
   observer, personal gate access, new harvests, gear, friends, XP,
@@ -624,9 +643,9 @@ The staff stays equipped after logout. Unspent notes disappear.
 
 ## Next integration
 
-Check the east road to Larkcross, the view from the market square
-and a new story about the bell tower. These are in development
-outside the current playable map.
+Check the workshop and two travel objectives in The Long Measure,
+then the market window and offers that finishing the story opens.
+The current town is open for exploration only.
 Recovery UI, notifications, independent protection for checkpoints
 and further equipment animations are pending.
 No public access or deployment.

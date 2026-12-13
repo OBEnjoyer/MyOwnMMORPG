@@ -22,21 +22,28 @@ one player per ready node. A new valid destination replaces the old plan.
 
 ## Coordinates
 
-The map fits in 43 columns and 29 rows, indexed from zero. The valley
-occupies x=0–32. In columns 33–42, only rows 19–27 exist. The server
+The map fits in 56 columns and 29 rows, indexed from zero. The valley
+occupies x=0–32. Larkcross occupies x=33–55, y=0–16. The Hollow
+occupies x=33–42, y=19–27. Beyond the valley these two outlines
+leave two whole rows between the town and the cavern. The server
 and client reject destinations in the unused corners. Tile centers map to
 Godot (x, 0, y). East increases x, south increases y. Spawn at (10,8) or a
 nearby free tile. River column 15 has bridges at rows 8 and 23. The two
 houses occupy columns 3–5 and 9–11 on rows 3–5. Resource tiles remain solid
 during regrowth. Creature tiles remain solid even while resting.
 `state.blocked` contains solid scenery cells in row order. `TestClientLoop`
-compares the 78 permanent cells with the Godot manifest. Both cottages
+compares the 207 permanent cells with the Godot manifest. Both cottages
 occupy 18 cells in total. The ridge occupies 11 cells along x=27 from
 y=0 through 6, then y=6 from x=28 through 32 except (29,6). The 31 escarpment cells
 at y=17 leave a gap for a gate at x=10 and water at x=15. The Hollow
 adds eight wall tiles at x=33, leaving y=23 open. Ten more cells form
 pillars at x=36 (rows 21, 22, 24, 25), x=38 (rows 19, 20, 26, 27)
 and x=40 (rows 22 and 24).
+The [town](server/game/regions.go) adds 129 solid cells. Seven tiles
+close off the back of Starwell, at x=33 on rows 0 through 6. The rest
+cover seven buildings and the bell tower. Keep all of y=8 and x=44
+in the town open. The tower occupies x=40–42, y=12–14. Approach it
+from (41,11). The `larkcross` region needs no personal gate.
 The other buildings, crates, barrels and decorative trees
 sit outside the walkable grid. Check this manifest again when expanding it.
 
@@ -56,7 +63,7 @@ object has the same fields, with `id` set to `lowmere` and `quest` set to
 `soundings`. Valley rows 18–28 belong to `lowmere`. Access depends
 only on completing Beneath the Ferry Wake, regardless of the Starwell
 gate or current inventory. Each closed gate adds its own tile to
-`blocked` in row order, for 78–81 entries. Reconnecting on either side
+`blocked` in row order, for 207–210 entries. Reconnecting on either side
 of a gate preserves the character's position and checks the journal again.
 
 The third gate at (33,23) belongs to Lowmere. Its `hollow_gate` object
@@ -292,7 +299,7 @@ comes from finishing the workshop recipe. The claim adds 40 Attack,
 40 Defence and 55 Restoration XP in one write. No new command is needed.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 25 upgrades formats 1 through 24 in a transaction. The
+Save format 26 upgrades formats 1 through 25 in a transaction. The
 journal determines southern access without a separate unlock flag.
 Saves through format 19 cannot contain a position south of row 16.
 Format 20 characters standing on a new tree, rock or myrtle tile move to
@@ -307,6 +314,8 @@ Formats before 24 cannot contain `chime_mantle` in the cape slot,
 satchel or strongbox.
 Formats before 25 cannot contain `rain_staff` in the hand slot,
 satchel or strongbox.
+Formats before 26 cannot place a character in Larkcross. The expansion
+leaves the existing southern and underground coordinates intact.
 Characters with a missing friend list get an empty one. The upgrade
 preserves shared monster rest deadlines, timers, items, XP, journals
 and ferry contributions. A character on ground now occupied by a resource,

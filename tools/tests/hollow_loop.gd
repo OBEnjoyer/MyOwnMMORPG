@@ -310,7 +310,7 @@ func _initialize() -> void:
 		_fail("missing earned entry")
 		return
 	var route := Grid.find_path(Vector2i(32, 23), Vector2i(40, 23), state.blocked_tiles())
-	if not route.has(Vector2i(33, 23)) or route.size() != 8 or Grid.in_bounds(Vector2i(34, 8)):
+	if not route.has(Vector2i(33, 23)) or route.size() != 8 or Grid.in_bounds(Vector2i(34, 18)):
 		_fail("entrance route or bounds")
 		return
 	scene.rig._yaw_goal = -85.0

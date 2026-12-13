@@ -143,6 +143,12 @@ An exchange gives neither quest credit nor practice XP.
 
 Give other towns distinct wares and magic staves.
 
+Larkcross extends the road through Bracken Rise. A first-day traveller
+can walk from the village square to the bell tower without completing
+a story. The tower faces the east road. The two main streets stay open
+to runners. The ridge wall still protects the northern secret and
+the road offers no shortcut to the Hollow.
+
 Connect biomes and cities with roads, NPC shops and places to change
 clothes. Permanent quest completions can open dungeons and secret areas.
 Keep early training available regardless of other players’ progress.

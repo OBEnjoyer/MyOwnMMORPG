@@ -206,7 +206,7 @@ func test_lowmere_vistas_stay_open() -> void:
 
 
 func test_bracken_rise_and_the_starwell_gate() -> void:
-	t.eq([Grid.VALLEY_WIDTH, Grid.WIDTH, Grid.HEIGHT], [33, 43, 29], "the valley reaches x = 32, Bellglass Hollow x = 42 and, with Lowmere, y = 28")
+	t.eq([Grid.VALLEY_WIDTH, Grid.WIDTH, Grid.HEIGHT], [33, 56, 29], "the valley reaches x = 32, Larkcross x = 55 and, with Lowmere, y = 28")
 	var solids := Grid.permanent_solids()
 	var ridge: Array[Vector2i] = []
 	for y in 7:
@@ -214,7 +214,7 @@ func test_bracken_rise_and_the_starwell_gate() -> void:
 	for x: int in [28, 30, 31, 32]:
 		ridge.append(Vector2i(x, 6))
 	var houses := solids.filter(func(p: Vector2i) -> bool: return Grid.is_house(p))
-	t.eq(solids.size(), 78, "78 permanent solid tiles: 29 in the village, 31 escarpment rocks and 18 in the hollow")
+	t.eq(solids.size(), 207, "207 permanent solid tiles: 29 in the village, 31 escarpment rocks, 18 in the hollow and 129 in Larkcross")
 	t.eq(solids.filter(func(p: Vector2i) -> bool: return Grid.is_hollow_rock(p)).size(), 18, "8 wall rocks beside the mouth and 10 pillars")
 	t.eq(houses.size(), 18, "18 of them are the two cottages")
 	for p: Vector2i in ridge:
@@ -222,7 +222,7 @@ func test_bracken_rise_and_the_starwell_gate() -> void:
 	t.check(not Grid.is_ridge(Grid.GATE) and not solids.has(Grid.GATE) and Grid.is_walkable(Grid.GATE), "the gate is not a permanent solid")
 	for x in Grid.VALLEY_WIDTH:
 		t.check(Grid.is_walkable(Vector2i(x, 8)), "east road tile (%d, 8) open" % x)
-	t.check(not Grid.in_bounds(Vector2i(Grid.VALLEY_WIDTH, 8)) and not Grid.in_bounds(Vector2i(42, 8)), "the road leaves the grid at x = 33: only the hollow reaches further")
+	t.check(Grid.region_of(Vector2i(Grid.VALLEY_WIDTH, 8)) == "larkcross" and Grid.is_walkable(Vector2i(55, 8)) and not Grid.in_bounds(Vector2i(56, 8)), "the road runs on into Larkcross and leaves the grid at x = 56")
 	for y in range(6, 9):
 		t.check(Grid.is_walkable(Vector2i(29, y)), "north spur (29, %d) open" % y)
 	t.eq([Grid.region_of(Vector2i(10, 8)), Grid.region_of(Vector2i(21, 8)), Grid.region_of(Vector2i(30, 3))], ["bellwater", "bracken", "starwell"], "regions")
@@ -263,7 +263,7 @@ func test_bracken_rise_and_the_starwell_gate() -> void:
 				if v.y < 0.05 or v.y > 2.2:
 					continue   # the flush mosaic and the overhead lintel
 				var cell := Vector2i(roundi(v.x), roundi(v.z))
-				if Grid.in_bounds(cell) and not Grid.is_ridge(cell):
+				if Grid.in_bounds(cell) and not WorldBuilder._banked(cell):   # the ridge or the town wall
 					stray += 1
 	t.eq(stray, 0, "no ridge stone reaches a walkable cell")
 	var gaps := 0
@@ -1058,11 +1058,158 @@ func test_foliage_clears_the_camera_line() -> void:
 	world.free()
 
 
+## The village bell tower's roof points up, and the bell square is paved
+## right across (both were inverted or patchy before).
+func test_bell_tower_spire_and_square_paving() -> void:
+	var world := _world()
+	var tower: Node3D = world.find_child("BellTower", true, false)
+	var top := 0.0
+	var foot := 0.0
+	for mi: MeshInstance3D in tower.find_children("*", "MeshInstance3D", true, false):
+		for v: Vector3 in mi.mesh.get_faces():
+			if v.y > 12.4 and v.y < 12.9:
+				top = maxf(top, Vector2(v.x, v.z).length())
+			if v.y > 9.15 and v.y < 9.21:   # the roof's base ring (the cap below reaches 2.05 m)
+				foot = maxf(foot, Vector2(v.x, v.z).length())
+	t.check(top < 0.6 and foot > 2.1, "the spire narrows to its tip (%.2f m wide near the top, %.2f m at the foot)" % [top, foot])
+	var patchy := 0
+	for x in range(5, 14):
+		for z in range(-5, -2):
+			if world.ground_at(x, z).g < 0.85 or world.lane_weight(x, z) < 0.95:
+				patchy += 1
+	t.eq(patchy, 0, "cobbles cover the bell square inside its edges")
+	world.free()
+
+
+## DEV-035 Larkcross: the open town east of Bracken Rise, against the server
+## prototype's map (lark-01 regions.go and larkcross_test.go).
+func test_larkcross_town() -> void:
+	# The grid: 129 solid town cells (the wall, seven houses and the tower),
+	# 262 open ones, and the road and street clear end to end.
+	var solids := Grid.permanent_solids()
+	var town := solids.filter(func(p: Vector2i) -> bool: return Grid.is_town_block(p))
+	t.eq([solids.size(), town.size()], [207, 129], "207 permanent solids, 129 of them in Larkcross")
+	var open := 0
+	for y in Grid.LARKCROSS.size.y:
+		for x in range(Grid.LARKCROSS.position.x, Grid.LARKCROSS.end.x):
+			var p := Vector2i(x, y)
+			t.check(Grid.in_bounds(p) and Grid.region_of(p) == "larkcross", "%s is Larkcross" % p)
+			if Grid.is_walkable(p):
+				open += 1
+			elif y == 8 or x == Grid.TOWN_STREET_X or p == Grid.TOWN_SERVICE:
+				t.check(false, "the road, street or service tile is blocked at %s" % p)
+	t.eq(open, 262, "262 open town tiles")
+	for y in 7:
+		t.check(not Grid.is_walkable(Vector2i(33, y)), "the town wall closes (33, %d) off from the Starwell" % y)
+	for x in range(Grid.VALLEY_WIDTH, Grid.WIDTH):
+		for y: int in [17, 18, 28]:
+			t.check(not Grid.in_bounds(Vector2i(x, y)) or Grid.HOLLOW.has_point(Vector2i(x, y)), "(%d, %d) is off the grid or in the hollow" % [x, y])
+	var road := Grid.find_path(Grid.SPAWN, Vector2i(55, 8))
+	t.check(road.size() == 45 and road.has(Vector2i(33, 8)) and road.has(Grid.BRIDGE), "the road runs 45 steps from the spawn to the east edge (%d)" % road.size())
+	var gates := {Grid.GATE: "gate", Grid.SOUTH_GATE: "south_gate", Grid.HOLLOW_GATE: "hollow_gate"}
+	for p: Vector2i in [Vector2i(33, 3), Vector2i(29, 4), Grid.TOWN_TOWER.position + Vector2i(1, 0), Vector2i(44, 17), Vector2i(41, 23)]:
+		t.check(Grid.find_path(Vector2i(44, 8), p, gates).is_empty(), "no way from the crossing to %s" % p)
+	t.check(not Grid.find_path(Vector2i(44, 8), Grid.TOWN_SERVICE).is_empty(), "the tower's service tile is reachable")
+	t.eq([Protocol.REGIONS.has("larkcross"), Hud.REGION_NAMES.get("larkcross")], [true, "Larkcross"], "the region is named")
+	var world := _world()
+	# Flat ground on every open tile; the wall stands on a bank like the ridge.
+	var bumps := 0
+	for y in Grid.LARKCROSS.size.y:
+		for x in range(Grid.LARKCROSS.position.x, Grid.LARKCROSS.end.x):
+			if not Grid.is_walkable(Vector2i(x, y)):
+				continue
+			for o: Vector2 in [Vector2.ZERO, Vector2(0.45, 0.45), Vector2(-0.45, 0.45), Vector2(0.45, -0.45), Vector2(-0.45, -0.45)]:
+				if absf(world.height_at(x + o.x, y + o.y)) > 0.001:
+					bumps += 1
+	t.eq(bumps, 0, "every open town tile is flat ground")
+	t.check(world.height_at(33, 3) > 0.5 and world.height_at(32.6, 6) > 0.5, "the wall's bank runs on from the ridge")
+	# The client's collision manifest is the grid's: footprints read back with
+	# grow(-0.75) and prop circles cover exactly the solid tiles.
+	var tiles := {}
+	for f: Rect2 in world.footprints:
+		var walls := f.grow(-0.75)
+		for y in Grid.HEIGHT:
+			for x in Grid.WIDTH:
+				if Grid.in_bounds(Vector2i(x, y)) and Rect2(Vector2(x - 0.5, y - 0.5), Vector2.ONE).intersection(walls).get_area() > 0.0001:
+					tiles[Vector2i(x, y)] = true
+	for ob: Vector3 in world.obstacles:
+		for y in range(floori(ob.y - ob.z) - 1, ceili(ob.y + ob.z) + 2):
+			for x in range(floori(ob.x - ob.z) - 1, ceili(ob.x + ob.z) + 2):
+				var near := Vector2(clampf(ob.x, x - 0.5, x + 0.5), clampf(ob.y, y - 0.5, y + 0.5))
+				if Grid.in_bounds(Vector2i(x, y)) and near.distance_to(Vector2(ob.x, ob.y)) < ob.z:
+					tiles[Vector2i(x, y)] = true
+	var manifest: Array[Vector2i] = []
+	manifest.assign(tiles.keys())
+	manifest.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y * 100 + a.x < b.y * 100 + b.x)
+	t.eq(manifest, solids, "the scene's footprints and props block exactly the 207 solid tiles")
+	# Seven distinct houses and a belfry, every one taller than a villager and
+	# fading for the camera; nothing grows in the town.
+	var names: Array[String] = []
+	var plasters := {}
+	var storeys := {}
+	for h: Array in WorldBuilder.TOWN_HOUSES:
+		names.append(str(h[2].name))
+		plasters[h[2].plaster] = true
+		storeys[h[2].storeys] = true
+	t.check(names.size() == 7 and plasters.size() == 7 and storeys.size() == 3, "seven houses in their own colours, of one, two and three storeys")
+	var entries := {}
+	for e: Dictionary in world.occlusion.entries:
+		entries[String((e.node as Node).name)] = e
+	for n: String in names + ["TownBelfry"]:
+		t.check(entries.has(n) and float(entries[n].top) > 4.0 and not (entries[n].meshes as Array).is_empty(), "%s registers for fading and stands over 4 m" % n)
+	t.check(float(entries.TownBelfry.top) > 12.0 and float(entries.TownBelfry.top) < WorldBuilder.SIGHT_TOP, "the belfry rises over the town, under the sight ceiling")
+	world.occlusion.update(Vector3(47.5, 7.0, 18.0), Vector3(47.5, 1.0, 9.0))
+	t.check(world.occlusion.faded().map(func(n: Node) -> String: return String(n.name)).has("Counting"), "the counting house fades for a camera behind it")
+	world.occlusion.update(Vector3(41.0, 7.0, 18.0), Vector3(41.0, 1.0, 11.0))
+	t.check(world.occlusion.faded().map(func(n: Node) -> String: return String(n.name)).has("TownBelfry"), "the belfry fades for a camera behind it")
+	world.occlusion.update(Vector3(44.0, 7.0, 2.0), Vector3(44.0, 1.0, 9.0))
+	t.check(world.occlusion.faded().is_empty(), "looking down the street fades nothing")
+	var grown := Rect2(WorldBuilder.LARK_MIN, WorldBuilder.LARK_MAX - WorldBuilder.LARK_MIN).grow(0.9)
+	t.check(world.tree_spots.all(func(s: Vector3) -> bool: return not grown.has_point(Vector2(s.x, s.y))), "no tree stands in the town")
+	t.check(WorldBuilder.WINDMILL.x - 3.0 > WorldBuilder.LARK_MAX.x and WorldBuilder.EAST_FARM.x - 3.0 > WorldBuilder.LARK_MAX.x, "the windmill and farm stand east of the town")
+	for p: Vector2i in [Vector2i(33, 8), Vector2i(44, 8), Vector2i(55, 8), Vector2i(44, 0), Vector2i(44, 16), Vector2i(41, 11), Vector2i(40, 7), Vector2i(48, 10)]:
+		t.check(world.lane_weight(p.x, p.y) > 0.5 and world.ground_at(p.x, p.y).g > 0.5, "cobbles at %s" % p)
+	# The town wall is one continuous drystone run from the fence to (33, 6).
+	var covered := {}
+	for mi: MeshInstance3D in world.ridge_meshes:
+		var faces: PackedVector3Array = mi.mesh.get_faces()
+		for i in range(0, faces.size(), 3):
+			var box := AABB(faces[i], Vector3.ZERO).expand(faces[i + 1]).expand(faces[i + 2])
+			if box.position.y < 0.7 and box.end.y > 0.7 and box.position.x >= 32.5 and box.end.x <= 33.5:
+				for qz in range(ceili(box.position.z * 4.0), floori(box.end.z * 4.0) + 1):
+					covered[qz] = true
+	var gaps := range(-2, 26).filter(func(q: int) -> bool: return not covered.has(q))
+	t.eq(gaps, [], "the town wall has no gaps from the fence to its end in (33, 6)")
+	# Fences keep to the outer edge: no rail or post on an open tile.
+	var on_tiles := 0
+	for mi: MeshInstance3D in world.find_children("Fence*", "MeshInstance3D", false, false):
+		for v: Vector3 in mi.mesh.get_faces():
+			var cell := Vector2i(roundi(v.x), roundi(v.z))
+			if v.y > 0.05 and Grid.LARKCROSS.has_point(cell) and Grid.is_walkable(cell):
+				on_tiles += 1
+	t.eq(on_tiles, 0, "the town fence stands outside every open tile")
+	# Lanterns by every door, lit with the lamps; clocks keep server time.
+	var lit := world.lamps.filter(func(p: Vector3) -> bool: return Grid.LARKCROSS.has_point(Vector2i(roundi(p.x), roundi(p.z))) or grown.has_point(Vector2(p.x, p.z)))
+	t.check(lit.size() >= 8, "a lantern beside each door and the belfry (%d)" % lit.size())
+	t.check(lit.all(func(p: Vector3) -> bool: return p.y > 2.0), "town lanterns hang above head height")
+	t.eq(world.atmosphere.lamp_lights.size(), world.lamps.size(), "every lantern has a night light")
+	world.set_world({"day": 1, "minute": 615.0, "weather": "clear"})
+	var hand: Node3D = world.town_belfry.get_node("Clock0/Hour")
+	var minute: Node3D = world.town_belfry.get_node("Clock0/Minute")
+	t.check(is_equal_approx(hand.rotation.z, -TAU * 615.0 / 720.0) and is_equal_approx(minute.rotation.z, -TAU * 15.0 / 60.0), "the belfry clock reads 10:15 at minute 615")
+	# The minimap paints the town; the camera has a clear view on the square.
+	t.check(WorldBuilder.map_bounds.end.x >= WorldBuilder.LARK_MAX.x + 8.0, "the minimap terrain covers Larkcross and its margin")
+	t.check(world.roofs.any(func(r: Dictionary) -> bool: return (r.rect as Rect2).has_point(Vector2(41, 13))), "the belfry shows on the minimap")
+	var focus := Vector3(44, 1.5, 8)
+	t.check(world.camera_reach(focus, focus + Vector3(-5, 4, 6)) == INF, "the camera arm stays out over the open square")
+	world.free()
+
+
 func test_bellglass_hollow() -> void:
 	# DEV-031 bounds: the valley plus x 33..42 for y 19..27 only.
 	for p: Vector2i in [Vector2i(33, 19), Vector2i(42, 27), Vector2i(37, 23)]:
 		t.check(Grid.in_bounds(p), "%s lies in the hollow" % p)
-	for p: Vector2i in [Vector2i(33, 18), Vector2i(34, 8), Vector2i(42, 28), Vector2i(43, 23), Vector2i(36, 0)]:
+	for p: Vector2i in [Vector2i(33, 18), Vector2i(34, 17), Vector2i(42, 28), Vector2i(43, 23), Vector2i(56, 0)]:   # (34, 8) and (36, 0) are Larkcross now
 		t.check(not Grid.in_bounds(p), "%s is off the grid" % p)
 	t.eq([Grid.region_of(Grid.HOLLOW_GATE), Grid.region_of(Vector2i(34, 23)), Grid.region_of(Vector2i(32, 23))], ["lowmere", "hollow", "lowmere"], "the mouth is Lowmere; past it, the hollow")
 	var route := Grid.find_path(Vector2i(32, 23), Vector2i(40, 23))

@@ -33,7 +33,32 @@ type MapView struct {
 }
 
 func (p Tile) ridge() bool {
-	return p.X == 27 && p.Y <= 6 || p.Y == 6 && p.X >= 28 && p != starwellDoor
+	return p.X == 27 && p.Y <= 6 || p.Y == 6 && p.X >= 28 && p.X < ValleyWidth && p != starwellDoor
+}
+
+func (p Tile) larkcross() bool {
+	return p.X >= ValleyWidth && p.X < Width && p.Y >= 0 && p.Y < 17
+}
+
+// Ground footprints, including any steps, awnings or storage at street
+// level. Leave the east road, cross street and tower approach clear.
+var townBlocks = [...]struct{ x, y, w, h int }{
+	{33, 0, 1, 7}, // backs the ridge around Starwell
+	{35, 2, 4, 4}, {40, 2, 3, 4}, {46, 1, 5, 5}, {52, 2, 3, 4},
+	{35, 11, 4, 4}, {40, 12, 3, 3}, {46, 11, 4, 4}, {51, 11, 4, 4},
+}
+
+func (p Tile) townWall() bool {
+	for _, b := range townBlocks {
+		if p.X >= b.x && p.X < b.x+b.w && p.Y >= b.y && p.Y < b.y+b.h {
+			return true
+		}
+	}
+	return false
+}
+
+func (p Tile) hollow() bool {
+	return p.X >= ValleyWidth && p.X <= 42 && p.Y >= 19 && p.Y <= 27
 }
 
 func (p Tile) beyondGate() bool {
@@ -41,7 +66,7 @@ func (p Tile) beyondGate() bool {
 }
 
 func (p Tile) hollowWall() bool {
-	if !p.InBounds() {
+	if !p.hollow() {
 		return false
 	}
 	switch p.X {
@@ -66,6 +91,9 @@ func (p Tile) southern() bool {
 }
 
 func (p Tile) region() string {
+	if p.larkcross() {
+		return "larkcross"
+	}
 	if p.X > hollowDoor.X {
 		return "hollow"
 	}
@@ -104,7 +132,7 @@ func (locks gateLocks) restricted(p Tile) error {
 	if p.southern() && locks&lockSouth != 0 {
 		return errLowmereLocked
 	}
-	if p.X >= hollowDoor.X && locks&lockHollow != 0 {
+	if p.hollow() && locks&lockHollow != 0 {
 		return errHollowLocked
 	}
 	return nil
@@ -172,7 +200,7 @@ func (j Journal) blocked() []Tile {
 }
 
 func scenery(locks gateLocks) []Tile {
-	out := make([]Tile, 0, 81)
+	out := make([]Tile, 0, 210)
 	for y := range Height {
 		for x := range Width {
 			p := Tile{x, y}

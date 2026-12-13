@@ -3,12 +3,18 @@ extends Node3D
 ## Builds the Bellwater scenery: a PBR splat terrain from the shared material
 ## library, refractive water, wind-blown grass, timber-framed buildings, a
 ## leaf-card forest and an Atmosphere (sky, sun, moon, fog, rain, night lamps)
-## driven by the server clock through set_world. Inside the 33x29 grid the
-## ground stays flat at y = 0, except on solid ridge and escarpment rock and
-## the dace pool.
+## driven by the server clock through set_world. Inside the valley (33x29) and
+## Larkcross the ground stays flat at y = 0, except on solid ridge, town wall
+## and escarpment rock and the dace pool.
 
 const GRID_MIN := Vector2(-0.5, -0.5)
 const GRID_MAX := Vector2(32.5, 28.5)   # DEV-029: Lowmere reaches y = 28
+## DEV-035 Larkcross, the open town east of Bracken Rise (world x/z).
+const LARK_MIN := Vector2(32.5, -0.5)
+const LARK_MAX := Vector2(55.5, 16.5)
+## The paved square between the two rows of town buildings.
+const TOWN_SQUARE_MIN := Vector2(38.6, 5.7)
+const TOWN_SQUARE_MAX := Vector2(49.4, 10.4)
 const POND := Vector2(-5.0, 11.0)
 const MARSH_POOL := Vector2(-4.6, 23.0)   # DEV-029: a reedy pool in the marsh west of Lowmere
 ## Reedy pools of the marsh, all off the grid: west of Lowmere and south of its fence.
@@ -25,7 +31,7 @@ const HOLLOW_CLIFF := 5.6
 ## myrtle. Reeds and bedded stones leave them and their corners clear.
 const LOWMERE_SITES: Array[Vector2i] = [Vector2i(5, 20), Vector2i(26, 20), Vector2i(6, 26)]
 const TERRAIN_MIN := Vector2(-16.0, -14.0)
-const TERRAIN_MAX := Vector2(48.0, 44.0)
+const TERRAIN_MAX := Vector2(68.0, 44.0)   # DEV-035: past Larkcross to the windmill
 const CELL := 0.5
 const SPLAT_PER_M := 5.0
 ## Lanes as [from, to, half width] in world metres (tile centres).
@@ -38,11 +44,14 @@ const EARTH_LANES := [
 	# as at the Starwell) and across Lowmere by the south bridge on y = 23
 	[Vector2(10, 13), Vector2(10, 16.2), 0.5], [Vector2(10, 16.2), Vector2(10, 17.8), 0.28], [Vector2(10, 17.8), Vector2(10, 23), 0.5],
 	[Vector2(3, 23), Vector2(28, 23), 0.5], [Vector2(1.6, 23), Vector2(3, 23), 0.32], [Vector2(28, 23), Vector2(33.6, 23), 0.36],   # west, a track that peters out short of the fence; east, into Bellglass Hollow
+	[Vector2(44, -1.6), Vector2(44, -7.5), 0.42],   # DEV-035: the Larkcross street goes on north as a hill track
 ]
-const COBBLE_ROADS := [[Vector2(-16, 8), Vector2(48, 8), 0.7]]
-## Off-grid landmarks east of Bracken Rise (moved out of the new play area).
-const WINDMILL := Vector2(38.5, 2.5)
-const EAST_FARM := Vector2(38.0, 12.5)
+## The east road (y = 8) and, in Larkcross, the north-south street (x = 44)
+## and the short lane from the square to the tower door.
+const COBBLE_ROADS := [[Vector2(-16, 8), Vector2(68, 8), 0.7], [Vector2(44, -1.6), Vector2(44, 16.5), 0.62], [Vector2(41, 10), Vector2(41, 11.3), 0.5]]
+## Off-grid landmarks east of Larkcross (DEV-035 moved them out of the town).
+const WINDMILL := Vector2(61.0, 2.6)
+const EAST_FARM := Vector2(61.5, 13.2)
 ## Flush star mosaic in the Starwell (walkable, no collision).
 const STARWELL_MOSAIC := Vector2(31.0, 3.5)
 
@@ -104,6 +113,7 @@ func build() -> void:
 	hollow = Hollow.new()   # DEV-031
 	add_child(hollow)
 	hollow.build(obstacles, noise, occlusion)
+	_build_larkcross()   # DEV-035: before the forest, which keeps clear of it
 	_build_beyond()
 	_build_ground_detail()
 	_paint_map()
@@ -124,6 +134,8 @@ func _process(delta: float) -> void:
 		(a.node as Node3D).rotate_object_local(a.axis, a.speed * delta)
 	if bell != null:
 		bell.rotation.x = sin(_time * 1.4) * 0.12
+	if town_bell != null:
+		town_bell.rotation.x = sin(_time * 1.1 + 1.3) * 0.08
 	if not south_gate_leaves.is_empty():
 		_swing_south_gate(delta)
 	if not gate_leaves.is_empty():
@@ -138,9 +150,7 @@ func _process(delta: float) -> void:
 func height_at(x: float, z: float) -> float:
 	if x > HOLLOW_MIN.x and x < HOLLOW_MAX.x and z > HOLLOW_MIN.y and z < HOLLOW_MAX.y:
 		return _hollow_rock_lift(x, z)   # DEV-031: a flat cave floor and its wall
-	var dx := maxf(maxf(GRID_MIN.x - x, x - GRID_MAX.x), 0.0)
-	var dz := maxf(maxf(GRID_MIN.y - z, z - GRID_MAX.y), 0.0)
-	var d := sqrt(dx * dx + dz * dz)
+	var d := play_dist(x, z)
 	var h := 0.0
 	var pool := _marsh_pool_dist(x, z) if z > 17.5 and x < 9.5 else INF   # every pool is over 5.5 m away outside
 	if d > 0.0:
@@ -156,7 +166,7 @@ func height_at(x: float, z: float) -> float:
 		var dh := _rect_dist(x, z, HOLLOW_MIN, HOLLOW_MAX)
 		if dh < 9.0:   # the hill the hollow is cut into: sheer close to it, easing out
 			h = maxf(h, HOLLOW_CLIFF * smoothstep(0.0, 0.7, dh) * (1.0 - smoothstep(3.0, 9.0, dh)) * smoothstep(0.0, 1.2, d))
-		h *= smoothstep(0.6, 3.0, absf(z - 8.0)) * 0.85 + 0.15 if x > GRID_MAX.x and x < GRID_MAX.x + 7.0 else 1.0   # the east road climbs gently
+		h *= smoothstep(0.6, 3.0, absf(z - 8.0)) * 0.85 + 0.15 if x > LARK_MAX.x and x < LARK_MAX.x + 7.0 else 1.0   # the east road climbs gently
 	var rd := absf(x - Grid.RIVER_X)
 	if d > 0.0:
 		h *= smoothstep(0.9, 3.5, rd)
@@ -168,6 +178,12 @@ func height_at(x: float, z: float) -> float:
 		h += _ridge_lift(x, z) + _escarpment_lift(x, z)
 		h -= 0.32 * (1.0 - smoothstep(0.12, 0.46, Vector2(x, z).distance_to(Vector2(Grid.EAST_POND))))
 	return h
+
+
+## How far a point lies outside the play area: the valley or Larkcross
+## (DEV-035). Zero on the grid, where the ground stays flat.
+func play_dist(x: float, z: float) -> float:
+	return minf(_rect_dist(x, z, GRID_MIN, GRID_MAX), _rect_dist(x, z, LARK_MIN, LARK_MAX))
 
 
 ## Distance to the nearest marsh pool centre. Callers look within 5 m; height_at
@@ -265,7 +281,7 @@ func _march(origin: Vector3, dir: Vector3, reach: float, scenery: bool) -> float
 ## ridge wall's rows as [Rect2(), 0, t_in, t_out] (an empty rect marks it).
 func _roofs_along(origin: Vector3, dir: Vector3, reach: float) -> Array:
 	var out: Array = []
-	var ridge := Rect2(Grid.RIDGE_X - 0.5, -0.5, GRID_MAX.x + 0.5 - Grid.RIDGE_X, Grid.RIDGE_Y + 1.0)
+	var ridge := Rect2(Grid.RIDGE_X - 0.5, -0.5, Grid.LARKCROSS.position.x + 1 - Grid.RIDGE_X, Grid.RIDGE_Y + 1.0)   # with the town wall at x = 33
 	var span := _ray_span(origin, dir, reach, ridge)
 	if span.x <= span.y:
 		out.append([Rect2(), 0.0, span.x, span.y])
@@ -350,8 +366,10 @@ func _in_building(rect: Rect2, top: float, p: Vector3) -> bool:
 ## corner and along y = RIDGE_Y beside the gate, WALL_HALF either side.
 func _in_ridge_wall(x: float, z: float) -> bool:
 	var t := Vector2i(roundi(x), roundi(z))
-	if not Grid.is_ridge(t):
+	if not _banked(t):
 		return false
+	if t.x == Grid.LARKCROSS.position.x:   # DEV-035: the town wall
+		return absf(x - t.x) < WALL_HALF
 	return (t.x == Grid.RIDGE_X and absf(x - t.x) < WALL_HALF) or (t.y == Grid.RIDGE_Y and absf(z - t.y) < WALL_HALF)
 
 
@@ -360,15 +378,21 @@ func _in_ridge_wall(x: float, z: float) -> bool:
 ## the walkable neighbours (and the gate) stay flat.
 func _ridge_lift(x: float, z: float) -> float:
 	var t := Vector2i(roundi(x), roundi(z))
-	if not Grid.is_ridge(t):
+	if not _banked(t):
 		return 0.0
 	var ix := 0.5 - absf(x - t.x)
 	var iz := 0.5 - absf(z - t.y)
-	if Grid.is_ridge(t + Vector2i(roundi(signf(x - t.x)), 0)):
+	if _banked(t + Vector2i(roundi(signf(x - t.x)), 0)):
 		ix = 0.5
-	if Grid.is_ridge(t + Vector2i(0, roundi(signf(z - t.y)))):
+	if _banked(t + Vector2i(0, roundi(signf(z - t.y)))):
 		iz = 0.5
 	return 0.9 * smoothstep(0.0, 0.4, minf(ix, iz))
+
+
+## A drystone tile on its bank: the ridge, or the Larkcross town wall down
+## x = 33 that carries it on to the fence (DEV-035).
+static func _banked(t: Vector2i) -> bool:
+	return Grid.is_ridge(t) or (t.x == Grid.LARKCROSS.position.x and Grid.is_town_block(t))
 
 
 ## DEV-031: the rock wall of Bellglass Hollow down x = 33, as tall as the
@@ -422,7 +446,7 @@ func _lowmere_ground(x: float, z: float, lane: float) -> Vector3:
 
 func _define_paths() -> void:
 	var segs := [
-		[Vector2i(-7, 8), Vector2i(40, 8)],
+		[Vector2i(-7, 8), Vector2i(55, 8)], [Vector2i(44, 0), Vector2i(44, 16)], [Vector2i(41, 9), Vector2i(41, 11)],   # DEV-035 Larkcross
 		[Vector2i(4, 6), Vector2i(10, 6)], [Vector2i(4, 6), Vector2i(4, 7)], [Vector2i(10, 6), Vector2i(10, 7)],
 		[Vector2i(7, -6), Vector2i(7, 13)], [Vector2i(7, 13), Vector2i(13, 13)],
 		[Vector2i(17, 8), Vector2i(17, 11)], [Vector2i(18, 11), Vector2i(19, 11)],
@@ -438,6 +462,9 @@ func _define_paths() -> void:
 	for x in range(4, 15):
 		for y in range(-6, -1):
 			path_tiles[Vector2i(x, y)] = true   # bell square
+	for x in range(39, 50):
+		for y in range(6, 11):
+			path_tiles[Vector2i(x, y)] = true   # Larkcross square
 
 
 func is_path(x: float, z: float) -> bool:
@@ -458,6 +485,8 @@ func _build_environment() -> void:
 func set_world(world: Dictionary) -> void:
 	if atmosphere != null:
 		atmosphere.set_world(world)
+	if town_belfry != null and world.has("minute"):
+		Buildings.set_clock(town_belfry, float(world.minute))   # the Larkcross clocks keep server time
 	set_mist_weather(str(world.get("weather", "clear")))
 
 
@@ -555,20 +584,30 @@ func _paint_splat() -> void:
 	edge.seed = 31
 	edge.frequency = 0.9
 	edge.fractal_octaves = 2
+	# Only lanes whose box reaches a row, and then a pixel, are evaluated there.
+	var earth_boxes := _lane_boxes(EARTH_LANES, 0.22)
+	var cobble_boxes := _lane_boxes(COBBLE_ROADS, 0.11)
 	for py in h:
+		var rz := TERRAIN_MIN.y + (py + 0.5) / SPLAT_PER_M
+		var row_earth := earth_boxes.filter(func(s: Array) -> bool: return rz >= (s[3] as Rect2).position.y and rz <= (s[3] as Rect2).end.y)
+		var row_cobble := cobble_boxes.filter(func(s: Array) -> bool: return rz >= (s[3] as Rect2).position.y and rz <= (s[3] as Rect2).end.y)
 		for px in w:
 			var x := TERRAIN_MIN.x + (px + 0.5) / SPLAT_PER_M
-			var z := TERRAIN_MIN.y + (py + 0.5) / SPLAT_PER_M
+			var z := rz
 			var wobble := edge.get_noise_2d(x, z) * 0.22
 			var earth := 0.0
-			for s in EARTH_LANES:
-				earth = maxf(earth, _band(x, z, s[0], s[1], s[2] + wobble))
+			for s: Array in row_earth:
+				if x >= (s[3] as Rect2).position.x and x <= (s[3] as Rect2).end.x:
+					earth = maxf(earth, _band(x, z, s[0], s[1], s[2] + wobble))
 			var lane := earth
 			var cobble := 0.0
-			for s in COBBLE_ROADS:
-				cobble = maxf(cobble, _band(x, z, s[0], s[1], s[2] + wobble * 0.5))
+			for s: Array in row_cobble:
+				if x >= (s[3] as Rect2).position.x and x <= (s[3] as Rect2).end.x:
+					cobble = maxf(cobble, _band(x, z, s[0], s[1], s[2] + wobble * 0.5))
 			if x > 3.6 and x < 14.4 and z > -6.4 and z < -1.6:
-				cobble = maxf(cobble, 1.0 - smoothstep(-0.2, 0.3, _rect_dist(x, z, Vector2(4.0, -6.0), Vector2(14.0, -2.0)) + wobble))
+				cobble = maxf(cobble, 1.0 - smoothstep(-0.2, 0.3, _rect_signed(x, z, Vector2(4.0, -6.0), Vector2(14.0, -2.0)) + wobble))
+			if x > TOWN_SQUARE_MIN.x - 0.4 and x < TOWN_SQUARE_MAX.x + 0.4 and z > TOWN_SQUARE_MIN.y - 0.4 and z < TOWN_SQUARE_MAX.y + 0.4:
+				cobble = maxf(cobble, 1.0 - smoothstep(-0.2, 0.2, _rect_signed(x, z, TOWN_SQUARE_MIN, TOWN_SQUARE_MAX) + wobble * 0.5))   # DEV-035 Larkcross square
 			# trodden dirt where the road meets the cobbles and around doors
 			earth = maxf(earth, cobble * 0.35)
 			var rd := absf(x - Grid.RIVER_X)
@@ -593,6 +632,17 @@ func _paint_splat() -> void:
 			splat.set_pixel(px, py, Color(clampf(earth, 0.0, 1.0), clampf(cobble, 0.0, 1.0), clampf(rock, 0.0, 1.0), clampf(wet, 0.0, 1.0)))
 
 
+## Lanes as [from, to, half width, box]: the box holds every point a band
+## of that half width (plus wobble) can paint, so other points may skip it.
+static func _lane_boxes(lanes: Array, wobble: float) -> Array:
+	var out := []
+	for s: Array in lanes:
+		var reach: float = s[2] + wobble + 0.2   # _band fades out 0.18 past its half width
+		var box := Rect2(s[0], Vector2.ZERO).expand(s[1]).grow(reach)
+		out.append([s[0], s[1], s[2], box])
+	return out
+
+
 func _band(x: float, z: float, a: Vector2, b: Vector2, half_width: float) -> float:
 	var p := Vector2(x, z)
 	var ab := b - a
@@ -607,6 +657,12 @@ func _rect_dist(x: float, z: float, lo: Vector2, hi: Vector2) -> float:
 	return sqrt(dx * dx + dz * dz)
 
 
+## Signed distance to a rect: negative inside, by the distance to its edge.
+func _rect_signed(x: float, z: float, lo: Vector2, hi: Vector2) -> float:
+	var outside := _rect_dist(x, z, lo, hi)
+	return outside if outside > 0.0 else -minf(minf(x - lo.x, hi.x - x), minf(z - lo.y, hi.y - z))
+
+
 ## 0..1 how much a point lies on a road or lane (paint edges excluded).
 ## The market square counts only when include_square is set: stalls and the
 ## well may stand in it, but never on the lanes that cross it.
@@ -615,7 +671,9 @@ func lane_weight(x: float, z: float, include_square: bool = true) -> float:
 	for s in EARTH_LANES + COBBLE_ROADS:
 		best = maxf(best, _band(x, z, s[0], s[1], s[2]))
 	if include_square and x > 3.6 and x < 14.4 and z > -6.4 and z < -1.6:
-		best = maxf(best, 1.0 - smoothstep(-0.2, 0.3, _rect_dist(x, z, Vector2(4.0, -6.0), Vector2(14.0, -2.0))))
+		best = maxf(best, 1.0 - smoothstep(-0.2, 0.3, _rect_signed(x, z, Vector2(4.0, -6.0), Vector2(14.0, -2.0))))
+	if include_square and _rect_dist(x, z, TOWN_SQUARE_MIN, TOWN_SQUARE_MAX) < 0.3:
+		best = maxf(best, 1.0 - smoothstep(-0.2, 0.2, _rect_signed(x, z, TOWN_SQUARE_MIN, TOWN_SQUARE_MAX)))
 	return best
 
 
@@ -714,6 +772,8 @@ func _build_border() -> void:
 	var x1 := Grid.VALLEY_WIDTH - 1 + e
 	var z0 := -e
 	var z1 := Grid.HEIGHT - 1 + e
+	var lx1 := Grid.LARKCROSS.end.x - 1 + e
+	var lz1 := Grid.LARKCROSS.end.y - 1 + e
 	var runs := [
 		# the north edge has gaps for the lane at x=7 and the river; Lowmere's south
 		# edge only for the river (the escarpment divides the village from Lowmere)
@@ -721,14 +781,19 @@ func _build_border() -> void:
 		[Vector3(x0, 0, z1), Vector3(14.0, 0, z1)], [Vector3(16.0, 0, z1), Vector3(x1, 0, z1)],
 		# west and east edges with gaps for the road at y=8
 		[Vector3(x0, 0, z0), Vector3(x0, 0, 7.2)], [Vector3(x0, 0, 8.8), Vector3(x0, 0, z1)],
-		# the east fence stops at the escarpment: Lowmere's east side is the hill
-		# Bellglass Hollow is cut into (DEV-031)
-		[Vector3(x1, 0, z0), Vector3(x1, 0, 7.2)], [Vector3(x1, 0, 8.8), Vector3(x1, 0, Grid.ESCARPMENT_Y - 0.6)],
+		# DEV-035: no east fence any more. Bracken Rise opens into Larkcross, whose
+		# outer edge is fenced instead: along the north (a gap where the street
+		# goes on as a hill track), the east (a gap for the road) and the south,
+		# below the hill Bellglass Hollow is cut into (DEV-031).
+		[Vector3(x1, 0, z0), Vector3(Grid.TOWN_STREET_X - 0.7, 0, z0)], [Vector3(Grid.TOWN_STREET_X + 0.7, 0, z0), Vector3(lx1, 0, z0)],
+		[Vector3(lx1, 0, z0), Vector3(lx1, 0, 7.2)], [Vector3(lx1, 0, 8.8), Vector3(lx1, 0, lz1)],
+		[Vector3(x1, 0, lz1), Vector3(lx1, 0, lz1)],
 	]
 	for r in runs:
 		Buildings.fence(b, mats, r[0], r[1], height_at)
 	# masonry gate piers where the road and lane pass the fence
-	for p in [Vector3(x0, 0, 7.15), Vector3(x0, 0, 8.85), Vector3(x1, 0, 7.15), Vector3(x1, 0, 8.85), Vector3(6.25, 0, z0), Vector3(7.75, 0, z0)]:
+	for p in [Vector3(x0, 0, 7.15), Vector3(x0, 0, 8.85), Vector3(lx1, 0, 7.15), Vector3(lx1, 0, 8.85), Vector3(6.25, 0, z0), Vector3(7.75, 0, z0),
+			Vector3(Grid.TOWN_STREET_X - 0.75, 0, z0), Vector3(Grid.TOWN_STREET_X + 0.75, 0, z0)]:
 		p.y = maxf(height_at(p.x, p.z), 0.0)
 		b.box(Vector3(0.36, 1.25, 0.36), p + Vector3(0, 0.55, 0), mats.masonry)
 		b.box(Vector3(0.44, 0.08, 0.44), p + Vector3(0, 1.21, 0), mats.masonry)
@@ -763,12 +828,14 @@ func _build_ridge() -> void:
 	var runs := [
 		[Vector3(Grid.RIDGE_X, 0, -0.72), Vector3(Grid.RIDGE_X, 0, Grid.RIDGE_Y + 0.33)],
 		[Vector3(Grid.RIDGE_X + 0.33, 0, Grid.RIDGE_Y), Vector3(Grid.GATE.x - 0.68, 0, Grid.RIDGE_Y)],
-		[Vector3(Grid.GATE.x + 0.68, 0, Grid.RIDGE_Y), Vector3(Grid.WIDTH - 0.28, 0, Grid.RIDGE_Y)],
+		[Vector3(Grid.GATE.x + 0.68, 0, Grid.RIDGE_Y), Vector3(Grid.VALLEY_WIDTH - 0.28, 0, Grid.RIDGE_Y)],
+		# DEV-035: the Larkcross town wall carries the ridge on down x = 33
+		[Vector3(Grid.LARKCROSS.position.x, 0, -0.72), Vector3(Grid.LARKCROSS.position.x, 0, Grid.RIDGE_Y + 0.33)],
 	]
 	for run: Array in runs:
 		_drystone(b, run[0], run[1], r, tints, moss)
 	for t: Vector2i in Grid.permanent_solids():
-		if Grid.is_ridge(t):
+		if _banked(t):   # the ridge and the town wall
 			obstacles.append(Vector3(t.x, t.y, 0.45))
 	# Gate piers stand on the ridge tiles either side of the gate.
 	var g := Vector3(Grid.GATE.x, 0, Grid.GATE.y)
@@ -1101,6 +1168,88 @@ func _build_marsh_mist() -> void:
 		marsh_mist.append(card)
 
 
+# --- Larkcross (DEV-035) --------------------------------------------------------
+
+## The town's houses as [block, yaw, options]. Each stands on its whole
+## Grid.TOWN_BLOCKS footprint: walls as wide as the block and 0.2 m shallower,
+## so the collision manifest covers exactly its tiles. The north row faces the
+## road (yaw 0); the south row faces it across the square (yaw 180).
+const TOWN_HOUSES := [
+	[Rect2i(35, 2, 4, 4), 0.0, {"name": "Chandlery", "storeys": 2, "plaster": Color("e6cf9f"), "roof": Color("c9a58f"), "shutter": Color("2f6a6c"), "lit": true}],
+	[Rect2i(40, 2, 3, 4), 0.0, {"name": "Tallhouse", "storeys": 3, "pitch": 56.0, "plaster": Color("dcbcb2"), "roof": Color("8f9aa6"), "shutter": Color("2f4f6b")}],
+	[Rect2i(46, 1, 5, 5), 0.0, {"name": "LarkInn", "storeys": 2, "pitch": 44.0, "cupola": true, "plaster": Color("f2ead8"), "roof": Color("b58f7a"), "shutter": Color("7a2f2a"), "lit": true}],
+	[Rect2i(52, 2, 3, 4), 0.0, {"name": "Cooperage", "storeys": 2, "pitch": 40.0, "chimney": false, "plaster": Color("c9d1b8"), "roof": Color("b8b09a"), "shutter": Color("6b4a2f")}],
+	[Rect2i(35, 11, 4, 4), 180.0, {"name": "Weavehouse", "storeys": 2, "plaster": Color("c5cfd8"), "roof": Color("9aa3ad"), "shutter": Color("8a5a2b"), "lit": true}],
+	[Rect2i(46, 11, 4, 4), 180.0, {"name": "Counting", "storeys": 3, "pitch": 50.0, "plaster": Color("f4f1ea"), "roof": Color("8f9aa6"), "shutter": Color("2f5a3f")}],
+	[Rect2i(51, 11, 4, 4), 180.0, {"name": "Smithy", "storeys": 1, "pitch": 52.0, "plaster": Color("b9a48a"), "roof": Color("6f7378"), "shutter": Color("3b3b3b"), "lit": true}],
+]
+## The Larkcross belfry and its bell (DEV-035).
+var town_belfry: Node3D
+var town_bell: Node3D
+
+
+## The open town east of Bracken Rise: seven houses and a belfry on their
+## exact footprints, with a lantern by every door, the inn's sign and a flush
+## stone rose where the road meets the street. Only the footprints are solid:
+## nothing stands on the road, the street, the square or the tower's service
+## tile. The town wall and the outer fence are built with the ridge and border.
+func _build_larkcross() -> void:
+	var b := Pbr.Batch.new()
+	var mats := Buildings._m()
+	for h: Array in TOWN_HOUSES:
+		var block: Rect2i = h[0]
+		var yaw: float = h[1]
+		var c := Vector2(block.position) + Vector2(block.size - Vector2i.ONE) * 0.5
+		var o: Dictionary = (h[2] as Dictionary).duplicate()
+		o["w"] = float(block.size.x)
+		o["d"] = block.size.y - 0.2
+		o["clutter"] = false   # yard clutter would stand in the street
+		_house(Vector3(c.x, 0.0, c.y), yaw, o)
+		var front := 1.0 if yaw == 0.0 else -1.0
+		_wall_lantern(b, mats, Vector3(c.x + front * 0.64, 2.25, c.y + front * o.d * 0.5), Vector3(0, 0, front))
+	# the inn's sign hangs over its doorstep, well above head height
+	var inn := Vector3(48.0 - 1.55, 0.0, 3.0 + 2.4)
+	b.box(Vector3(0.06, 0.06, 0.8), inn + Vector3(0, 2.95, 0.38), mats.iron)
+	b.beam(inn + Vector3(0, 2.55, 0.0), inn + Vector3(0, 2.95, 0.5), 0.04, mats.iron)
+	for s in [-1, 1]:
+		b.box(Vector3(0.015, 0.16, 0.015), inn + Vector3(0, 2.86, 0.48 + s * 0.2), mats.iron)
+	b.box(Vector3(0.05, 0.46, 0.56), inn + Vector3(0, 2.55, 0.48), Pbr.material("plaster", Color("2f4a3a"), 2.0))
+	b.box(Vector3(0.07, 0.2, 0.3), inn + Vector3(0, 2.57, 0.48), mats.brass)   # a gilt lark
+	# the belfry, its door toward the service tile on the square
+	var tower := Grid.TOWN_TOWER
+	var tc := Vector2(tower.position) + Vector2(tower.size - Vector2i.ONE) * 0.5
+	town_belfry = Buildings.town_belfry(self, Vector3(tc.x, 0.0, tc.y), 180.0)
+	town_bell = town_belfry.get_node("Bell")
+	Buildings.set_clock(town_belfry, 480.0)
+	var walls := Rect2(Vector2(tower.position) - Vector2(0.4, 0.4), Vector2(tower.size) - Vector2(0.2, 0.2))
+	footprints.append(walls.grow(0.75))   # the manifest reads walls back with grow(-0.75)
+	var outline := Rect2(tc - Vector2(1.5, 1.5), Vector2(3.0, 3.0))
+	roofs.append({"rect": outline, "color": Color(0.33, 0.37, 0.43)})
+	occlusion.add(town_belfry, outline, Buildings.BELFRY_TOP)
+	var out := town_belfry.basis * Vector3.BACK
+	_wall_lantern(b, mats, town_belfry.transform * Vector3(0.95, 2.3, Buildings.BELFRY_HALF), out)
+	# a flush stone rose at the crossing: a ring with arms to the four roads
+	var rose := Vector3(Grid.TOWN_STREET_X, 0.006, Grid.BRIDGE.y)
+	var dark := Pbr.material("rock", Color(0.5, 0.5, 0.52))
+	b.cylinder(0.9, 0.9, 0.012, rose, mats.masonry, Vector3.ZERO, 32)
+	b.cylinder(0.62, 0.62, 0.014, rose, dark, Vector3.ZERO, 32)
+	b.cylinder(0.5, 0.5, 0.016, rose, mats.masonry, Vector3.ZERO, 32)
+	for i in 4:
+		b.box(Vector3(0.1, 0.018, 0.86), rose + Vector3(sin(i * PI * 0.5), 0, cos(i * PI * 0.5)) * 0.43, dark, Vector3(0, i * 90.0, 0))
+	b.commit(self, "Larkcross")
+
+
+## An iron bracket lantern on a wall facing `out`, lit at dusk with the lamps.
+func _wall_lantern(b: Pbr.Batch, mats: Dictionary, wall: Vector3, out: Vector3) -> void:
+	var p := wall + out * 0.22
+	b.beam(wall + Vector3(0, 0.22, 0), p + Vector3(0, 0.22, 0), 0.04, mats.iron)
+	b.box(Vector3(0.08, 0.3, 0.08), wall + Vector3(0, 0.1, 0) + out * 0.02, mats.iron)   # wall plate
+	b.box(Vector3(0.16, 0.24, 0.16), p, mats.lit_glass)
+	b.cylinder(0.14, 0.0, 0.1, p + Vector3(0, 0.17, 0), mats.iron, Vector3(0, 45, 0), 4)
+	b.box(Vector3(0.18, 0.03, 0.18), p - Vector3(0, 0.135, 0), mats.iron)
+	lamps.append(p)
+
+
 # --- Beyond the playable grid --------------------------------------------------
 
 func _build_beyond() -> void:
@@ -1133,7 +1282,7 @@ func _build_beyond() -> void:
 	obstacles.append(Vector3(11.8, -1.95, 1.2))
 	Buildings.market_stall(b, mats, Vector3(5.4, 0.0, -5.2), 90.0, Color("2f6a6c"))
 	obstacles.append(Vector3(5.4, -5.2, 0.7))   # counter runs along the lane, 1 m deep
-	for p in [Vector3(5.9, 0, -1.05), Vector3(8.1, 0, -1.05), Vector3(4.2, 0, -1.6), Vector3(14.2, 0, -2.4), Vector3(-1.25, 0, 9.4), Vector3(33.3, 0, 6.6)]:
+	for p in [Vector3(5.9, 0, -1.05), Vector3(8.1, 0, -1.05), Vector3(4.2, 0, -1.6), Vector3(14.2, 0, -2.4), Vector3(-1.25, 0, 9.4)]:   # DEV-035: the east road lamp moved into Larkcross
 		Buildings.lamp_post(b, mats, p, 90.0)
 		lamps.append(p + Vector3(0.0, 2.12, -0.45))
 		obstacles.append(Vector3(p.x, p.z, 0.15))
@@ -1147,7 +1296,7 @@ func _build_beyond() -> void:
 	_scatter_trees()
 
 func _reserved(x: float, z: float, margin: float = 0.0) -> bool:
-	if x > GRID_MIN.x - 0.9 - margin and x < GRID_MAX.x + 0.9 + margin and z > GRID_MIN.y - 0.9 - margin and z < GRID_MAX.y + 0.9 + margin:
+	if play_dist(x, z) < 0.9 + margin:   # the valley and Larkcross
 		return true
 	var g := ground_at(x, z)
 	if g.r > 0.2 or g.g > 0.2 or absf(x - Grid.RIVER_X) < 1.8:
@@ -1192,9 +1341,7 @@ func _scatter_trees() -> void:
 		var z := r.randf_range(TERRAIN_MIN.y + 1, TERRAIN_MAX.y - 1)
 		if _reserved(x, z, 0.8):
 			continue
-		var dx := maxf(maxf(GRID_MIN.x - x, x - GRID_MAX.x), 0.0)
-		var dz := maxf(maxf(GRID_MIN.y - z, z - GRID_MAX.y), 0.0)
-		var d := sqrt(dx * dx + dz * dz)
+		var d := play_dist(x, z)
 		var density := clampf(0.2 + d * 0.1, 0.0, 1.0) * (0.45 + (noise.get_noise_2d(x * 0.6, z * 0.6) + 1.0) * 0.5)
 		if z > Grid.ESCARPMENT_Y + 0.6:   # Lowmere opens out: a bare marsh west, thinly wooded hills east
 			density *= (0.01 if x < Grid.RIVER_X + 2.0 else 0.08) * smoothstep(4.0, 12.0, d)
@@ -1228,14 +1375,16 @@ func _scatter_trees() -> void:
 		Forest.plant(holder, tall[i], list, "Conifer%d" % i)
 	# shrubs just outside the fence line, never in a lane, road or river gap
 	var shrubs: Array[Transform3D] = []
-	for i in 56:
+	for i in 98:
 		var t := r.randf()
 		var p := Vector3()
-		match i % 4:
-			0: p = Vector3(lerpf(-1.4, GRID_MAX.x + 0.9, t), 0, -1.6)
-			1: p = Vector3(lerpf(-1.4, GRID_MAX.x + 0.9, t), 0, GRID_MAX.y + 1.1)
-			2: p = Vector3(-1.6, 0, lerpf(-1.4, GRID_MAX.y + 0.9, t))
-			3: p = Vector3(GRID_MAX.x + 1.1, 0, lerpf(-1.4, GRID_MAX.y + 0.9, t))
+		match i % 7:
+			0, 1: p = Vector3(lerpf(-1.4, LARK_MAX.x + 0.9, t), 0, -1.6)   # the valley and Larkcross share the north edge
+			2: p = Vector3(lerpf(-1.4, GRID_MAX.x + 0.9, t), 0, GRID_MAX.y + 1.1)
+			3: p = Vector3(-1.6, 0, lerpf(-1.4, GRID_MAX.y + 0.9, t))
+			4: p = Vector3(GRID_MAX.x + 1.1, 0, lerpf(LARK_MAX.y + 0.9, GRID_MAX.y + 0.9, t))   # beside Lowmere, below the town
+			5: p = Vector3(LARK_MAX.x + 1.1, 0, lerpf(-1.4, LARK_MAX.y + 0.9, t))
+			6: p = Vector3(lerpf(GRID_MAX.x, LARK_MAX.x + 0.9, t), 0, LARK_MAX.y + 1.1)
 		var g := ground_at(p.x, p.z)
 		if g.r > 0.1 or g.g > 0.1 or absf(p.x - Grid.RIVER_X) < 1.6 or absf(p.z - 8.0) < 1.3 or absf(p.x - 7.0) < 1.2 or _rect_dist(p.x, p.z, HOLLOW_MIN, HOLLOW_MAX) < 1.4:
 			continue
@@ -1278,6 +1427,9 @@ func _build_ground_detail() -> void:
 	var mat := Meadow.grass_material(grass_maps.albedo, grass_maps.scale)
 	var rect := Rect2(Vector2(-7.0, -6.0), Vector2(47.0, GRID_MAX.y + 13.5))   # village, Lowmere and a margin
 	grass_clumps = Meadow.scatter(holder, rect, 15.0, _grass_amount, height_at, mat, 501)
+	# DEV-035: Larkcross and its margin, east of the first pass
+	var town := Rect2(Vector2(rect.end.x, -6.0), Vector2(LARK_MAX.x + 7.0 - rect.end.x, LARK_MAX.y + 7.5 + 6.0))
+	grass_clumps += Meadow.scatter(holder, town, 15.0, _grass_amount, height_at, mat, 502)
 
 
 ## 0..1 grass amount at a point: none on paths, banks, buildings or water,
@@ -1292,11 +1444,10 @@ func _grass_amount(x: float, z: float) -> float:
 			return 0.0
 	if Vector2(x, z).distance_to(POND) < 3.0 or _marsh_pool_dist(x, z) < 3.0 or Vector2(x, z).distance_to(STARWELL_MOSAIC) < 1.05:
 		return 0.0
-	var dx := maxf(maxf(GRID_MIN.x - x, x - GRID_MAX.x), 0.0)
-	var dz := maxf(maxf(GRID_MIN.y - z, z - GRID_MAX.y), 0.0)
-	var outside := sqrt(dx * dx + dz * dz)
+	var outside := play_dist(x, z)
 	var patch := (noise.get_noise_2d(x * 1.3, z * 1.3) + 1.0) * 0.5
-	return (1.0 - bare * 1.6) * clampf(1.0 - outside / 7.0, 0.0, 1.0) * lerpf(0.55, 1.0, patch)
+	var trodden := 0.6 if _rect_dist(x, z, LARK_MIN, LARK_MAX) == 0.0 else 1.0   # town yards are kept shorter
+	return (1.0 - bare * 1.6) * clampf(1.0 - outside / 7.0, 0.0, 1.0) * lerpf(0.55, 1.0, patch) * trodden
 
 # --- Minimap terrain ------------------------------------------------------------
 

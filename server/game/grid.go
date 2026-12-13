@@ -4,9 +4,9 @@ package game
 
 import "slices"
 
-// The bounding box includes a spur into Bellglass Hollow below the
-// eastern hills. The village and ridge still end at column 32.
-const Width, Height = 43, 29
+// East of the valley, the Larkcross road and the underground branch
+// have separate outlines. There is no north entrance to the Hollow.
+const Width, Height = 56, 29
 const ValleyWidth = 33
 
 type Tile struct {
@@ -41,6 +41,9 @@ func (p Tile) Cardinal() bool {
 }
 
 func (p Tile) solid() bool {
+	if p.larkcross() {
+		return p.townWall()
+	}
 	if p.X >= ValleyWidth {
 		return p.hollowWall()
 	}
@@ -165,9 +168,9 @@ func routeVia(start Tile, goal func(Tile) bool, locks gateLocks) ([]Tile, bool) 
 	return nil, false
 }
 
-// InBounds checks the outline of the valley and the narrower eastern spur.
+// InBounds checks the valley, the town and the narrower eastern spur.
 // It includes occupied tiles but excludes the unused corners of the grid.
 func (p Tile) InBounds() bool {
 	return p.X >= 0 && p.X < Width && p.Y >= 0 && p.Y < Height &&
-		(p.X < ValleyWidth || p.Y >= 19 && p.Y <= 27)
+		(p.X < ValleyWidth || p.larkcross() || p.hollow())
 }

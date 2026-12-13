@@ -109,14 +109,15 @@ func TestWindowsPackage(t *testing.T) {
 		}
 	}
 	url, stop := startVillage("fresh.db")
-	// The first client stays connected while the other finishes a quest.
-	pip := play(url, "Pip", "witness", "23", "move:9:9")
+	// A new character can reach the tower while a neighbour finishes
+	// the first quest. Keep both clients connected during the claim.
+	pip := play(url, "Pip", "witness", "23", "move:41:11")
 	fern := play(url, "Fern", "gather", "18", "accept:frame,wait:1,gather:t1,wait:6,gather:r1,wait:8,complete:frame")
 	f := fern()
 	p := pip()
 	if !slices.Contains(f.Players, "Pip") || f.Inventory.Wood != 1 || f.Inventory.Ore != 1 ||
 		f.XP.Woodcutting != 20 || f.XP.Mining != 20 || f.XP.Crafting != 10 ||
-		p.Position != [2]int{9, 9} || p.Inventory != (game.Inventory{}) || p.XP != (game.XP{}) {
+		p.Position != [2]int{41, 11} || p.Inventory != (game.Inventory{}) || p.XP != (game.XP{}) {
 		t.Fatal("check independent progress", f, p)
 	}
 	stop()
@@ -145,7 +146,7 @@ func TestWindowsPackage(t *testing.T) {
 	if len(s.Players) != 1 || len(s.Skills) != 19 || !s.MotionSupported || len(s.Clothier.Options) != 4 || s.Clothier.Options[1].Owned {
 		t.Fatal("missing skills, compact updates or wardrobe locks")
 	}
-	if s.Map.Width != 43 || s.Map.Height != 29 || s.Map.Gate.Open || s.Map.SouthGate.Open || s.Map.SouthGate.Quest != "soundings" || len(s.Blocked) != 81 || s.Map.HollowGate.Open {
+	if s.Map.Width != 56 || s.Map.Height != 29 || s.Map.Gate.Open || s.Map.SouthGate.Open || s.Map.SouthGate.Quest != "soundings" || len(s.Blocked) != 210 || s.Map.HollowGate.Open {
 		t.Fatal("missing expanded map or unexpected gate access")
 	}
 	check.send(`{"type":"move","x":15,"y":23}`)
@@ -167,6 +168,15 @@ func TestWindowsPackage(t *testing.T) {
 		t.Fatal("lost character data when resuming full snapshots")
 	}
 	check.conn.CloseNow()
+	traveller := dial(t, url)
+	town := traveller.hello("Pip")
+	index := slices.IndexFunc(town.Players, func(p game.Player) bool { return p.Name == "Pip" })
+	if town.Map.Region != "larkcross" || town.Map.Gate.Open || town.Map.SouthGate.Open || town.Map.HollowGate.Open ||
+		town.Inventory != p.Inventory || town.XP != p.XP || town.Quests[0].Status != "available" ||
+		index < 0 || town.Players[index].Tile != (game.Tile{X: 41, Y: 11}) {
+		t.Fatal("town traveller lost position or shared quest credit")
+	}
+	traveller.conn.CloseNow()
 	stop()
 
 	// A second, independent save earns the route and ranks through game
@@ -220,5 +230,5 @@ func TestWindowsPackage(t *testing.T) {
 		cave.XP != inside.XP || cave.Inventory != inside.Inventory || cave.Players[0].Tile != (game.Tile{X: 37, Y: 23}) {
 		t.Fatal("wrong position, eligibility or progress after Hollow restore")
 	}
-	t.Log("Two release players, restore, replay refusal, motion fallback, Lowmere harvest and earned Hollow entry passed")
+	t.Log("Two release players, Larkcross return, replay refusal, motion fallback, Lowmere harvest and earned Hollow entry passed")
 }

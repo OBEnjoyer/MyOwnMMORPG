@@ -1,5 +1,9 @@
 # MyOwnMMORPG · Bellwater
 
+**Build note.** The east road now leads to [Larkcross](#larkcross).
+The screenshots below show earlier runs, before the town, corrected
+village spire and new paving. Town captures and frame times are pending.
+
 ![Two connected players in Bellwater wearing textured clothing](docs/screenshots/bellwater-villagers.png)
 
 *Fern and Milo in the village square, captured in the running Godot client.
@@ -289,6 +293,18 @@ their own skills and sell for four marks apiece.*
 sunstone seam glows amber inside the drystone wall. The lantern gate
 is the only way through.*
 
+### Larkcross
+
+Follow the east road past the Starwell turn. You can reach Larkcross
+on your first day. The road stays straight from the edge of Bracken
+Rise to the far end of town. Seven buildings flank the two main streets.
+The belfry has four clock faces that follow village time.
+
+At the crossing (44,8), turn south and look west for the bell tower.
+The steps are at (41,11). Follow Market Street east to (55,8), or
+head west for the bridge back to Bellwater. The town has no quest
+requirement. The ridge wall keeps the Starwell gate intact.
+
 ### Creatures of the crossing
 
 Press **M** to open the field guide. Hover over a creature to check the
@@ -561,9 +577,9 @@ connected to one village. Distant trees still have simple silhouettes.*
 ## Direction
 
 The [roadmap](DEVELOPMENT_ROADMAP.md) covers gear-specific animation, more shops,
-connected regions and quest-gated dungeons. The next prototype extends
-the east road to a market town called Larkcross
-beyond Bracken Rise. The playable east road still ends at column 32.
+connected regions and quest-gated dungeons. Larkcross is open for
+exploration. A story at the bell tower and a buyer for workshop
+goods are in development.
 See the [world playtest checklist](docs/world-experience.md) for the
 planned sign-in, exploration and progression tests.
 
@@ -715,6 +731,8 @@ The Lowmere route adds `-lock.png`, `-pass.png`, `-marsh.png`, `-lowmere.png`
 and `-hills.png`. Harvesting in Lowmere adds `-yew.png`, `-shale.png`,
 `-myrtle.png`, `-eel.png`, `-stored-yew.png`, `-shale-sale.png`,
 `-coldlight.png`, `-coldlight-done.png` and `-hollow-sealed.png`.
+The [town route](tools/tests/lowmere_loop.gd) saves `-east-road.png`,
+`-larkcross.png`, `-belfry.png` and `-market-street.png`.
 The [Hollow test](tools/tests/hollow_loop.gd) saves `-hollow-gate.png`,
 `-hollow-fade.png`, `-hollow-wall.png`, `-hollow-pillar.png`, `-hollow.png`,
 `-toll.png`, `-echo.png`, `-aftertone.png`, `-counter.png` and `-weaver-loot.png`.
@@ -750,6 +768,8 @@ try {
 This [headless test](server/package_windows_test.go) runs two release
 clients and a village with temporary settings and a fresh save. It checks
 movement, harvesting, quest XP and recovery from an offline copy.
+While Fern finishes the first story, Pip walks to the Larkcross tower.
+After recovery, Pip must return at the tower with no rewards or open gates.
 After the restore it checks all three gates and attempts to enter Lowmere
 without the required story. The village must refuse that move.
 The restored server must still offer local mode, nine journal entries,
