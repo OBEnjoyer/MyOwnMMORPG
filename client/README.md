@@ -2,7 +2,8 @@
 
 Bellwater is a classless human sandbox. Players keep the same character
 as they learn different trades, explore and fight. The current local
-prototype covers one village and the Lowmere basin below it. The client
+prototype covers one village, the Lowmere basin below it and Bellglass
+Hollow, a cave under its eastern hills. The client
 renders shared state and the server controls movement, inventory, XP and
 quest completion.
 
@@ -63,8 +64,19 @@ A rock escarpment closes the south of the village. The gate where the
 lane leaves southward opens for a character only when the server reports
 that character's quest for it complete. Below lies **Lowmere**: a
 reedy marsh with pools and low mist west of the river, stony hills to the
-east and a second bridge between them. The basin is scenery and routes
-for now; its resources arrive with the server.
+east and a second bridge between them. At level 4, Lowmere offers bog
+yew, blue shale, lantern eels in the river and bog myrtle. Each harvest
+grants 70 XP. The tooltip explains the level, XP and time before you start.
+
+The Lowmere track ends at a dark arched mouth in the eastern hillside.
+A curtain of bellglass strands hangs across it. The strands draw up only
+for a character whose quest for it the server reports complete. Inside
+**Bellglass Hollow**, rock pillars, glowing glass and still pools lead to
+the Cairnweaver. This bell-shaped creature tolls, echoes and shivers on
+three beats. The duel strip names each beat before it lands. It also
+counts your ward chain: ward three pulses in a row and the next Quick
+strikes harder. The server decides every blow and drop. The cave roof
+hides while you are inside so the camera can see the floor.
 
 ## Art and motion
 
