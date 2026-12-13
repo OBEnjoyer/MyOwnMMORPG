@@ -120,7 +120,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var c := size * 0.5
 	var r := size.x * 0.5
-	draw_circle(c, r, Color(0.06, 0.05, 0.035, 0.95))
+	draw_circle(c, r, Color(0.06, 0.05, 0.035, 0.95), true, -1.0, true)
 
 
 func _visible_at(p: Vector2, margin: float = 3.0) -> bool:
@@ -136,7 +136,7 @@ func _draw_markers() -> void:
 	for i in route.size():
 		var p := world_to_map(Vector2(route[i]))
 		if _visible_at(p):
-			m.draw_circle(p, 1.6 if i < route.size() - 1 else 3.0, Color(1, 0.9, 0.55, 0.95))
+			m.draw_circle(p, 1.6 if i < route.size() - 1 else 3.0, Color(1, 0.9, 0.55, 0.95), true, -1.0, true)
 	if state != null and state.has_state:
 		for nid: String in state.nodes:
 			var n: Dictionary = state.nodes[nid]
@@ -148,35 +148,35 @@ func _draw_markers() -> void:
 			if n.kind == "tree":
 				var tri := PackedVector2Array([p + Vector2(0, -s), p + Vector2(s * 0.9, s * 0.75), p + Vector2(-s * 0.9, s * 0.75)])
 				m.draw_colored_polygon(tri, Color(0.16, 0.42, 0.18, a))
-				m.draw_polyline(tri + PackedVector2Array([tri[0]]), Color(0.9, 1.0, 0.8, 0.8 * a), 1.0)
+				m.draw_polyline(tri + PackedVector2Array([tri[0]]), Color(0.9, 1.0, 0.8, 0.8 * a), 1.0, true)
 			else:
 				var dia := PackedVector2Array([p + Vector2(0, -s), p + Vector2(s, 0), p + Vector2(0, s), p + Vector2(-s, 0)])
 				m.draw_colored_polygon(dia, Color(0.62, 0.6, 0.56, a))
-				m.draw_polyline(dia + PackedVector2Array([dia[0]]), Color(0.2, 0.18, 0.16, a), 1.0)
+				m.draw_polyline(dia + PackedVector2Array([dia[0]]), Color(0.2, 0.18, 0.16, a), 1.0, true)
 				if n.ready:
-					m.draw_circle(p, s * 0.35, Color("e08a3c"))
+					m.draw_circle(p, s * 0.35, Color("e08a3c"), true, -1.0, true)
 		for aid: String in state.activities:
 			var act: Dictionary = state.activities[aid]
 			var p := world_to_map(Vector2(act.x, act.y))
 			if not _visible_at(p):
 				continue
 			var fishing: bool = act.get("skill", "") == "fishing"
-			m.draw_circle(p, 4.0, Color(0.1, 0.12, 0.1, 0.8))
-			m.draw_circle(p, 3.0, Color("7fc4e8") if fishing else Color("9ccc5a"))
+			m.draw_circle(p, 4.0, Color(0.1, 0.12, 0.1, 0.8), true, -1.0, true)
+			m.draw_circle(p, 3.0, Color("7fc4e8") if fishing else Color("9ccc5a"), true, -1.0, true)
 		for pname: String in state.players:
 			var pl: Dictionary = state.players[pname]
 			var p := world_to_map(Vector2(pl.x, pl.y))
 			if pname == state.you or not _visible_at(p):
 				continue
 			var col := FRIEND if pname in friends else PEER
-			m.draw_circle(p, 4.2, Color(0.05, 0.05, 0.05, 0.85))
-			m.draw_circle(p, 3.1, col)
+			m.draw_circle(p, 4.2, Color(0.05, 0.05, 0.05, 0.85), true, -1.0, true)
+			m.draw_circle(p, 3.1, col, true, -1.0, true)
 	# local player arrow-free dot with a soft halo, always at the centre
-	m.draw_circle(c, 7.0, Color(1, 0.85, 0.4, 0.22))
-	m.draw_circle(c, 4.6, Color(0.08, 0.06, 0.04))
-	m.draw_circle(c, 3.4, SELF)
+	m.draw_circle(c, 7.0, Color(1, 0.85, 0.4, 0.22), true, -1.0, true)
+	m.draw_circle(c, 4.6, Color(0.08, 0.06, 0.04), true, -1.0, true)
+	m.draw_circle(c, 3.4, SELF, true, -1.0, true)
 	# rim: dark bevel, gold ring, north tick
-	m.draw_arc(c, r - RING * 0.5, 0, TAU, 96, Color("2a2015"), RING)
+	m.draw_arc(c, r - RING * 0.5, 0, TAU, 96, Color("2a2015"), RING, true)
 	m.draw_arc(c, r - RING + 0.5, 0, TAU, 96, Color("c9a25a"), 1.6, true)
 	m.draw_arc(c, r - 0.8, 0, TAU, 96, Color("8a6a3a"), 1.4, true)
 	var top := c + Vector2(0, -r + RING * 0.5)

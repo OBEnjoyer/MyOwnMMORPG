@@ -305,6 +305,7 @@ func _on_state(s: Dictionary) -> void:
 	hud.set_equipment({"trinket": state.local_player().get("equipped", "")})
 	hud.set_quests(state.quests, state.skills)
 	hud.set_peers(state.players.size())
+	hud.skills_panel.set_unlocks(state.nodes.values() + state.activities.values())
 	_sync_world()
 	workshop.refresh(state)
 	sprite.refresh(state.encounter)

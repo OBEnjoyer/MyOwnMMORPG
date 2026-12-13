@@ -26,33 +26,33 @@ func _draw() -> void:
 		"wood":
 			var dark := Color("6e4a31")
 			draw_rect(Rect2(c + Vector2(-s * 0.4, -s * 0.18), Vector2(s * 0.62, s * 0.36)), Color("9a6b42"))
-			draw_line(c + Vector2(-s * 0.4, -s * 0.05), c + Vector2(s * 0.2, -s * 0.05), dark, 1.5)
-			draw_line(c + Vector2(-s * 0.35, s * 0.08), c + Vector2(s * 0.15, s * 0.08), dark, 1.5)
-			draw_circle(c + Vector2(s * 0.22, 0), s * 0.2, Color("d9b07a"))
-			draw_arc(c + Vector2(s * 0.22, 0), s * 0.2, 0, TAU, 16, dark, 2.0)
-			draw_arc(c + Vector2(s * 0.22, 0), s * 0.1, 0, TAU, 12, Color("b88a55"), 1.5)
+			_line(c + Vector2(-s * 0.4, -s * 0.05), c + Vector2(s * 0.2, -s * 0.05), dark, 1.5)
+			_line(c + Vector2(-s * 0.35, s * 0.08), c + Vector2(s * 0.15, s * 0.08), dark, 1.5)
+			_circle(c + Vector2(s * 0.22, 0), s * 0.2, Color("d9b07a"))
+			_arc(c + Vector2(s * 0.22, 0), s * 0.2, 0, TAU, 16, dark, 2.0)
+			_arc(c + Vector2(s * 0.22, 0), s * 0.1, 0, TAU, 12, Color("b88a55"), 1.5)
 		"ore":
 			var pts := PackedVector2Array([c + Vector2(-s * 0.38, s * 0.22), c + Vector2(-s * 0.3, -s * 0.18), c + Vector2(-s * 0.02, -s * 0.36), c + Vector2(s * 0.34, -s * 0.16), c + Vector2(s * 0.38, s * 0.2), c + Vector2(0, s * 0.34)])
 			draw_colored_polygon(pts, Color("8f8a80"))
-			draw_polyline(pts + PackedVector2Array([pts[0]]), Color("5a564f"), 1.5)
+			_polyline(pts + PackedVector2Array([pts[0]]), Color("5a564f"), 1.5)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.12, -s * 0.02), c + Vector2(0, -s * 0.22), c + Vector2(s * 0.14, -s * 0.04), c + Vector2(0.0, s * 0.12)]), Color("f0a050"))
 			draw_colored_polygon(PackedVector2Array([c + Vector2(s * 0.14, s * 0.1), c + Vector2(s * 0.24, 0), c + Vector2(s * 0.28, s * 0.16)]), Color("e08a3c"))
 		"axe":
-			draw_line(c + Vector2(-s * 0.3, s * 0.36), c + Vector2(s * 0.2, -s * 0.3), Color("c49562"), 3.0)
+			_line(c + Vector2(-s * 0.3, s * 0.36), c + Vector2(s * 0.2, -s * 0.3), Color("c49562"), 3.0)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(s * 0.06, -s * 0.34), c + Vector2(s * 0.38, -s * 0.38), c + Vector2(s * 0.34, -s * 0.02), c + Vector2(s * 0.18, -s * 0.12)]), Color("c9d1d4"))
 		"pick":
-			draw_line(c + Vector2(-s * 0.28, s * 0.36), c + Vector2(s * 0.12, -s * 0.22), Color("c49562"), 3.0)
-			draw_arc(c + Vector2(s * 0.16, -s * 0.06), s * 0.32, deg_to_rad(200), deg_to_rad(340), 10, Color("a9b0b4"), 4.0)
+			_line(c + Vector2(-s * 0.28, s * 0.36), c + Vector2(s * 0.12, -s * 0.22), Color("c49562"), 3.0)
+			_arc(c + Vector2(s * 0.16, -s * 0.06), s * 0.32, deg_to_rad(200), deg_to_rad(340), 10, Color("a9b0b4"), 4.0)
 		"connected":
-			draw_circle(c, s * 0.3, Color("7fd17a"))
-			draw_arc(c, s * 0.3, 0, TAU, 20, Color(0, 0, 0, 0.4), 1.5)
+			_circle(c, s * 0.3, Color("7fd17a"))
+			_arc(c, s * 0.3, 0, TAU, 20, Color(0, 0, 0, 0.4), 1.5)
 		"connecting":
 			var t := Time.get_ticks_msec() / 1000.0
-			draw_arc(c, s * 0.3, t * 4.0, t * 4.0 + PI * 1.4, 16, Color("f2c14e"), 3.0)
+			_arc(c, s * 0.3, t * 4.0, t * 4.0 + PI * 1.4, 16, Color("f2c14e"), 3.0)
 			queue_redraw()
 		"offline":
-			draw_line(c + Vector2(-s * 0.25, -s * 0.25), c + Vector2(s * 0.25, s * 0.25), Color("ef6b5e"), 3.5)
-			draw_line(c + Vector2(s * 0.25, -s * 0.25), c + Vector2(-s * 0.25, s * 0.25), Color("ef6b5e"), 3.5)
+			_line(c + Vector2(-s * 0.25, -s * 0.25), c + Vector2(s * 0.25, s * 0.25), Color("ef6b5e"), 3.5)
+			_line(c + Vector2(s * 0.25, -s * 0.25), c + Vector2(-s * 0.25, s * 0.25), Color("ef6b5e"), 3.5)
 		"fish":
 			var body := PackedVector2Array()
 			for i in 12:
@@ -60,43 +60,43 @@ func _draw() -> void:
 				body.append(c + Vector2(cos(a) * s * 0.3 - s * 0.05, sin(a) * s * 0.14))
 			draw_colored_polygon(body, Color("9fc3d6"))
 			draw_colored_polygon(PackedVector2Array([c + Vector2(s * 0.22, 0), c + Vector2(s * 0.42, -s * 0.16), c + Vector2(s * 0.42, s * 0.16)]), Color("7aa3b8"))
-			draw_circle(c + Vector2(-s * 0.22, -s * 0.03), s * 0.035, Color("1e2a30"))
+			_circle(c + Vector2(-s * 0.22, -s * 0.03), s * 0.035, Color("1e2a30"))
 		"herb":
-			draw_line(c + Vector2(0, s * 0.38), c + Vector2(0, -s * 0.2), Color("4f8a3a"), 2.0)
+			_line(c + Vector2(0, s * 0.38), c + Vector2(0, -s * 0.2), Color("4f8a3a"), 2.0)
 			for k in 3:
 				var y := s * (0.2 - k * 0.18)
 				draw_colored_polygon(PackedVector2Array([c + Vector2(0, y), c + Vector2(-s * 0.28, y - s * 0.1), c + Vector2(-s * 0.1, y - s * 0.02)]), Color("7bb54a"))
 				draw_colored_polygon(PackedVector2Array([c + Vector2(0, y - s * 0.06), c + Vector2(s * 0.28, y - s * 0.16), c + Vector2(s * 0.1, y - s * 0.08)]), Color("6aa443"))
-			draw_circle(c + Vector2(0, -s * 0.26), s * 0.07, Color("c77dd9"))
+			_circle(c + Vector2(0, -s * 0.26), s * 0.07, Color("c77dd9"))
 		"bell":
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.3, s * 0.22), c + Vector2(-s * 0.2, -s * 0.12), c + Vector2(0, -s * 0.3), c + Vector2(s * 0.2, -s * 0.12), c + Vector2(s * 0.3, s * 0.22)]), Color("d9a441"))
-			draw_circle(c + Vector2(0, s * 0.28), s * 0.07, Color("8a6420"))
+			_circle(c + Vector2(0, s * 0.28), s * 0.07, Color("8a6420"))
 		"crafting":
 			# hammer over a chisel
-			draw_line(c + Vector2(-s * 0.3, s * 0.34), c + Vector2(s * 0.12, -s * 0.1), Color("c49562"), 3.0)
+			_line(c + Vector2(-s * 0.3, s * 0.34), c + Vector2(s * 0.12, -s * 0.1), Color("c49562"), 3.0)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(s * 0.02, -s * 0.3), c + Vector2(s * 0.36, -s * 0.02), c + Vector2(s * 0.24, s * 0.1), c + Vector2(-s * 0.1, -s * 0.18)]), Color("b8c0c4"))
-			draw_line(c + Vector2(s * 0.3, s * 0.36), c + Vector2(-s * 0.05, s * 0.02), Color("8a9296"), 2.0)
+			_line(c + Vector2(s * 0.3, s * 0.36), c + Vector2(-s * 0.05, s * 0.02), Color("8a9296"), 2.0)
 		"harmony":
 			# tuning fork with a ring of sound
-			draw_line(c + Vector2(0, s * 0.38), c + Vector2(0, s * 0.05), Color("d9a441"), 2.5)
-			draw_arc(c + Vector2(0, -s * 0.05), s * 0.12, 0, PI, 10, Color("d9a441"), 2.5)
-			draw_line(c + Vector2(-s * 0.12, -s * 0.05), c + Vector2(-s * 0.12, -s * 0.34), Color("d9a441"), 2.5)
-			draw_line(c + Vector2(s * 0.12, -s * 0.05), c + Vector2(s * 0.12, -s * 0.34), Color("d9a441"), 2.5)
-			draw_arc(c + Vector2(0, -s * 0.2), s * 0.3, deg_to_rad(-40), deg_to_rad(40), 8, Color("9fc3d6"), 1.5)
-			draw_arc(c + Vector2(0, -s * 0.2), s * 0.3, deg_to_rad(140), deg_to_rad(220), 8, Color("9fc3d6"), 1.5)
+			_line(c + Vector2(0, s * 0.38), c + Vector2(0, s * 0.05), Color("d9a441"), 2.5)
+			_arc(c + Vector2(0, -s * 0.05), s * 0.12, 0, PI, 10, Color("d9a441"), 2.5)
+			_line(c + Vector2(-s * 0.12, -s * 0.05), c + Vector2(-s * 0.12, -s * 0.34), Color("d9a441"), 2.5)
+			_line(c + Vector2(s * 0.12, -s * 0.05), c + Vector2(s * 0.12, -s * 0.34), Color("d9a441"), 2.5)
+			_arc(c + Vector2(0, -s * 0.2), s * 0.3, deg_to_rad(-40), deg_to_rad(40), 8, Color("9fc3d6"), 1.5)
+			_arc(c + Vector2(0, -s * 0.2), s * 0.3, deg_to_rad(140), deg_to_rad(220), 8, Color("9fc3d6"), 1.5)
 		"cooking":
 			# pot over flame with steam
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.3, -s * 0.05), c + Vector2(s * 0.3, -s * 0.05), c + Vector2(s * 0.24, s * 0.22), c + Vector2(-s * 0.24, s * 0.22)]), Color("5a5650"))
-			draw_line(c + Vector2(-s * 0.36, -s * 0.05), c + Vector2(s * 0.36, -s * 0.05), Color("8a857c"), 2.0)
+			_line(c + Vector2(-s * 0.36, -s * 0.05), c + Vector2(s * 0.36, -s * 0.05), Color("8a857c"), 2.0)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.1, s * 0.4), c + Vector2(0, s * 0.26), c + Vector2(s * 0.1, s * 0.4)]), Color("f0a050"))
 			for k in 2:
 				var x := s * (-0.1 + k * 0.2)
-				draw_arc(c + Vector2(x, -s * 0.2), s * 0.06, PI * 0.5, PI * 1.5, 6, Color(0.9, 0.9, 0.9, 0.8), 1.5)
-				draw_arc(c + Vector2(x, -s * 0.32), s * 0.06, -PI * 0.5, PI * 0.5, 6, Color(0.9, 0.9, 0.9, 0.8), 1.5)
+				_arc(c + Vector2(x, -s * 0.2), s * 0.06, PI * 0.5, PI * 1.5, 6, Color(0.9, 0.9, 0.9, 0.8), 1.5)
+				_arc(c + Vector2(x, -s * 0.32), s * 0.06, -PI * 0.5, PI * 0.5, 6, Color(0.9, 0.9, 0.9, 0.8), 1.5)
 		"gardening":
 			# seedling in a mound
-			draw_arc(c + Vector2(0, s * 0.42), s * 0.36, PI * 1.15, PI * 1.85, 12, Color("7a5236"), 4.0)
-			draw_line(c + Vector2(0, s * 0.2), c + Vector2(0, -s * 0.12), Color("4f8a3a"), 2.0)
+			_arc(c + Vector2(0, s * 0.42), s * 0.36, PI * 1.15, PI * 1.85, 12, Color("7a5236"), 4.0)
+			_line(c + Vector2(0, s * 0.2), c + Vector2(0, -s * 0.12), Color("4f8a3a"), 2.0)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 0.08), c + Vector2(-s * 0.3, -s * 0.22), c + Vector2(-s * 0.08, -s * 0.02)]), Color("7bb54a"))
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 0.12), c + Vector2(s * 0.28, -s * 0.34), c + Vector2(s * 0.1, -s * 0.06)]), Color("8cc456"))
 		"weaving":
@@ -106,40 +106,40 @@ func _draw() -> void:
 			draw_rect(Rect2(c + Vector2(-s * 0.22, s * 0.24), Vector2(s * 0.44, s * 0.08)), Color("9a6b42"))
 			for k in 4:
 				var y := s * (-0.18 + k * 0.12)
-				draw_line(c + Vector2(-s * 0.14, y), c + Vector2(s * 0.14, y + s * 0.04), Color("e8786c"), 1.0)
-			draw_arc(c + Vector2(s * 0.28, s * 0.0), s * 0.14, -PI * 0.5, PI * 0.6, 8, Color("c2483d"), 1.5)
+				_line(c + Vector2(-s * 0.14, y), c + Vector2(s * 0.14, y + s * 0.04), Color("e8786c"), 1.0)
+			_arc(c + Vector2(s * 0.28, s * 0.0), s * 0.14, -PI * 0.5, PI * 0.6, 8, Color("c2483d"), 1.5)
 		"carpentry":
 			# hand saw
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.22, -s * 0.14), c + Vector2(s * 0.4, s * 0.12), c + Vector2(s * 0.34, s * 0.24), c + Vector2(-s * 0.24, s * 0.06)]), Color("c9d1d4"))
 			for k in 6:
 				var p := c + Vector2(-s * 0.2 + k * s * 0.1, s * 0.07 + k * s * 0.03)
-				draw_line(p, p + Vector2(s * 0.03, s * 0.06), Color("8a9296"), 1.0)
+				_line(p, p + Vector2(s * 0.03, s * 0.06), Color("8a9296"), 1.0)
 			draw_rect(Rect2(c + Vector2(-s * 0.42, -s * 0.26), Vector2(s * 0.22, s * 0.3)), Color("9a6b42"))
 		"smithing":
 			# anvil
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.4, -s * 0.12), c + Vector2(s * 0.3, -s * 0.12), c + Vector2(s * 0.3, s * 0.0), c + Vector2(s * 0.1, s * 0.06), c + Vector2(s * 0.14, s * 0.22), c + Vector2(-s * 0.18, s * 0.22), c + Vector2(-s * 0.12, s * 0.06), c + Vector2(-s * 0.3, -s * 0.02)]), Color("6a6f73"))
 			draw_rect(Rect2(c + Vector2(-s * 0.26, s * 0.22), Vector2(s * 0.48, s * 0.1)), Color("4a4e52"))
-			draw_circle(c + Vector2(s * 0.1, -s * 0.28), s * 0.05, Color("f0a050"))
-			draw_circle(c + Vector2(-s * 0.06, -s * 0.32), s * 0.035, Color("f2c14e"))
+			_circle(c + Vector2(s * 0.1, -s * 0.28), s * 0.05, Color("f0a050"))
+			_circle(c + Vector2(-s * 0.06, -s * 0.32), s * 0.035, Color("f2c14e"))
 		"engraving":
 			# burin cutting a curl into a plate
 			draw_rect(Rect2(c + Vector2(-s * 0.36, -s * 0.02), Vector2(s * 0.56, s * 0.34)), Color("d9a441"))
-			draw_arc(c + Vector2(-s * 0.08, s * 0.15), s * 0.1, 0, PI * 1.5, 10, Color("8a6420"), 1.5)
-			draw_line(c + Vector2(s * 0.02, s * 0.15), c + Vector2(s * 0.38, -s * 0.34), Color("c9d1d4"), 2.5)
-			draw_line(c + Vector2(s * 0.3, -s * 0.24), c + Vector2(s * 0.42, -s * 0.4), Color("9a6b42"), 4.0)
+			_arc(c + Vector2(-s * 0.08, s * 0.15), s * 0.1, 0, PI * 1.5, 10, Color("8a6420"), 1.5)
+			_line(c + Vector2(s * 0.02, s * 0.15), c + Vector2(s * 0.38, -s * 0.34), Color("c9d1d4"), 2.5)
+			_line(c + Vector2(s * 0.3, -s * 0.24), c + Vector2(s * 0.42, -s * 0.4), Color("9a6b42"), 4.0)
 		"boatbuilding":
 			# hull with ribs and mast
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.4, s * 0.05), c + Vector2(s * 0.4, s * 0.05), c + Vector2(s * 0.26, s * 0.3), c + Vector2(-s * 0.26, s * 0.3)]), Color("9a6b42"))
 			for k in 3:
-				draw_line(c + Vector2(-s * 0.18 + k * s * 0.18, s * 0.06), c + Vector2(-s * 0.14 + k * s * 0.14, s * 0.29), Color("6e4a31"), 1.5)
-			draw_line(c + Vector2(0, s * 0.05), c + Vector2(0, -s * 0.4), Color("6e4a31"), 2.0)
+				_line(c + Vector2(-s * 0.18 + k * s * 0.18, s * 0.06), c + Vector2(-s * 0.14 + k * s * 0.14, s * 0.29), Color("6e4a31"), 1.5)
+			_line(c + Vector2(0, s * 0.05), c + Vector2(0, -s * 0.4), Color("6e4a31"), 2.0)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(s * 0.03, -s * 0.36), c + Vector2(s * 0.3, -s * 0.04), c + Vector2(s * 0.03, -s * 0.04)]), Color("efe6d2"))
 		"navigation":
 			# compass rose
-			draw_arc(c, s * 0.36, 0, TAU, 24, Color("d9a441"), 2.0)
+			_arc(c, s * 0.36, 0, TAU, 24, Color("d9a441"), 2.0)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 0.32), c + Vector2(s * 0.08, 0), c + Vector2(-s * 0.08, 0)]), Color("c2483d"))
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0, s * 0.32), c + Vector2(s * 0.08, 0), c + Vector2(-s * 0.08, 0)]), Color("e8e2d4"))
-			draw_circle(c, s * 0.04, Color("3a332c"))
+			_circle(c, s * 0.04, Color("3a332c"))
 		"restoration":
 			# mason's trowel over a mended brick course
 			for k in 2:
@@ -147,37 +147,37 @@ func _draw() -> void:
 			draw_rect(Rect2(c + Vector2(-s * 0.28, s * 0.26), Vector2(s * 0.24, s * 0.12)), Color("a34a30"))
 			draw_rect(Rect2(c + Vector2(-s * 0.02, s * 0.26), Vector2(s * 0.24, s * 0.12)), Color("d07a52"))
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.1, -s * 0.02), c + Vector2(s * 0.36, -s * 0.2), c + Vector2(s * 0.22, s * 0.04)]), Color("c9d1d4"))
-			draw_line(c + Vector2(-s * 0.06, -s * 0.04), c + Vector2(-s * 0.3, -s * 0.34), Color("9a6b42"), 3.0)
+			_line(c + Vector2(-s * 0.06, -s * 0.04), c + Vector2(-s * 0.3, -s * 0.34), Color("9a6b42"), 3.0)
 		"attack":
 			# straight sword, point up
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 0.42), c + Vector2(s * 0.06, -s * 0.3), c + Vector2(s * 0.05, s * 0.12), c + Vector2(-s * 0.05, s * 0.12), c + Vector2(-s * 0.06, -s * 0.3)]), Color("d5dde0"))
-			draw_line(c + Vector2(0, -s * 0.36), c + Vector2(0, s * 0.1), Color("8a9296"), 1.0)
-			draw_line(c + Vector2(-s * 0.2, s * 0.14), c + Vector2(s * 0.2, s * 0.14), Color("d9a441"), 3.0)
-			draw_line(c + Vector2(0, s * 0.16), c + Vector2(0, s * 0.34), Color("6e4a31"), 3.0)
-			draw_circle(c + Vector2(0, s * 0.38), s * 0.05, Color("d9a441"))
+			_line(c + Vector2(0, -s * 0.36), c + Vector2(0, s * 0.1), Color("8a9296"), 1.0)
+			_line(c + Vector2(-s * 0.2, s * 0.14), c + Vector2(s * 0.2, s * 0.14), Color("d9a441"), 3.0)
+			_line(c + Vector2(0, s * 0.16), c + Vector2(0, s * 0.34), Color("6e4a31"), 3.0)
+			_circle(c + Vector2(0, s * 0.38), s * 0.05, Color("d9a441"))
 		"strength":
 			# war hammer striking with motion arcs
-			draw_line(c + Vector2(-s * 0.3, s * 0.36), c + Vector2(s * 0.12, -s * 0.12), Color("9a6b42"), 3.5)
+			_line(c + Vector2(-s * 0.3, s * 0.36), c + Vector2(s * 0.12, -s * 0.12), Color("9a6b42"), 3.5)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.02, -s * 0.36), c + Vector2(s * 0.34, -s * 0.02), c + Vector2(s * 0.2, s * 0.12), c + Vector2(-s * 0.16, -s * 0.22)]), Color("7d8488"))
-			draw_arc(c + Vector2(-s * 0.06, -s * 0.06), s * 0.4, deg_to_rad(200), deg_to_rad(250), 6, Color(0.95, 0.8, 0.5, 0.7), 1.5)
-			draw_arc(c + Vector2(-s * 0.06, -s * 0.06), s * 0.32, deg_to_rad(195), deg_to_rad(245), 6, Color(0.95, 0.8, 0.5, 0.5), 1.5)
+			_arc(c + Vector2(-s * 0.06, -s * 0.06), s * 0.4, deg_to_rad(200), deg_to_rad(250), 6, Color(0.95, 0.8, 0.5, 0.7), 1.5)
+			_arc(c + Vector2(-s * 0.06, -s * 0.06), s * 0.32, deg_to_rad(195), deg_to_rad(245), 6, Color(0.95, 0.8, 0.5, 0.5), 1.5)
 		"defence":
 			# heater shield with a boss
 			var sh := PackedVector2Array([c + Vector2(-s * 0.3, -s * 0.32), c + Vector2(s * 0.3, -s * 0.32), c + Vector2(s * 0.28, s * 0.02), c + Vector2(0, s * 0.4), c + Vector2(-s * 0.28, s * 0.02)])
 			draw_colored_polygon(sh, Color("3d6e8a"))
-			draw_polyline(sh + PackedVector2Array([sh[0]]), Color("d9a441"), 2.0)
-			draw_line(c + Vector2(0, -s * 0.3), c + Vector2(0, s * 0.36), Color("d9a441"), 1.5)
-			draw_circle(c + Vector2(0, -s * 0.04), s * 0.07, Color("d9a441"))
+			_polyline(sh + PackedVector2Array([sh[0]]), Color("d9a441"), 2.0)
+			_line(c + Vector2(0, -s * 0.3), c + Vector2(0, s * 0.36), Color("d9a441"), 1.5)
+			_circle(c + Vector2(0, -s * 0.04), s * 0.07, Color("d9a441"))
 		"magic":
 			# staff crowned with a glowing orb and sparks
-			draw_line(c + Vector2(-s * 0.22, s * 0.4), c + Vector2(s * 0.1, -s * 0.18), Color("7a5236"), 3.0)
-			draw_circle(c + Vector2(s * 0.16, -s * 0.27), s * 0.16, Color(0.55, 0.75, 1.0, 0.35))
-			draw_circle(c + Vector2(s * 0.16, -s * 0.27), s * 0.09, Color("bfe0ff"))
+			_line(c + Vector2(-s * 0.22, s * 0.4), c + Vector2(s * 0.1, -s * 0.18), Color("7a5236"), 3.0)
+			_circle(c + Vector2(s * 0.16, -s * 0.27), s * 0.16, Color(0.55, 0.75, 1.0, 0.35))
+			_circle(c + Vector2(s * 0.16, -s * 0.27), s * 0.09, Color("bfe0ff"))
 			for k in 4:
 				var a := k * PI * 0.5 + 0.4
 				var p := c + Vector2(s * 0.16, -s * 0.27) + Vector2(cos(a), sin(a)) * s * 0.24
-				draw_line(p - Vector2(s * 0.03, 0), p + Vector2(s * 0.03, 0), Color("e8f4ff"), 1.2)
-				draw_line(p - Vector2(0, s * 0.03), p + Vector2(0, s * 0.03), Color("e8f4ff"), 1.2)
+				_line(p - Vector2(s * 0.03, 0), p + Vector2(s * 0.03, 0), Color("e8f4ff"), 1.2)
+				_line(p - Vector2(0, s * 0.03), p + Vector2(0, s * 0.03), Color("e8f4ff"), 1.2)
 		"walk", "run":
 			# a striding figure; running leans forward with a longer stride
 			var run := kind == "run"
@@ -185,28 +185,28 @@ func _draw() -> void:
 			var ink := Color("f2d48a") if run else Color("e6dccb")
 			var hip := c + Vector2(-lean * 0.3, s * 0.06)
 			var neck := c + Vector2(lean, -s * 0.2)
-			draw_circle(neck + Vector2(lean * 0.4, -s * 0.12), s * 0.09, ink)
-			draw_line(neck, hip, ink, 3.0)
+			_circle(neck + Vector2(lean * 0.4, -s * 0.12), s * 0.09, ink)
+			_line(neck, hip, ink, 3.0)
 			var stride := s * (0.26 if run else 0.14)
-			draw_polyline(PackedVector2Array([hip, hip + Vector2(stride * 0.6, s * 0.14), hip + Vector2(stride, s * 0.32)]), ink, 2.5)
-			draw_polyline(PackedVector2Array([hip, hip + Vector2(-stride * 0.4, s * 0.18), hip + Vector2(-stride * (1.1 if run else 0.6), s * (0.24 if run else 0.32))]), ink, 2.5)
+			_polyline(PackedVector2Array([hip, hip + Vector2(stride * 0.6, s * 0.14), hip + Vector2(stride, s * 0.32)]), ink, 2.5)
+			_polyline(PackedVector2Array([hip, hip + Vector2(-stride * 0.4, s * 0.18), hip + Vector2(-stride * (1.1 if run else 0.6), s * (0.24 if run else 0.32))]), ink, 2.5)
 			var arm := s * (0.2 if run else 0.12)
-			draw_polyline(PackedVector2Array([neck + Vector2(0, s * 0.04), neck + Vector2(arm, s * 0.12), neck + Vector2(arm * 1.3, s * (0.0 if run else 0.2))]), ink, 2.0)
-			draw_polyline(PackedVector2Array([neck + Vector2(0, s * 0.04), neck + Vector2(-arm, s * 0.14), neck + Vector2(-arm * 0.8, s * 0.28)]), ink, 2.0)
+			_polyline(PackedVector2Array([neck + Vector2(0, s * 0.04), neck + Vector2(arm, s * 0.12), neck + Vector2(arm * 1.3, s * (0.0 if run else 0.2))]), ink, 2.0)
+			_polyline(PackedVector2Array([neck + Vector2(0, s * 0.04), neck + Vector2(-arm, s * 0.14), neck + Vector2(-arm * 0.8, s * 0.28)]), ink, 2.0)
 			if run:
 				for k in 3:
-					draw_line(c + Vector2(-s * 0.44, -s * 0.12 + k * s * 0.12), c + Vector2(-s * 0.3, -s * 0.12 + k * s * 0.12), Color(ink, 0.6), 1.5)
+					_line(c + Vector2(-s * 0.44, -s * 0.12 + k * s * 0.12), c + Vector2(-s * 0.3, -s * 0.12 + k * s * 0.12), Color(ink, 0.6), 1.5)
 		"sun", "moon", "cloudy", "rain", "mist":
 			_weather(c, s)
 		_:
 			if not kind in KINDS:
-				draw_circle(c, s * 0.12, Color("cbb994"))
+				_circle(c, s * 0.12, Color("cbb994"))
 
 
 func _cloud(c: Vector2, s: float, col: Color) -> void:
-	draw_circle(c + Vector2(-s * 0.16, s * 0.04), s * 0.15, col)
-	draw_circle(c + Vector2(s * 0.02, -s * 0.06), s * 0.2, col)
-	draw_circle(c + Vector2(s * 0.2, s * 0.05), s * 0.14, col)
+	_circle(c + Vector2(-s * 0.16, s * 0.04), s * 0.15, col)
+	_circle(c + Vector2(s * 0.02, -s * 0.06), s * 0.2, col)
+	_circle(c + Vector2(s * 0.2, s * 0.05), s * 0.14, col)
 	draw_rect(Rect2(c + Vector2(-s * 0.3, s * 0.04), Vector2(s * 0.62, s * 0.15)), col)
 
 
@@ -215,24 +215,41 @@ func _weather(c: Vector2, s: float) -> void:
 		"sun":
 			for k in 8:
 				var a := k * TAU / 8.0
-				draw_line(c + Vector2(cos(a), sin(a)) * s * 0.28, c + Vector2(cos(a), sin(a)) * s * 0.42, Color("f4c45a"), 2.0)
-			draw_circle(c, s * 0.21, Color("f7d77a"))
-			draw_circle(c + Vector2(-s * 0.05, -s * 0.05), s * 0.1, Color("fff1c0"))
+				_line(c + Vector2(cos(a), sin(a)) * s * 0.28, c + Vector2(cos(a), sin(a)) * s * 0.42, Color("f4c45a"), 2.0)
+			_circle(c, s * 0.21, Color("f7d77a"))
+			_circle(c + Vector2(-s * 0.05, -s * 0.05), s * 0.1, Color("fff1c0"))
 		"moon":
-			draw_circle(c, s * 0.3, Color("dfe6f2"))
-			draw_circle(c + Vector2(s * 0.14, -s * 0.1), s * 0.27, Color("1b1a20"))
-			draw_circle(c + Vector2(-s * 0.3, -s * 0.28), s * 0.03, Color("f0f4ff"))
-			draw_circle(c + Vector2(s * 0.3, s * 0.3), s * 0.025, Color("f0f4ff"))
+			_circle(c, s * 0.3, Color("dfe6f2"))
+			_circle(c + Vector2(s * 0.14, -s * 0.1), s * 0.27, Color("1b1a20"))
+			_circle(c + Vector2(-s * 0.3, -s * 0.28), s * 0.03, Color("f0f4ff"))
+			_circle(c + Vector2(s * 0.3, s * 0.3), s * 0.025, Color("f0f4ff"))
 		"cloudy":
-			draw_circle(c + Vector2(s * 0.18, -s * 0.18), s * 0.15, Color("f4c45a"))
+			_circle(c + Vector2(s * 0.18, -s * 0.18), s * 0.15, Color("f4c45a"))
 			_cloud(c + Vector2(0, s * 0.06), s, Color("cfd5de"))
 		"rain":
 			_cloud(c + Vector2(0, -s * 0.1), s, Color("9aa4b2"))
 			for k in 4:
 				var x := -s * 0.22 + k * s * 0.15
-				draw_line(c + Vector2(x, s * 0.18), c + Vector2(x - s * 0.06, s * 0.38), Color("8fc3f0"), 1.8)
+				_line(c + Vector2(x, s * 0.18), c + Vector2(x - s * 0.06, s * 0.38), Color("8fc3f0"), 1.8)
 		"mist":
 			for k in 4:
 				var y := -s * 0.24 + k * s * 0.16
 				var off := s * (0.06 if k % 2 == 0 else -0.06)
-				draw_line(c + Vector2(-s * 0.36 + off, y), c + Vector2(s * 0.36 + off, y), Color(0.85, 0.88, 0.9, 0.9 - k * 0.12), 2.5)
+				_line(c + Vector2(-s * 0.36 + off, y), c + Vector2(s * 0.36 + off, y), Color(0.85, 0.88, 0.9, 0.9 - k * 0.12), 2.5)
+
+
+# Antialiased primitives keep the vector icons crisp at any UI scale.
+func _line(a: Vector2, b: Vector2, color: Color, width: float = 1.0) -> void:
+	draw_line(a, b, color, maxf(width, 1.0), true)
+
+
+func _polyline(points: PackedVector2Array, color: Color, width: float = 1.0) -> void:
+	draw_polyline(points, color, maxf(width, 1.0), true)
+
+
+func _arc(center: Vector2, radius: float, start: float, end: float, points: int, color: Color, width: float = 1.0) -> void:
+	draw_arc(center, radius, start, end, points, color, maxf(width, 1.0), true)
+
+
+func _circle(center: Vector2, radius: float, color: Color) -> void:
+	draw_circle(center, radius, color, true, -1.0, true)

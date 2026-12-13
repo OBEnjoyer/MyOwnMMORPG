@@ -4,7 +4,9 @@ extends GridContainer
 ## and progress from this level's floor to the next threshold. Exact xp,
 ## the next threshold and the perk are in each cell's tooltip. Falls back to the flat xp map
 ## when the server sends no skill details. Nothing is computed client-side
-## beyond the progress fraction.
+## beyond the progress fraction. Tooltips also list what each skill unlocks
+## (from the server's node and activity fields), so a tier requirement is
+## explained before the player walks to the resource.
 
 const GLYPHS := {"woodcutting": "axe", "mining": "pick", "fishing": "fish", "foraging": "herb"}
 const CELL_WIDTH := 132.0
@@ -17,9 +19,14 @@ func _init() -> void:
 
 var _rows := {}   # id -> {level: Label, xp: Label, bar: ProgressBar, root: Control}
 var _order: PackedStringArray = []
+var unlocks := {}   # skill id -> [{name, level, xp, steps}] sorted by level
+var _last_skills: Array = []
+var _last_flat := {}
 
 
 func update_skills(skills: Array, flat_xp: Dictionary) -> void:
+	_last_skills = skills
+	_last_flat = flat_xp
 	var entries: Array = skills
 	if entries.is_empty():
 		entries = []
@@ -47,7 +54,56 @@ func update_skills(skills: Array, flat_xp: Dictionary) -> void:
 			tip += "\nMastered"
 		if e.perk != "":
 			tip += "\nPerk: %s" % e.perk
+		tip += unlock_text(str(e.id), int(e.level))
 		(row.root as Control).tooltip_text = tip
+
+
+## Resources and activities by skill, from server fields only. Entries
+## without a skill or level are ignored.
+func set_unlocks(sources: Array) -> void:
+	var by_skill := {}
+	var seen := {}
+	for raw: Variant in sources:
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = raw
+		var skill := str(d.get("skill", ""))
+		var lvl := int(d.get("level", 0))
+		var title := str(d.get("name", d.get("item", "")))
+		if skill == "" or lvl <= 0 or title == "":
+			continue
+		var key := "%s|%s|%d" % [skill, title, lvl]
+		if seen.has(key):
+			continue
+		seen[key] = true
+		if not by_skill.has(skill):
+			by_skill[skill] = []
+		by_skill[skill].append({"name": title, "level": lvl, "xp": int(d.get("xp", 0)), "steps": int(d.get("steps", 0))})
+	for skill: String in by_skill:
+		(by_skill[skill] as Array).sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.level < b.level or (a.level == b.level and a.name < b.name))
+	if by_skill == unlocks:
+		return
+	unlocks = by_skill
+	if not _order.is_empty():
+		update_skills(_last_skills, _last_flat)
+
+
+## Tooltip lines: each unlock with its level, xp and time, marking the ones
+## still locked at the current level.
+func unlock_text(id: String, level: int) -> String:
+	var list: Array = unlocks.get(id, [])
+	if list.is_empty():
+		return ""
+	var out := "\nUnlocks:"
+	for u: Dictionary in list:
+		var open := level < 0 or level >= int(u.level)
+		var detail := "%d xp" % u.xp if int(u.xp) > 0 else ""
+		if int(u.steps) > 0:
+			detail += ("" if detail == "" else ", ") + "%.1f s" % (int(u.steps) * Hud.TICK_SECONDS)
+		out += "\n  %s Lv %d  %s%s" % ["\u2713" if open else "\u2022", int(u.level), u.name, "" if detail == "" else "  (" + detail + ")"]
+		if not open:
+			out += "  - needs level %d" % int(u.level)
+	return out
 
 
 static func glyph_for(id: String) -> String:
