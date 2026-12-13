@@ -1099,9 +1099,14 @@ func modal_name() -> String:
 	return "journal" if journal != null and journal.visible else ""
 
 
-## True while typing or while a modal surface is open: no gameplay orders.
+## True while typing, while a modal surface is open, or while the keyboard
+## is driving a HUD button (Tab into the strongbox, exchange, friends or a
+## tab): no gameplay orders. main.gd polls WASD and the arrow keys for
+## walking, and the arrows also move HUD focus, so polled movement must
+## check this. A click on the world first lets go of HUD keyboard focus, so
+## gating world clicks on it never leaves the world unclickable.
 func blocks_gameplay_input() -> bool:
-	return is_typing() or modal_name() != ""
+	return is_typing() or modal_name() != "" or focused_button() != null
 
 
 ## The centre window in front, or null: an exchange first, as it hides the rest.
@@ -1136,6 +1141,13 @@ func focused_button() -> BaseButton:
 
 
 func _input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb != null:
+		# A press on the world hands the keyboard back to the game before
+		# main.gd sees the click (and before any blocks_gameplay_input gate).
+		if mb.pressed and focused_button() != null and not is_over_ui(mb.position):
+			get_viewport().gui_release_focus()
+		return
 	var k := event as InputEventKey
 	if k == null or not k.pressed or k.echo or k.keycode != KEY_TAB or k.shift_pressed or k.ctrl_pressed or k.alt_pressed:
 		return
