@@ -19,11 +19,11 @@ Publish only real captures of the running build. Track licenses and sources.
 ## Persistent progression
 
 Practice earns XP in the skill used. Each skill has its own level, effects
-and saved XP. Specific quests award named skill XP once. The initial six
+and saved XP. Specific quests award named skill XP once. The first six
 tracks are woodcutting, mining, crafting, harmony, fishing and foraging.
-Candidate additions are cooking, gardening, weaving, carpentry, pottery,
-navigation, masonry, beekeeping and restoration. Each needs a repeatable
-activity and a useful effect before it counts as playable.
+Nine connected trades lead from materials to a survey skiff and restored
+bell fittings. Every server track has a repeatable activity and a level
+benefit. The graphical client is catching up with the server.
 
 Every quest belongs to one character. Locked entries explain their
 prerequisite. Available entries can be accepted once. Active entries show

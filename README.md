@@ -19,11 +19,12 @@ ambientCG texture maps by Lennart Demes, released under
 All eleven Godot presets pass the import check. The scene above predates
 their use in the environment and clothing.
 
-The progression goal is 15 or more independently levelled skills. Practice
+The server supports 15 independently levelled skills. Practice
 an activity as often as you like. Each original quest can be finished
 **only once per character**, with its skill XP saved alongside completion.
-The server now has [three quests and six skills](SKILL_PROGRESSION.md).
-Their journal and training controls are still being integrated.
+See [three quests and the skill guide](SKILL_PROGRESSION.md) for the
+practice loops and XP rewards. Journal and production controls are still
+being integrated.
 
 **Bellwater** is a small river settlement where the bellmakers have run
 out of materials. The first goal is to walk across the village with a
@@ -62,7 +63,7 @@ Use the numeric address `ws://127.0.0.1:8787/ws`. The server rejects
 `localhost` and browser origins. Stop it with Ctrl+C. Character names
 select local save slots without passwords. Keep the server on your computer.
 
-The server stores progress in `data/bellwater.db` and upgrades versions 1–3
+The server stores progress in `data/bellwater.db` and upgrades versions 1–4
 saves when opened. Back up the file with the server stopped before changing
 versions. To start a separate village, run
 `go run ./server -port 8791 -save data/second.db`.

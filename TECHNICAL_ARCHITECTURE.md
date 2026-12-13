@@ -74,6 +74,14 @@ An owned badge is either in `inventory.badge` or worn as
 Wearing the badge cuts a harvest from four to three steps. Each raw
 material stacks up to 9,999. Only one badge per character is allowed.
 
+The [trade catalog](server/game/content/trades.json) extends `craft` with
+nine production orders. Each `recipes` entry provides the output ID, name,
+skill, station coordinates, input counts, optional reusable tool, effective
+step count and XP. Send `{"type":"craft","id":"stew"}` to cook one serving.
+Each success consumes the listed inputs and creates one output. The server
+validates costs before routing and again at completion. Failed writes leave
+all items and XP unchanged.
+
 ## Quests and training
 
 ```json
@@ -103,7 +111,7 @@ commits both. A failed write discards the copy. A retry sees either an
 active quest with no reward or a completed quest with all rewards.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 4 upgrades formats 1 through 3 in a transaction with new counters
+Save format 5 upgrades formats 1 through 4 in a transaction with new counters
 and timers at zero. Older servers cannot read the new version.
 The wire format remains v1 with additive fields.
 A mutex serializes joins, commands, steps and disconnects. Each step with

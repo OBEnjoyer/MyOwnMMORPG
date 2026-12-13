@@ -19,6 +19,15 @@ var tracks = []Skill{
 	{ID: "harmony", Name: "Harmony", Perk: "Level 2: guard one tick earlier"},
 	{ID: "fishing", Name: "Fishing", Perk: "Level 2: catch fish one tick faster"},
 	{ID: "foraging", Name: "Foraging", Perk: "Level 2: pick herbs one tick faster"},
+	{ID: "cooking", Name: "Cooking", Perk: "Level 2: finish one tick faster"},
+	{ID: "gardening", Name: "Gardening", Perk: "Level 2: finish one tick faster"},
+	{ID: "weaving", Name: "Weaving", Perk: "Level 2: finish one tick faster"},
+	{ID: "carpentry", Name: "Carpentry", Perk: "Level 2: finish one tick faster"},
+	{ID: "smithing", Name: "Smithing", Perk: "Level 2: finish one tick faster"},
+	{ID: "engraving", Name: "Engraving", Perk: "Level 2: finish one tick faster"},
+	{ID: "boatbuilding", Name: "Boatbuilding", Perk: "Level 2: finish one tick faster"},
+	{ID: "navigation", Name: "Navigation", Perk: "Level 2: finish one tick faster"},
+	{ID: "restoration", Name: "Restoration", Perk: "Level 2: finish one tick faster"},
 }
 
 func (x *XP) counter(id string) *int {
@@ -35,6 +44,24 @@ func (x *XP) counter(id string) *int {
 		return &x.Fishing
 	case "foraging":
 		return &x.Foraging
+	case "cooking":
+		return &x.Cooking
+	case "gardening":
+		return &x.Gardening
+	case "weaving":
+		return &x.Weaving
+	case "carpentry":
+		return &x.Carpentry
+	case "smithing":
+		return &x.Smithing
+	case "engraving":
+		return &x.Engraving
+	case "boatbuilding":
+		return &x.Boatbuilding
+	case "navigation":
+		return &x.Navigation
+	case "restoration":
+		return &x.Restoration
 	}
 	return nil
 }

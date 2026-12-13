@@ -26,7 +26,7 @@ func TestQuestChainAndIndependentCharacters(t *testing.T) {
 	a := enter(t, w, "Aster")
 	b := enter(t, w, "Bea")
 	initial := w.Snapshot(a, epoch)
-	if len(initial.Quests) != 3 || initial.Quests[0].Status != "available" || initial.Quests[1].Status != "locked" || len(initial.Skills) != 6 {
+	if len(initial.Quests) != 3 || initial.Quests[0].Status != "available" || initial.Quests[1].Status != "locked" || len(initial.Skills) != 15 {
 		t.Fatal(initial)
 	}
 	reject(t, w, a, "accept", "unknown")
