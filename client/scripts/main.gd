@@ -41,6 +41,7 @@ var _report := {"states": 0, "first_states": 0, "errors": [], "events": []}
 
 
 var _event_answered := ""
+var merchant_view: MerchantView
 const WEATHER_NEWS := {"clear": "The sky clears over Bellwater.", "cloudy": "Clouds gather over the village.", "rain": "Rain begins to fall.", "mist": "Mist rolls in from the river."}
 
 
@@ -70,6 +71,9 @@ func _ready() -> void:
 	hud.run_toggled.connect(_request_run)
 	hud.chat_sent.connect(_send_chat)
 	hud.quality_requested.connect(_set_quality)
+	hud.equip_requested.connect(func(id: String) -> void: _wear("equip", id))
+	hud.unequip_requested.connect(func(id: String) -> void: _wear("unequip", id))
+	hud.trade_requested.connect(_trade)
 	hud.event_accepted.connect(func(id: String) -> void: _answer_event("event_accept", id))
 	hud.event_dismissed.connect(func(id: String) -> void: _answer_event("event_dismiss", id))
 	_set_quality(Quality.chosen(), false)
@@ -305,12 +309,13 @@ func _on_state(s: Dictionary) -> void:
 	_sync_characters()
 	_sync_monsters()
 	hud.set_running(state.local_player().get("running", false))
-	hud.set_equipment({"trinket": state.local_player().get("equipped", "")})
+	hud.set_equipment(_worn())
 	hud.set_quests(state.quests, state.skills)
 	hud.set_peers(state.players.size())
 	hud.skills_panel.set_unlocks(state.nodes.values() + state.activities.values())
 	_sync_world()
 	_sync_event()
+	_sync_merchant()
 	workshop.refresh(state)
 	sprite.refresh(state.encounter)
 	_update_action_text()
@@ -361,6 +366,51 @@ func _answer_event(kind: String, id: String) -> void:
 	_event_answered = id
 	if id == str(state.event.get("id", "")):
 		net.send_intent(kind, id)
+
+
+## Worn items by HUD slot from players[].gear (hand, trinket), falling back
+## to the legacy equipped badge.
+func _worn() -> Dictionary:
+	var me := state.local_player()
+	var gear: Dictionary = me.get("gear", {})
+	return {"weapon": gear.get("hand", ""), "trinket": gear.get("trinket", me.get("equipped", ""))}
+
+
+func _wear(kind: String, id: String) -> void:
+	if not net.send_intent(kind, id):
+		hud.log_event("Not connected.", "warn")
+
+
+func _trade(kind: String, id: String) -> void:
+	if state.merchant.is_empty() or not net.send_intent(kind, id):
+		hud.log_event("The trader can't hear you right now.", "warn")
+
+
+func _sync_merchant() -> void:
+	if state.merchant.is_empty():
+		if merchant_view != null:
+			merchant_view.queue_free()
+			merchant_view = null
+		hud.trader.refresh({}, state.inventory)
+		return
+	if merchant_view == null or merchant_view.merchant_id != str(state.merchant.id):
+		if merchant_view != null:
+			merchant_view.queue_free()
+		merchant_view = MerchantView.new()
+		world.add_child(merchant_view)
+		merchant_view.setup(state.merchant)
+	merchant_view.refresh(state.merchant)
+	if hud.trader.visible:
+		hud.trader.refresh(state.merchant, state.inventory)
+
+
+func _pick_merchant(screen_pos: Vector2) -> bool:
+	if merchant_view == null:
+		return false
+	var origin := rig.camera.project_ray_origin(screen_pos)
+	var dir := rig.camera.project_ray_normal(screen_pos)
+	var offset := merchant_view.aim_point() - origin
+	return offset.dot(dir) > 0 and offset.cross(dir).length() < 0.6
 
 
 func _send_chat(channel: String, text: String) -> void:
@@ -658,6 +708,9 @@ func _click(screen_pos: Vector2) -> void:
 		return
 	if not state.has_state:
 		hud.log_event("Not connected yet \u2014 hold on a moment.", "warn")
+		return
+	if _pick_merchant(screen_pos):
+		hud.trader.open(state.merchant, state.inventory)
 		return
 	var mid := _pick_monster(screen_pos)
 	if mid != "":

@@ -234,6 +234,23 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	server.send_all(se)
 	await _pump(server, 200, func() -> bool: return main.state.tick == 54)
 	t.check(main.state.event.is_empty() and not main.hud.event_card.visible, "withdrawn offer cleared")
+	# Trader and gear (DEV-022/015 proposal).
+	se.tick = 55
+	se.merchant = {"id": "nella", "name": "Nella Vey", "x": 8, "y": 4, "offers": [{"id": "reed_staff", "name": "Reedglass staff", "side": "buy", "price": 12}]}
+	se.inventory = {"marks": 20}
+	se.players[0]["gear"] = {"hand": "reed_staff", "trinket": ""}
+	server.send_all(se)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 55)
+	await _pump(server, 3)
+	t.check(main.merchant_view != null and main.merchant_view.tile == Vector2i(8, 4), "trader stands on the server tile")
+	t.check(main.state.blocked_tiles().has(Vector2i(8, 4)), "trader tile is solid for previews")
+	t.eq((main.hud._gear_box.get_node("Weapon").find_child("Caption", true, false) as Label).text, "Reedglass staff", "worn staff from players[].gear")
+	main.hud.trader.open(main.state.merchant, main.state.inventory)
+	var trade_mark: int = server.raw.size()
+	(main.hud.trader.find_child("buy_reed_staff", true, false).get_node("Trade") as Button).pressed.emit()
+	await _pump(server, 200, func() -> bool: return server.raw.size() > trade_mark)
+	t.eq(server.raw[-1], '{"type":"buy","id":"reed_staff"}', "buy intent sent")
+
 	main.queue_free()
 	await t.process_frame
 	server.stop()
@@ -375,3 +392,50 @@ func test_skill_tooltips_explain_unlocks() -> void:
 	t.check(not panel.get_node("Skill_woodcutting").tooltip_text.contains("needs level"), "level 2 opens willow")
 	t.eq(panel.unlock_text("mining", 1), "", "no unlock text without data")
 	panel.free()
+
+
+func _click(c: Control) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = true
+	c.gui_input.emit(e)
+
+
+func test_trader_and_gear_clicks() -> void:
+	var hud := Hud.new()
+	t.root.add_child(hud)
+	await t.process_frame
+	var trades: Array = []
+	var wears: Array = []
+	hud.trade_requested.connect(func(k: String, id: String) -> void: trades.append([k, id]))
+	hud.equip_requested.connect(func(id: String) -> void: wears.append(["equip", id]))
+	hud.unequip_requested.connect(func(id: String) -> void: wears.append(["unequip", id]))
+	var m := {"id": "nella", "name": "Nella Vey", "x": 8, "y": 4, "offers": [
+		{"id": "dust", "name": "Glimmer dust", "side": "sell", "price": 3},
+		{"id": "reed_staff", "name": "Reedglass staff", "side": "buy", "price": 12}]}
+	hud.trader.open(m, {"marks": 5})
+	var offers: Node = hud.trader.find_child("Offers", true, false)
+	var sell: Button = offers.get_node("sell_dust/Trade")
+	var buy: Button = offers.get_node("buy_reed_staff/Trade")
+	t.check(sell.disabled and buy.disabled, "nothing to sell and too few marks: both disabled")
+	t.check(buy.tooltip_text.contains("12"), "buy explains the price")
+	hud.trader.refresh(m, {"marks": 12, "dust": 2})
+	sell = offers.get_node("sell_dust/Trade")
+	buy = offers.get_node("buy_reed_staff/Trade")
+	t.check(not sell.disabled and not buy.disabled, "stock and marks enable trades")
+	sell.pressed.emit()
+	buy.pressed.emit()
+	t.eq(trades, [["sell", "dust"], ["buy", "reed_staff"]], "trade requests carry side and id")
+	t.check(hud.trader.find_child("Balance", true, false).text.contains("12 marks"), "purse shown")
+	hud.trader.refresh({}, {})
+	t.check(not hud.trader.visible, "trader closes when the merchant leaves")
+	hud.set_counts({"reed_staff": 1, "wood": 2}, {})
+	_click(hud._items_box.get_node("Item_reed_staff"))
+	_click(hud._items_box.get_node("Item_wood"))
+	hud.set_equipment({"weapon": "reed_staff"})
+	var weapon: Control = hud._gear_box.get_node("Weapon")
+	t.eq((weapon.find_child("Caption", true, false) as Label).text, "Reedglass staff", "staff shown in the weapon slot")
+	_click(weapon)
+	_click(hud._gear_box.get_node("Head"))
+	t.eq(wears, [["equip", "reed_staff"], ["unequip", "reed_staff"]], "only wearable items equip; only filled slots unequip")
+	hud.free()

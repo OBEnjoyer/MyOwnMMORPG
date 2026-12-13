@@ -25,6 +25,8 @@ var friends: PackedStringArray = []
 var has_friends := false
 ## Current optional event offer from the server, {} when none (DEV-022).
 var event := {}
+## The trader and their offers (state.merchant), kept until replaced.
+var merchant := {}
 
 
 ## Forget everything (used on reconnect so the next snapshot rebuilds the view
@@ -48,6 +50,7 @@ func reset() -> void:
 	activities.clear()
 	world.clear()
 	event.clear()
+	merchant.clear()
 	friends.clear()
 	has_friends = false
 
@@ -64,7 +67,7 @@ func apply(s: Dictionary) -> Array:
 	for p: Dictionary in s.players:
 		new_players[p.name] = {"x": p.x, "y": p.y, "action": p.action, "equipped": p.get("equipped", ""),
 			"monster_id": p.get("monster_id", ""), "technique": p.get("technique", ""),
-			"gather": p.get("gather", {}).duplicate(), "craft_id": p.get("craft_id", "")}
+			"gather": p.get("gather", {}).duplicate(), "craft_id": p.get("craft_id", ""), "gear": p.get("gear", {}).duplicate()}
 		if p.has("running"):
 			new_players[p.name].running = p.running
 	var new_nodes := {}
@@ -119,6 +122,8 @@ func apply(s: Dictionary) -> Array:
 	if s.has("world"):
 		world = s.world.duplicate()
 	event = s.get("event", {}).duplicate()   # absent clears the offer
+	if s.has("merchant"):
+		merchant = s.merchant.duplicate(true)
 	if s.has("friends"):
 		friends = PackedStringArray(s.friends)
 		has_friends = true
@@ -192,6 +197,8 @@ func blocked_tiles() -> Dictionary:
 	out.merge(scenery)
 	for m: Dictionary in monsters.values():
 		out[Vector2i(m.x, m.y)] = m.id
+	if not merchant.is_empty():
+		out[Vector2i(merchant.x, merchant.y)] = merchant.id
 	return out
 
 

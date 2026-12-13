@@ -75,3 +75,20 @@ func test_event_offers() -> void:
 	ws.apply(_state(3, ''))
 	t.check(ws.event.is_empty(), "absent event clears the offer")
 	t.eq(JSON.parse_string(Protocol.encode_id_intent("event_dismiss", "fair1")), {"type": "event_dismiss", "id": "fair1"}, "dismiss encoding")
+
+
+func test_merchant_and_gear() -> void:
+	var s := _state(1, ',"merchant":{"id":"nella","name":"Nella Vey","x":8,"y":4,"offers":[{"id":"dust","name":"Glimmer dust","side":"sell","price":3},{"id":"reed_staff","name":"Reedglass staff","side":"buy","price":12},{"id":"dust","side":"sell","price":3},{"id":"gem","side":"steal","price":1},{"id":"free","side":"buy","price":0}]}')
+	t.eq(s.merchant.name, "Nella Vey", "merchant name")
+	t.eq(s.merchant.offers.size(), 2, "duplicate, unknown-side and free offers dropped")
+	t.eq(s.merchant.offers[1], {"id": "reed_staff", "name": "Reedglass staff", "side": "buy", "price": 12}, "buy offer")
+	t.eq(_state(2, ',"merchant":{"id":"x","x":99,"y":4}').merchant, {}, "off-grid merchant ignored")
+	var g := Protocol.parse('{"type":"state","v":1,"tick":3,"you":"Fern","players":[{"name":"Fern","x":10,"y":8,"action":"idle","gear":{"hand":"reed_staff","trinket":"","wings":"x"}}],"nodes":[],"inventory":{},"xp":{}}')
+	t.eq(g.state.players[0].gear, {"hand": "reed_staff", "trinket": ""}, "gear slots parsed, unknown slot dropped")
+	var ws := WorldState.new()
+	ws.apply(s)
+	t.check(ws.blocked_tiles().has(Vector2i(8, 4)), "merchant tile blocks movement previews")
+	ws.apply(g.state)
+	t.eq(ws.merchant.id, "nella", "merchant kept when a snapshot omits it")
+	t.eq(ws.local_player().gear.hand, "reed_staff", "gear stored on the player")
+	t.eq(JSON.parse_string(Protocol.encode_id_intent("buy", "reed_staff")), {"type": "buy", "id": "reed_staff"}, "buy encoding")
