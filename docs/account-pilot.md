@@ -106,7 +106,9 @@ The [scene test](../tools/tests/account_loop.gd) waits for verification,
 captures an empty selector if requested, and generates a temporary
 test password. It registers a fresh character, earns a log and 10 XP,
 opens a new scene, verifies a wrong password cannot enter, then signs
-in manually and checks the log and XP. The harness withholds arbitrary
+in manually and checks the log and XP. After both registration and login,
+it requires at least three compact motion updates and no fallback.
+The harness withholds arbitrary
 account client output. Use only generated data.
 
 ```powershell

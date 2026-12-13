@@ -15,7 +15,7 @@ const (
 	Regrowth    = 8 * time.Second
 	HarvestXP   = 10
 	MaxSlots    = 256
-	SaveVersion = 18
+	SaveVersion = 19
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)

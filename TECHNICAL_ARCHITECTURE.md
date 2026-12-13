@@ -102,7 +102,10 @@ connection. A change to **any** other field triggers a full state, including
 the removal of an offer, receipt or event. Full updates also occur after
 a gap, on a preference change and at least every 40 ticks. The preference
 is connection-local and does not interrupt a route, activity or exchange.
-See the [network measurements](docs/performance.md#server-traffic).
+The [Godot client](client/scripts/net/net_client.gd) opts in when a
+server advertises support. After a rejected update it requests full states
+once and keeps them for the rest of that connection. Reconnecting clears
+the baseline and allows negotiation again. See the [measurements](docs/performance.md#server-traffic).
 
 ## Workshop extension
 
@@ -219,8 +222,14 @@ copy. The hub holds the world lock until the single bbolt transaction
 commits both. A failed write discards the copy. A retry sees either an
 active quest with no reward or a completed quest with all rewards.
 
+The `soundings` branch requires `survey`. Successful production of
+`stew`, `skiff` and `chart` and a `mire` victory each advance one objective
+after acceptance. Handing over a finished item cannot advance a story.
+Older saves must have no `soundings` entry. Availability follows from
+the existing survey record on the next snapshot.
+
 The server uses a versioned JSON record in a local bbolt database.
-Save format 18 upgrades formats 1 through 17 in a transaction. Characters
+Save format 19 upgrades formats 1 through 18 in a transaction. Characters
 without a friend list start with an empty one. The upgrade retains shared
 monster rest deadlines and preserves
 timers, items, XP, journals and ferry contributions. A character on ground
@@ -340,7 +349,7 @@ offer in the same transaction as any payout. The server picks one of
 four equally likely items when it creates the offer. The saved choice
 of wood, ore, fish or herbs stays private until acceptance. A full
 stack leaves the offer open. Dismissal grants nothing. A gift never
-counts as practice or a quest objective. The six permanent stories
+counts as practice or a quest objective. The seven permanent stories
 remain separate from these repeatable opportunities.
 
 ## Nella's counter

@@ -1,0 +1,182 @@
+extends SceneTree
+## Start with survey ingredients. Use actual journal, recipe and encounter buttons.
+var scene
+var prefix := ""
+var tick := -1
+var until: int
+
+
+func _fail(detail: String) -> void:
+	printerr("FAIL soundings ", detail)
+	quit(1)
+
+
+func _wait(test: Callable, detail: String) -> void:
+	while not test.call():
+		if Time.get_ticks_msec() >= until:
+			_fail(detail)
+			return
+		await process_frame
+
+
+func _capture(tag: String) -> void:
+	if prefix.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	await RenderingServer.frame_post_draw
+	var path := prefix + "-" + tag + ".png"
+	if FileAccess.file_exists(path) or root.get_texture().get_image().save_png(path) != OK:
+		_fail("unused screenshot path required")
+
+
+func _click(button: Button) -> void:
+	if button == null or button.disabled or not button.is_visible_in_tree():
+		_fail("button unavailable")
+		return
+	var at := button.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	root.push_input(motion, true)
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.position = at
+		e.global_position = at
+		e.pressed = down
+		root.push_input(e, true)
+
+
+func _key(code: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.pressed = down
+		root.push_input(event, true)
+
+
+func _initialize() -> void:
+	var cfg := ClientConfig.from_args(OS.get_cmdline_user_args())
+	if not cfg.url.begins_with("ws://127.0.0.1:") or cfg.url == ClientConfig.DEFAULT_URL:
+		_fail("isolated loopback required")
+		return
+	prefix = cfg.screenshot_path.get_basename()
+	cfg.screenshot_path = ""
+	cfg.show_title = false
+	until = Time.get_ticks_msec() + 95000
+	scene = load("res://scenes/main.tscn").instantiate()
+	scene.config = cfg
+	root.add_child(scene)
+	current_scene = scene
+	await _wait(func(): return scene.state.has_state and scene.characters.has("Fern"), "join")
+	var state: WorldState = scene.state
+	var book: QuestJournal = scene.hud.journal
+	if state.quest("soundings").get("status") != "available" or state.inventory.herbs != 2:
+		_fail("missing story or supplies")
+		return
+	await create_timer(0.75).timeout
+	_key(KEY_J)
+	await create_timer(0.4).timeout
+	var row: Button
+	for child in book._list.get_children():
+		if child is Button and child.text.begins_with("Beneath the Ferry Wake"):
+			row = child
+	if row == null:
+		_fail("missing journal entry")
+		return
+	await _reveal(row)
+	_click(row)
+	await create_timer(0.3).timeout
+	var accept := book.action_button()
+	if book.selected != "soundings" or accept == null or accept.text != "Accept quest":
+		_fail("selection")
+		return
+	await _reveal(accept)
+	_click(accept)
+	await _wait(func(): return state.quest("soundings").status == "active", "accept")
+	_key(KEY_J)
+	await process_frame
+	_key(KEY_B)
+	await create_timer(0.4).timeout
+	var shop = scene.workshop
+	for id: String in ["stew", "flax", "cloth", "board", "rivets", "skiff", "chart"]:
+		var button: Button = shop.choices[id]
+		await _reveal(button)
+		_click(button)
+		await _wait(func(): return state.inventory.get(id, 0) == 1, id)
+		await process_frame
+	_key(KEY_B)
+	scene.rig._yaw_goal = 162.0
+	scene.rig._pitch_goal = 30.0
+	scene.rig._dist_goal = 5.5
+	await create_timer(1.5).timeout
+	if state.inventory.stew != 0 or state.inventory.skiff != 1 or state.xp.navigation != 20:
+		_fail("chart cost and practice")
+		return
+	await _capture("shoals")
+	_key(KEY_M)
+	await _wait(func(): return scene.combat.visible and scene.combat.hunts.has("mire"), "field guide")
+	await create_timer(0.35).timeout
+	_click(scene.combat.hunts.mire)
+	scene.rig._yaw_goal = 65.0
+	scene.rig._pitch_goal = 37.0
+	scene.rig._dist_goal = 8.0
+	await _wait(func(): return state.monsters.mire.phase == "duel", "engage")
+	while state.monsters.mire.phase == "duel":
+		if Time.get_ticks_msec() >= until:
+			_fail("combat timeout")
+			return
+		if tick == state.tick:
+			await process_frame
+			continue
+		tick = state.tick
+		var m: Dictionary = state.monsters.mire
+		if m.opponent != state.you or state.xp.magic != 0 or state.inventory.peat != 0:
+			_fail("fighter or early credit")
+			return
+		if m.recovery == 0:
+			if m.pulse_in <= m.guard_steps and not m.guarding:
+				_click(scene.combat.buttons.ward)
+			else:
+				_click(scene.combat.buttons.spark)
+		await process_frame
+	if state.inventory.peat != 1 or state.xp.defence != 25 or state.xp.magic != 25:
+		_fail("Mireback loot or practice")
+		return
+	_key(KEY_J)
+	await create_timer(0.8).timeout
+	var claim := book.action_button()
+	if book.selected != "soundings" or not book.objectives_met(state.quest("soundings")) or claim == null or claim.text != "Complete quest":
+		_fail("journal completion")
+		return
+	var detail: ScrollContainer = book.find_child("DetailScroll", true, false)
+	detail.scroll_vertical = 0
+	await process_frame
+	await _capture("soundings")
+	await _reveal(claim)
+	_click(claim)
+	await _wait(func(): return state.quest("soundings").status == "complete", "claim")
+	await create_timer(1.2).timeout
+	if book.action_button() != null or state.xp.boatbuilding != 65 or state.xp.cooking != 35 or state.xp.navigation != 60:
+		_fail("award totals or second claim")
+		return
+	if state.quest("echo").status != "available" or state.quest("colours").status != "available":
+		_fail("another quest changed")
+		return
+	detail.scroll_vertical = int(detail.get_v_scroll_bar().max_value)
+	await process_frame
+	await _capture("soundings-done")
+	scene.queue_free()
+	await create_timer(0.3).timeout
+	print("PASS shipwright, shoals, Mireback and permanent XP")
+	quit(0)
+
+
+func _reveal(button: Button) -> void:
+	var parent := button.get_parent()
+	while parent is Control:
+		if parent is ScrollContainer:
+			parent.ensure_control_visible(button)
+			await create_timer(0.15).timeout
+			if not parent.get_global_rect().has_point(button.get_global_rect().get_center()):
+				_fail("button outside scroll area")
+				return
+		parent = parent.get_parent()

@@ -67,6 +67,12 @@ The coat and mantle underneath equipped clothing take the new colour.
 Other villagers see what you wear. Changing colours has no effect on
 gathering, combat or skill levels.
 
+Another survey branch, [Beneath the Ferry Wake](README.md#beneath-the-ferry-wake),
+leads from the cookpot and the skiff yard to Mireback. A warm sounding
+line hints at water entering the river from below. The player keeps the
+skiff and can chart the shoals again for Navigation practice. The story
+reward is permanent. The southern basin is a future destination.
+
 A quest can teach an activity without restricting future practice. Create original settings,
 characters, dialogue and rules. Document all licensed inputs. Other games
 inform broad progression principles only.

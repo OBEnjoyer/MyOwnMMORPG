@@ -220,9 +220,11 @@ func _add_markers() -> void:
 	var label := Label3D.new()
 	label.text = player_name
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	# Your own tag stays on top; other tags respect walls so a name never
-	# floats through a cottage (faded buildings still let them through).
-	label.no_depth_test = is_local
+	# Tags draw on top; Occlusion hides another villager's tag whole when a
+	# solid building stands in front, so a name is never cut at a wall edge.
+	label.no_depth_test = true
+	if not is_local:
+		label.add_to_group(Occlusion.TAGS)
 	label.fixed_size = true
 	label.pixel_size = 0.0009
 	label.font_size = 22

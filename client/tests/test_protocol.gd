@@ -77,3 +77,40 @@ func test_sanitises_entities() -> void:
 	t.eq(s.nodes.size(), 1, "drops unknown node kinds")
 	t.eq(s.nodes[0].ready, false, "non-bool ready is false")
 	t.eq(s.inventory, {"wood": 3}, "drops negative and fractional counts")
+
+
+func test_motion_rebuild_and_parser_isolation() -> void:
+	var base := {"type": "state", "v": 1, "tick": 4, "you": "Fern", "players": [{"name": "Fern", "x": 1, "y": 1, "action": "idle"}],
+		"nodes": [{"id": "t1", "kind": "tree", "x": 7, "y": 7, "ready": true}], "inventory": {"wood": 2}, "xp": {"woodcutting": 5},
+		"world": {"minute": 10.0, "weather": "rain"}, "quests": [{"id": "q", "title": "Q", "status": "active"}], "motion_supported": true}
+	var keep := base.duplicate(true)
+	var frame := {"type": "motion", "v": 1, "you": "Fern", "base": 4, "tick": 5, "players": [], "world": {"minute": 11.0, "weather": "clear"}}
+	var full := Protocol.rebuild_motion(base, frame)
+	t.eq(full.keys(), base.keys(), "the rebuilt state has exactly the baseline's fields")
+	t.eq([full.tick, full.players, full.world.minute], [5, [], 11.0], "tick, players and world replaced")
+	t.eq(full.nodes, base.nodes, "other fields kept")
+	t.eq(base, keep, "rebuilding leaves the baseline untouched")
+	for wrong: Dictionary in [{"base": 3}, {"tick": 6}, {"you": "Wren"}, {"v": 2}, {"players": {}}, {"world": []}, {"type": "state"}]:
+		var f := frame.duplicate(true)
+		f.merge(wrong, true)
+		t.eq(Protocol.rebuild_motion(base, f), {}, "rejected: %s" % [wrong])
+	t.eq(Protocol.rebuild_motion({}, frame), {}, "no baseline, no rebuild")
+	# The parser copies what it keeps: mutating every container of the parsed
+	# state must never reach the raw baseline a later frame is rebuilt from.
+	var parsed := Protocol.parse_object(full)
+	t.check(parsed.ok, "rebuilt state parses")
+	_scribble(parsed.state)
+	t.eq(base, keep, "game logic cannot change the baseline through the parsed state")
+	t.eq(Protocol.encode_motion(true), '{"type":"motion","enabled":true}', "opt-in frame")
+	t.eq(Protocol.encode_motion(false), '{"type":"motion","enabled":false}', "fallback frame")
+
+
+func _scribble(v: Variant) -> void:
+	if v is Dictionary:
+		for k: Variant in (v as Dictionary).keys():
+			_scribble(v[k])
+		v["scribbled"] = true
+	elif v is Array:
+		for item: Variant in v:
+			_scribble(item)
+		(v as Array).append("scribbled")

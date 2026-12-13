@@ -144,6 +144,9 @@ func (s *Save) MigrateOccupancy() error {
 		}
 	}
 	for k, c := range s.Slots {
+		if _, present := c.Quests["soundings"]; s.Version < 19 && present {
+			return errors.New("unexpected early shoal survey")
+		}
 		if _, present := c.Quests["colours"]; s.Version < 18 && (present || c.Wardrobe != (Wardrobe{})) {
 			return errors.New("unexpected early wardrobe")
 		}

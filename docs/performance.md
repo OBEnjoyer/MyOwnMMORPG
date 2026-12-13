@@ -56,7 +56,8 @@ The other seven connections sent no new actions during measurement.
 
 ## Server traffic
 
-The [traffic test](../server/traffic_test.go) used 16 real loopback
+Before the seventh story, the [traffic test](../server/traffic_test.go)
+used 16 loopback
 WebSockets and a fresh on-disk village. After synchronizing every reader,
 it sampled 48 ticks at 250 ms each. Characters stood still for four ticks
 and then walked in opposite directions, reversing every seven ticks.

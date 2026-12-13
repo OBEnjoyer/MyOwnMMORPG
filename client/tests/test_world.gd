@@ -269,6 +269,27 @@ func _check_occlusion(world: WorldBuilder) -> void:
 	t.check((Occlusion.line_end(cam, null) as Vector3).is_equal_approx(Occlusion.focus_of(cam)), "without a villager the camera ray is used")
 	occ.update(Vector3(4, 6, -2), Occlusion.line_end(cam, _at(world, Vector2i(4, 7))))
 	t.eq(_faded_names(occ).size(), 1, "a cottage between the camera and the villager still fades")
+	# Name tags: hidden whole behind CottageEast's walls, shown beside them.
+	var behind := Vector3(7.6, 2.1, 4.0)
+	var beside := Grid.tile_to_world(Vector2i(12, 3)) + Vector3(-0.3, 2.1, -0.64)
+	t.check(occ.walled(eye, behind), "a name behind the cottage is walled off")
+	t.check(not occ.walled(eye, beside), "a name by the wall, under the eaves, is not")
+	var nella := CharacterView.new()
+	world.add_child(nella)
+	nella.setup("Nella Vey", false, Vector2i(7, 4))
+	nella.global_position = Vector3(behind.x, 0, behind.z)
+	var tag: Label3D = nella.find_children("*", "Label3D", false, false)[0]
+	occ.hide_tags(eye)
+	t.check(not tag.visible, "her tag is hidden whole, never cut at the wall edge")
+	occ.update(Vector3(4, 6, 13), Vector3(4, 1, 7))
+	occ.hide_tags(Vector3(10, 30, 14))
+	t.check(tag.visible, "and shown again from a camera that sees over the roof")
+	for e in occ.entries:
+		if String((e.node as Node).name) == "CottageEast":
+			e.target = Occlusion.FADED
+	occ.hide_tags(eye)
+	t.check(tag.visible, "a faded cottage lets the name through")
+	nella.free()
 	fern.free()
 	occ.update(Vector3(4, 6, 13), Vector3(4, 1, 7))
 
@@ -317,8 +338,8 @@ func test_other_name_tags_respect_walls() -> void:
 	nella.setup("Nella Vey", false, Vector2i(9, 5))
 	var mine := me.find_children("*", "Label3D", false, false)
 	var hers := nella.find_children("*", "Label3D", false, false)
-	t.check(mine.size() == 1 and (mine[0] as Label3D).no_depth_test, "your own name stays on top")
-	t.check(hers.size() == 1 and not (hers[0] as Label3D).no_depth_test, "another villager's name is hidden by walls in front of it")
+	t.check(mine.size() == 1 and (mine[0] as Label3D).no_depth_test and not mine[0].is_in_group(Occlusion.TAGS), "your own name stays on top and is never hidden by walls")
+	t.check(hers.size() == 1 and (hers[0] as Label3D).no_depth_test and hers[0].is_in_group(Occlusion.TAGS), "another name draws whole and is checked against walls")
 	me.free()
 	nella.free()
 

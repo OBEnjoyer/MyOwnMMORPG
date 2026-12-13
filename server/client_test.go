@@ -70,7 +70,7 @@ func TestClientLoop(t *testing.T) {
 		if !filepath.IsAbs(capture) || filepath.Ext(capture) != ".png" {
 			t.Fatal("BELLWATER_CAPTURE must be an absolute .png path")
 		}
-		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide", "-guide-trader", "-guide-gear", "-friends", "-chat", "-valley", "-event", "-trader", "-staff", "-square", "-sky", "-patterns", "-coat", "-outfit", "-cape", "-staff-walk", "-tidebrand-walk", "-bracken", "-lantern", "-starwell", "-rowan", "-veilfin", "-rush", "-thread", "-dace", "-starlight", "-ridge-patterns", "-ridge-gear", "-charged", "-strongbox", "-bank", "-stored", "-orbit-wall", "-orbit-seam", "-orbit-square", "-orbit-box", "-orbit-south", "-orbit-mine", "-invite", "-revised", "-exchange", "-receipt", "-colours", "-dyebook", "-iven", "-clothier", "-madder", "-kingfisher"} {
+		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide", "-guide-trader", "-guide-gear", "-friends", "-chat", "-valley", "-event", "-trader", "-staff", "-square", "-sky", "-patterns", "-coat", "-outfit", "-cape", "-staff-walk", "-tidebrand-walk", "-bracken", "-lantern", "-starwell", "-rowan", "-veilfin", "-rush", "-thread", "-dace", "-starlight", "-ridge-patterns", "-ridge-gear", "-charged", "-strongbox", "-bank", "-stored", "-orbit-wall", "-orbit-seam", "-orbit-square", "-orbit-box", "-orbit-south", "-orbit-mine", "-invite", "-revised", "-exchange", "-receipt", "-colours", "-dyebook", "-iven", "-clothier", "-madder", "-kingfisher", "-soundings", "-shoals", "-soundings-done"} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
 			}
@@ -90,7 +90,7 @@ func TestClientLoop(t *testing.T) {
 			// Use dusk at the gate and daylight for material comparisons.
 			// The server clock, inventory and player poses remain live.
 			switch filepath.Base(script) {
-			case "market_loop.gd", "scene_loop.gd", "veil_loop.gd", "bank_loop.gd", "orbit_loop.gd", "exchange_loop.gd", "colours_loop.gd":
+			case "market_loop.gd", "scene_loop.gd", "veil_loop.gd", "bank_loop.gd", "orbit_loop.gd", "exchange_loop.gd", "colours_loop.gd", "soundings_loop.gd":
 				args = append(args, "--sky=630,clear")
 			case "starwell_loop.gd":
 				args = append(args, "--sky=1080,clear")
@@ -215,6 +215,12 @@ func TestClientLoop(t *testing.T) {
 	})
 	t.Run("exchange", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnExchangeSupplies), filepath.Join(testDir, "exchange_loop.gd"), "PASS invite, cancel, changed offer, two confirmations and receipts")
+	})
+	t.Run("motion", func(t *testing.T) {
+		scene(t, realtimeVillage(t), "res://tests/motion_loop.gd", "PASS motion frames")
+	})
+	t.Run("soundings", func(t *testing.T) {
+		scene(t, realtimeVillage(t, earnSoundingSupplies), filepath.Join(testDir, "soundings_loop.gd"), "PASS shipwright, shoals, Mireback and permanent XP")
 	})
 	t.Run("clothier", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnColourSamples), "res://tests/clothier_loop.gd", "PASS clothier window")

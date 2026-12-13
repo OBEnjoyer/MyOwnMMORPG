@@ -20,6 +20,12 @@ var auto_reconnect := true
 var failures := 0
 var retry_in := 0.0
 var dropped_messages := 0
+# DEV-027 motion frames, kept per connection and cleared on every new one.
+var motion_enabled := false   # this connection asked for motion frames
+var motion_frames := 0        # frames rebuilt into full states (diagnostics)
+var motion_fallbacks := 0     # frames discarded, after which full states resume
+var _motion_off := false      # declined after a bad frame, until the next connection
+var _baseline := {}           # raw object of the last full or rebuilt state
 
 var _ws: WebSocketPeer
 var _timeout := 0.0
@@ -42,6 +48,7 @@ func adopt(ws: WebSocketPeer, p_url: String, you: String, first_state: Dictionar
 	player_name = you
 	auto_reconnect = false
 	failures = 0
+	_reset_motion()   # an account transition starts a new baseline
 	status = Status.OPEN
 	status_changed.emit("open", url)
 	state_received.emit(first_state)
@@ -51,6 +58,7 @@ func shutdown() -> void:
 	auto_reconnect = false
 	if _ws != null:
 		_ws.close(1000, "client exit")
+	_reset_motion()
 	status = Status.IDLE
 
 
@@ -159,6 +167,7 @@ func _process(delta: float) -> void:
 
 
 func _open() -> void:
+	_reset_motion()   # a reconnect starts a new baseline
 	_ws = WebSocketPeer.new()
 	_ws.inbound_buffer_size = Protocol.MAX_MESSAGE_BYTES * 2
 	_ws.max_queued_packets = 256
@@ -198,19 +207,70 @@ func _poll(delta: float) -> void:
 
 
 func _handle(text: String) -> void:
-	var msg := Protocol.parse(text)
+	var decoded := Protocol.decode(text)
+	if not decoded.ok:
+		dropped_messages += 1
+		push_warning("Ignored server message: %s" % decoded.reason)
+		return
+	var raw: Dictionary = decoded.data
+	var motion: bool = raw.get("type") == "motion"
+	if motion:
+		raw = Protocol.rebuild_motion(_baseline, raw) if motion_enabled else {}
+		if raw.is_empty():
+			_motion_fallback("motion frame does not continue the last state")
+			return
+	var msg := Protocol.parse_object(raw)
 	if not msg.ok:
+		if motion:
+			_motion_fallback("rebuilt motion state is invalid: %s" % msg.reason)
+			return
 		dropped_messages += 1
 		push_warning("Ignored server message: %s" % msg.reason)
 		return
 	match msg.type:
 		"state":
 			failures = 0
+			if motion:
+				motion_frames += 1
+			_keep_baseline(raw, msg.state)
 			state_received.emit(msg.state)
 		"error":
 			server_error.emit(msg.code, msg.message)
 		"chat":
 			chat_received.emit(msg.channel, msg.from, msg.text)
+
+
+## Keeps the raw state a motion frame may continue, and asks once per
+## connection for motion frames when the server offers them. Legacy servers
+## (no motion_supported) never get the request and keep sending full states.
+func _keep_baseline(raw: Dictionary, state: Dictionary) -> void:
+	if _motion_off or not state.get("motion_supported", false):
+		_baseline = {}
+		return
+	_baseline = raw
+	if not motion_enabled:
+		motion_enabled = _send(Protocol.encode_motion(true))
+
+
+## A motion frame that does not continue the baseline is discarded. The
+## client asks once for full states and waits for the next one; frames
+## already in flight are dropped without asking again. Motion stays off
+## until the next connection, so a mismatch can never repeat in a loop.
+func _motion_fallback(reason: String) -> void:
+	dropped_messages += 1
+	motion_fallbacks += 1
+	_baseline = {}
+	if motion_enabled:
+		motion_enabled = false
+		_send(Protocol.encode_motion(false))
+		push_warning("Motion stream off: %s" % reason)
+	_motion_off = true
+
+
+func _reset_motion() -> void:
+	motion_enabled = false
+	_motion_off = false
+	_baseline = {}
 
 
 func _schedule_retry(detail: String) -> void:

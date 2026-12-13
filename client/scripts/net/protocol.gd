@@ -98,6 +98,16 @@ static func _encode(msg: Dictionary) -> String:
 ## Returns {ok: true, type: "state", state: {...}} or {ok: true, type: "error", ...}
 ## or {ok: false, reason: String}.
 static func parse(text: String) -> Dictionary:
+	var decoded := decode(text)
+	if not decoded.ok:
+		return decoded
+	return parse_object(decoded.data)
+
+
+## A frame's raw JSON object: {ok: true, data: {...}} or {ok: false, reason}.
+## NetClient keeps the raw object of the last full state to rebuild motion
+## frames, then hands every message to parse_object.
+static func decode(text: String) -> Dictionary:
 	if text.to_utf8_buffer().size() > MAX_MESSAGE_BYTES:
 		return _fail("oversized")
 	var json := JSON.new()
@@ -106,7 +116,43 @@ static func parse(text: String) -> Dictionary:
 	var data: Variant = json.data
 	if typeof(data) != TYPE_DICTIONARY:
 		return _fail("not_object")
-	var msg: Dictionary = data
+	return {"ok": true, "data": data}
+
+
+## DEV-027: asks a server that offers state.motion_supported to send compact
+## movement frames (enabled) or full states only (disabled).
+static func encode_motion(enabled: bool) -> String:
+	return _encode({"type": "motion", "enabled": enabled})
+
+
+## DEV-027 motion frame {type:"motion", v, you, base, tick, players, world}:
+## the previous full state with exactly tick, players and world replaced.
+## Returns the rebuilt raw state, or {} when the frame does not continue
+## `baseline` (wrong or missing base, a skipped tick, another identity or a
+## malformed field). Never merges player entries: the list is replaced whole.
+static func rebuild_motion(baseline: Dictionary, frame: Dictionary) -> Dictionary:
+	if baseline.get("type") != "state" or frame.get("type") != "motion":
+		return {}
+	if not _is_integral(frame.get("v")) or int(frame.v) != VERSION:
+		return {}
+	if typeof(frame.get("you")) != TYPE_STRING or frame.you != baseline.get("you"):
+		return {}
+	if not _is_integral(frame.get("base")) or not _is_integral(frame.get("tick")) or not _is_integral(baseline.get("tick")):
+		return {}
+	if int(frame.base) != int(baseline.tick) or int(frame.tick) != int(frame.base) + 1:
+		return {}
+	var players: Variant = frame.get("players")
+	if not players is Array or typeof(frame.get("world")) != TYPE_DICTIONARY:
+		return {}
+	var full := baseline.duplicate()   # parse_object copies what it keeps, so the baseline stays intact
+	full.tick = frame.tick
+	full.players = players
+	full.world = frame.world
+	return full
+
+
+## A decoded message object: the same results as parse.
+static func parse_object(msg: Dictionary) -> Dictionary:
 	var kind: Variant = msg.get("type", "")
 	if typeof(kind) != TYPE_STRING:
 		return _fail("bad_type")
@@ -264,6 +310,8 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 		var x := _parse_exchange(msg.exchange)
 		if not x.is_empty():
 			state.exchange = x
+	# DEV-027: the server can send compact motion frames once asked (NetClient).
+	state.motion_supported = msg.get("motion_supported") is bool and bool(msg.motion_supported)
 	if msg.get("exchanges_enabled") is bool:
 		state.exchanges_enabled = msg.exchanges_enabled
 	if msg.has("clothier"):

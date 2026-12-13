@@ -136,10 +136,12 @@ changing clothes nor earning equipment opens a completed quest.
 | A Lantern for the Ridge (`lantern`) | Cut rowan, weave sailcloth and defeat a Glimmer moth | 35 Woodcutting, 25 Weaving and 30 Mining XP plus personal access to Starwell |
 | A Thread of Night (`thread`) | Catch dace, gather hill heather and defeat the Veilfin | 45 Fishing, 45 Foraging and 30 Magic XP |
 | A Colour for the Crossing (`colours`) | Pick river sage, tend the flax beds twice and weave sailcloth | 15 Foraging, 20 Gardening and 25 Weaving XP plus Kingfisher blue |
+| Beneath the Ferry Wake (`soundings`) | Cook stew, build a skiff, chart the eastern shoals and defeat Mireback | 20 Cooking, 35 Boatbuilding and 40 Navigation XP |
 
 The first five stories follow one another. Finishing the survey also
-opens [the clothier's side story](README.md#a-colour-for-the-crossing).
-You can take it alongside another quest. Each successful activity counts
+opens [the clothier's side story](README.md#a-colour-for-the-crossing)
+and [the skiff journey](README.md#beneath-the-ferry-wake).
+You can pursue all three paths at once. Each successful activity counts
 toward every active objective that calls for it. Buying or trading the
 item earns no progress. Progress survives logout, including
 partly finished objectives. Quest XP is added to practice XP in the same

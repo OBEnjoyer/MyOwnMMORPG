@@ -62,10 +62,10 @@ grass and lighting. Measurements include the distant landscape in
 clear daylight and a rainy night, plus a separate eight-player run
 with the HUD on one GPU. The horizon is scenery.
 
-The [six permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
+The [seven permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
 share one character. Successful actions advance only active quests.
-Completion and all quest XP commit together. Save format 18 migrates
-formats 1 through 17. Existing quests, equipment, items, timers and XP
+Completion and all quest XP commit together. Save format 19 migrates
+formats 1 through 18. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 DEV-026 adds [A Colour for the Crossing](README.md#a-colour-for-the-crossing).
@@ -179,7 +179,15 @@ confirm the latest offers. Invite a player by clicking their tile.
 DEV-027 adds [optional motion updates](TECHNICAL_ARCHITECTURE.md#optional-motion-updates)
 to the server. Connections start with full states. Go clients tested both
 modes together over local WebSockets and the isolated account pilot.
-Godot support is pending.
+The Godot client opts in after a full snapshot and returns to full
+states for the rest of the connection on a rejected motion update.
+The [walk test](client/tests/motion_loop.gd) verified compact updates
+before and after a reconnect. The [account test](tools/tests/account_loop.gd)
+also checked them after registration and a fresh sign-in.
+
+DEV-028 adds [Beneath the Ferry Wake](README.md#beneath-the-ferry-wake).
+On the survey branch, cook stew, build a skiff, chart the eastern shoals
+and defeat Mireback. The skiff remains a reusable navigation tool.
 
 ## Verification
 
@@ -297,7 +305,7 @@ Godot support is pending.
   one copy per character, failed saves, two clients, a version 12
   upgrade, reconnect, restart and combat effects. The [earned set](server/gear_test.go)
   route starts empty, dismisses gifts and needs no rare drops. A
-  16-player starting snapshot including the strongbox and wardrobe occupied 18,652 bytes.
+  16-player starting snapshot with seven stories occupied 19,191 bytes.
 - [Sixteen live sockets](docs/performance.md#server-traffic) received
   all 48 ticks in each sample and agreed on every position. Three
   paired runs measured about 78% fewer JSON bytes with motion enabled.
@@ -383,9 +391,19 @@ Godot support is pending.
   with the badge. Milo kept his own colours and spent nothing.
 - The camera test at the east cottage used 80° yaw, 20° pitch and
   distance 4.2. The wall behind Fern stayed solid and hid Nella’s
-  name. Labels near the edge of a building can appear partly cut
-  off. The six orbit views still showed branches or trunks in front
+  name. The client now hides a whole name when a wall blocks the view.
+  The six orbit views still showed branches or trunks in front
   of Fern at the strongbox, mine and south path.
+- [Version 18 upgrades](server/soundings_test.go) kept gear colours,
+  storage and the survey in both local and encrypted tests. Reloading
+  after charting preserved the skiff, chart and progress. Claiming the
+  seventh quest again after a restart failed. Simulated write failure
+  preserved the pending reward. An accelerated test hit the command
+  limit using Quick. Using Spark and Ward passed with the same limit.
+- The [Godot route](tools/tests/soundings_loop.gd) accepted the seventh
+  quest, used seven recipes and fought Mireback through the controls.
+  The first claim left Fern at 35 Cooking, 65 Boatbuilding and 60
+  Navigation XP. The journal removed the claim control.
 - The original seven live checks in `TestClientLoop` passed together at 1600×900,
   including the extended workshop route through all four deliveries.
 - One earlier rendered gathering run failed the combined willow animation and
@@ -402,7 +420,7 @@ Godot support is pending.
 ## Next integration
 
 Keep trunks and branches clear of the player during camera turns.
-Test the shorter motion messages in Godot on both connection modes.
+Plan the southern route into Lowmere. The new basin is not playable yet.
 Recovery UI, notifications, independent checkpoint storage
 and further equipment animations are pending.
 No public access or deployment.

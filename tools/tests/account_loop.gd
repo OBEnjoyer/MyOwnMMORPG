@@ -113,6 +113,10 @@ func _initialize() -> void:
 	scene._request_gather(scene.node_views.t1)
 	stage = 5
 	await _wait(func(): return scene.state.inventory.wood == 1 and scene.state.xp.woodcutting == 10)
+	await _wait(func(): return scene.net.motion_enabled and scene.net.motion_frames >= 3)
+	if scene.net.motion_fallbacks != 0 or scene.net.dropped_messages != 0:
+		_fail()
+		return
 	scene.queue_free()
 	await create_timer(0.4).timeout
 	stage = 6
@@ -130,6 +134,10 @@ func _initialize() -> void:
 	secret = ""
 	stage = 10
 	await _wait(func(): return scene.state.has_state and scene.account == null)
+	await _wait(func(): return scene.net.motion_enabled and scene.net.motion_frames >= 3)
+	if scene.net.motion_fallbacks != 0 or scene.net.dropped_messages != 0:
+		_fail()
+		return
 	if scene.state.you != "Fern" or scene.state.inventory.wood != 1 or scene.state.xp.woodcutting != 10 or scene.net.auto_reconnect:
 		_fail()
 		return

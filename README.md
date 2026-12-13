@@ -7,7 +7,7 @@ The characters wear textured clothing and move on an original animated
 mesh. The round map shows the crossing. Satchel and Gear sit above the
 skill grid. For these captures the test client shows the ridge gate at
 dusk and the Starwell mosaic at night. The other ridge scenes, village
-square, gear, strongbox and clothier use clear daylight. The clock and weather
+square, gear, strongbox, shoals and clothier use clear daylight. The clock and weather
 icon still follow the server.*
 
 Bellwater is an original, classless human sandbox MMORPG in development.
@@ -93,11 +93,11 @@ for chopping, mining, fishing, foraging, trades, crafting and leveling.
 The server saves completion and all quest XP in one transaction.*
 
 Activities can be repeated. **Every quest is once per character.**
-You can play [six stories and train 19 independent skills](SKILL_PROGRESSION.md).
+You can play [seven stories and train 19 independent skills](SKILL_PROGRESSION.md).
 
 ### A Colour for the Crossing
 
-After **Where the Water Turns**, the journal offers two paths.
+After **Where the Water Turns**, the journal offers three paths.
 You can help Iven Pell with a batch of coats before or after the
 reed sprite duel. Each story has its own progress.
 
@@ -122,6 +122,28 @@ in your satchel for [Madder red](docs/screenshots/bellwater-madder.png)
 or nine for Saffron gold. Buying a colour adds it to the book. Choose
 **Wear** to put it on. Your reed coat or wake cape covers the cloth
 underneath. Take it off to see the selected colour again.
+
+### Beneath the Ferry Wake
+
+A lead line hauled up from the shoals feels warm. Find the deep channel
+that runs under the ferry route. This side story opens after the survey.
+You can do it alongside the dye story and the sprite duel.
+
+1. In **J**, scroll to **Beneath the Ferry Wake** and accept it.
+   Start with one alder log, one russet ore, a silverfin and two river mint.
+2. In **B**, simmer the stew. Tend flax, weave cloth, plane a board and
+   forge rivets. Fit out the survey skiff with the last three products.
+3. Choose **Chart the eastern shoals**. This uses the stew and leaves
+   the skiff in your satchel for future surveys.
+4. In **M**, challenge Mireback. Watch the pulse countdown and use Ward
+   during the warning. Spark works between pulses.
+5. [Check all four objectives](docs/screenshots/bellwater-soundings.png)
+   in **J**. Scroll to **Complete quest** for a [single award](docs/screenshots/bellwater-soundings-done.png)
+   of 20 Cooking, 35 Boatbuilding and 40 Navigation XP.
+
+![Fern at the bridge after completing the chart, with Mireback on the bank](docs/screenshots/bellwater-shoals.png)
+
+*The skiff is a reusable tool. Sailing and a passage south remain planned.*
 
 ### Take the east road
 
@@ -390,7 +412,7 @@ interface organization. Bellwater uses its own world, stories and layout.
 
 Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
 origins. Names are local slots without passwords. Keep the prototype on
-loopback. Stop the server with Ctrl+C. Save formats 1–17 upgrade to 18
+loopback. Stop the server with Ctrl+C. Save formats 1–18 upgrade to 19
 when you start the village. Back up the previous version first.
 
 ### Copy and restore a local village
@@ -421,8 +443,10 @@ Only use trusted local saves. Copies contain the whole village.
 In a [16-player walking test](docs/performance.md#server-traffic), an
 optional server update reduced JSON traffic from 72.32 to 15.84 KiB/s
 per player. With eight players gathering and eight walking, it fell from
-72.90 to 22.55 KiB/s. Both tests used Go clients. Godot still
-receives full snapshots. Combat and frequent item changes can require
+72.90 to 22.55 KiB/s. These measurements used Go clients before the
+seventh story. Godot requests compact updates after a full snapshot and
+returns to full snapshots if an update falls out of sequence.
+Changes to inventory, quest progress and combat can require
 more data.
 
 ## Art and verification
@@ -480,6 +504,7 @@ The exchange check saves `-invite.png`, `-revised.png`, `-exchange.png`
 and `-receipt.png`.
 The side story check saves `-colours.png` and `-dyebook.png`. The visit to
 Iven adds `-iven.png`, `-clothier.png`, `-madder.png` and `-kingfisher.png`.
+The skiff route adds `-shoals.png`, `-soundings.png` and `-soundings-done.png`.
 The eastern route adds `-bracken.png`, `-lantern.png`, `-starwell.png` and `-rowan.png`.
 The fifth story adds `-starlight.png`, `-veilfin.png`, `-rush.png`, `-thread.png` and `-dace.png`.
 The optional [crowd test](docs/performance.md) saves `-square.png`.
