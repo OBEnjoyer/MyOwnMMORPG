@@ -576,6 +576,12 @@ func test_cairnweaver_view() -> void:
 	var bell: ArrayMesh = v.bell_mesh()
 	var box := bell.get_aabb()
 	t.check(box.size.x > 1.1 and box.size.x < 1.35 and box.size.y > 0.6, "about 1.2 m across (%s)" % box)
+	# Your review: the ribs lit 93% of the carapace. Now thin ribs, a band and the lip glow on dark glass.
+	var share: float = View.bell_lit_share()
+	t.check(share > 0.08 and share < 0.3, "glowing accents cover %.0f%% of the bell" % (share * 100.0))
+	var code: String = v._bell_material.shader.code
+	t.check(code.contains("RIB_EDGE = vec2(%.3f, %.3f)" % [View.RIB_EDGE.x, View.RIB_EDGE.y]) and code.contains("smoothstep(RIB_EDGE.x, RIB_EDGE.y"), "the shader draws the ribs the share measures")
+	t.check(View.SHELL_CROWN.get_luminance() < 0.25 and View.SHELL_LIP.get_luminance() < 0.12, "the glass between them is dark")
 	var m: Dictionary = Protocol.parse(BASE % [1, ',"monsters":[%s]' % (WEAVER % ["duel", 9, 12, "toll", ',"ward_chain":2'])]).state.monsters[0]
 	v.refresh(m, Vector3(40, 0, 23), "")
 	v._process(0.2)
