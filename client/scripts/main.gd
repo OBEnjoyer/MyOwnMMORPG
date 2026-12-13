@@ -15,7 +15,7 @@ var sfx: Sfx
 ## Item gains that make a sound of their own (impacts cover wood and ore).
 const GAIN_SOUNDS := {"fish": "splash", "perch": "splash", "dace": "splash", "eel": "splash", "herbs": "rustle", "sage": "rustle", "heather": "rustle", "myrtle": "rustle", "marks": "coin",
 	"badge": "craft", "inlay": "craft", "tidebrand": "craft", "reed_coat": "craft", "toll_amulet": "craft",
-	"fen_boots": "craft", "kiln_gloves": "craft", "wake_cape": "craft"}
+	"fen_boots": "craft", "kiln_gloves": "craft", "wake_cape": "craft", "chime_mantle": "craft"}
 var introduction := Introduction.new()
 var _guide_requested := false
 var combat := Encounter.new()

@@ -100,6 +100,14 @@ static func chain_cue(m: Dictionary) -> String:
 	return "Chain full" if links >= 3 else "Chain %d/3" % links
 
 
+## DEV-033: while a chime mantle is worn, a Ward raised in the last two
+## steps before a pulse mends 2 health when the pulse lands (the server
+## decides). Shown only while that window is open.
+static func mantle_cue(m: Dictionary, cape: String) -> String:
+	var late: bool = m.pulse_in > 0 and m.pulse_in <= 2 and m.pulse_in <= m.guard_steps
+	return "Late ward mends 2" if cape == "chime_mantle" and late and not m.guarding else ""
+
+
 ## Bonuses the server says your gear is holding (DEV-025), or "".
 static func gear_cue(m: Dictionary) -> String:
 	var parts: Array[String] = []
@@ -160,6 +168,9 @@ func refresh(state: WorldState) -> void:
 		var chain := chain_cue(m)
 		if chain != "":
 			cue += "    \u2022    " + chain
+		var mend := mantle_cue(m, str((state.local_player().get("gear", {}) as Dictionary).get("cape", "")))
+		if mend != "":
+			cue += "    \u2022    " + mend
 		var held := gear_cue(m)
 		if held != "":
 			cue += "    \u2022    " + held

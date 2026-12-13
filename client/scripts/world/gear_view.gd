@@ -2,8 +2,9 @@ class_name GearView
 extends Node3D
 ## Worn gear on a villager, from the server's players[].gear (DEV-015).
 ## Cloth pieces retint the villager's own skinned surfaces so they fold with
-## the body: the reed coat recolours the coat and collar, the wake cape the
-## mantle, the fen boots the leather. Rigid pieces ride on bones: the toll
+## the body: the reed coat recolours the coat and collar, the wake cape and
+## chime mantle the mantle, the fen boots the leather. The chime mantle also
+## hangs a bellglass hem skinned to the same bones. Rigid pieces ride on bones: the toll
 ## amulet on the chest, kiln gloves on both wrists, and a hand item carried
 ## at the side, put away while a gathering tool is in use. Purely visual;
 ## the server owns what is worn.
@@ -12,6 +13,7 @@ extends Node3D
 const RETINTS := {
 	"reed_coat": {"Coat": ["7c8a4a", "cloth"], "Collar": ["cdbb7e", "cloth"], "Edge": ["b9a65c", "cloth"]},
 	"wake_cape": {"Cape": ["2a5873", "cloth"]},
+	"chime_mantle": {"Cape": ["2c2b66", "cloth"]},   # deep indigo; its hem is built in _mantle_hem
 	"fen_boots": {"Hide": ["5a5236", "hide"], "Sole": ["2c2a1f", "hide"]},
 }
 const HAND_ITEMS := ["tidebrand", "reed_staff"]
@@ -152,6 +154,8 @@ func _build(id: String) -> Node3D:
 			return _circlet()
 		"bracken_guard":
 			return _guard()
+		"chime_mantle":
+			return _mantle_hem()
 		"kiln_gloves":
 			var pair := Node3D.new()
 			pair.name = "KilnGloves"
@@ -336,3 +340,187 @@ func _glove(mount: Node3D) -> void:
 	cuff.height = 0.05
 	cuff.radial_segments = 12
 	_mesh(mount, cuff, CharacterView._material("Strap", Color("6e4a31"), CharacterView.HIDE), Vector3(0, 0.0, 0))
+
+
+## DEV-033: the chime mantle's hem, skinned to the villager's own cape so it
+## sways with it. Along every open bottom edge of the cape surface hangs a
+## small bellglass scallop, and just above runs pale silver stitching.
+func _mantle_hem() -> Node3D:
+	if _body == null:
+		return null
+	var cape := -1
+	for i in _body.mesh.get_surface_count():
+		if _body.mesh.surface_get_material(i).resource_name == "Cape":
+			cape = i
+	if cape < 0:
+		return null
+	var a := _body.mesh.surface_get_arrays(cape)
+	var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var per := bones.size() / verts.size()
+	var hem := hem_edges(verts, a[Mesh.ARRAY_INDEX])
+	var glass := ArrayMeshBuilder.new(per)
+	var stitch := ArrayMeshBuilder.new(per)
+	for e: Vector2i in hem:
+		var p := verts[e.x]
+		var q := verts[e.y]
+		var out := (normals[e.x] + normals[e.y]).normalized()
+		var skin := [bones.slice(e.x * per, e.x * per + per), weights.slice(e.x * per, e.x * per + per)]
+		var skin_q := [bones.slice(e.y * per, e.y * per + per), weights.slice(e.y * per, e.y * per + per)]
+		var lift := out * 0.006
+		# a cup of glass hanging below the edge: a fan from its midpoint
+		var mid := (p + q) * 0.5 + lift
+		var steps := 6
+		for k in steps:
+			var t0 := float(k) / steps
+			var t1 := float(k + 1) / steps
+			var r0 := p.lerp(q, t0) + lift + Vector3.DOWN * sin(t0 * PI) * SCALLOP_DEPTH
+			var r1 := p.lerp(q, t1) + lift + Vector3.DOWN * sin(t1 * PI) * SCALLOP_DEPTH
+			var s0: Array = skin if t0 < 0.5 else skin_q
+			var s1: Array = skin if t1 < 0.5 else skin_q
+			glass.tri([mid, r0, r1], [out, out, out], [skin, s0, s1])
+		# silver stitching: a thin band a little above the edge
+		var up := Vector3.UP * STITCH_HEIGHT
+		var band := Vector3.UP * 0.005
+		var pa := p + up + lift * 1.3
+		var qa := q + up + lift * 1.3
+		stitch.tri([pa, qa, qa + band], [out, out, out], [skin, skin_q, skin_q])
+		stitch.tri([pa, qa + band, pa + band], [out, out, out], [skin, skin_q, skin])
+	var holder := Node3D.new()
+	holder.name = "ChimeHem"
+	_rig.add_child(holder)
+	for part: Array in [[glass, _bellglass(), "Scallops"], [stitch, _silver(), "Stitching"]]:
+		var mi := MeshInstance3D.new()
+		mi.name = part[2]
+		mi.mesh = (part[0] as ArrayMeshBuilder).commit()
+		mi.material_override = part[1]
+		mi.skin = _body.skin
+		holder.add_child(mi)
+		mi.skeleton = mi.get_path_to(_rig)
+	return holder
+
+
+const SCALLOP_DEPTH := 0.026   # how far each glass scallop hangs below the hem
+const STITCH_HEIGHT := 0.018
+
+
+## The hem of a surface, as vertex index pairs: of the loops of open border
+## (edges used by a single triangle), the lowest on average that is longer
+## than 0.4 m. The villager's cape is a shoulder mantle, so this is the ring
+## around the shoulders rather than the collar. Vertices duplicated at UV
+## seams are welded by position first so seams do not count as borders.
+static func hem_edges(verts: PackedVector3Array, index: PackedInt32Array) -> Array[Vector2i]:
+	var weld := {}
+	var canon := PackedInt32Array()
+	canon.resize(verts.size())
+	for i in verts.size():
+		var key := Vector3i((verts[i] * 2000.0).round())
+		if not weld.has(key):
+			weld[key] = i
+		canon[i] = weld[key]
+	var uses := {}
+	for k in range(0, index.size(), 3):
+		for j in 3:
+			var x := canon[index[k + j]]
+			var y := canon[index[k + (j + 1) % 3]]
+			var key := Vector2i(mini(x, y), maxi(x, y))
+			uses[key] = uses.get(key, 0) + 1
+	var root := {}   # union-find over the open border's welded vertices
+	var open: Array[Vector2i] = []
+	for key: Vector2i in uses:
+		if uses[key] == 1:
+			open.append(key)
+			root[_find(root, key.x)] = _find(root, key.y)
+	var loops := {}   # root -> [edges, length, height sum]
+	for e: Vector2i in open:
+		var r: int = _find(root, e.x)
+		if not loops.has(r):
+			loops[r] = [[] as Array[Vector2i], 0.0, 0.0]
+		var reach := verts[e.x].distance_to(verts[e.y])
+		loops[r][0].append(e)
+		loops[r][1] += reach
+		loops[r][2] += (verts[e.x].y + verts[e.y].y) * 0.5 * reach
+	var best: Array[Vector2i] = []
+	var lowest := INF
+	for r: int in loops:
+		var l: Array = loops[r]
+		if l[1] > 0.4 and l[2] / l[1] < lowest:
+			lowest = l[2] / l[1]
+			best = l[0]
+	return best
+
+
+static func _find(root: Dictionary, i: int) -> int:
+	while root.has(i) and root[i] != i:
+		i = root[i]
+	return i
+
+
+static var _glass_mat: StandardMaterial3D
+static var _silver_mat: StandardMaterial3D
+
+
+static func _bellglass() -> StandardMaterial3D:
+	if _glass_mat != null:
+		return _glass_mat
+	var m := StandardMaterial3D.new()
+	m.resource_name = "Bellglass"
+	m.albedo_color = Color("bfe6ff")
+	m.emission_enabled = true
+	m.emission = Color("8fcfff")
+	m.emission_energy_multiplier = 0.9
+	m.roughness = 0.1
+	m.metallic_specular = 0.9
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_glass_mat = m
+	return m
+
+
+static func _silver() -> StandardMaterial3D:
+	if _silver_mat == null:
+		_silver_mat = StandardMaterial3D.new()
+		_silver_mat.resource_name = "Silver"
+		_silver_mat.albedo_color = Color("d9dee6")
+		_silver_mat.metallic = 0.85
+		_silver_mat.roughness = 0.32
+	return _silver_mat
+
+
+## Collects skinned triangles: positions, normals and per-vertex
+## [bones, weights] with `per` influences each.
+class ArrayMeshBuilder:
+	var per: int
+	var pos := PackedVector3Array()
+	var nor := PackedVector3Array()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+
+	func _init(influences: int) -> void:
+		per = influences
+
+	## One triangle, wound so its front face (clockwise, as Godot draws it)
+	## looks along the given normals.
+	func tri(p: Array, n: Array, skin: Array) -> void:
+		var order := [0, 1, 2]
+		if ((p[1] - p[0]) as Vector3).cross(p[2] - p[0]).dot(n[0]) > 0.0:
+			order = [0, 2, 1]
+		for k: int in order:
+			pos.append(p[k])
+			nor.append(n[k])
+			bones.append_array(skin[k][0])
+			weights.append_array(skin[k][1])
+
+	func commit() -> ArrayMesh:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = pos
+		arrays[Mesh.ARRAY_NORMAL] = nor
+		arrays[Mesh.ARRAY_BONES] = bones
+		arrays[Mesh.ARRAY_WEIGHTS] = weights
+		var mesh := ArrayMesh.new()
+		var flags := Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if per == 8 else 0
+		if not pos.is_empty():
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
+		return mesh

@@ -1167,3 +1167,43 @@ func test_bellglass_hollow() -> void:
 	world._process(0.1)
 	t.check(world.hollow.lights.size() == 4 and not world.hollow.lights[0].visible, "presets without lamps keep the glow but drop the lights")
 	world.free()
+
+
+## DEV-033: the chime mantle, a cape slot alternative to the wake cape.
+func test_chime_mantle() -> void:
+	t.eq([Hud.ITEM_NAMES.chime_mantle, Hud.EQUIPPABLE.chime_mantle], ["Chime mantle", "cape"], "named and worn in the cape slot")
+	t.check(Hud.ITEM_GLYPHS.chime_mantle == "mantle" and Glyph.KINDS.has("mantle"), "its own icon, not the wake cape's")
+	var Encounter := load("res://scripts/ui/encounter.gd")
+	var late := {"pulse_in": 2, "guard_steps": 3, "guarding": false}
+	t.eq(Encounter.mantle_cue(late, "chime_mantle"), "Late ward mends 2", "the late window is shown while the mantle is worn")
+	t.eq(Encounter.mantle_cue({"pulse_in": 3, "guard_steps": 3, "guarding": false}, "chime_mantle"), "", "not three steps out")
+	t.eq(Encounter.mantle_cue({"pulse_in": 1, "guard_steps": 3, "guarding": true}, "chime_mantle"), "", "nor once the Ward is up")
+	t.eq(Encounter.mantle_cue(late, "wake_cape"), "", "nor under another cape")
+	var view := CharacterView.new()
+	t.root.add_child(view)
+	view.setup("Fern", true, Vector2i(10, 8))
+	var gear := GearView.new()
+	gear.attach(view)
+	var own_cape: Color = gear.part_color("Cape")
+	gear.apply({"cape": "chime_mantle"})
+	t.eq(gear.part_color("Cape"), Color("2c2b66"), "deep indigo cloth over the villager's mantle")
+	t.eq(gear.pieces(), ["chime_mantle"], "with a hem piece")
+	var hem: Node3D = gear._pieces.chime_mantle
+	var scallops: MeshInstance3D = hem.get_node("Scallops")
+	var stitching: MeshInstance3D = hem.get_node("Stitching")
+	for mi: MeshInstance3D in [scallops, stitching]:
+		t.check(mi.skin == gear._body.skin and mi.get_node(mi.skeleton) == gear._rig, "%s is skinned to the villager's own bones" % mi.name)
+	var box := scallops.mesh.get_aabb()
+	t.check(box.position.y > 1.2 and box.end.y < 1.45 and box.size.x > 0.6, "bellglass scallops run round the shoulder hem (%s)" % box)
+	t.check(stitching.mesh.get_aabb().position.y > box.position.y, "silver stitching just above them")
+	t.check(scallops.mesh.surface_get_array_len(0) >= 40 * 18, "a scallop on every hem edge (%d vertices)" % scallops.mesh.surface_get_array_len(0))
+	var bones: PackedInt32Array = scallops.mesh.surface_get_arrays(0)[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = scallops.mesh.surface_get_arrays(0)[Mesh.ARRAY_WEIGHTS]
+	t.check(bones.size() == weights.size() and bones.size() == scallops.mesh.surface_get_array_len(0) * 4, "every hem vertex carries the cape's bone weights")
+	t.check(Array(bones).max() < gear._rig.get_bone_count() and weights[0] > 0.0, "on real bones")
+	gear.apply({"cape": "wake_cape"})
+	await t.process_frame
+	t.check(gear.pieces().is_empty() and gear.part_color("Cape") == Color("2a5873"), "swapping to the wake cape takes the hem off")
+	gear.apply({})
+	t.eq(gear.part_color("Cape"), own_cape, "and bare shoulders show the villager's own mantle again")
+	view.free()
