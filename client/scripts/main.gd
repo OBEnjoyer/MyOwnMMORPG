@@ -871,6 +871,7 @@ func _sync_characters() -> void:
 			characters[pname] = view
 			if pname == state.you:
 				rig.target = view
+				world.occlusion.villager = view   # the camera line ends at the villager, not past them
 		view.set_server_state(Vector2i(p.x, p.y), p.action)
 		view.running = p.get("running", false)
 		view.set_dye(str(p.get("dye", "home")))

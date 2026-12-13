@@ -220,7 +220,9 @@ func _add_markers() -> void:
 	var label := Label3D.new()
 	label.text = player_name
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.no_depth_test = true
+	# Your own tag stays on top; other tags respect walls so a name never
+	# floats through a cottage (faded buildings still let them through).
+	label.no_depth_test = is_local
 	label.fixed_size = true
 	label.pixel_size = 0.0009
 	label.font_size = 22
