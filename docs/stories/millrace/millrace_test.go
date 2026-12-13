@@ -93,6 +93,7 @@ func TestValidateRejectsBadData(t *testing.T) {
 		"trail misses den":  func(s *Story) { s.Places.Trail = []Tile{{12, 3}, {13, 2}} },
 		"rare roll":         func(s *Story) { s.Creature.Rare = "star_opal" },
 		"new item":          func(s *Story) { s.Creature.Common = "blue_skein" },
+		"unsold item":       func(s *Story) { s.Creature.Common = "flax" },
 		"same as mireback":  func(s *Story) { s.Creature.Phrase = []int{1}; s.Creature.KnockGap = 4 },
 		"early ward window": func(s *Story) { s.Creature.GuardSteps = 7 },
 		"short night":       func(s *Story) { s.Night.From, s.Night.To = 1380, 60 },
@@ -212,7 +213,7 @@ func TestCompleteOnceThenPracticeOnly(t *testing.T) {
 		t.Fatalf("early claim: %v", err)
 	}
 	c = win(t, s, c, e, 0)
-	if s.Stage(c) != "racehob" || c.Items["flax"] != 1 || c.XP["attack"] != 20 || c.XP["defence"] != 20 {
+	if s.Stage(c) != "racehob" || c.Items["perch"] != 1 || c.XP["attack"] != 20 || c.XP["defence"] != 20 {
 		t.Fatalf("after the win: %q %v %v", s.Stage(c), c.Items, c.XP)
 	}
 	before := maps.Clone(c.XP)
@@ -237,7 +238,7 @@ func TestCompleteOnceThenPracticeOnly(t *testing.T) {
 		t.Fatalf("engaged during the rest: %v", err)
 	}
 	c = win(t, s, c, e, restTicks)
-	if c.Items["flax"] != 2 || c.XP["attack"] != settled.XP["attack"]+20 || !reflect.DeepEqual(c.Millrace, settled.Millrace) {
+	if c.Items["perch"] != 2 || c.XP["attack"] != settled.XP["attack"]+20 || !reflect.DeepEqual(c.Millrace, settled.Millrace) {
 		t.Fatalf("practice win: %v %v %v", c.Items, c.XP, c.Millrace)
 	}
 	if err := s.ValidateRecord(c); err != nil {

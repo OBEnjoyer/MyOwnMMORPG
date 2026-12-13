@@ -43,7 +43,7 @@
     "damage": 4,
     "knock_gap": 3,
     "phrase": [3, 2, 3, 1],
-    "common": "flax",
+    "common": "perch",
     "rare": "",
     "xp": 20,
     "look": "An otter-long creature of the millrace. Its slick dark pelt is felted down the spine into a mane of stolen blue thread. A broad flat tail like a paddle blade. Round eyes that throw back lamplight.",
@@ -56,7 +56,7 @@
     "den_night": "Between the wheel's slow knocks comes another, quicker knock from under the sluice. Two round eyes catch the lamplight between the paddles, then vanish.",
     "den_perch": "The perch comes up wrapped in a felted hank of blue thread, still fresh. It came down from under the wheel.",
     "first_sight": "Something long and dark slides along the sluice beam, a blue mane down its back. It lifts a flat tail and knocks on a paddle.",
-    "victory": "The Racehob lets go of a felted hank of blue and slides under the wheel. Its knocks follow it downstream, three, then two, then quiet.",
+    "victory": "The Racehob drops a half-eaten perch and a felted hank of blue and slides under the wheel. Its knocks follow it downstream, three, then two, then quiet.",
     "defeat": "The lunge sends you sprawling on the bank. By the time you are up, the knocking has started again."
   },
   "iven": {

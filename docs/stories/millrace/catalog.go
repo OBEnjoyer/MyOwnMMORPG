@@ -106,8 +106,11 @@ var existingRhythms = map[string][]int{
 	"glimmer": {10}, "mire": {8}, "veil": {10, 7}, "weaver": {12, 7, 6},
 }
 
-// Existing item IDs a drop may reuse. The quest adds no item.
-var existingItems = map[string]bool{"flax": true, "cloth": true, "herbs": true, "fish": true}
+// Items Nella Vey already buys on main. Every creature drop must have a
+// buyer (TestMerchantCatalogAndReachability), and the quest adds no item.
+var nellaBuys = map[string]bool{"dust": true, "peat": true, "wood": true, "ore": true, "fish": true,
+	"herbs": true, "willow": true, "tin": true, "perch": true, "sage": true, "stew": true, "rowan": true,
+	"heather": true, "dace": true, "yew": true, "shale": true, "eel": true, "myrtle": true}
 
 func Load(path string) (Story, error) {
 	var s Story
@@ -309,8 +312,8 @@ func (s Story) Validate(m Map) error {
 	if c.ID == "" || c.Name == "" || c.MaxHP < 1 || c.PlayerMaxHP < 1 || c.Damage < 1 || c.KnockGap < 2 || c.XP < 1 || c.XP > 100 {
 		fail("bad creature stats")
 	}
-	if c.Rare != "" || !existingItems[c.Common] {
-		fail("the creature must drop one existing item and no rare")
+	if c.Rare != "" || !nellaBuys[c.Common] {
+		fail("the creature must drop one item Nella already buys, and no rare")
 	}
 	if c.GuardSteps < c.KnockGap || c.GuardSteps >= 2*c.KnockGap {
 		fail("the Ward window must open on the last knock and not before the one before it")

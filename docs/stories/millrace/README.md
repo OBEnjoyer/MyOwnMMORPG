@@ -51,7 +51,7 @@ level 2, which the perch needs. The survey's catch and reward guarantee
 | Ward window | 4 ticks | Same as the others |
 | Pulse per beat | 12, 9, 12, 6, repeating | Moth 10, Mireback 8, Veilfin 10/7, Cairnweaver 12/7/6 |
 | Practice XP | 20 per technique used, on victory | Moth 10, Mireback 25 |
-| Drop | One flax, always. No rare drop | |
+| Drop | One perch, always. No rare drop | Nella already buys perch |
 
 **The warning is in the creature.** It lifts its tail and knocks on a
 wheel paddle once, twice or three times, one beat (three ticks) apart.
@@ -70,7 +70,7 @@ Tested with the server's rules, no gear and zero combat XP:
 - A Ward one tick before the window is refused, and one inside it is
   accepted. Warding alone lets the creature slip away after 80 ticks.
 - A victory pays Attack and Defence XP for the techniques actually used,
-  plus one flax.
+  plus one perch.
 
 ## Rewards and the lasting change
 
@@ -111,10 +111,24 @@ References are to `main` at 947fa9d.
 | Victory credit | `reward()` already calls `record(m.ID)` | Nothing. `racehob` is the third count |
 | Claim | `journalOrder` with `complete` | Nothing |
 
-**Needed in the battle code:** `reward()` and `space()` assume a rare
-item. A creature with `Rare: ""` must skip the rare roll and the rare
-stack check. Otherwise `rand.IntN(0)` panics. `playBattle` also needs the
-`den` check alongside its gate check, so a locked character cannot engage.
+**Checked against the real engine.** In an isolated copy of `server/game`
+from main at 947fa9d, the Racehob was added with only these changes:
+
+- one `monsters` entry: `{"racehob", "Racehob", Tile{15, 1}, 28, 12, 12, 4, 4, "perch", "", 0, 20}`;
+- one `rhythm` case returning `knockN` and `3 * (N + 1)` from the phrase 3, 2, 3, 1;
+- `space()` and `reward()` skip the rare stack and roll when `Rare` is empty.
+  Otherwise `rand.IntN(0)` panics;
+- two existing tests skip an empty rare: the buyer check in
+  `TestMerchantCatalogAndReachability` and `TestMonsterLootOdds`.
+
+The server played exactly the prototype's fights. Counting wins in 55, 52
+and 79 ticks at full health with Quick, Spark and Power. Careless play loses
+at tick 33 with all three. Practice XP lands on the techniques used. With
+those changes the whole `server/game` suite passes. Still to add: the `den`
+lock beside the gate check in `playBattle` and `opponents`.
+
+The drop is perch, which Nella already buys, because the suite requires
+every creature drop to have a buyer. Flax has none.
 
 **The tile:** (15,1) is river water, so the creature adds no solid tile
 and no route changes. (14,1) and (16,1) are open banks. Neither touches the

@@ -167,7 +167,7 @@ func TestVictoryPaysOneAwardPerTechnique(t *testing.T) {
 	c := creature(t)
 	b := Fight(Engage(c, Skills{}), attentive("quick"), 2000)
 	item, xp := b.Reward()
-	if item != "flax" || !reflect.DeepEqual(xp, map[string]int{"attack": 20, "defence": 20}) {
+	if item != "perch" || !reflect.DeepEqual(xp, map[string]int{"attack": 20, "defence": 20}) {
 		t.Fatalf("%q %v", item, xp)
 	}
 }
