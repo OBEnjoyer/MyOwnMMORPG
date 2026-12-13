@@ -144,7 +144,9 @@ func _ready() -> void:
 	net = NetClient.new()
 	net.name = "Net"
 	add_child(net)
-	sfx = Sfx.new()
+	var effects := preload("res://scripts/audio/combat_sfx.gd").new()
+	sfx = effects
+	combat.impact_cue.connect(effects.impact_cue)
 	add_child(sfx)
 	sfx.set_enabled(Sfx.load_enabled(), false)
 	hud.set_sound(sfx.enabled)
