@@ -103,6 +103,8 @@ func update_quests(quests: Array, skill_names: Dictionary) -> void:
 		var q := _find(qid)
 		if q.is_empty() or q.status != _pending[qid]:
 			_pending.erase(qid)
+	# A just-completed quest stays shown (with its reward) until the player
+	# picks another; reset_selection() reopens on the active one.
 	if selected == "" or _find(selected).is_empty():
 		selected = _default_selection()
 	set_meta("skill_names", skill_names)
@@ -114,6 +116,23 @@ func update_quests(quests: Array, skill_names: Dictionary) -> void:
 ## press is held across server ticks and preserves the scroll position.
 func _signature() -> int:
 	return hash([_quests, selected, _pending.keys(), get_meta("skill_names", {})])
+
+
+## Shows a quest as if the player had picked it (it stays shown).
+func select(qid: String) -> void:
+	selected = qid
+	if is_inside_tree():
+		_render()
+
+
+## A fresh connection or character: show the active quest again and forget
+## any pending answer from the previous session.
+func reset_selection() -> void:
+	selected = ""
+	_pending.clear()
+	_last_signature = -1
+	if not _quests.is_empty():
+		selected = _default_selection()
 
 
 ## Called when the server rejected an intent so the button becomes usable again.
