@@ -209,6 +209,112 @@ func _surfaces() -> void:
 	print("Travel PCM %d bytes, max sample %d, slowest bake %d us" % [bytes, peak, cost])
 
 
+func _peak(capture: AudioEffectCapture, duration: float) -> float:
+	await create_timer(duration).timeout
+	var samples := capture.get_buffer(capture.get_frames_available())
+	_check(not samples.is_empty() and capture.get_discarded_frames() == 0, "complete capture")
+	var peak := 0.0
+	for sample in samples:
+		peak = maxf(peak, maxf(absf(sample.x), absf(sample.y)))
+	return peak
+
+
+# Optional combined-tree check. No fake encounter fallback on older clients.
+func _crossing() -> void:
+	_reset()
+	var panel: Control = preload("res://scripts/ui/encounter.gd").new()
+	root.add_child(panel)
+	if not panel.has_signal("impact_cue"):
+		_check(false, "real Encounter required")
+		panel.free()
+		return
+	var combat := preload("res://scripts/audio/combat_sfx.gd").new()
+	var river := preload("res://scripts/audio/river_soundscape.gd").new()
+	var score := preload("res://scripts/audio/gather_score.gd").new()
+	var signal_in := Signal(panel, "impact_cue")
+	var received := []
+	for part in [combat, river, score]:
+		root.add_child(part)
+		signal_in.connect(part.impact_cue)
+	signal_in.connect(engine.impact_cue)
+	signal_in.connect(func(kind: String, amount: int, mine: bool) -> void: received.append([kind, amount, mine]))
+	combat.set_enabled(true, false)
+	river.set_enabled(true)
+	score.set_music_enabled(true)
+	_frame([_player("Fern", 14, 8)], "rain")
+	river.set_listener(Grid.BRIDGE, 360, world.world.weather)
+	score.set_scene("bellwater", 360, world.world.weather)
+	for i in 550:
+		river._process(1.0 / 60.0)
+	for i in 100:
+		score._process(1.0 / 60.0)
+	score._wait = 0.0
+	score._process(1.0 / 60.0)
+	var slot := AudioServer.get_bus_effect_count(0)
+	var capture := AudioEffectCapture.new()
+	capture.buffer_length = 1.5
+	AudioServer.add_bus_effect(0, capture)
+	await process_frame
+	await process_frame
+	await create_timer(0.12).timeout
+	capture.clear_buffer()
+	var bed := await _peak(capture, 0.16)
+	_frame([_player("Fern", 15, 8, false, "idle")], "rain")
+	panel.call("consume_impacts", world)
+	_check(received.is_empty(), "compact motion cannot duck or hit")
+	for i in 9:
+		characters.Fern._process(1.0 / 60.0)
+		engine._process(1.0 / 60.0)
+	var foot := engine._voices[0]
+	_check(foot.playing and foot.stream == engine._bank.timber, "step on confirmed deck")
+	var step_db := foot.volume_db
+	var lead := score._parts[0]
+	var before := lead.volume_linear
+	var full := baseline.duplicate(true)
+	full.tick += 1
+	full.impacts = [{"tick": full.tick, "monster_id": "glimmer", "player": "Fern", "kind": "hurt",
+		"amount": 2, "absorbed": 0, "healed": 0, "final": false, "x": 15, "y": 8}]
+	var parsed := Protocol.parse(JSON.stringify(full))
+	_check(parsed.ok, "contact snapshot")
+	world.apply(parsed.state)
+	engine.observe(world, characters)
+	capture.clear_buffer()
+	panel.call("consume_impacts", world)
+	panel.call("consume_impacts", world)
+	_check(received == [["hurt", 2, true]] and combat._impacts[0].playing, "one local cue on replay")
+	_check(foot.volume_db < step_db - 6.0 and river._duck < 0.7, "duck step and river together")
+	_check(lead.playing and lead.volume_linear < before * 0.4, "independent score ducks")
+	var hit := await _peak(capture, 0.40)
+	_check(bed > 0.001 and hit > bed and hit < 0.8, "audible contact with headroom")
+	engine.set_enabled(false)
+	river.set_enabled(false)
+	combat.set_enabled(false, false)
+	score.set_music_enabled(false)
+	await create_timer(0.16).timeout
+	capture.clear_buffer()
+	full.tick += 1
+	full.impacts[0].tick = full.tick
+	world.apply(Protocol.parse(JSON.stringify(full)).state)
+	panel.call("consume_impacts", world)
+	_check(received.size() == 2, "fresh confirmed hit reaches muted components")
+	baseline = full
+	_frame([_player("Fern", 16, 8)], "rain")
+	panel.call("consume_impacts", world)
+	_check(received.size() == 2, "next compact frame does not replay hit")
+	for i in 15:
+		characters.Fern._process(1.0 / 60.0)
+		engine._process(1.0 / 60.0)
+	var quiet := await _peak(capture, 0.15)
+	_check(quiet == 0.0, "crossing mute")
+	print("Travel Encounter mix dBFS bed %.2f hit %.2f, muted peak %.5f" % [
+		linear_to_db(bed), linear_to_db(hit), quiet])
+	AudioServer.remove_bus_effect(0, slot)
+	panel.free()
+	score.free()
+	river.free()
+	combat.free()
+
+
 func _run() -> void:
 	root.add_child(engine)
 	_surfaces()
@@ -221,6 +327,8 @@ func _run() -> void:
 	print("Travel confirmed rig contacts: %d" % total)
 	_guardrails()
 	await _crowd()
+	if OS.get_cmdline_user_args().has("--require-encounter"):
+		await _crossing()
 	_reset()
 	await create_timer(0.2).timeout
 	engine.free()
