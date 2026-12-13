@@ -60,6 +60,7 @@ var _victory_time := 9.0     # seconds of settle since that strike played out
 var _engage_time := 9.0      # MOTION-09: seconds since the fight began
 var _work_exit := 9.0        # MOTION-10: seconds since leaving a fight, gathering or bench work
 const WORK_ACTIONS := ["craft", "inlay", "trade"]
+var _exchange_time := 9.0    # MOTION-11: seconds into a counter exchange
 var exertion := 0.0          # 0 rested .. 1 winded
 var _breath_phase := 0.0
 ## MOTION-04: locomotion that leans into turns, shifts weight on starting and
@@ -151,6 +152,8 @@ func set_server_state(p_tile: Vector2i, p_action: String) -> void:
 		_engage_time = 0.0 if p_action == "duel" else 9.0
 		if action == "gather" or action == "duel" or action in WORK_ACTIONS:
 			_work_exit = 0.0
+		if p_action == "trade":
+			play_exchange()
 	action = p_action
 
 
@@ -496,6 +499,7 @@ func _process(delta: float) -> void:
 	_finish_time += delta
 	_engage_time += delta
 	_work_exit += delta
+	_exchange_time += delta
 	var target := Grid.tile_to_world(tile)
 	var offset := target - position
 	var flat := Vector2(offset.x, offset.z)
@@ -552,12 +556,23 @@ func _process(delta: float) -> void:
 		exertion = minf(1.0, exertion + delta * 0.05)
 	exertion = maxf(0.0, exertion - delta * (0.015 if fighting or gathering else 0.08))
 	_breath_phase += delta * (2.35 + 1.5 * exertion)
-	_update_gesture(delta, not gathering and not fighting and not finishing and not settling and action == "idle" and _speed < 0.05)
+	if _speed > 0.6:
+		_exchange_time = maxf(_exchange_time, GatherMotion.EXCHANGE)   # walked off: the exchange is over
+	var exchanging := _exchange_time < GatherMotion.EXCHANGE
+	_update_gesture(delta, not gathering and not fighting and not finishing and not settling and not exchanging and action == "idle" and _speed < 0.05)
 	_pose(gathering, fighting, finishing, settling)
 	_fishing_line(gathering and gather_kind == "fish")
 
 
 ## Starts a gesture now (tests and scripted moments); "" stops one.
+## MOTION-11: hand goods or coin across a merchant's counter. Plays when a
+## trade action is seen; main can also call it when its sale is confirmed,
+## since the server settles a trade within one tick.
+func play_exchange() -> void:
+	if _exchange_time > 0.5:
+		_exchange_time = 0.0
+
+
 func play_gesture(id: String) -> void:
 	idle_gesture = id if GESTURES.has(id) else ""
 	_gesture_time = 0.0
@@ -679,7 +694,7 @@ func _pose(gathering: bool, fighting := false, finishing := false, settling := f
 		m = CombatMotion.settle(carry, shield, _victory_time)
 		if CombatMotion.variant(carry) == "staff":
 			m.wrist = clampf(m.aim - (m.lean + m.right + m.bend_r), -1.4, 1.4)
-	elif action in ["craft", "inlay", "trade"]:
+	elif action in ["craft", "inlay"]:   # trade is an exchange (MOTION-11), not bench work
 		var sweep := cos(_activity_time * 5.1)
 		lean = 0.31
 		right = -0.69
@@ -802,7 +817,7 @@ func _pose(gathering: bool, fighting := false, finishing := false, settling := f
 	# and the chest tilts back against it. The "weight" gesture swaps sides.
 	var hip_roll := 0.0
 	var chest_roll := 0.0
-	if m.is_empty() and action == "idle" and not gathering:
+	if m.is_empty() and action in ["idle", "trade"] and not gathering:
 		var poise := clampf(1.0 - _speed * 2.0, 0.0, 1.0) * (1.0 - (g if gid == "weight" else 0.0))
 		if poise > 0.0:
 			_stance = {"shift_x": -0.03 * poise, "foot_l": 0.07 * poise, "lift_l": 0.022 * poise, "toe_l": 0.3 * poise}
@@ -849,6 +864,27 @@ func _pose(gathering: bool, fighting := false, finishing := false, settling := f
 		# across the body; that arm swings far less than a free one.
 		left = -0.2 + 0.12 * stride * (1.0 - 0.35 * _run_blend)
 		bend_l = -1.02 + 0.04 * breath - 0.2 * _run_blend   # tucked in at a run
+	# MOTION-11: an exchange at a counter; the free hand does it, and moving off ends it.
+	var xw := GatherMotion.exchange_weight(_exchange_time) * clampf(1.0 - 1.5 * _speed, 0.0, 1.0)
+	if xw > 0.0 and not gathering and not fighting and not finishing and not settling:
+		var x := GatherMotion.exchange(_exchange_time)
+		var side := 1.0 if carry == "" else -1.0
+		if side > 0.0:
+			right = lerpf(right, x.arm, xw)
+			bend_r = lerpf(bend_r, x.bend, xw)
+			wrist = lerpf(wrist, x.wrist, xw)
+			roll_r = lerpf(roll_r, x.roll, xw)
+		else:
+			left = lerpf(left, x.arm, xw)
+			bend_l = lerpf(bend_l, x.bend, xw)
+			wrist_l = lerpf(wrist_l, x.wrist, xw)
+			roll_l = lerpf(roll_l, -x.roll, xw)
+		lean = lerpf(lean, x.lean, xw)
+		nod = lerpf(nod, x.nod, xw)
+		twist = lerpf(twist, side * x.twist, xw)
+		gaze = lerpf(gaze, 0.0, xw)
+		_stance = _stance.duplicate()
+		_stance["shift_z"] = _stance.get("shift_z", 0.0) + x.shift_z * xw
 	# Walking and running: lean into a turn and let the weight lead a start
 	# and rock back on a stop.
 	var bank := 0.0
