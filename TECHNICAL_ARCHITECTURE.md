@@ -116,6 +116,12 @@ disconnecting a client for too many commands. Clients must also handle
 transport loss without receiving an error. A five-second WebSocket ping
 uses a 1.5-second reply deadline to reclaim stalled slots.
 
+The [broadcast](server/game/world.go) builds a fresh public `players`
+list once per tick and attaches it to each recipient’s frame. Socket
+writers treat that list as read-only. Inventory, strongbox, quest
+progress, gates, friends and trade receipts still come from the
+individual character. A direct login snapshot owns its own list.
+
 ## Optional motion updates
 
 Every connection starts with full snapshots. When a full state advertises

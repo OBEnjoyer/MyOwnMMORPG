@@ -702,6 +702,39 @@ type State struct {
 }
 
 func (w *World) Snapshot(key string, now time.Time) State {
+	return w.snapshot(key, now, w.visiblePlayers())
+}
+
+// Broadcast builds the public player list once for a single simulation
+// step. The transport may queue these frames for later encoding, but must
+// treat them as read-only. No list is reused across calls or logins.
+func (w *World) Broadcast(now time.Time, queue func(string, State)) {
+	if len(w.active) == 0 {
+		return
+	}
+	players := w.visiblePlayers()
+	for key := range w.active {
+		queue(key, w.snapshot(key, now, players))
+	}
+}
+
+func (w *World) visiblePlayers() []Player {
+	keys := make([]string, 0, len(w.active))
+	for k := range w.active {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	players := make([]Player, len(keys))
+	for i, k := range keys {
+		c := w.save.Slots[k]
+		players[i] = w.active[k].player(c)
+		players[i].Running = w.running[k]
+		players[i].Dye = c.dyeID()
+	}
+	return players
+}
+
+func (w *World) snapshot(key string, now time.Time, players []Player) State {
 	me := w.save.Slots[key]
 	s := State{Type: "state", Version: 1, Tick: w.tick, You: me.Name, Inventory: me.Inventory, XP: me.XP, Workshop: workshop}
 	s.Encounter = w.encounter(now)
@@ -726,16 +759,9 @@ func (w *World) Snapshot(key string, now time.Time) State {
 	s.Recipes = me.recipeList()
 	s.GearRecipes = me.gearList()
 	s.Project = w.save.project()
-	s.Players = make([]Player, 0, len(w.active))
+	s.Players = players
 	s.Activities = make([]Node, 0, len(activities))
 	s.Nodes = make([]Node, 0, len(resources))
-	for _, k := range slices.Sorted(maps.Keys(w.active)) {
-		c := w.save.Slots[k]
-		view := w.active[k].player(c)
-		view.Running = w.running[k]
-		view.Dye = c.dyeID()
-		s.Players = append(s.Players, view)
-	}
 	for _, r := range activities {
 		s.Activities = append(s.Activities, Node{r, r.work(me.XP), w.save.ReadyAt[r.ID] <= now.UnixMilli()})
 	}

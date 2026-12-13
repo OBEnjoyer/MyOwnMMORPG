@@ -62,9 +62,11 @@ func (h *hub) advance(now time.Time) {
 			h.online[n.Key].send(problem{"error", "busy", n.Message})
 		}
 	}
-	for k, p := range h.online {
-		p.send(h.world.Snapshot(k, now))
-	}
+	h.world.Broadcast(now, func(k string, s game.State) {
+		if p, ok := h.online[k]; ok {
+			p.send(s)
+		}
+	})
 }
 
 func (h *hub) run(ctx context.Context) {

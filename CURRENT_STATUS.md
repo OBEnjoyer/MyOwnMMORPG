@@ -15,13 +15,15 @@ progress and level-gated resource tiers. Larger regions and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
 The unsigned ZIP has no public release. The last two-client extraction
-check was reported at 7b682cd. The Windows export of 1ce5c0f passed
+check was reported at 7b9a09e. The Windows export of 1ce5c0f passed
 the [two-client runtime test](server/package_windows_test.go). The test
 ran the release binaries directly with temporary settings and a new
 loopback save. Fern finished the first quest and kept the same inventory,
 position and 20 Woodcutting, 20 Mining and 10 Crafting XP after a server
 restore and attempted replay. Pip moved independently and received no
-rewards. The ZIP and launcher have yet to be retested at this revision.
+rewards. The 7b9a09e ZIP also passed the two-player test after
+extraction, including motion fallback, Lowmere and Hollow entry.
+Older local copies do not update when the source changes.
 The ordinary local build has no credential entry or public listener.
 
 The [offline copy command](README.md#copy-and-restore-a-local-village)
@@ -260,6 +262,14 @@ counter. It costs 54 ferry marks. Each third Spark gains 6 damage.
 The staff stays equipped after logout. Unspent notes disappear.
 
 ## Verification
+
+- [Broadcast checks](server/game/broadcast_test.go) matched 480 complete
+  JSON frames against individual snapshots. A queued frame still described
+  the original harvest after the player left. Sixteen connections received
+  all 768 updates per traffic sample in full and compact modes. In the
+  mixed run the slowest interval reached 320 ms under concurrent load.
+  Shared player lists saved [75 KiB per tick](docs/performance.md#building-the-public-player-list)
+  on the 16-player Hollow map.
 
 - [Rainchord tests](server/game/rain_test.go) covered an interrupted
   purchase, the one-copy limit, changing staves, Ward between Sparks,

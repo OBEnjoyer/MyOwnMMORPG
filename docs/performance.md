@@ -208,13 +208,28 @@ inventory changes, cooldowns and combat can trigger more full updates.
 The interval includes reading all 16 messages. It is not a measure of
 network latency or rendering speed.
 
+### Building the public player list
+
+The server used to build and sort 16 copies of the same player list
+on every tick in a full village. It now sorts the names and builds the
+list once. Each socket can still finish writing an earlier tick. A new
+tick gets its own list, and every recipient gets separate private data.
+
+On a 16-player Hollow map with Rainchord available, the median heap
+allocations across five runs were 419,072 bytes for independent views
+and 342,272 bytes for a single broadcast. Both use the same player
+sorting code. That saves **75 KiB per tick** in this test. Wall times
+overlapped under concurrent workloads. The [comparison](../server/game/broadcast_test.go)
+checks 480 serialized views and holds one frame through disconnect
+and replacement of another player.
+
 The separate snapshot benchmark constructs all 16 states without JSON
 encoding, socket traffic or disk writes. With the Hollow map, the median
 of three runs on the same Windows machine was 234 µs and 412,162 bytes
 per batch. Timing varies with other work on the host.
 
 ```powershell
-go test ./server/game -run '^$' -bench '^BenchmarkSnapshots16$' -benchmem -benchtime=600ms -count=3
+go test ./server/game -run '^TestBroadcast' -bench '^Benchmark(Broadcast16|Snapshots16)$' -benchmem -benchtime=600ms -count=5
 $env:BELLWATER_TRAFFIC_TEST = '1'
 try {
     go test ./server -run '^TestVillageTraffic16$' -count=3 -timeout 155s -v

@@ -628,6 +628,8 @@ per player. With eight players gathering and eight walking, it fell from
 86.52 to 24.54 KiB/s. The test used Go clients on the Hollow map.
 Godot requests compact updates after a full snapshot and
 returns to full snapshots if an update falls out of sequence.
+[Building the player list once](docs/performance.md#building-the-public-player-list)
+saved 75 KiB of server allocations per tick with 16 players.
 Changes to inventory, quest progress and combat can require
 more data.
 
