@@ -17,6 +17,8 @@ const AMOUNTS := [1, 5, 10, 0]   # 0 = all of that item
 const COLUMNS := 4
 const CELL := 56.0
 const PENDING_SECONDS := 3.0   # give up waiting for an answer that never came
+const EDGE_CLEAR := 70.0   # kept free above and below the centred panel
+const MIN_ROOM := 2 * (CELL + 4)   # at least two rows of stacks stay visible
 
 var amount := 1
 var revision := -1
@@ -32,6 +34,9 @@ var _satchel: GridContainer
 var _vault: GridContainer
 var _all: Button
 var _amounts := {}
+var _scrolls: Array[ScrollContainer] = []
+var _fitted_height := 0.0
+var _notice := ""
 
 
 func _init() -> void:
@@ -79,8 +84,8 @@ func _init() -> void:
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 16)
 	v.add_child(columns)
-	_satchel = _column(columns, "Satchel", "SatchelItems")
-	_vault = _column(columns, "Strongbox", "BankItems")
+	_satchel = _column(columns, "Satchel", "SatchelItems", "SatchelScroll")
+	_vault = _column(columns, "Strongbox", "BankItems", "BankScroll")
 	_all = Button.new()
 	_all.name = "DepositAll"
 	_all.text = "Deposit satchel"
@@ -94,7 +99,7 @@ func _init() -> void:
 	v.add_child(_note)
 
 
-func _column(parent: Control, heading: String, grid_name: String) -> GridContainer:
+func _column(parent: Control, heading: String, grid_name: String, scroll_name: String) -> GridContainer:
 	var box := VBoxContainer.new()
 	parent.add_child(box)
 	var label := Label.new()
@@ -105,7 +110,14 @@ func _column(parent: Control, heading: String, grid_name: String) -> GridContain
 	grid.name = grid_name
 	grid.columns = COLUMNS
 	grid.custom_minimum_size = Vector2(COLUMNS * (CELL + 4), CELL)
-	box.add_child(grid)
+	var scroll := ScrollContainer.new()
+	scroll.name = scroll_name
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.x = COLUMNS * (CELL + 4) + 14   # room for the scroll bar
+	box.add_child(scroll)
+	scroll.add_child(grid)
+	_scrolls.append(scroll)
 	return grid
 
 
@@ -114,8 +126,9 @@ func open(bank: Dictionary, inventory: Dictionary, here: bool) -> void:
 	if bank.is_empty():
 		return
 	visible = true
+	_notice = ""
 	refresh(bank, inventory, here)
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_fit()
 
 
 ## Updates both sides from a snapshot. `here` is whether the character is
@@ -126,6 +139,7 @@ func refresh(bank: Dictionary, inventory: Dictionary, here: bool) -> void:
 		return
 	if int(bank.revision) != revision:
 		pending = false   # the server answered (or someone else's move landed)
+		_notice = ""
 	revision = int(bank.revision)
 	_here = here
 	_items = {}
@@ -139,7 +153,41 @@ func refresh(bank: Dictionary, inventory: Dictionary, here: bool) -> void:
 		builds += 1
 		_fill(_satchel, _items, "deposit")
 		_fill(_vault, _bank, "withdraw")
+		_fit()
+	elif is_inside_tree() and get_viewport_rect().size.y != _fitted_height:
+		_fit()
 	_update()
+
+
+## The server refused the last move (for example a stale revision): free the
+## controls at once and show its reason until the next change.
+func release(reason: String) -> void:
+	if not pending:
+		return
+	pending = false
+	_notice = reason
+	_update()
+
+
+## Lets long stacks scroll instead of running off a short screen.
+func _fit() -> void:
+	var want := 0.0
+	for scroll: ScrollContainer in _scrolls:
+		want = maxf(want, scroll.get_child(0).get_combined_minimum_size().y)
+	var room := 400.0
+	if is_inside_tree():
+		_fitted_height = get_viewport_rect().size.y
+		for scroll: ScrollContainer in _scrolls:
+			scroll.custom_minimum_size.y = 0.0
+			scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		var chrome := get_combined_minimum_size().y   # everything but the stacks
+		room = maxf(_fitted_height - 2.0 * EDGE_CLEAR - chrome, MIN_ROOM)
+	for scroll: ScrollContainer in _scrolls:
+		scroll.custom_minimum_size.y = minf(want, room)
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if want > room else ScrollContainer.SCROLL_MODE_DISABLED
+	if is_inside_tree():
+		size = Vector2.ZERO   # shrink to the new minimum, then centre again
+		set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 
 
 static func _keys(d: Dictionary) -> String:
@@ -184,6 +232,8 @@ func _update() -> void:
 		_note.text = "Stand at your strongbox to move items."
 	elif pending:
 		_note.text = "Moving..."
+	elif _notice != "":
+		_note.text = _notice
 	else:
 		_note.text = "Private to this character. Worn gear stays worn."
 

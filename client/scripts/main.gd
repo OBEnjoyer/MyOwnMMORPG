@@ -534,8 +534,22 @@ func _sync_gear() -> void:
 	var levels := {}
 	for row: Dictionary in state.skills:
 		levels[row.id] = int(row.level)
-	var owned: Array = (state.local_player().get("gear", {}) as Dictionary).values()
+	var owned := _kept_gear()
 	hud.gear_panel.refresh(state.gear_recipes, state.inventory, levels, owned)
+
+
+## Gear the character owns outside the satchel: worn pieces, the worn badge and
+## anything put away in the strongbox. Each piece is limited to one copy, so
+## the bench and the trader treat these as already owned.
+func _kept_gear() -> Array:
+	var me := state.local_player()
+	var kept: Array = (me.get("gear", {}) as Dictionary).values()
+	if str(me.get("equipped", "")) != "":
+		kept.append(str(me.equipped))
+	for id: String in state.bank.get("items", {}):
+		if int(state.bank.items[id]) > 0 and not kept.has(id):
+			kept.append(id)
+	return kept
 
 
 func _wear(kind: String, id: String) -> void:
@@ -563,7 +577,7 @@ func _sync_merchant() -> void:
 		merchant_view.setup(state.merchant)
 	merchant_view.refresh(state.merchant)
 	if hud.trader.visible:
-		hud.trader.refresh(state.merchant, state.inventory)
+		hud.trader.refresh(state.merchant, state.inventory, _kept_gear())
 
 
 func _pick_merchant(screen_pos: Vector2) -> bool:
@@ -658,6 +672,7 @@ func _on_server_error(code: String, message: String) -> void:
 	hud.log_event(message if message != "" else code, "warn")
 	if code == "hello":
 		hud.show_banner(message)
+	hud.bank.release(message if message != "" else "Your strongbox changed. Try again.")
 	if code in ["busy", "invalid", "storage"]:
 		_gather_target = ""
 		overlay.clear_route()
@@ -945,7 +960,7 @@ func _click(screen_pos: Vector2) -> void:
 		return
 	_bank_on_arrival = false   # any new click replaces a walk to the strongbox
 	if _pick_merchant(screen_pos):
-		hud.trader.open(state.merchant, state.inventory)
+		hud.trader.open(state.merchant, state.inventory, _kept_gear())
 		return
 	if _pick_strongbox(screen_pos):
 		open_strongbox()

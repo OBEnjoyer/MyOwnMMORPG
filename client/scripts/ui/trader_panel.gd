@@ -75,15 +75,15 @@ func _init() -> void:
 
 
 ## Opens the counter for a merchant snapshot.
-func open(merchant: Dictionary, inventory: Dictionary) -> void:
+func open(merchant: Dictionary, inventory: Dictionary, owned: Array = []) -> void:
 	if merchant.is_empty():
 		return
 	visible = true
-	refresh(merchant, inventory)
+	refresh(merchant, inventory, owned)
 
 
 ## Updates offers from a snapshot; a missing merchant closes the counter.
-func refresh(merchant: Dictionary, inventory: Dictionary) -> void:
+func refresh(merchant: Dictionary, inventory: Dictionary, owned: Array = []) -> void:
 	if merchant.is_empty():
 		merchant_id = ""
 		_layout = ""
@@ -104,7 +104,7 @@ func refresh(merchant: Dictionary, inventory: Dictionary) -> void:
 	for o: Dictionary in offers:
 		var row := _rows.get_node_or_null("%s_%s" % [o.side, o.id])
 		if row != null:
-			_update_row(row, o, int(inventory.get(o.id, 0)), marks)
+			_update_row(row, o, int(inventory.get(o.id, 0)), marks, owned.has(o.id))
 	if rebuilt or (is_inside_tree() and get_viewport_rect().size.y != _fitted_height):
 		_fit()
 
@@ -154,7 +154,9 @@ func _offer_row(o: Dictionary) -> Control:
 	return row
 
 
-func _update_row(row: Node, o: Dictionary, held: int, marks: int) -> void:
+## kept: the character already owns this piece of gear outside the satchel
+## (worn or in the strongbox); gear is limited to one copy.
+func _update_row(row: Node, o: Dictionary, held: int, marks: int, kept := false) -> void:
 	var price := int(o.get("price", 0))
 	var info: Label = row.get_node("Info")
 	info.text = ("have %d   +%d %s" if o.side == "sell" else "have %d   -%d %s") % [held, price, CURRENCY]
@@ -164,6 +166,9 @@ func _update_row(row: Node, o: Dictionary, held: int, marks: int) -> void:
 	if o.side == "sell":
 		off = held <= 0
 		tip = "Nothing to sell" if off else "Sell one for %d %s" % [price, CURRENCY]
+	elif Hud.EQUIPPABLE.has(o.id) and (kept or held > 0):
+		off = true
+		tip = "You already own one"
 	else:
 		off = marks < price
 		tip = "You need %d %s" % [price, CURRENCY] if off else "Buy one for %d %s" % [price, CURRENCY]

@@ -173,6 +173,7 @@ func refresh(state: WorldState) -> void:
 	_refresh_encounter(state.encounter)
 	var wearing: bool = state.local_player().get("equipped", "") == "badge"
 	var owned := int(state.inventory.get("badge", 0)) > 0
+	var stored := int((state.bank.get("items", {}) as Dictionary).get("badge", 0)) > 0
 	_has_badge = wearing or owned
 	equipment.visible = _has_badge and not project_button.button_pressed
 	_refresh_project(state.project)
@@ -200,8 +201,8 @@ func refresh(state: WorldState) -> void:
 			var has_tool := int(state.inventory.get(row.tool, 0)) > 0
 			needs.append(("using " if has_tool else "need ") + str(NAMES.get(row.tool, row.tool)))
 			ready = ready and has_tool
-		if row.id == "badge" and (owned or wearing):
-			needs = PackedStringArray(["Equipped" if wearing else "In satchel"])
+		if row.id == "badge" and (owned or wearing or stored):
+			needs = PackedStringArray(["Equipped" if wearing else ("In satchel" if owned else "In your strongbox")])
 			ready = false
 		button.text = "%s   +%d %s XP\n%s" % [row.name, row.xp, row.skill.capitalize(), "   ".join(needs)]
 		button.disabled = not ready

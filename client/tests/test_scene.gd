@@ -847,6 +847,57 @@ func test_strongbox_in_the_scene() -> void:
 	await _pump(server, 3)
 	var shown: String = main._reward.text if is_instance_valid(main._reward) else ""
 	t.check(not shown.contains("+9"), "withdrawing pops no gathering gain (%s)" % shown)
+	(main.hud.bank.find_child("deposit_fish", true, false) as Button).pressed.emit()
+	t.check(main.hud.bank.pending, "a second move is in flight")
+	server.send_all({"type": "error", "code": "stale", "message": "Your strongbox changed. Check the latest amounts and try again."})
+	await _pump(server, 200, func() -> bool: return not main.hud.bank.pending)
+	t.check(not main.hud.bank.pending and not (main.hud.bank.find_child("deposit_fish", true, false) as Button).disabled, "a stale refusal frees the controls at once")
+	t.check((main.hud.bank.find_child("Note", true, false) as Label).text.contains("try again"), "and says why")
+	# Gear put away in the strongbox is still owned: one copy per character.
+	s.tick = 8
+	s.bank = {"x": 6, "y": 5, "items": {"wood": 1, "reed_staff": 1, "badge": 1}, "revision": 4}
+	s.merchant = {"id": "nella", "name": "Nella Vey", "x": 8, "y": 4, "offers": [{"id": "reed_staff", "name": "Reedglass staff", "side": "buy", "price": 12}]}
+	s.inventory = {"marks": 40}
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 8)
+	await _pump(server, 3)
+	t.check(main._kept_gear().has("reed_staff") and main._kept_gear().has("badge"), "banked gear counts as owned (%s)" % [main._kept_gear()])
 	main.hud.bank.hide()
+	main.hud.trader.open(main.state.merchant, main.state.inventory, main._kept_gear())
+	var buy: Button = main.hud.trader.find_child("buy_reed_staff", true, false).get_node("Trade")
+	t.check(buy.disabled and buy.tooltip_text.contains("already own"), "the trader will not sell a second staff (%s)" % buy.tooltip_text)
+	t.eq(GearPanel.blocker({"id": "reed_staff", "name": "Reedglass staff", "skill": "crafting", "level": 1, "inputs": {}}, {}, {}, main._kept_gear()), "You already have a Reedglass staff", "the bench agrees")
+	main.hud.trader.hide()
 	main.free()
 	server.stop()
+
+
+func test_strongbox_fits_every_stack() -> void:
+	var items := {}
+	var satchel := {}
+	for id: String in Hud.ITEM_NAMES.keys().slice(0, 40):
+		items[id] = 3
+		satchel[id] = 2
+	for i in 64 - items.size():   # room to grow past today's item list
+		items["extra%d" % i] = 1
+		satchel["extra%d" % i] = 1
+	t.eq(items.size(), 64, "a crowded strongbox")
+	for res: Vector2i in [Vector2i(1024, 600), Vector2i(1280, 720), Vector2i(2560, 1080)]:
+		t.root.size = res
+		var hud := Hud.new()
+		t.root.add_child(hud)
+		for i in 3:
+			await t.process_frame
+		hud.bank.open({"x": 6, "y": 5, "items": items, "revision": 1}, satchel, true)
+		for i in 3:
+			await t.process_frame
+		var screen := Rect2(Vector2.ZERO, hud._root.size)
+		t.check(screen.encloses(hud.bank.get_global_rect()), "the strongbox stays on screen at %s (%s)" % [res, hud.bank.get_global_rect()])
+		for scroll_name: String in ["SatchelScroll", "BankScroll"]:
+			var scroll: ScrollContainer = hud.bank.find_child(scroll_name, true, false)
+			var grid := scroll.get_child(0) as Control
+			var reachable := scroll.get_global_rect().encloses(grid.get_global_rect()) or scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO
+			t.check(reachable and scroll.size.y >= BankPanel.MIN_ROOM - 1.0, "every %s stack visible or reachable by scrolling at %s" % [scroll_name, res])
+			t.check(grid.size.x <= scroll.size.x, "%s columns are not clipped sideways at %s" % [scroll_name, res])
+		hud.free()
+	t.root.size = Vector2i(1600, 900)
