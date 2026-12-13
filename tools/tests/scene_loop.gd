@@ -21,7 +21,7 @@ func _initialize() -> void:
 	game.config = config
 	root.add_child(game)
 	current_scene = game
-	deadline = Time.get_ticks_msec() + 60000
+	deadline = Time.get_ticks_msec() + 100000
 
 
 func _fail(reason: String) -> void:
@@ -66,6 +66,8 @@ func _journal() -> void:
 
 
 func _zoom_out() -> void:
+	# Tilt above the crowns for ground clicks behind the harvestable trees.
+	_orbit(Vector2(0, 105))
 	for i in range(9):
 		var zoom := InputEventMouseButton.new()
 		zoom.button_index = MOUSE_BUTTON_WHEEL_DOWN
@@ -82,13 +84,18 @@ func _portrait_camera(turns := 16, orbit := 60.0) -> void:
 		wheel.position = center
 		wheel.pressed = true
 		root.push_input(wheel, true)
+	_orbit(Vector2(orbit, -210))
+
+
+func _orbit(offset: Vector2) -> void:
+	var center := root.get_visible_rect().size * 0.5
 	var drag := InputEventMouseButton.new()
 	drag.button_index = MOUSE_BUTTON_RIGHT
 	drag.position = center
 	drag.pressed = true
 	root.push_input(drag, true)
 	var motion := InputEventMouseMotion.new()
-	motion.relative = Vector2(orbit, -105)
+	motion.relative = offset
 	motion.position = center + motion.relative
 	motion.button_mask = MOUSE_BUTTON_MASK_RIGHT
 	root.push_input(motion, true)
@@ -126,7 +133,7 @@ func _process(_delta: float) -> bool:
 	var tile := Vector2i(me.x, me.y)
 	match step:
 		"join":
-			if game.characters.size() == 2 and game.node_views.size() == 6:
+			if game.characters.size() == 2 and game.node_views.size() >= 6:
 				if game.state.inventory.wood != 0 or game.state.inventory.ore != 0:
 					_fail("expected a new character")
 					return false

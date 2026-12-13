@@ -9,13 +9,21 @@ takes priority. This document cannot authorize development.
 
 ## Playable today
 
+Bellwater is a classless human sandbox in development. The current build
+is local only. The next gameplay priority is skill-only gathering speed,
+visible interruptible progress and level-gated resource tiers. Active
+monster encounters, larger regions, scalable quality and Windows delivery
+for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
+
 The desktop client has [two connected villagers](docs/screenshots/bellwater-villagers.png),
 click movement, gathering, fishing, foraging, a scrollable inventory and
 skill panel, [quest journal](docs/screenshots/bellwater-journal.png) and
 reconnect. Characters have skinned animation and PBR clothing. There is one
 base body and hairstyle. Extreme poses may show clothing intersections.
 The alders have wind-animated foliage and the ore uses textured stone
-with copper seams. Houses, lighting and terrain are in progress.
+with copper seams. The terrain pass from e775772 adds textured ground,
+moving grass, clouds, lighting and refractive water. Houses and distant
+trees still use early models. GPU performance has yet to be measured.
 
 DEV-010 and DEV-012 add [three permanent quests and 15 skills](SKILL_PROGRESSION.md)
 to the game. Successful actions advance only active quests. A single
@@ -67,6 +75,6 @@ the village. Delivery controls are pending.
 
 ## Next integration
 
-Review village lighting and terrain, then verify the complete crafting
-chain and shared deliveries through the client. Add trade stories.
+Verify the complete crafting chain and shared deliveries through the
+client. Remove the old badge speed effect and add skill-only work timing.
 No public access or deployment.

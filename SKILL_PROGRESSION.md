@@ -23,9 +23,10 @@ at the cap. Only the first skill benefits are implemented so far.
 | Navigation | Carry stew to the eastern landing with a skiff to draw a chart | 20 | Chart one tick faster |
 | Restoration | Match the engraved plate to a chart to restore a bell fitting | 25 | Restore one tick faster |
 
-A tick is 250 ms. The bellmaker's badge grants another tick of gathering
-speed. A character may own only one badge. Inlays keep the workshop useful
-after the badge is finished.
+A tick is 250 ms. A character may own only one badge. Inlays keep the
+workshop useful after the badge is finished. The current build still has
+a badge speed bonus. DEV-013 removes it so only the level of the skill
+being trained can reduce gathering time.
 
 Press **B** to see **Village activities**. The button for each recipe
 shows how many of each input you have and how many you need. Select a

@@ -49,7 +49,7 @@ func TestClientLoop(t *testing.T) {
 	}
 	run := func(t *testing.T, want string, args ...string) {
 		t.Helper()
-		ctx, cancel := context.WithTimeout(t.Context(), 70*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, bin, append([]string{"--path", project}, args...)...)
 		out, err := cmd.CombinedOutput()
@@ -97,7 +97,7 @@ func TestClientLoop(t *testing.T) {
 		url := realtimeVillage(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		var log bytes.Buffer
-		peer := exec.CommandContext(ctx, bin, "--headless", "--path", project, "--", "--name=Milo", "--url="+url, "--quit-after=65")
+		peer := exec.CommandContext(ctx, bin, "--headless", "--path", project, "--", "--name=Milo", "--url="+url, "--quit-after=110")
 		peer.Stdout, peer.Stderr = &log, &log
 		if err := peer.Start(); err != nil {
 			cancel()

@@ -7,12 +7,24 @@ While paused, limit work to the owner's explicit non-development requests.
 
 ## Current owner direction
 
-Build original, richly detailed, realistic 3D. Use detailed PBR textures,
-natural human proportions, layered clothing, expressive full-body animation
-and a lively animated world. This supersedes every earlier low-poly proposal.
-Preserve the transitional scene as a baseline. Label it accurately and
-replace screenshots with genuine running-client renders at each visual milestone.
-Review asset licenses and provenance before integration.
+Bellwater is an original, classless human sandbox MMORPG. Every character
+can learn every skill. Black Desert Online is a reference for natural 3D
+detail and motion quality only. Old School RuneScape informs independent
+progression and readable interface organization only. Design original
+layouts, high-resolution icons and sprites, anatomy, layered clothing,
+materials, full-body animation, characters, lore and sound. Never copy
+game content or pursue a low-poly aesthetic. Review licenses and provenance.
+Publish genuine current gameplay captures at each visible milestone.
+
+First make each gathering activity interruptible, with clear progress and
+its own motion. Only its matching skill level may shorten its duration.
+No equipment, badge, other stat or settlement bonus affects action time.
+Gate richer resources by level. Follow with active PvE, five combat skills,
+equipment, explicit server drop odds and quest-gated exploration. Preserve
+the shared ferry and all existing saves. Measure performance at multiple
+quality levels. Plan Windows distribution for separate PCs without opening
+ports, changing firewall rules or exposing name-only saves. Never commit
+credentials. No public hosting or spending.
 
 Keep skills independent, individually levelled and persistent. Repeatable
 activities and specific quest rewards grant XP. Each quest can be completed

@@ -71,8 +71,8 @@ Canceling, walking away or disconnecting before completion costs nothing.
 
 An owned badge is either in `inventory.badge` or worn as
 `players[].equipped` with value `badge`. Empty equipment is an empty string.
-Wearing the badge cuts a harvest from four to three steps. Each raw
-material stacks up to 9,999. Only one badge per character is allowed.
+The current badge speed effect is scheduled for removal in DEV-013.
+Each raw material stacks up to 9,999. Only one badge per character is allowed.
 
 The [trade catalog](server/game/content/trades.json) extends `craft` with
 nine production orders. Each `recipes` entry provides the output ID, name,
@@ -126,6 +126,16 @@ timers run for six seconds. Existing timers and sprite rest are unchanged.
 Completion applies to the entire save. No personal quest requires a free
 project slot, so later characters can still finish their journals.
 
+## Next v1 additions for gathering
+
+DEV-013 keeps the v1 commands and grid. The server will attach `name`,
+`skill`, `item`, `level` (required), `xp` and `steps` to nodes and activities.
+When `players[].action` is `gather`, `gather` holds `id`, `skill`, `elapsed`
+and `steps`. Clear progress when absent. During `craft`, `craft_id` selects
+the recipe or `contribute` animation. Raw materials and XP arrive only on
+the final committed tick. Only the matching skill changes the duration.
+The compatibility field `workshop.harvest_bonus_steps` will become zero.
+
 ## Storage boundary
 
 Quest completion clones the character's journal and updates XP on a private
@@ -154,3 +164,16 @@ Full snapshots and synchronous local saves bound this design to a small
 village. Before multiple hosts or
 market operations, move ownership transfers to transactions with constraints,
 idempotency keys and tested restore procedures.
+
+## Future boundaries
+
+The classless server owns skill gates, encounter timing, gear effects,
+loot rolls and permanent quest access. Publish loot odds with the content
+catalog. The client interpolates progress, plays original animation and
+sound, and scales its graphics budget from measured frame times.
+
+Build Windows packages from an allowlist of exported client files. Exclude
+server saves, credentials and local settings. Verify the package offline.
+Design and test authenticated character ownership and private transport
+before separate-PC play. Keep current listeners on loopback. Do not change
+firewalls, expose name-only slots or deploy a public service.

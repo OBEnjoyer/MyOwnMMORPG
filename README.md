@@ -4,8 +4,12 @@
 
 *Fern and Milo in the village square, captured in the running Godot client.
 The characters wear textured clothing and move on an original animated
-mesh. Harvestable trees and ore have new materials. The houses and ground
-are still being rebuilt.*
+mesh. The square has textured cobbles, earth paths and moving grass.
+The houses and distant trees still use early models.*
+
+Bellwater is an original, classless human sandbox MMORPG in development.
+One character can learn every skill. The playable build is a local village
+for desktop clients on the same computer.
 
 The ferry bell has fallen silent. Help the village workshop test a new
 frame, follow silverfin along the river and learn why a reed sprite keeps
@@ -67,6 +71,20 @@ guard window lasts one second at level 1.*
 The [ferry bell](TECHNICAL_ARCHITECTURE.md#shared-ferry-bell) is a shared
 server project. Fitting all four parts shortens new resource timers for
 everyone, including future villagers. Delivery controls are pending.
+
+## Direction
+
+The next gathering update gives each activity visible, interruptible work
+and its own full-body motion. Only the matching skill level will reduce
+the time. Higher levels will open richer resources. The [roadmap](DEVELOPMENT_ROADMAP.md)
+also covers active monster encounters, equipment, connected regions,
+quest-gated dungeons, graphics settings and a Windows download for friends.
+These are planned features. Private multiplayer across computers needs
+secure character ownership first.
+
+Black Desert Online is a reference for natural 3D detail and animation
+quality. Old School RuneScape is a reference for progression and practical
+interface organization. Bellwater uses its own world, stories and layout.
 
 ## Saves and limits
 
