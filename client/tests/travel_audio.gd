@@ -256,8 +256,9 @@ func _crossing() -> void:
 	var received := []
 	for part in [combat, river, score]:
 		root.add_child(part)
-		signal_in.connect(part.impact_cue)
-	signal_in.connect(engine.impact_cue)
+	panel.connect("impact", combat.confirmed_impact)
+	for listener in [engine, river, score]:
+		combat.combat_focus.connect(listener.combat_focus)
 	signal_in.connect(func(kind: String, amount: int, mine: bool) -> void: received.append([kind, amount, mine]))
 	combat.set_enabled(true, false)
 	river.set_enabled(true)
@@ -292,6 +293,34 @@ func _crossing() -> void:
 	var lead := score._parts[0]
 	var before := lead.volume_linear
 	var full := baseline.duplicate(true)
+	var next_note := score._wait
+	for distant in [true, false]:
+		full.tick += 1
+		var who := "Oak" if distant else "Wren"
+		var foe := "glimmer" if distant else "mire"
+		var tile := Vector2i(3, 12) if distant else Vector2i(18, 11)
+		var peer := _player(who, tile.x - 1, tile.y, false, "duel")
+		peer.monster_id = foe
+		full.players = [baseline.players[0], peer]
+		full.impacts = [{"tick": full.tick, "monster_id": foe, "player": who, "kind": "quick",
+			"amount": 2, "absorbed": 0, "healed": 0, "final": false, "x": tile.x, "y": tile.y}]
+		var observed := Protocol.parse(JSON.stringify(full))
+		_check(observed.ok, "peer contact parses")
+		world.apply(observed.state)
+		var me := world.local_player()
+		combat.set_listener(Vector2i(me.x, me.y))
+		panel.call("consume_impacts", world)
+		_check(received == [["quick", 2, false]], "one peer cue")
+		received.clear()
+		_check(step_db == foot.volume_db and score._wait == next_note, "gait and phrase keep time")
+		if distant:
+			_check(score._duck == 1.0 and river._duck == 1.0, "distant duel leaves crossing alone")
+		else:
+			_check(score._duck > 0.8 and score._duck < 1.0 and river._duck < 1.0, "soft nearby emphasis")
+			_check(lead.volume_linear < before and combat._impacts[2].playing, "nearby cue under melody")
+	print("Travel nearby duel score %.3f, river %.3f, unchanged step %.2f dB" % [
+		score._duck, river._duck, step_db])
+	full.players = baseline.players
 	full.tick += 1
 	full.impacts = [{"tick": full.tick, "monster_id": "glimmer", "player": "Fern", "kind": "hurt",
 		"amount": 2, "absorbed": 0, "healed": 0, "final": false, "x": 15, "y": 8}]
@@ -310,7 +339,12 @@ func _crossing() -> void:
 	engine.set_enabled(false)
 	river.set_enabled(false)
 	combat.set_enabled(false, false)
+	# Effects mute leaves music running. An explicit music mute prevents
+	# subsequent focus changes from reviving either instrument.
+	_check(score._music and score.is_processing(), "effects mute preserves music")
 	score.set_music_enabled(false)
+	score.combat_focus(1.0)
+	_check(not score.is_processing() and score._duck == 1.0, "music mute holds during combat")
 	await create_timer(0.16).timeout
 	capture.clear_buffer()
 	full.tick += 1

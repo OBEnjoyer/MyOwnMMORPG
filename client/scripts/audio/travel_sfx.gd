@@ -148,7 +148,12 @@ func observe(state: WorldState, characters: Dictionary) -> void:
 
 
 func impact_cue(_kind: String, _amount: int, _local_target: bool) -> void:
-	if _tick >= 0:
+	combat_focus(1.0)
+
+
+## Keep the listener's gait readable through other villagers' encounters.
+func combat_focus(strength: float) -> void:
+	if strength == 1.0 and _enabled and _tick >= 0:
 		_duck = 0.45
 		set_process(true)
 		for voice in _voices:

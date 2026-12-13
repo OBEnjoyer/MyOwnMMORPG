@@ -70,11 +70,22 @@ func set_scene(region: String, minute: float, weather: String) -> void:
 
 
 func impact_cue(_kind: String, _amount: int, _local_target: bool) -> void:
-	if _music and not _region.is_empty():
-		_hold = 0.45
-		_duck = 0.36
+	combat_focus(1.0)
+
+
+## Local combat gets a rest before the next note. Nearby voices can
+## soften a phrase briefly without pushing its next beat off time.
+func combat_focus(strength: float) -> void:
+	if not _music or _region.is_empty() or not is_finite(strength) or strength <= 0.0 or strength > 1.0:
+		return
+	var target := 1.0 - 0.64 * strength * strength
+	if target > _duck:
+		return
+	_hold = 0.45 * strength
+	_duck = target
+	if strength == 1.0:
 		_wait = maxf(_wait, 2.0)
-		_volume()
+	_volume()
 
 
 func _process(delta: float) -> void:
