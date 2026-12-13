@@ -6,6 +6,7 @@ extends Node
 signal status_changed(status: String, detail: String)
 signal state_received(state: Dictionary)
 signal server_error(code: String, message: String)
+signal chat_received(channel: String, from: String, text: String)
 
 enum Status { IDLE, CONNECTING, OPEN, WAITING }
 
@@ -51,6 +52,19 @@ func send_step(step: Vector2i) -> bool:
 
 func send_run(enabled: bool) -> bool:
 	return _send(Protocol.encode_run(enabled))
+
+
+func send_chat(channel: String, text: String) -> bool:
+	var clean := ChatPanel.clean(text).left(Protocol.CHAT_MAX)
+	if not channel in ["local", "global"] or clean == "":
+		return false
+	return _send(Protocol.encode_chat(channel, clean))
+
+
+func send_friend(add: bool, friend_name: String) -> bool:
+	if not Protocol.is_valid_name(friend_name):
+		return false
+	return _send(Protocol.encode_friend("friend_add" if add else "friend_remove", friend_name))
 
 
 func send_move(tile: Vector2i) -> bool:
@@ -137,6 +151,8 @@ func _handle(text: String) -> void:
 			state_received.emit(msg.state)
 		"error":
 			server_error.emit(msg.code, msg.message)
+		"chat":
+			chat_received.emit(msg.channel, msg.from, msg.text)
 
 
 func _schedule_retry(detail: String) -> void:

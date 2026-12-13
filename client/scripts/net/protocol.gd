@@ -5,6 +5,8 @@ extends RefCounted
 ## data, it never invents state.
 
 const VERSION := 1
+const WEATHERS := ["clear", "cloudy", "rain", "mist"]
+const CHAT_MAX := 160
 const ACTIONS := ["idle", "walk", "gather", "fish", "forage", "craft", "duel", "equip", "unequip"]
 const NODE_KINDS := ["tree", "rock"]
 const QUEST_STATUSES := ["locked", "available", "active", "complete"]
@@ -32,6 +34,16 @@ static func encode_step(step: Vector2i) -> String:
 
 static func encode_run(enabled: bool) -> String:
 	return _encode({"type": "run", "enabled": enabled})
+
+
+## DEV-021 chat: channel local|global, one plain line of 1-160 characters.
+static func encode_chat(channel: String, text: String) -> String:
+	return _encode({"type": "chat", "channel": channel, "text": text})
+
+
+## DEV-021 friends: kind friend_add|friend_remove with a display name.
+static func encode_friend(kind: String, friend_name: String) -> String:
+	return _encode({"type": kind, "name": friend_name})
 
 
 static func encode_move(tile: Vector2i) -> String:
@@ -78,6 +90,8 @@ static func parse(text: String) -> Dictionary:
 	match kind:
 		"state":
 			return _parse_state(msg)
+		"chat":
+			return _parse_chat(msg)
 		"error":
 			return {
 				"ok": true,
@@ -179,6 +193,16 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 			var prop := _station(row, [])
 			if not prop.is_empty():
 				state.blocked.append(Vector2i(prop.x, prop.y))
+	if msg.has("world"):
+		var w := _parse_world(msg.world)
+		if not w.is_empty():
+			state.world = w
+	if msg.get("friends") is Array:
+		var names: Array = []
+		for n: Variant in (msg.friends as Array).slice(0, MAX_ENTITIES):
+			if typeof(n) == TYPE_STRING and is_valid_name(n) and not names.has(n):
+				names.append(n)
+		state.friends = names
 	if msg.has("project"):
 		state["project"] = _parse_project(msg.project)
 	if msg.has("workshop"):
@@ -196,6 +220,53 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 	if msg.has("activities"):
 		state["activities"] = _parse_activities(msg.get("activities"))
 	return {"ok": true, "type": "state", "state": state}
+
+
+## Shared clock and weather. Returns {} unless minute is a valid number.
+static func _parse_world(raw: Variant) -> Dictionary:
+	if typeof(raw) != TYPE_DICTIONARY:
+		return {}
+	var w: Dictionary = raw
+	var minute: Variant = w.get("minute")
+	if not (minute is float or minute is int) or is_nan(float(minute)) or is_inf(float(minute)):
+		return {}
+	var weather: Variant = w.get("weather")
+	if not WEATHERS.has(weather):
+		weather = "clear"
+	var out := {
+		"id": _as_text(w.get("id", "bellwater_1"), "bellwater_1").left(32),
+		"name": _as_text(w.get("name", "Bellwater 1"), "Bellwater 1").left(32),
+		"minute": fposmod(float(minute), 1440.0),
+		"weather": weather,
+	}
+	if _is_integral(w.get("day")) and int(w.day) >= 1:
+		out.day = int(w.day)
+	var ds: Variant = w.get("day_seconds")
+	if (ds is float or ds is int) and float(ds) > 0.0 and float(ds) <= 86400.0:
+		out.day_seconds = float(ds)
+	if _is_integral(w.get("weather_until_tick")):
+		out.weather_until_tick = int(w.weather_until_tick)
+	return out
+
+
+## A delivered chat line: {type:"chat", channel, from, text, tick}.
+static func _parse_chat(msg: Dictionary) -> Dictionary:
+	var channel: Variant = msg.get("channel")
+	var from: Variant = msg.get("from")
+	var text: Variant = msg.get("text")
+	if not channel in ["local", "global"]:
+		return _fail("chat_channel")
+	if typeof(from) != TYPE_STRING or not is_valid_name(from):
+		return _fail("chat_from")
+	if typeof(text) != TYPE_STRING:
+		return _fail("chat_text")
+	var clean := ChatPanel.clean(text).left(CHAT_MAX)
+	if clean == "":
+		return _fail("chat_text")
+	var tick := -1
+	if _is_integral(msg.get("tick")):
+		tick = int(msg.get("tick"))
+	return {"ok": true, "type": "chat", "channel": channel, "from": from, "text": clean, "tick": tick}
 
 
 static func _parse_quests(raw: Variant) -> Array:

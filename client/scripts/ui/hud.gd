@@ -693,7 +693,7 @@ func _place_log() -> void:
 	_log.offset_top = _log.offset_bottom - _log.get_combined_minimum_size().y
 
 
-## A chat line from the server: channel local|world, sender, text.
+## A chat line from the server: channel local|global, sender, text.
 func add_chat(channel: String, from: String, text: String, own: bool = false) -> void:
 	chat.add_message(channel, from, text, own)
 

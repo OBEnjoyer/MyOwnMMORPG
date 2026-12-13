@@ -187,6 +187,31 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	t.eq(hud.world_clock(), "", "empty world hides the clock")
 	t.check(WorldBuilder.map_texture != null and WorldBuilder.map_bounds.size.x > 0.0, "minimap terrain painted")
 
+	# Shared sky, friends and chat (DEV-021) bound through main.
+	var sw := MockServer.state(50, "Fern", 10, 8)
+	sw.players.append({"name": "Wren", "x": 11, "y": 8, "action": "idle"})
+	sw.world = {"id": "bellwater_1", "name": "Bellwater 1", "day": 2, "minute": 1290.0, "day_seconds": 1440, "weather": "mist", "weather_until_tick": 400}
+	sw.friends = ["Wren"]
+	server.send_all(sw)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 50)
+	await _pump(server, 3)
+	var atmo: Atmosphere = main.world.atmosphere
+	t.check(atmo.has_server_time and atmo.weather == "mist" and atmo.minute >= 1290.0 and atmo.minute < 1292.0, "server clock and weather drive the sky")
+	t.eq(main.hud.world_clock(), "21:30", "HUD clock from state.world")
+	t.check(main.hud.chat.friends.has("Wren") and main.hud.chat.online.has("Wren"), "friends list and online state reach the HUD")
+	var tag: Label3D = main._name_label(main.characters["Wren"])
+	t.eq(tag.modulate, Minimap.FRIEND, "friend name is green in the scene")
+	var before: int = server.raw.size()
+	main.hud.chat._input.text = "Evening, Wren"
+	main.hud.chat.send()
+	main.hud.friend_remove_requested.emit("Wren")
+	await _pump(server, 200, func() -> bool: return server.raw.size() >= before + 2)
+	t.eq(Array(server.raw.slice(before)), ['{"type":"chat","channel":"local","text":"Evening, Wren"}', '{"type":"friend_remove","name":"Wren"}'], "chat and friend intents sent")
+	server.send_all({"type": "chat", "channel": "local", "from": "Wren", "text": "Good evening!", "tick": 51})
+	await _pump(server, 100, func() -> bool: return main.characters["Wren"].get_node_or_null("SpeechBubble") != null)
+	t.check(main.characters["Wren"].get_node_or_null("SpeechBubble") != null, "local chat shows a speech bubble")
+	t.eq(main.hud.chat._lines["local"].size(), 1, "received line in local chat")
+
 	main.queue_free()
 	await t.process_frame
 	server.stop()
@@ -210,12 +235,12 @@ func test_social_ui() -> void:
 	chat.send()
 	t.eq((sent[-1][1] as String).length(), ChatPanel.MAX_LEN, "long message clipped")
 	hud.add_chat("local", "Wren", "Morning!")
-	hud.add_chat("world", "Ash", "Fair at the square")
+	hud.add_chat("global", "Ash", "Fair at the square")
 	t.eq(chat._list.get_child_count(), 1, "local tab shows local lines only")
-	t.eq(chat.unread("world"), 1, "world message counted unread")
-	t.check((chat._tabs["world"] as Button).text.contains("(1)"), "world tab shows the unread badge")
-	chat.show_tab("world")
-	t.eq(chat.unread("world"), 0, "opening the tab clears unread")
+	t.eq(chat.unread("global"), 1, "world message counted unread")
+	t.check((chat._tabs["global"] as Button).text.contains("(1)"), "world tab shows the unread badge")
+	chat.show_tab("global")
+	t.eq(chat.unread("global"), 0, "opening the tab clears unread")
 	t.eq(chat._list.get_child_count(), 1, "world tab shows the world line")
 	hud.set_friends(["Wren"], ["Wren"])
 	chat.show_tab("local")

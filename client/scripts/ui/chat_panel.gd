@@ -1,6 +1,6 @@
 class_name ChatPanel
 extends PanelContainer
-## Collapsible chat with Local and World channels plus a Friends tab.
+## Collapsible chat with Local and World (protocol "global") channels plus a Friends tab.
 ## Messages are plain text: Labels never parse markup, control characters
 ## are stripped and length is clipped. Sending emits message_sent; the
 ## server decides delivery, range and rate. Friend changes are requests to
@@ -11,9 +11,9 @@ signal friend_add_requested(friend_name: String)
 signal friend_remove_requested(friend_name: String)
 signal collapsed_changed(collapsed: bool)
 
-const CHANNELS := ["local", "world"]
-const TITLES := {"local": "Local", "world": "World", "friends": "Friends"}
-const MAX_LEN := 120
+const CHANNELS := ["local", "global"]
+const TITLES := {"local": "Local", "global": "World", "friends": "Friends"}
+const MAX_LEN := 160
 const MAX_LINES := 60
 const SEND_COOLDOWN := 1.0
 const WIDTH := 380.0
@@ -27,8 +27,8 @@ const WORLD_TINT := Color("9fd0ff")
 var channel := "local"
 var friends: PackedStringArray = []
 var online: PackedStringArray = []
-var _lines := {"local": [], "world": []}   # [{from, text, friend, own}]
-var _unread := {"local": 0, "world": 0}
+var _lines := {"local": [], "global": []}   # [{from, text, friend, own}]
+var _unread := {"local": 0, "global": 0}
 var _collapsed := false
 var _cooldown := 0.0
 var _body: VBoxContainer
@@ -53,7 +53,7 @@ func _init() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 4)
 	v.add_child(head)
-	for key: String in ["local", "world", "friends"]:
+	for key: String in ["local", "global", "friends"]:
 		var b := Button.new()
 		b.name = "Tab_" + key
 		b.toggle_mode = true
@@ -92,7 +92,10 @@ func _init() -> void:
 	_input.max_length = MAX_LEN
 	_input.placeholder_text = "Say something nearby\u2026"
 	_input.add_theme_font_size_override("font_size", 14)
-	_input.text_submitted.connect(func(_t: String) -> void: send())
+	_input.text_submitted.connect(func(_t: String) -> void:
+		send()
+		_input.release_focus()   # Enter sends and returns to the world
+	)
 	_body.add_child(_input)
 
 	_friend_box = VBoxContainer.new()
@@ -182,7 +185,7 @@ func _append_line(ch: String, msg: Dictionary) -> void:
 	who.text = str(msg.from) + ":"
 	who.add_theme_font_size_override("font_size", 14)
 	var is_friend := str(msg.from) in friends
-	who.add_theme_color_override("font_color", GOLD if msg.own else (FRIEND if is_friend else (WORLD_TINT if ch == "world" else INK_DIM)))
+	who.add_theme_color_override("font_color", GOLD if msg.own else (FRIEND if is_friend else (WORLD_TINT if ch == "global" else INK_DIM)))
 	row.add_child(who)
 	var body := Label.new()
 	body.text = str(msg.text)

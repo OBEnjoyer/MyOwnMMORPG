@@ -18,6 +18,11 @@ var encounter := {}
 var monsters := {}
 var scenery := {}
 var activities := {}        # id -> {name, x, y, skill, ready}
+## Shared clock and weather (state.world); {} until the server sends it.
+var world := {}
+## Server-confirmed friend names; has_friends once the server sends the list.
+var friends: PackedStringArray = []
+var has_friends := false
 
 
 ## Forget everything (used on reconnect so the next snapshot rebuilds the view
@@ -39,6 +44,9 @@ func reset() -> void:
 	quests.clear()
 	skills.clear()
 	activities.clear()
+	world.clear()
+	friends.clear()
+	has_friends = false
 
 
 ## Applies a normalised state from Protocol.parse. Returns change events.
@@ -84,6 +92,15 @@ func apply(s: Dictionary) -> Array:
 			_diff_quests(s.quests, events)
 		if s.has("skills"):
 			_diff_skills(s.skills, events)
+		if s.has("world") and not world.is_empty() and world.get("weather") != s.world.weather:
+			events.append({"type": "weather_changed", "from": world.weather, "to": s.world.weather})
+		if s.has("friends") and has_friends:
+			for n: String in s.friends:
+				if not friends.has(n):
+					events.append({"type": "friend_added", "name": n})
+			for n: String in friends:
+				if not (s.friends as Array).has(n):
+					events.append({"type": "friend_removed", "name": n})
 		if s.has("activities"):
 			for a: Dictionary in s.activities:
 				if activities.has(a.id) and activities[a.id].ready != a.ready:
@@ -96,6 +113,11 @@ func apply(s: Dictionary) -> Array:
 	nodes = new_nodes
 	inventory = s.inventory.duplicate()
 	xp = s.xp.duplicate()
+	if s.has("world"):
+		world = s.world.duplicate()
+	if s.has("friends"):
+		friends = PackedStringArray(s.friends)
+		has_friends = true
 	if s.has("blocked"):
 		scenery.clear()
 		for tile: Vector2i in s.blocked:

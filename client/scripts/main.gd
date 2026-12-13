@@ -40,6 +40,9 @@ var _auto_wait := 0.0
 var _report := {"states": 0, "first_states": 0, "errors": [], "events": []}
 
 
+const WEATHER_NEWS := {"clear": "The sky clears over Bellwater.", "cloudy": "Clouds gather over the village.", "rain": "Rain begins to fall.", "mist": "Mist rolls in from the river."}
+
+
 func _ready() -> void:
 	if config == null:
 		config = ClientConfig.from_args(OS.get_cmdline_user_args())
@@ -64,6 +67,9 @@ func _ready() -> void:
 	hud.minimap.path_tiles = world.path_tiles
 	hud.minimap_clicked.connect(_request_move)
 	hud.run_toggled.connect(_request_run)
+	hud.chat_sent.connect(_send_chat)
+	hud.friend_add_requested.connect(func(n: String) -> void: _send_friend(true, n))
+	hud.friend_remove_requested.connect(func(n: String) -> void: _send_friend(false, n))
 	hud.accept_requested.connect(func(id: String) -> void: _send_quest("accept", id))
 	hud.complete_requested.connect(func(id: String) -> void: _send_quest("complete", id))
 	hud.set_counts({}, {})
@@ -90,6 +96,7 @@ func _ready() -> void:
 	net.status_changed.connect(_on_status)
 	net.state_received.connect(_on_state)
 	net.server_error.connect(_on_server_error)
+	net.chat_received.connect(_on_chat)
 	if config.show_title:
 		get_window().title = "Bellwater"
 		hud.hide()
@@ -261,6 +268,12 @@ func _on_state(s: Dictionary) -> void:
 					var skill: String = _skill_name(e.skill)
 					hud.log_event("+%d %s xp (%d total)" % [e.delta, skill, e.total], "gain")
 					earned += int(e.delta)
+			"weather_changed":
+				hud.log_event(WEATHER_NEWS.get(e.to, "The weather turns."))
+			"friend_added":
+				hud.log_event("%s is now your friend." % e.name, "gain")
+			"friend_removed":
+				hud.log_event("%s was removed from your friends." % e.name)
 			"level_up":
 				hud.log_event("%s reached level %d!" % [e.name, e.level], "gain")
 				levels.append("%s %d" % [e.name, e.level])
@@ -290,9 +303,52 @@ func _on_state(s: Dictionary) -> void:
 	hud.set_equipment({"trinket": state.local_player().get("equipped", "")})
 	hud.set_quests(state.quests, state.skills)
 	hud.set_peers(state.players.size())
+	_sync_world()
 	workshop.refresh(state)
 	sprite.refresh(state.encounter)
 	_update_action_text()
+
+
+## Shared sky, clock, weather and friends from the latest snapshot.
+func _sync_world() -> void:
+	world.set_world(state.world)
+	hud.set_world(state.world)
+	if state.has_friends:
+		var online: Array = []
+		for n: String in state.friends:
+			if state.players.has(n):
+				online.append(n)
+		hud.set_friends(Array(state.friends), online)
+	for pname: String in characters:
+		var label := _name_label(characters[pname])
+		if label != null and pname != state.you:
+			label.modulate = Minimap.FRIEND if state.friends.has(pname) else Color("edf5ff")
+
+
+func _name_label(view: Node) -> Label3D:
+	for c in view.get_children():
+		if c is Label3D and not c is SpeechBubble:
+			return c
+	return null
+
+
+func _send_chat(channel: String, text: String) -> void:
+	if not state.has_friends:
+		hud.add_chat(channel, "Bellwater", "Chat is not available on this server yet.")
+		return
+	if not net.send_chat(channel, text):
+		hud.log_event("Message not sent: offline.", "warn")
+
+
+func _send_friend(add: bool, friend_name: String) -> void:
+	if not state.has_friends or not net.send_friend(add, friend_name):
+		hud.log_event("Friends are not available on this server yet.", "warn")
+
+
+func _on_chat(channel: String, from: String, text: String) -> void:
+	hud.add_chat(channel, from, text, from == state.you)
+	if channel == "local" and characters.has(from):
+		SpeechBubble.say(characters[from], text)
 
 
 func _on_server_error(code: String, message: String) -> void:
