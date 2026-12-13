@@ -2,7 +2,8 @@ extends SceneTree
 ## Exercise the real encounter signal on a combined client. On the isolated
 ## audio branch the fixture emits the same signature. Pass -- --require-encounter
 ## to make absence of the panel's confirmed impact path a failure.
-## --scene-hook additionally checks the title scene's real wiring. Use an
+## --scene-hook checks the title scene for exactly one audio route.
+## Add --require-contact to require the delayed route after migration. Use an
 ## isolated profile (APPDATA and LOCALAPPDATA under client/.godot on Windows).
 
 const River := preload("res://scripts/audio/river_soundscape.gd")
@@ -45,6 +46,10 @@ func _send(tick: int, events: Array, repeat := false) -> void:
 		"players": [{"name": "Fern", "x": 14, "y": 8, "action": "idle"},
 			{"name": "Wren", "x": 15, "y": 8, "action": "idle"}],
 		"nodes": [], "inventory": {}, "xp": {}, "impacts": impacts}
+	if tick == 41 and events.size() == 2:
+		packet.players[0].action = "duel"
+		packet.players[0].monster_id = "glimmer"
+		packet.players[0].technique = "power"
 	var parsed := Protocol.parse(JSON.stringify(packet))
 	_check(parsed.ok, "impact packet parses")
 	if parsed.ok:
@@ -79,7 +84,7 @@ func _run() -> void:
 		main.get("welcome").music.stop()
 		panel = main.get("combat")
 		fx = main.get("sfx") as Effects
-		if fx == null or not panel.is_connected("impact_cue", fx.impact_cue):
+		if fx == null:
 			push_error("Missing combat audio connection")
 			quit(1)
 			return
@@ -97,7 +102,14 @@ func _run() -> void:
 	root.add_child(r)
 	cue.connect(r.impact_cue)
 	if main == null:
-		cue.connect(fx.impact_cue)
+		if real and panel.has_signal("impact"):
+			panel.connect("impact", fx.confirmed_impact)
+		else:
+			cue.connect(fx.impact_cue)
+	var delayed := panel.has_signal("impact") and panel.is_connected("impact", fx.confirmed_impact)
+	_check(delayed != cue.is_connected(fx.impact_cue), "exactly one combat audio route")
+	_check(delayed or not OS.get_cmdline_user_args().has("--require-contact"), "contact route required")
+	print("River combat route ", "contact" if delayed else "immediate")
 	cue.connect(func(kind: String, amount: int, local: bool) -> void: received.append([kind, amount, local]))
 	r.set_enabled(true)
 	r.set_music_enabled(true)
@@ -123,17 +135,23 @@ func _run() -> void:
 	_send(41, pair, true)
 	_send(39, pair, true)
 	_check(received == [["power", 4, false], ["hurt", 2, true]], "ordered once only")
-	_check(r._duck == River.DUCK and fx._impacts[0].playing, "incoming cue reserved")
+	_check(r._duck == River.DUCK, "duck begins during windup")
+	if delayed:
+		_check(fx._pending.size() == 2 and not fx._impacts[0].playing, "one delayed pair")
+		await create_timer(0.45).timeout
+		_check(fx._pending.is_empty(), "both contacts dispatched")
+	_check(fx._impacts[0].playing and fx._impacts[1].playing, "reserved response and strike")
 	var contact := await _peak(0.46)
 	_check(contact > background and contact < 0.85, "combat has headroom")
 	_send(42, [["ward", 0, "Wren"]])
 	_check(received.back() == ["ward", 0, false], "observed ward")
+	fx.stop_all()
 	state.reset()
 	if real:
 		panel.call("reset_impacts")
 	_send(40, [])
 	_send(41, [["ward", 0, "Fern"]])
-	_check(received.size() == 4 and received.back() == ["ward", 0, true], "fresh connection at reused tick")
+	_check(received.size() == 4 and received.back() == ["ward", 0, true] and fx._impacts[0].playing, "fresh connection at reused tick")
 	await create_timer(0.46).timeout
 	# Put a timber drop on the same frame as four impacts to exercise all nine.
 	r._voices[River.DETAIL].stop()
