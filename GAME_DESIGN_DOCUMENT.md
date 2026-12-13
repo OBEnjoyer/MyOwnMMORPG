@@ -89,6 +89,12 @@ rhythm with three successful Wards can counter with Quick. Victories
 remain repeatable for skill practice and loot. Buying chitin or a Star
 opal from another villager grants no admission or story credit.
 
+In [The Ferryman’s Chord](README.md#the-ferrymans-chord), the ferry
+keeper asks how to tune a bell to the notes below the marsh. The player
+wins with a charged Quick and restores a fitting. They keep their work
+and earn Attack, Defence and Restoration XP once. These two tasks can
+be done in either order.
+
 A quest can teach an activity without restricting future practice. Create original settings,
 characters, dialogue and rules. Document all licensed inputs. Other games
 inform broad progression principles only.

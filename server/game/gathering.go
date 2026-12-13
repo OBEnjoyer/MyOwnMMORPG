@@ -169,6 +169,9 @@ func (s *Save) MigrateOccupancy() error {
 		}
 	}
 	for k, c := range s.Slots {
+		if _, present := c.Quests["overtone"]; s.Version < 23 && present {
+			return errors.New("unexpected early ferryman progress")
+		}
 		if s.Version < 22 && (c.X >= ValleyWidth || c.Inventory.Chitin != 0 || c.Inventory.StarOpal != 0 || c.Bank.Items.Chitin != 0 || c.Bank.Items.StarOpal != 0) {
 			return errors.New("unexpected early Hollow progress")
 		}

@@ -275,8 +275,15 @@ Completing `soundings` makes `coldlight` available. Only actual `yew`,
 adds 70 XP to each gathering skill. A player can store, trade or sell
 the materials before claiming the award.
 
+Completing `coldlight` makes `overtone` available. A battle remembers
+whether the challenger spent a full Ward chain on Quick while the story
+was active. Only a victory in that fight records `counter`. Retreat,
+disconnect and defeat discard the flag. The other event, `bellwork`,
+comes from finishing the workshop recipe. The claim adds 40 Attack,
+40 Defence and 55 Restoration XP in one write. No new command is needed.
+
 The server uses a versioned JSON record in a local bbolt database.
-Save format 22 upgrades formats 1 through 21 in a transaction. The
+Save format 23 upgrades formats 1 through 22 in a transaction. The
 journal determines southern access without a separate unlock flag.
 Saves through format 19 cannot contain a position south of row 16.
 Format 20 characters standing on a new tree, rock or myrtle tile move to
@@ -286,6 +293,7 @@ premature site timers and premature `coldlight` progress.
 Formats before 22 cannot contain a position east of column 32,
 Cairnweaver rest time, chitin or star opal in either storage location.
 Earlier completions of The Cold Light Below grant access on login.
+Formats before 23 cannot contain `overtone` progress.
 Characters with a missing friend list get an empty one. The upgrade
 preserves shared monster rest deadlines, timers, items, XP, journals
 and ferry contributions. A character on ground now occupied by a resource,
@@ -412,7 +420,7 @@ offer in the same transaction as any payout. The server picks one of
 four equally likely items when it creates the offer. The saved choice
 of wood, ore, fish or herbs stays private until acceptance. A full
 stack leaves the offer open. Dismissal grants nothing. A gift never
-counts as practice or a quest objective. The eight permanent stories
+counts as practice or a quest objective. The nine permanent stories
 remain separate from these repeatable opportunities.
 
 ## Nella's counter

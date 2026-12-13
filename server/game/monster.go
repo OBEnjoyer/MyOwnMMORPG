@@ -57,6 +57,7 @@ type battle struct {
 	beat, wardChain                           int
 	charged, guardReady                       bool
 	usedQuick, usedPower, usedWard, usedSpark bool
+	overtone                                  bool
 }
 
 func beast(id string) (Monster, bool) {
@@ -192,6 +193,9 @@ func (m Monster) reward(c *Character, b battle, roll func(int) int) {
 		c.XP.Magic += m.XP
 	}
 	c.record(m.ID)
+	if m.ID == "weaver" && b.overtone {
+		c.record("counter")
+	}
 }
 
 const monsterRest = 15 * time.Second
@@ -240,6 +244,9 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 			if b.wardChain == 3 {
 				b.hp -= 6
 				b.wardChain = 0
+				// Accepting between the counter and victory cannot
+				// turn an earlier move into story credit.
+				b.overtone = c.Quests["overtone"].Status == "active"
 			}
 			b.recovery = 2
 			b.usedQuick = true

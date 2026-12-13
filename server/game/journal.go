@@ -60,6 +60,10 @@ var stories = []Quest{
 		Description: "Lantern eels vanish under the shale. Trace their light with a pole of yew and a sprig of myrtle. Each task takes level 4.",
 		Objectives:  []Objective{{"yew", "Cut bog yew in the western marsh", 0, 1}, {"myrtle", "Pick bog myrtle south of the road", 0, 1}, {"eel", "Catch a lantern eel below the bridge", 0, 1}, {"shale", "Mine blue shale on the eastern bank", 0, 1}},
 		Rewards:     map[string]int{"woodcutting": 70, "mining": 70, "fishing": 70, "foraging": 70}},
+	{ID: "overtone", Title: "The Ferryman's Chord", Requires: "coldlight",
+		Description: "The ferryman heard a second note beneath the hill. Ward three pulses in a row, then use Quick and win. Tune a bell fitting to match.",
+		Objectives:  []Objective{{"counter", "Win with a Cairnweaver counter", 0, 1}, {"bellwork", "Restore a bell fitting", 0, 1}},
+		Rewards:     map[string]int{"attack": 40, "defence": 40, "restoration": 55}},
 }
 
 func story(id string) (Quest, bool) {

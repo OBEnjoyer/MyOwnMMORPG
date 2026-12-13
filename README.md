@@ -95,7 +95,7 @@ The server saves completion and all quest XP in one transaction.*
 Press **J** to return to your selected story. The journal scrolls to
 its title when it opens. Activities can be repeated. **Every quest is
 once per character.**
-You can play [eight stories and train 19 independent skills](SKILL_PROGRESSION.md).
+You can play [nine stories and train 19 independent skills](SKILL_PROGRESSION.md).
 If saving a claim fails, the story stays active. You can try again
 without losing your progress. The [claim test](server/game/claim_test.go)
 checks each story before and after a reload.
@@ -221,6 +221,26 @@ opal. You can return for another fight after the 15-second rest.
 *The strip above the fight shows your recovery time and Ward chain.
 The shell glows orange before each pulse. Use Ward as soon as it lights up
 and your recovery ends.*
+
+### The Ferryman’s Chord
+
+After **The Cold Light Below**, accept **The Ferryman’s Chord** in **J**.
+The ferryman wants the bell to ring like the notes beneath the hill.
+You can do these two tasks in either order.
+
+1. Win a Cairnweaver fight after using **Quick +6**. Ward three pulses
+   in a row to light the button. Spend the bonus before the next hit
+   breaks the chain. Any attack can finish the fight.
+2. [Restore a bell fitting](docs/screenshots/bellwater-chord-fitting.png)
+   at the workshop. Open **B** and use a Ferry crest plate and a chart.
+   You can use ingredients you already own. Make the fitting yourself
+   after accepting the quest.
+
+![Both tasks checked off in the journal](docs/screenshots/bellwater-chord.png)
+
+*Claim [40 Attack, 40 Defence and 55 Restoration XP](docs/screenshots/bellwater-chord-done.png)
+once. You keep the chitin and the fitting. The ordinary combat and
+workshop XP still apply each time you practise.*
 
 ### Take the east road
 
@@ -606,6 +626,7 @@ and `-hills.png`. Harvesting in Lowmere adds `-yew.png`, `-shale.png`,
 The [Hollow test](tools/tests/hollow_loop.gd) saves `-hollow-gate.png`,
 `-hollow-fade.png`, `-hollow.png`, `-toll.png`, `-echo.png`, `-aftertone.png`, `-counter.png`
 and `-weaver-loot.png`.
+The ninth story adds `-chord.png`, `-chord-fitting.png` and `-chord-done.png`.
 The eastern route adds `-bracken.png`, `-lantern.png`, `-starwell.png` and `-rowan.png`.
 The fifth story adds `-starlight.png`, `-veilfin.png`, `-rush.png`, `-thread.png` and `-dace.png`.
 The optional [performance checks](docs/performance.md) save `-square.png`,

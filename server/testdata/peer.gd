@@ -42,7 +42,7 @@ func _process(_delta: float) -> bool:
 					if state.type != "state" or state.v != 1:
 						_fail("unexpected state " + str(state))
 						return false
-					if state.nodes.size() != 12 or state.activities.size() != 8 or state.quests.size() != 8 or state.quests[7].id != "coldlight" or state.monsters.size() != 4 or not state.monsters[3].locked or not state.monsters[2].locked:
+					if state.nodes.size() != 12 or state.activities.size() != 8 or state.quests.size() != 9 or state.quests[8].id != "overtone" or state.quests[7].id != "coldlight" or state.monsters.size() != 4 or not state.monsters[3].locked or not state.monsters[2].locked:
 						_fail("unexpected resource or quest catalog")
 						return false
 					if state.map.width != 43 or state.map.height != 29 or state.map.gate.open or state.map.south_gate.open or state.map.south_gate.quest != "soundings" or state.blocked.size() != 81 or state.map.hollow_gate.open:

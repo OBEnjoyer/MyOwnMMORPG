@@ -26,9 +26,9 @@ The ordinary local build has no credential entry or public listener.
 
 The [offline copy command](README.md#copy-and-restore-a-local-village)
 can back up a stopped development village and restore it under a new
-filename. The Windows test used the 32e3ced client export and format 22
+filename. The Windows test used the 32e3ced client export and format 23
 server to do both operations before rejoining the restored save.
-The server reported local mode, 19 skills, eight stories, a locked
+The server reported local mode, 19 skills, nine stories, a locked
 Kingfisher blue and matching progression across compact and full updates.
 The restored village still had all three gates locked for Fern. The
 server rejected a direct order to move to the southern bridge.
@@ -76,10 +76,10 @@ grass and lighting. Measurements include the distant landscape in
 clear daylight and a rainy night, plus a separate eight-player run
 with the HUD on one GPU. The horizon is scenery.
 
-The [eight permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
+The [nine permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
 share one character. Successful actions advance only active quests.
-Completion and all quest XP commit together. Save format 22 migrates
-formats 1 through 21. Existing quests, equipment, items, timers and XP
+Completion and all quest XP commit together. Save format 23 migrates
+formats 1 through 22. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 DEV-026 adds [A Colour for the Crossing](README.md#a-colour-for-the-crossing).
@@ -221,6 +221,10 @@ eastern bank. The passage and cavern add 71 walkable tiles. Three
 consecutive Wards against the Cairnweaver prepare a stronger Quick.
 The server awards 65 XP per successful technique on victory, one
 Bellglass chitin and a 1 in 625 chance of a Star opal.
+
+DEV-032 adds [The Ferryman’s Chord](README.md#the-ferrymans-chord).
+Win a fight with a counter and restore a bell fitting for a one-time
+reward of 40 Attack, 40 Defence and 55 Restoration XP.
 The camera fades the roof as you enter. Some angles still put a pillar
 between you and your character. Rotate with the right mouse button
 or use the wheel to move the camera closer.
@@ -228,7 +232,7 @@ or use the wheel to move the camera closer.
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 84.1% server and 94.8% game coverage. `go vet ./...` and
+  passed with 84.1% server and 94.9% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
@@ -278,7 +282,7 @@ or use the wheel to move the camera closer.
   ferry independence, interruption, failed saves, migration and restart.
 - The [claim test](server/game/claim_test.go) supplies each story’s
   objective events and checks the claim separately from its playthrough.
-  Across 16 reloads, an interrupted save preserved the active objectives.
+  Across 18 reloads, an interrupted save preserved the active objectives.
   Retrying saved the completion and XP together. Duplicate requests
   failed even after reopening the village. Pip’s progress stayed separate.
 - The [save validation test](server/game/catalog_bounds_test.go)
@@ -357,7 +361,8 @@ or use the wheel to move the camera closer.
   16-player starting snapshot before Lowmere occupied 19,191 bytes.
   The same test on the larger map measured 19,738 bytes, then 21,190
   bytes with the four new sites and eighth story. The fourth creature
-  and underground chamber brought it to 22,136 bytes.
+  and underground chamber brought it to 22,136 bytes. With the ninth
+  story the same starting state measured 22,572 bytes.
 - The [route benchmark](docs/performance.md#route-searches) measured
   9.26 microseconds and 352 heap bytes per east-road request. The
   trip from the square to (42,27) took 20.31 microseconds. All 7,482
@@ -530,9 +535,15 @@ or use the wheel to move the camera closer.
   a solid roof after leaving. It keeps frames in memory until the
   fight ends so saving a screenshot cannot delay a timed input.
 
+- [The ninth story](server/overtone_test.go) survived restarts with
+  local names and temporary accounts. A second character stayed locked.
+  The [game tests](server/game/overtone_test.go) exercise late acceptance,
+  a win without the counter, storage failure and replay. The running
+  client clicked the counter, rejoined, made the fitting and claimed
+  the reward. A second reconnect kept the XP and completed journal.
+
 ## Next integration
 
-Give the ferryman a story about the three notes under the hill.
 Test new weaving patterns and equipment choices for dungeon materials.
 Recovery UI, notifications, independent protection for checkpoints
 and further equipment animations are pending.

@@ -26,7 +26,7 @@ func TestQuestChainAndIndependentCharacters(t *testing.T) {
 	a := enter(t, w, "Aster")
 	b := enter(t, w, "Bea")
 	initial := w.Snapshot(a, epoch)
-	if len(initial.Quests) != 8 || initial.Quests[0].Status != "available" || initial.Quests[1].Status != "locked" || initial.Quests[6].Status != "locked" || len(initial.Skills) != len(tracks) {
+	if len(initial.Quests) != 9 || initial.Quests[0].Status != "available" || initial.Quests[1].Status != "locked" || initial.Quests[6].Status != "locked" || len(initial.Skills) != len(tracks) {
 		t.Fatal(initial)
 	}
 	reject(t, w, a, "accept", "unknown")
@@ -79,7 +79,7 @@ func TestQuestChainAndIndependentCharacters(t *testing.T) {
 	steps(t, w, 32)
 	issue(t, w, a, "complete", "echo")
 	done := w.Snapshot(a, epoch)
-	if len(done.Quests) != 8 || done.Quests[4].Status != "locked" || done.Quests[3].ID != "lantern" || done.Quests[3].Status != "available" || done.Quests[6].Status != "available" || done.Map.Gate.Open {
+	if len(done.Quests) != 9 || done.Quests[4].Status != "locked" || done.Quests[3].ID != "lantern" || done.Quests[3].Status != "available" || done.Quests[6].Status != "available" || done.Map.Gate.Open {
 		t.Fatal("lantern should unlock after echo while the gate remains closed")
 	}
 	for _, q := range done.Quests[:3] {

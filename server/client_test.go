@@ -88,6 +88,7 @@ func TestClientLoop(t *testing.T) {
 			"-coldlight", "-coldlight-done", "-stored-yew", "-shale-sale",
 			"-hollow-gate", "-hollow", "-toll", "-echo", "-aftertone", "-counter", "-weaver-loot",
 			"-cave", "-cave-low", "-hollow-sealed", "-hollow-fade",
+			"-chord", "-chord-done", "-chord-fitting",
 		} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
@@ -252,6 +253,9 @@ func TestClientLoop(t *testing.T) {
 	})
 	t.Run("hollow", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnHollow), filepath.Join(testDir, "hollow_loop.gd"), "PASS Bellglass Hollow, three beats, counter, reconnect and return")
+	})
+	t.Run("chord", func(t *testing.T) {
+		scene(t, realtimeVillage(t, earnChordSupplies), filepath.Join(testDir, "hollow_loop.gd"), "PASS counter, fitting, one claim and restored ninth story", "--chord")
 	})
 	t.Run("motion", func(t *testing.T) {
 		scene(t, realtimeVillage(t), "res://tests/motion_loop.gd", "PASS motion frames")

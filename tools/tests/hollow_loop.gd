@@ -5,6 +5,7 @@ var scene
 var prefix := ""
 var deadline: int
 var captures := {}
+var chord := false
 
 
 func _fail(reason: String) -> void:
@@ -21,6 +22,8 @@ func _wait(test: Callable, reason: String) -> void:
 
 
 func _shot(tag: String) -> void:
+	if chord != tag.begins_with("chord"):
+		return
 	if prefix.is_empty() or DisplayServer.get_name() == "headless":
 		return
 	await RenderingServer.frame_post_draw
@@ -72,6 +75,95 @@ func _at(tile: Vector2i) -> bool:
 	return p.get("x") == tile.x and p.get("y") == tile.y and p.get("action") == "idle"
 
 
+func _scroll_click(button: Button) -> void:
+	if button == null:
+		_fail("missing button")
+		return
+	var parent := button.get_parent()
+	while parent is Control:
+		if parent is ScrollContainer:
+			parent.ensure_control_visible(button)
+			await create_timer(0.3).timeout
+			if not parent.get_global_rect().has_point(button.get_global_rect().get_center()):
+				_fail("offscreen choice")
+				return
+			break
+		parent = parent.get_parent()
+	_click(button)
+
+
+func _chord_journal(accepting: bool) -> void:
+	var book: QuestJournal = scene.hud.journal
+	var state: WorldState = scene.state
+	_key(KEY_J)
+	await create_timer(0.45).timeout
+	await _scroll_click(book.find_child("Quest_overtone", true, false))
+	await create_timer(0.35).timeout
+	var button := book.action_button()
+	if book.selected != "overtone" or button == null or button.text != ("Accept quest" if accepting else "Complete quest"):
+		_fail("ninth story action")
+		return
+	if not accepting:
+		if not book.objectives_met(state.quest("overtone")):
+			_fail("missing credit")
+			return
+		var detail: ScrollContainer = book.find_child("DetailScroll", true, false)
+		detail.scroll_vertical = 0
+		await create_timer(0.4).timeout
+		await _shot("chord")
+	await _scroll_click(button)
+	var status := "active" if accepting else "complete"
+	await _wait(func(): return state.quest("overtone").status == status, status)
+	await create_timer(0.7).timeout
+	if not accepting:
+		if book.action_button() != null:
+			_fail("repeat claim")
+			return
+		var completed: ScrollContainer = book.find_child("DetailScroll", true, false)
+		completed.scroll_vertical = int(completed.get_v_scroll_bar().max_value)
+		await create_timer(0.3).timeout
+		await _shot("chord-done")
+	_key(KEY_J)
+	await create_timer(0.35).timeout
+
+
+func _finish_chord(expected: Dictionary) -> void:
+	var state: WorldState = scene.state
+	if scene.combat.visible:
+		_key(KEY_M)
+	if state.quest("overtone").objectives[0].current != 1 or state.inventory.plate != 1 or state.inventory.chart != 1:
+		_fail("missing credit or supplies")
+		return
+	_key(KEY_B)
+	await create_timer(0.5).timeout
+	await _scroll_click(scene.workshop.choices.get("bellwork"))
+	scene.rig._yaw_goal = 27.0
+	scene.rig._pitch_goal = 24.0
+	scene.rig._dist_goal = 6.0
+	await _wait(func(): return state.local_player().get("craft_id") == "bellwork", "workshop")
+	await create_timer(0.65).timeout
+	await _shot("chord-fitting")
+	await _wait(func(): return state.inventory.bellwork == 1, "finished fitting")
+	scene.workshop.close()
+	expected.restoration += 25
+	if state.xp != expected or state.inventory.chart != 0 or state.inventory.plate != 0:
+		_fail("workshop debit")
+		return
+	var bag := state.inventory.duplicate()
+	await _chord_journal(false)
+	expected.attack += 40
+	expected.defence += 40
+	expected.restoration += 55
+	if state.xp != expected or state.inventory != bag:
+		_fail("ninth reward")
+		return
+	scene.net._ws.close(1000, "Return to the workshop")
+	await _wait(func(): return not state.has_state, "second disconnect")
+	await _wait(func(): return state.has_state, "second rejoin")
+	if state.xp != expected or state.inventory != bag or state.quest("overtone").status != "complete":
+		_fail("lost ninth story")
+
+
 func _walk_through() -> void:
 	var roof: MeshInstance3D = scene.world.hollow.roof
 	if not roof.visible or roof.transparency > 0.001 or not scene.world.hollow.roof_shown():
@@ -97,7 +189,10 @@ func _walk_through() -> void:
 
 
 func _initialize() -> void:
-	var cfg := ClientConfig.from_args(OS.get_cmdline_user_args())
+	var args := OS.get_cmdline_user_args()
+	chord = args.has("--chord")
+	args.erase("--chord")
+	var cfg := ClientConfig.from_args(args)
 	if not cfg.url.begins_with("ws://127.0.0.1:") or cfg.url == ClientConfig.DEFAULT_URL:
 		_fail("isolated loopback required")
 		return
@@ -125,6 +220,8 @@ func _initialize() -> void:
 	scene.rig._dist_goal = 6.2
 	await create_timer(2.2).timeout
 	await _shot("hollow-gate")
+	if chord:
+		await _chord_journal(true)
 	await _walk_through()
 	scene.rig._yaw_goal = -78.0
 	scene.rig._pitch_goal = 22.0
@@ -203,6 +300,15 @@ func _initialize() -> void:
 	await _wait(func(): return state.has_state and state.region() == "hollow", "rejoin")
 	if state.xp != original or state.inventory.chitin != 1 or state.monsters.weaver.phase != "rest":
 		_fail("lost XP, item or rest")
+		return
+	if chord:
+		await _finish_chord(original)
+		if not _write_shots():
+			return
+		scene.queue_free()
+		await create_timer(0.25).timeout
+		print("PASS counter, fitting, one claim and restored ninth story")
+		quit(0)
 		return
 	scene._request_move(Vector2i(10, 8))
 	await _wait(func(): return _at(Vector2i(10, 8)) and state.region() == "bellwater", "return across both passes")
