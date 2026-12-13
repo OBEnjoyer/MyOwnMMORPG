@@ -3,6 +3,9 @@ extends SceneTree
 signal mixer_done(finished: bool)
 
 const Gather := preload("res://scripts/audio/gather_sfx.gd")
+# Flat ground for the low wrist measurement. (14, 8) is on the bridge ramp.
+const STAND := Vector2i(6, 8)
+const TARGET := Vector2i(7, 8)
 const JOBS := [
 	["woodcutting", "tree", "t4", "willow", 16],
 	["mining", "rock", "r4", "tin", 18],
@@ -29,9 +32,9 @@ func _check(ok: bool, message: String) -> void:
 
 
 func _update(job: Array, tick: int, action: String, elapsed: int, flags := 0) -> String:
-	var site := {"id": job[2], "kind": job[1], "x": 15, "y": 8, "skill": job[0],
+	var site := {"id": job[2], "kind": job[1], "x": TARGET.x, "y": TARGET.y, "skill": job[0],
 		"item": job[3], "ready": (flags & 1) == 0}
-	var player := {"name": "Fern", "x": 14, "y": 8, "action": action,
+	var player := {"name": "Fern", "x": STAND.x, "y": STAND.y, "action": action,
 		"gather": {"id": job[2], "skill": job[0], "elapsed": elapsed, "steps": job[4]}}
 	var packet := {"type": "state", "v": 1, "tick": tick, "you": "Fern", "players": [player],
 		"nodes": [], "activities": [], "inventory": {}, "xp": {}}
@@ -251,12 +254,67 @@ func _stress() -> void:
 	print("Gather: 32 outcome combinations, 128 strikes, 2 voices, %d bytes" % size)
 
 
+# The target can be depleted by somebody else on the same tick we stop.
+# For the local pose, use the confirmed item from observe(), even on mute.
+func _harvest_pose(actor: CharacterView) -> void:
+	if not actor.has_method("confirm_harvest"):
+		_check(not OS.get_cmdline_user_args().has("--require-harvest"), "MOTION-14 required")
+		return
+	var poses := 0
+	var sounds := 0
+	var cases := 0
+	for fps: int in [24, 60, 120]:
+		var dt := 1.0 / fps
+		for job: Array in JOBS:
+			var steps: int = job[4]
+			var kind: String = "herb" if job[1] == "forage" else job[1]
+			actor.gather_kind = kind
+			for outcome in ["stop", "other", "muted", "retry"]:
+				var muted: bool = outcome == "muted"
+				var won: bool = muted or outcome == "retry"
+				var flags := 7 if won else (1 if outcome == "other" else 0)
+				audio.set_enabled(not muted)
+				_start(job, steps - 2)
+				actor.set_server_state(actor.tile, "gather")
+				for elapsed in range(steps - 2, steps):
+					if elapsed == steps - 1:
+						_update(job, 12, "gather", elapsed)
+					actor.set_work(state.local_player().gather, "")
+					for frame in int(fps / 4.0):
+						actor._process(dt)
+						audio.sync_view(actor, actor.consume_impact())
+				_check(not audio._result.playing, "no result from near-complete motion")
+				var item := _update(job, 13, "idle", 0, flags)
+				actor.set_server_state(actor.tile, state.local_player().action)
+				actor.set_work({}, "")
+				var site: String = actor.call("harvest_node")
+				if kind != "herb":
+					_check(site == job[2], "pending tool settle " + kind)
+				if not site.is_empty():
+					actor.call("confirm_harvest", site == job[2] and item == job[3])
+				actor._process(dt)
+				_check((item == job[3]) == won, "result requires local gain and XP")
+				_check(audio._result.playing == (won and not muted), "result and mute " + outcome)
+				sounds += int(audio._result.playing)
+				if kind != "herb":
+					var held: bool = actor._props[kind].visible
+					_check(held == won, "held tool agrees with result " + kind + " " + outcome)
+					poses += int(held)
+				audio.set_enabled(true)
+				_check(_update(job, 13, "idle", 0, flags).is_empty(), "no replay on unmute")
+				_check(audio._result.playing == (won and not muted), "no late unmuted result")
+				cases += 1
+			await process_frame
+	_check(cases == 48 and poses == 18 and sounds == 12, "harvest outcomes")
+	print("Gather harvest %d outcomes, %d held tools, %d audible results" % [cases, poses, sounds])
+
+
 ## Drive the actual rig, consuming its contact flag only once per frame.
 ## Verify timing for normal and shortened jobs at three frame rates.
 func _rig_checks() -> void:
 	var actor := CharacterView.new()
 	root.add_child(actor)
-	actor.setup("Fern", true, Vector2i(14, 8))
+	actor.setup("Fern", true, STAND)
 	actor.set_process(false)
 	var runs := 0
 	var actual := actor.has_method("line_tension")
@@ -278,7 +336,7 @@ func _rig_checks() -> void:
 				actor.set_server_state(actor.tile, "gather")
 				actor.set_work(state.local_player().gather, "")
 				actor.gather_kind = "herb" if job[1] == "forage" else job[1]
-				actor.gather_target = Grid.tile_to_world(Vector2i(15, 8))
+				actor.gather_target = Grid.tile_to_world(TARGET)
 				var seen := {}
 				var strikes := 0
 				var frames := int(job[4]) * int(fps) / 4
@@ -358,6 +416,7 @@ func _rig_checks() -> void:
 	if check_kneel:
 		print("MOTION-05 plucks %d, maximum offset %.1f ms, %.1f mm" % [plucks, 1000 * worst_time, 1000 * worst_height])
 		_check(plucks == 9 and worst_time < 0.05 and worst_height < 0.01, "grasp matches the low wrist")
+	await _harvest_pose(actor)
 	actor.free()
 	print("Rig: %d jobs at 24/60/120 fps, %d matched contacts" % [runs, contacts])
 
