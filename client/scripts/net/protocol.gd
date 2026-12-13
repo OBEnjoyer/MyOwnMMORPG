@@ -222,6 +222,8 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 		state["workshop"] = _parse_workshop(msg.workshop)
 	if msg.has("recipes"):
 		state["recipes"] = _parse_recipes(msg.recipes)
+	if msg.has("gear_recipes"):
+		state["gear_recipes"] = _parse_gear_recipes(msg.gear_recipes)
 	if msg.get("monsters") is Array:
 		state.monsters = _parse_monsters(msg.monsters)
 	if msg.has("encounter"):
@@ -514,6 +516,36 @@ static func _parse_recipes(raw: Variant) -> Array:
 		seen[id] = true
 		entry.merge({"id": id, "skill": skill.left(32), "inputs": inputs,
 			"tool": _as_text(row.get("tool"), "").left(32)})
+		out.append(entry)
+	return out
+
+
+## DEV-015 gear recipes: {id, name, slot, inputs:{item:count}, skill, level,
+## xp, effect, x, y, steps}. Invalid rows are dropped; ids are unique.
+static func _parse_gear_recipes(raw: Variant) -> Array:
+	var out := []
+	if not raw is Array:
+		return out
+	var seen := {}
+	for row: Variant in raw.slice(0, 64):
+		var entry := _station(row, ["steps", "xp", "level"])
+		if entry.is_empty():
+			continue
+		var id := _as_text(row.get("id"), "")
+		var slot: Variant = row.get("slot")
+		var skill := _as_text(row.get("skill"), "")
+		var inputs := _counter_map(row.get("inputs"))
+		if id == "" or id.length() > 32 or seen.has(id) or not slot in GEAR_SLOTS or skill == "":
+			continue
+		if inputs.is_empty() or inputs.size() != (row.inputs as Dictionary).size() or inputs.size() > 12 or inputs.values().has(0):
+			continue
+		if entry.steps <= 0 or entry.level < 1 or entry.xp < 0:
+			continue
+		seen[id] = true
+		entry.merge({"id": id, "slot": slot, "skill": skill.left(32), "inputs": inputs,
+			"effect": _as_text(row.get("effect"), "").left(80)})
+		if entry.name == "":
+			entry.name = id.capitalize()
 		out.append(entry)
 	return out
 

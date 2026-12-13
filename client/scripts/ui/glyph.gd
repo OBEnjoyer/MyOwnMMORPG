@@ -5,7 +5,8 @@ extends Control
 
 ## Every drawable kind; anything else draws a neutral dot.
 const KINDS := ["wood", "ore", "axe", "pick", "connected", "connecting", "offline", "fish", "herb", "bell",
-	"crafting", "harmony", "cooking", "gardening", "weaving", "carpentry", "smithing", "engraving", "boatbuilding", "navigation", "restoration", "walk", "run", "attack", "strength", "defence", "magic", "sun", "moon", "cloudy", "rain", "mist", "coin", "dust"]
+	"crafting", "harmony", "cooking", "gardening", "weaving", "carpentry", "smithing", "engraving", "boatbuilding", "navigation", "restoration", "walk", "run", "attack", "strength", "defence", "magic", "sun", "moon", "cloudy", "rain", "mist", "coin", "dust",
+	"blade", "coat", "amulet", "boots", "gloves", "cape"]
 
 var kind := "wood":
 	set(v):
@@ -214,7 +215,10 @@ func _draw() -> void:
 				var mp := c + Vector2(cos(a), sin(a)) * rr
 				_circle(mp, s * (0.07 - k * 0.006), Color(0.86, 0.93, 1.0, 0.95))
 			_circle(c, s * 0.08, Color(1, 1, 1))
-		"sun", "moon", "cloudy", "rain", "mist":			_weather(c, s)
+		"sun", "moon", "cloudy", "rain", "mist":
+			_weather(c, s)
+		"blade", "coat", "amulet", "boots", "gloves", "cape":
+			_gear(c, s)
 		_:
 			if not kind in KINDS:
 				_circle(c, s * 0.12, Color("cbb994"))
@@ -254,6 +258,94 @@ func _weather(c: Vector2, s: float) -> void:
 				var off := s * (0.06 if k % 2 == 0 else -0.06)
 				_line(c + Vector2(-s * 0.36 + off, y), c + Vector2(s * 0.36 + off, y), Color(0.85, 0.88, 0.9, 0.9 - k * 0.12), 2.5)
 
+
+## Wearable gear (DEV-015): a sea-tempered blade, a reed coat, a toll
+## amulet, fen boots, kiln gloves and a wake cape.
+func _gear(c: Vector2, s: float) -> void:
+	match kind:
+		"blade":
+			# curved single-edged blade with a wave line along the fuller
+			var edge := PackedVector2Array()
+			for i in 9:
+				var t := float(i) / 8.0
+				edge.append(c + Vector2(-s * 0.04 + s * 0.34 * t, s * 0.12 - s * 0.52 * t + s * 0.1 * sin(t * PI)))
+			var back := PackedVector2Array()
+			for i in range(8, -1, -1):
+				var t := float(i) / 8.0
+				back.append(c + Vector2(-s * 0.12 + s * 0.42 * t * 0.98, s * 0.1 - s * 0.5 * t + s * 0.02 * sin(t * PI)))
+			draw_colored_polygon(edge + back, Color("cfdde3"))
+			_polyline(edge, Color("f4fbff"), 1.2)
+			for i in 3:
+				var q := c + Vector2(-s * 0.02 + i * s * 0.09, s * 0.02 - i * s * 0.14)
+				_arc(q, s * 0.04, PI, TAU, 6, Color("4f8fb0"), 1.2)
+			_line(c + Vector2(-s * 0.24, s * 0.08), c + Vector2(s * 0.06, s * 0.16), Color("d9a441"), 3.0)
+			_line(c + Vector2(-s * 0.1, s * 0.13), c + Vector2(-s * 0.26, s * 0.38), Color("3d5f6e"), 3.5)
+			_circle(c + Vector2(-s * 0.28, s * 0.41), s * 0.05, Color("d9a441"))
+		"coat":
+			# long woven coat with a belt and reed-stripe hem
+			var coat := PackedVector2Array([c + Vector2(-s * 0.14, -s * 0.36), c + Vector2(s * 0.14, -s * 0.36),
+				c + Vector2(s * 0.34, -s * 0.24), c + Vector2(s * 0.4, s * 0.06), c + Vector2(s * 0.26, s * 0.08),
+				c + Vector2(s * 0.28, s * 0.4), c + Vector2(-s * 0.28, s * 0.4), c + Vector2(-s * 0.26, s * 0.08),
+				c + Vector2(-s * 0.4, s * 0.06), c + Vector2(-s * 0.34, -s * 0.24)])
+			draw_colored_polygon(coat, Color("7f8f4e"))
+			_polyline(coat + PackedVector2Array([coat[0]]), Color("3f4a26"), 1.5)
+			_polyline(PackedVector2Array([c + Vector2(-s * 0.14, -s * 0.36), c + Vector2(0, -s * 0.18), c + Vector2(s * 0.14, -s * 0.36)]), Color("e6d9a8"), 1.6)
+			_line(c + Vector2(0, -s * 0.18), c + Vector2(0, s * 0.4), Color("3f4a26"), 1.2)
+			_line(c + Vector2(-s * 0.26, s * 0.06), c + Vector2(s * 0.26, s * 0.06), Color("8a5a2c"), 2.5)
+			for k in 4:
+				var x := -s * 0.21 + k * s * 0.14
+				_line(c + Vector2(x, s * 0.28), c + Vector2(x, s * 0.38), Color("c9c27a"), 1.2)
+		"amulet":
+			# a cord with a hexagonal toll token and a bright inset
+			_arc(c + Vector2(0, -s * 0.12), s * 0.26, PI * 1.05, TAU * 0.975, 18, Color("8a6a44"), 1.6)
+			_line(c + Vector2(-s * 0.25, -s * 0.06), c + Vector2(-s * 0.06, s * 0.1), Color("8a6a44"), 1.6)
+			_line(c + Vector2(s * 0.25, -s * 0.06), c + Vector2(s * 0.06, s * 0.1), Color("8a6a44"), 1.6)
+			var hex := PackedVector2Array()
+			for k in 6:
+				var a := k * TAU / 6.0 + PI / 6.0
+				hex.append(c + Vector2(0, s * 0.2) + Vector2(cos(a), sin(a)) * s * 0.16)
+			draw_colored_polygon(hex, Color("d9a441"))
+			_polyline(hex + PackedVector2Array([hex[0]]), Color("8a6420"), 1.5)
+			_circle(c + Vector2(0, s * 0.2), s * 0.065, Color("9fe0d4"))
+			_circle(c + Vector2(-s * 0.02, s * 0.18), s * 0.022, Color(1, 1, 1, 0.9))
+		"boots":
+			# a pair of tall wading boots, one behind the other
+			for k in 2:
+				var o := Vector2(s * (0.1 - k * 0.16), s * (-0.04 + k * 0.06))
+				var shade := Color("5b4330") if k == 0 else Color("7a5a3c")
+				var boot := PackedVector2Array([c + o + Vector2(-s * 0.1, -s * 0.32), c + o + Vector2(s * 0.08, -s * 0.32),
+					c + o + Vector2(s * 0.08, s * 0.14), c + o + Vector2(s * 0.3, s * 0.22), c + o + Vector2(s * 0.3, s * 0.32),
+					c + o + Vector2(-s * 0.12, s * 0.32)])
+				draw_colored_polygon(boot, shade)
+				_polyline(boot + PackedVector2Array([boot[0]]), Color("2e2218"), 1.3)
+				_line(c + o + Vector2(-s * 0.1, -s * 0.24), c + o + Vector2(s * 0.08, -s * 0.24), Color("a7b08a"), 2.0)
+				_line(c + o + Vector2(-s * 0.12, s * 0.3), c + o + Vector2(s * 0.3, s * 0.3), Color("2e2218"), 2.0)
+		"gloves":
+			# a heavy work glove with a fire-scorched cuff
+			var palm := PackedVector2Array([c + Vector2(-s * 0.18, s * 0.14), c + Vector2(-s * 0.2, -s * 0.12),
+				c + Vector2(-s * 0.12, -s * 0.36), c + Vector2(-s * 0.04, -s * 0.18), c + Vector2(0, -s * 0.4),
+				c + Vector2(s * 0.08, -s * 0.18), c + Vector2(s * 0.14, -s * 0.36), c + Vector2(s * 0.2, -s * 0.12),
+				c + Vector2(s * 0.34, -s * 0.16), c + Vector2(s * 0.22, s * 0.14)])
+			draw_colored_polygon(palm, Color("b07a48"))
+			_polyline(palm + PackedVector2Array([palm[0]]), Color("5e3b1e"), 1.4)
+			draw_rect(Rect2(c + Vector2(-s * 0.2, s * 0.14), Vector2(s * 0.44, s * 0.22)), Color("6e4a31"))
+			_line(c + Vector2(-s * 0.2, s * 0.2), c + Vector2(s * 0.24, s * 0.2), Color("e07a3c"), 1.6)
+			_line(c + Vector2(-s * 0.2, s * 0.28), c + Vector2(s * 0.24, s * 0.28), Color("f2b45a"), 1.2)
+		"cape":
+			# a flowing cape caught by the wind, with a clasp
+			var cape := PackedVector2Array([c + Vector2(-s * 0.16, -s * 0.34), c + Vector2(s * 0.16, -s * 0.34)])
+			for i in 9:
+				var t := float(i) / 8.0
+				cape.append(c + Vector2(s * (0.24 + 0.14 * t), s * (-0.3 + 0.7 * t)))
+			for i in range(7, -1, -1):   # t = 1 is the right edge's last point
+				var t := float(i) / 8.0
+				cape.append(c + Vector2(-s * 0.38 + s * 0.76 * t, s * (0.4 + 0.04 * sin(t * TAU * 1.5))))
+			cape.append(c + Vector2(-s * 0.28, -s * 0.1))
+			draw_colored_polygon(cape, Color("2f5f7a"))
+			_polyline(cape + PackedVector2Array([cape[0]]), Color("173244"), 1.4)
+			for k in 3:
+				_arc(c + Vector2(-s * 0.18 + k * s * 0.18, s * 0.22), s * 0.07, PI, TAU, 6, Color("9fd0e8"), 1.2)
+			_circle(c + Vector2(0, -s * 0.32), s * 0.06, Color("d9a441"))
 
 # Antialiased primitives keep the vector icons crisp at any UI scale.
 func _line(a: Vector2, b: Vector2, color: Color, width: float = 1.0) -> void:

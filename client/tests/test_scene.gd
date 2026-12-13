@@ -286,6 +286,30 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	main.workshop.close()
 	await _pump(server, 3)
 	t.check(not main.hud.chat.is_collapsed(), "closing the workshop restores the chat")
+	# DEV-015 gear v1: recipes, the crafting bench, worn slots.
+	se.tick = 58
+	se.erase("event")
+	se.gear_recipes = GEAR_RECIPES
+	se.inventory = {"marks": 20, "inlay": 1}
+	se.players[0]["gear"] = {"hand": "tidebrand", "trinket": "", "body": "reed_coat", "amulet": "", "boots": "", "gloves": "", "cape": "wake_cape"}
+	server.send_all(se)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 58)
+	await _pump(server, 3)
+	t.eq(main.state.gear_recipes.size(), 6, "gear recipes reach the client")
+	t.eq((main.hud._gear_box.get_node("Body").find_child("Caption", true, false) as Label).text, "Reed coat", "worn coat in the body slot")
+	t.check(main.hud._gear_box.get_node("Cape").tooltip_text.contains("+1 ward tick"), "cape slot explains its effect")
+	var key := InputEventKey.new()
+	key.keycode = KEY_G
+	key.pressed = true
+	main._unhandled_input(key)
+	t.check(main.hud.gear_panel.visible, "G opens gear crafting")
+	var amulet_row: Node = main.hud.gear_panel.find_child("gear_toll_amulet", true, false)
+	var craft_mark: int = server.raw.size()
+	(amulet_row.find_child("Craft", true, false) as Button).pressed.emit()
+	await _pump(server, 200, func() -> bool: return server.raw.size() > craft_mark)
+	t.eq(server.raw[-1], '{"type":"craft","id":"toll_amulet"}', "craft intent sent for the gear recipe")
+	t.check((main.hud.gear_panel.find_child("gear_wake_cape", true, false).find_child("Craft", true, false) as Button).disabled, "a worn cape cannot be crafted twice")
+	main.hud.gear_panel.hide()
 
 	main.queue_free()
 	await t.process_frame
@@ -418,6 +442,72 @@ func test_guide_pages_fit_and_title_music_stops() -> void:
 	t.check(music.stream == null and not music.playing, "leaving the title stops and releases its music")
 	title.free()
 	host.free()
+
+
+const GEAR_RECIPES := [
+	{"id": "reed_coat", "name": "Reed coat", "slot": "body", "inputs": {"cloth": 1, "flax": 1}, "skill": "weaving", "level": 2, "xp": 18, "effect": "-1 pulse damage", "x": 10, "y": 6, "steps": 12},
+	{"id": "tidebrand", "name": "Tidebrand", "slot": "hand", "inputs": {"ore": 2}, "skill": "smithing", "level": 3, "xp": 30, "effect": "+2 Power", "x": 10, "y": 6, "steps": 16},
+	{"id": "toll_amulet", "name": "Toll amulet", "slot": "amulet", "inputs": {"inlay": 1}, "skill": "engraving", "level": 1, "xp": 12, "effect": "+1 Spark", "x": 10, "y": 6, "steps": 10},
+	{"id": "fen_boots", "name": "Fen boots", "slot": "boots", "inputs": {"cloth": 2}, "skill": "weaving", "level": 3, "xp": 20, "effect": "+2 max HP", "x": 10, "y": 6, "steps": 12},
+	{"id": "kiln_gloves", "name": "Kiln gloves", "slot": "gloves", "inputs": {"cloth": 1, "ore": 1}, "skill": "smithing", "level": 2, "xp": 16, "effect": "+1 Quick", "x": 10, "y": 6, "steps": 12},
+	{"id": "wake_cape", "name": "Wake cape", "slot": "cape", "inputs": {"cloth": 3}, "skill": "weaving", "level": 4, "xp": 26, "effect": "+1 ward tick", "x": 10, "y": 6, "steps": 14}]
+
+
+func test_gear_crafting_panel_and_slots() -> void:
+	var hud := Hud.new()
+	t.root.add_child(hud)
+	await t.process_frame
+	var crafts: Array = []
+	var wears: Array = []
+	hud.gear_craft_requested.connect(func(id: String) -> void: crafts.append(id))
+	hud.equip_requested.connect(func(id: String) -> void: wears.append(["equip", id]))
+	hud.unequip_requested.connect(func(id: String) -> void: wears.append(["unequip", id]))
+	var panel := hud.gear_panel
+	hud._show_pack_tab("Gear")
+	var opener: Button = hud._root.find_child("CraftGearButton", true, false)
+	t.check(opener.visible, "the Gear tab offers gear crafting")
+	opener.pressed.emit()
+	t.check(panel.visible, "gear crafting opens from the Gear tab")
+	panel.refresh(GEAR_RECIPES, {"cloth": 1}, {"weaving": 1}, [])
+	await t.process_frame
+	var rows: Node = panel.find_child("Recipes", true, false)
+	t.eq(rows.get_child_count(), 6, "one row per recipe")
+	var coat: Node = rows.get_node("gear_reed_coat")
+	var craft: Button = coat.find_child("Craft", true, false)
+	t.check(craft.disabled and (coat.find_child("Status", true, false) as Label).text == "Needs Weaving level 2 (you have 1)", "tier requirement explained before starting")
+	t.check((coat.find_child("Materials", true, false) as Label).text.contains("1 Flax (have 0)"), "materials list what you hold")
+	t.check((coat.find_child("Needs", true, false) as Label).text.contains("3.00 s") and (coat.find_child("Effect", true, false) as Label).text == "-1 pulse damage", "time, XP and effect shown")
+	var built: int = panel.builds
+	panel.refresh(GEAR_RECIPES, {"cloth": 1}, {"weaving": 2}, [])
+	t.check(coat.find_child("Craft", true, false) == craft and panel.builds == built, "snapshots update rows in place")
+	t.eq((coat.find_child("Status", true, false) as Label).text, "Missing 1 Flax", "missing materials named")
+	panel.refresh(GEAR_RECIPES, {"cloth": 1, "flax": 1}, {"weaving": 2}, [])
+	t.check(not craft.disabled, "level and materials enable the craft")
+	craft.pressed.emit()
+	t.eq(crafts, ["reed_coat"], "craft request carries the recipe id")
+	panel.refresh(GEAR_RECIPES, {"cloth": 1, "flax": 1}, {"weaving": 2}, ["reed_coat"])
+	t.check(craft.disabled and (coat.find_child("Status", true, false) as Label).text.contains("already have"), "one copy of each piece")
+	var screen := Rect2(Vector2.ZERO, hud._root.size)
+	t.check(screen.encloses(panel.get_global_rect()), "six recipes fit on screen (%s)" % panel.get_global_rect())
+	hud.trader.open({"id": "nella", "name": "Nella", "x": 8, "y": 4, "offers": []}, {})
+	t.check(not panel.visible, "opening the trader closes the gear bench")
+	hud.trader.hide()
+	# Slots, icons and hover descriptions.
+	hud.set_gear_catalog(GEAR_RECIPES)
+	hud.set_counts({"reed_coat": 1, "wake_cape": 1}, {})
+	var sat: Control = hud._items_box.get_node("Item_reed_coat")
+	t.check(sat.tooltip_text.contains("-1 pulse damage") and sat.tooltip_text.contains("Click to equip"), "satchel tooltip describes the effect")
+	_click(sat)
+	hud.set_equipment({"weapon": "tidebrand", "body": "reed_coat", "boots": "fen_boots", "cape": "wake_cape", "gloves": "kiln_gloves", "amulet": "toll_amulet"})
+	for pair: Array in [["Weapon", "blade"], ["Body", "coat"], ["Boots", "boots"], ["Cape", "cape"], ["Gloves", "gloves"], ["Amulet", "amulet"]]:
+		var cell: Control = hud._gear_box.get_node(pair[0])
+		var icon: Glyph = cell.find_child("Icon", true, false)
+		t.check(icon.visible and icon.kind == pair[1], "%s slot shows the %s icon" % [pair[0], pair[1]])
+	var body: Control = hud._gear_box.get_node("Body")
+	t.check(body.tooltip_text.contains("Reed coat") and body.tooltip_text.contains("-1 pulse damage"), "worn slot tooltip describes the effect")
+	_click(body)
+	t.eq(wears, [["equip", "reed_coat"], ["unequip", "reed_coat"]], "satchel click equips, slot click removes")
+	hud.free()
 
 
 func test_trader_fits_many_offers() -> void:

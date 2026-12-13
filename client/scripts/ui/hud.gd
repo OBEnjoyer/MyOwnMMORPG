@@ -16,13 +16,18 @@ signal quality_requested(level: String)
 signal equip_requested(id: String)
 signal unequip_requested(id: String)
 signal trade_requested(kind: String, id: String)
+signal gear_craft_requested(id: String)
 
 const INK := Color("f6ead2")
 const INK_DIM := Color("cbb994")
 const GOLD := Color("e2b664")
 const PANEL := Color(0.13, 0.1, 0.075, 0.86)
-const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore", "fish": "Silverfin trout", "herbs": "Meadow herbs", "inlay": "Brass inlay", "badge": "Bellmaker badge", "willow": "Willow logs", "tin": "Tin ore", "perch": "River perch", "sage": "Wild sage", "dust": "Glimmer dust", "marks": "Marks", "reed_staff": "Reedglass staff"}
-const ITEM_GLYPHS := {"wood": "wood", "ore": "ore", "fish": "fish", "herbs": "herb", "inlay": "bell", "badge": "bell", "willow": "wood", "tin": "ore", "perch": "fish", "sage": "herb", "dust": "dust", "marks": "coin", "reed_staff": "magic"}
+const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore", "fish": "Silverfin trout", "herbs": "Meadow herbs", "inlay": "Brass inlay", "badge": "Bellmaker badge", "willow": "Willow logs", "tin": "Tin ore", "perch": "River perch", "sage": "Wild sage", "dust": "Glimmer dust", "marks": "Marks", "reed_staff": "Reedglass staff",
+	"tidebrand": "Tidebrand", "reed_coat": "Reed coat", "toll_amulet": "Toll amulet", "fen_boots": "Fen boots", "kiln_gloves": "Kiln gloves", "wake_cape": "Wake cape"}
+const ITEM_GLYPHS := {"wood": "wood", "ore": "ore", "fish": "fish", "herbs": "herb", "inlay": "bell", "badge": "bell", "willow": "wood", "tin": "ore", "perch": "fish", "sage": "herb", "dust": "dust", "marks": "coin", "reed_staff": "magic",
+	"tidebrand": "blade", "reed_coat": "coat", "toll_amulet": "amulet", "fen_boots": "boots", "kiln_gloves": "gloves", "wake_cape": "cape"}
+## Placeholder icon for an empty slot or an unknown piece, by server slot.
+const SLOT_GLYPHS := {"hand": "blade", "body": "coat", "amulet": "amulet", "boots": "boots", "gloves": "gloves", "cape": "cape", "trinket": "bell", "head": "bell", "shield": "defence"}
 const SKILL_GLYPHS := {"woodcutting": "axe", "mining": "pick", "fishing": "fish", "foraging": "herb"}
 const TICK_SECONDS := 0.25
 const COLUMN_WIDTH := 300.0
@@ -34,7 +39,10 @@ const GEAR_SLOTS := ["head", "cape", "amulet", "weapon", "body", "shield", "glov
 const TIER_TINTS := {"willow": Color(0.86, 1.0, 0.78), "tin": Color(0.82, 0.9, 1.05), "perch": Color(1.05, 0.95, 0.8), "sage": Color(0.85, 0.95, 1.0)}
 const BASE_ITEMS := ["wood", "ore"]
 ## Items the player can wear, by HUD gear slot. Clicking one asks to equip it.
-const EQUIPPABLE := {"reed_staff": "weapon", "badge": "trinket"}
+const EQUIPPABLE := {"reed_staff": "weapon", "badge": "trinket", "tidebrand": "weapon", "reed_coat": "body",
+	"toll_amulet": "amulet", "fen_boots": "boots", "kiln_gloves": "gloves", "wake_cape": "cape"}
+## Server gear slot -> HUD slot (the HUD calls the hand slot "weapon").
+const SERVER_SLOTS := {"hand": "weapon"}
 const SKILL_NAMES := {"woodcutting": "Woodcutting", "mining": "Mining", "crafting": "Crafting", "harmony": "Harmony", "fishing": "Fishing", "foraging": "Foraging"}
 
 var minimap: Minimap
@@ -72,6 +80,8 @@ var _sky_glyph: Glyph
 var _clock_label: Label
 var _empty_label: Label
 var _gear_box: GridContainer
+var _craft_gear_button: Button
+var _worn_slots := {}
 var _skills_scroll: ScrollContainer
 var _total_label: Label
 var chat: ChatPanel
@@ -79,6 +89,8 @@ var _quality_button: Button
 var _quality := Quality.DEFAULT
 var event_card: EventCard
 var trader: TraderPanel
+var gear_panel: GearPanel
+var _gear_effects := {}   # item id -> battle effect text from state.gear_recipes
 
 
 func _ready() -> void:
@@ -125,6 +137,9 @@ func _place() -> void:
 	trader.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	trader.grow_vertical = Control.GROW_DIRECTION_BOTH
 	trader.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	gear_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	gear_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	gear_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 18)
 	journal.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -283,7 +298,7 @@ func pulse_count(key: String) -> void:
 
 
 func is_over_ui(screen_pos: Vector2) -> bool:
-	for c: Control in [_root.get_node("Identity"), _root.get_node("RightColumn"), _root.get_node("ActionBar"), journal, chat, event_card, trader]:
+	for c: Control in [_root.get_node("Identity"), _root.get_node("RightColumn"), _root.get_node("ActionBar"), journal, chat, event_card, trader, gear_panel]:
 		if c.visible and c.get_global_rect().has_point(screen_pos):
 			return true
 	return false
@@ -535,6 +550,13 @@ func _build_satchel() -> void:
 	v.add_child(_gear_box)
 	for slot: String in GEAR_SLOTS:
 		_gear_box.add_child(_gear_slot(slot))
+	_craft_gear_button = Button.new()
+	_craft_gear_button.name = "CraftGearButton"
+	_craft_gear_button.text = "Gear crafting (G)"
+	_craft_gear_button.tooltip_text = "Patterns, tiers and materials for wearable gear"
+	_craft_gear_button.visible = false
+	_craft_gear_button.pressed.connect(func() -> void: gear_panel.toggle())
+	v.add_child(_craft_gear_button)
 	col.add_child(p)
 
 	var sp := _panel("Skills")
@@ -566,10 +588,12 @@ func _show_pack_tab(tab: String) -> void:
 	_satchel_scroll.visible = tab == "Satchel"
 	_empty_label.visible = tab == "Satchel" and _item_keys.is_empty()
 	_gear_box.visible = tab == "Gear"
+	_craft_gear_button.visible = tab == "Gear"
 
 
 ## Equipped items by slot, e.g. {"trinket": "badge"}. Unknown slots are ignored.
 func set_equipment(slots: Dictionary) -> void:
+	_worn_slots = slots.duplicate()
 	for slot: String in GEAR_SLOTS:
 		var cell: Control = _gear_box.get_node_or_null(slot.capitalize())
 		if cell == null:
@@ -581,7 +605,9 @@ func set_equipment(slots: Dictionary) -> void:
 		icon.kind = ITEM_GLYPHS.get(item, "bell")
 		caption.text = ITEM_NAMES.get(item, slot.capitalize()) if item != "" else slot.capitalize()
 		caption.add_theme_color_override("font_color", INK if item != "" else INK_DIM)
-		cell.tooltip_text = ("%s: %s\nClick to remove" % [slot.capitalize(), ITEM_NAMES.get(item, item)]) if item != "" else "%s: empty" % slot.capitalize()
+		var effect := str(_gear_effects.get(item, ""))
+		var worn_text := "%s: %s%s\nClick to remove" % [slot.capitalize(), ITEM_NAMES.get(item, item), ("\n" + effect) if effect != "" else ""]
+		cell.tooltip_text = worn_text if item != "" else "%s: empty" % slot.capitalize()
 		cell.set_meta("item", item)
 		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if item != "" else Control.CURSOR_ARROW
 
@@ -634,6 +660,8 @@ func _count_row(key: String, glyph: String, title: String, value: String) -> Con
 	cell.mouse_filter = Control.MOUSE_FILTER_PASS
 	cell.tooltip_text = title
 	if EQUIPPABLE.has(key):
+		if _gear_effects.has(key):
+			cell.tooltip_text += "\n" + str(_gear_effects[key])
 		cell.tooltip_text += "\nClick to equip"
 		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		cell.gui_input.connect(func(e: InputEvent) -> void:
@@ -729,6 +757,39 @@ func _build_social() -> void:
 	trader = TraderPanel.new()
 	_root.add_child(trader)
 	trader.trade_requested.connect(func(kind: String, id: String) -> void: trade_requested.emit(kind, id))
+	gear_panel = GearPanel.new()
+	_root.add_child(gear_panel)
+	gear_panel.craft_requested.connect(func(id: String) -> void: gear_craft_requested.emit(id))
+	# The trader and the gear bench share the centre of the screen.
+	gear_panel.visibility_changed.connect(func() -> void:
+		if gear_panel.visible:
+			trader.hide()
+	)
+	trader.visibility_changed.connect(func() -> void:
+		if trader.visible:
+			gear_panel.hide()
+	)
+
+
+## Battle effects by item from state.gear_recipes, for slot and satchel tooltips.
+func set_gear_catalog(recipes: Array) -> void:
+	var effects := {}
+	for r: Dictionary in recipes:
+		if str(r.get("effect", "")) != "":
+			effects[r.id] = str(r.effect)
+	if effects == _gear_effects:
+		return
+	_gear_effects = effects
+	set_equipment(_worn_slots)
+	for k in _item_keys:   # refresh satchel tooltips already built
+		var cell: Control = _items_box.get_node_or_null("Item_" + k)
+		if cell != null and EQUIPPABLE.has(k):
+			cell.tooltip_text = str(ITEM_NAMES.get(k, k.capitalize())) + (("\n" + str(effects[k])) if effects.has(k) else "") + "\nClick to equip"
+
+
+## HUD slot an item is worn in, or "" when it is not wearable.
+static func wear_slot(item: String) -> String:
+	return str(EQUIPPABLE.get(item, ""))
 
 
 ## Keeps the fading event log just above the chat panel.
