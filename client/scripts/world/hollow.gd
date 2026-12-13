@@ -27,6 +27,9 @@ var _open := false
 var _swing := 0.0
 var _time := 0.0
 var _glint_material: StandardMaterial3D
+var _inside := false
+var _cut := 0.0   # 0 = roof drawn, 1 = cut away for the camera
+const CUT_SECONDS := 0.35
 
 
 ## Builds every part. obstacles receives (x, z, radius) for each solid tile.
@@ -317,18 +320,22 @@ func gate_swing() -> float:
 	return _swing
 
 
-## Hides the visible roof while the villager is inside, so the camera sees
-## the floor; the shadow-only twin stays.
+## Fades the visible roof out while the villager is inside, so the camera
+## sees the floor, and back in outside; the shadow-only twin stays.
 func set_inside(inside: bool) -> void:
-	roof.visible = not inside
+	_inside = inside
 
 
+## Whether the roof counts as drawn (for sight): until it is half faded.
 func roof_shown() -> bool:
-	return roof != null and roof.visible
+	return roof != null and _cut < 0.5
 
 
 func _process(delta: float) -> void:
 	_time += delta
+	_cut = move_toward(_cut, 1.0 if _inside else 0.0, delta / CUT_SECONDS)
+	roof.transparency = _cut   # opaque at 0: only the fade itself is transparent
+	roof.visible = _cut < 0.999
 	_swing = move_toward(_swing, 1.0 if _open else 0.0, delta * 0.6)
 	var eased := smoothstep(0.0, 1.0, _swing)
 	for i in strands.size():

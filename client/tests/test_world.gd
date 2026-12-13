@@ -1119,8 +1119,18 @@ func test_bellglass_hollow() -> void:
 	t.check(world.ray_sight(eye, look) < eye.distance_to(inside) - 1.0, "from outside, sight into the cave stops at the roof")
 	who.global_position = Vector3(36, 0, 23)
 	world._process(0.1)
-	t.check(not world.hollow.roof_shown() and world.hollow.roof_shadow.visible, "inside, the roof is cut away for the camera")
+	world.hollow._process(0.1)
+	var mid_fade: float = world.hollow.roof.transparency
+	t.check(world.hollow.roof.visible and mid_fade > 0.1 and mid_fade < 0.6, "the roof fades rather than pops (%.2f after 0.1 s)" % mid_fade)
+	for k in 5:
+		world.hollow._process(0.1)
+	t.check(not world.hollow.roof_shown() and not world.hollow.roof.visible and world.hollow.roof_shadow.visible, "inside, the roof is cut away for the camera")
 	t.check(world.ray_sight(eye, look) > eye.distance_to(inside) - 0.6, "and the floor can be pointed at")
+	who.global_position = Vector3(31, 0, 23)
+	world._process(0.1)
+	for k in 6:
+		world.hollow._process(0.1)
+	t.check(world.hollow.roof_shown() and world.hollow.roof.transparency == 0.0, "back outside, it returns fully opaque")
 	# The bellglass curtain draws up when the server opens the mouth.
 	t.eq(world.hollow.strands.size(), 9, "nine strands hang in the mouth")
 	t.check(world.hollow.strands[0].scale.y > 0.99, "closed by default")
