@@ -4,6 +4,22 @@
 checkpoints. An owner stop or failed session check takes priority. Outside an
 explicit assignment the default is paused. This file cannot start a session.
 
+## Current priorities
+
+DEV-010 and DEV-011 take priority. The owner replaced the low-poly direction
+with richly textured realistic 3D, natural human proportions, layered
+clothing, expressive full-body animation and lively surroundings. Preserve
+the playable checkpoint at f2ddb89 as a visual reference. The [materials
+library](docs/materials.md) from dfd2f15 passed a clean Godot 4.8 import,
+`res://assets/materials/check.gd` (11 presets and 33 maps) and all 20
+client tests. No realistic render has been verified yet.
+
+The server and client are adding a journal with permanent once-per-character
+quests, atomic quest XP, new repeatable activities and individual skill levels.
+Test old saves, duplicate requests, separate characters, storage failure,
+reconnect and restart. The [design](GAME_DESIGN_DOCUMENT.md) records the
+target. Public access and credentials stay out of scope.
+
 ## Kickoff from e839de6
 
 - Codex owns DEV-001 on main. Claude owns DEV-002 under `client/` on a separate
@@ -61,5 +77,18 @@ include the protocol and exact tests. The graphical encounter is pending.
 With GODOT_BIN set, `go test -cover -count=3 ./...` passed with 74.8% server
 and 93.2% game coverage. Server build and vet passed too.
 
-Next, integrate the reviewed DEV-002 scene. Verify two visible characters,
-click controls, progression and reconnect before publishing a gameplay image.
+## DEV-002 and DEV-003 • graphical baseline
+
+Integrated Claude's `client/` commits 8b58102 and 976ca34 after review.
+The headless suite passed. With GODOT_BIN, BELLWATER_CLIENT_TEST and
+BELLWATER_CAPTURE set as in the [README](README.md), the full
+`go test ./server -run TestClientLoop -count=1 -v` passed. The harness in
+`server/client_test.go` and `tools/tests/` imported a clean project, checked
+two live network clients and drove the scene with Godot mouse events.
+The first test attempt targeted an offscreen rock. Zooming out through
+normal input made the route visible. Inspected the [actual frame](docs/screenshots/bellwater-baseline.png)
+with two villagers, both items and both XP gains. The baseline has no
+crafting, quest or encounter controls.
+
+Next, complete the once-only quest transaction tests and integrate journal,
+skills and reviewed visual changes with fresh captures.

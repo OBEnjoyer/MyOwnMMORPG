@@ -5,9 +5,12 @@ defines the evidence needed to advance. The first slice is local only.
 
 | Task | Priority | Depends on | Scope, owner and verification gate | State and evidence |
 | --- | --- | --- | --- | --- |
+| DEV-010 | P0 | 001 | Persistent quest journal, levels and new training. Complete multiple original quests once per character. Test migration, duplicate attempts, rollback, independent slots and restart. | In progress • server and UI contract agreed for implementation |
+| DEV-011 | P0 | 002 baseline | Realistic 3D art. Integrate licensed detailed PBR textures, natural human proportions, layered clothing, expressive full-body animation and moving scenery. Inspect genuine renders at each visible milestone. | In progress • [11 material presets](docs/materials.md) verified. Environment, animation and capture pending |
+| DEV-012 | P1 | 010 | Expand to at least 15 independently levelled skills with repeatable practice, quest XP, useful unlocks and verified persistence. | Not started • [candidate skills](GAME_DESIGN_DOCUMENT.md) |
 | DEV-001 | P0 | Kickoff | Codex • Go world, saves and transport. Two sockets must see each other, walk around obstacles, contest a node and retain progress after restart. | Verified complete • 4629c81 and [review follow-up](CURRENT_STATUS.md) |
-| DEV-002 | P0 | v1 contract | Claude • 3D client, input, camera and HUD. Verify two names, movement, gathering feedback and reconnect with a real server. | In progress • 18 protocol tests passed, scene pending |
-| DEV-003 | P0 | 001, 002 | Codex • integration. Review both sides, run two clients, check saved XP, inspect a gameplay capture and reproduce from the README. | In progress • network layer verified, graphical checks pending |
+| DEV-002 | P0 | v1 contract | Claude • 3D client, input, camera and HUD. Verify two names, movement, gathering feedback and reconnect with a real server. | Verified complete • transitional baseline 976ca34 |
+| DEV-003 | P0 | 001, 002 | Codex • integration. Review both sides, run two clients, check saved XP, inspect a gameplay capture and reproduce from the README. | Verified complete • [captured game](docs/screenshots/bellwater-baseline.png) and TestClientLoop |
 | DEV-004 | P1 | 001 for server, 003 for UI | Production and equipment. Turn wood and ore into a wearable bellmaker's badge. Test insufficient inputs, repeated intent, equip and reload. | In progress • server tests passed, UI pending |
 | DEV-005 | P1 | 004 server, then UI | Village encounter. Telegraph the sprite's pulse, resolve engagement and recovery on the server, and test range, simultaneous claims and reconnect. | In progress • [server rules tested](COMBAT_DESIGN.md), visual feedback pending |
 | DEV-006 | P1 | 004 | Settlement project. Accept contributions toward a ferry bell. Verify two contributors, one permanent unlock, no second debit and continued basic access. | Not started |
