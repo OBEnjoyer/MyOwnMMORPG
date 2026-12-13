@@ -131,7 +131,9 @@ planned sign-in, exploration and progression tests.
 Future account play will offer **Bellwater 1** with manual sign-in or
 account creation on every launch. A returning account will resume its
 server save. New accounts will start fresh. The current local test mode
-has no passwords. It cannot host friends on other computers.
+has no passwords. It cannot host friends on other computers. The
+[account pilot](docs/account-pilot.md) exercises registration and returning
+characters over encrypted loopback connections in automated tests only.
 
 Black Desert Online is a reference for natural 3D detail and animation
 quality. Old School RuneScape is a reference for progression and practical

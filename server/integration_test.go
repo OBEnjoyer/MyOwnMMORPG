@@ -80,6 +80,10 @@ func village(t *testing.T, path string) (string, func()) {
 	}
 	h := newHub(w)
 	ts := httptest.NewServer(h)
+	return "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws", runVillage(t, s, h, ts)
+}
+
+func runVillage(t *testing.T, s *store, h *hub, ts *httptest.Server) func() {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
@@ -117,7 +121,7 @@ func village(t *testing.T, path string) (string, func()) {
 		}
 	}
 	t.Cleanup(closeVillage)
-	return "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws", closeVillage
+	return closeVillage
 }
 
 func TestTwoClientsReconnectAndRestart(t *testing.T) {

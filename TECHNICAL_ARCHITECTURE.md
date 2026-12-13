@@ -186,17 +186,15 @@ village. Before multiple hosts or
 market operations, move ownership transfers to transactions with constraints,
 idempotency keys and tested restore procedures.
 
-## Future boundaries
+## Account boundary
 
-The following additions are proposals for v1. The current server accepts
-only local name-based slots. A read-only `availability` request will return
-`mode`, `auth_available` and a single world `bellwater_1` named Bellwater 1.
-The local mode must reject account commands. In account mode, require
-verified WSS and an explicit `login` or `register` on every launch.
-Bind the session to the server's authenticated character, never to a
-client-supplied slot after login. Store only salted memory-hard verifiers.
-Keep account databases separate from name-only test villages. Never log
-passwords or save them for automatic sign-in.
+The [account protocol and tests](docs/account-pilot.md) cover the
+`availability` probe, one world named Bellwater 1, server-bound identity,
+Argon2id verifiers and atomic registration. The normal server accepts
+local names only and rejects account commands. The account handler runs
+only in isolated WSS tests. No runtime flag enables it.
+
+## Future boundaries
 
 The proposed `state.world` carries day, fractional minute, day duration,
 weather and the next weather boundary. Clients interpolate from the same

@@ -20,6 +20,9 @@ const (
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
 
+// ValidName is shared by the development and account handshakes.
+func ValidName(name string) bool { return validName.MatchString(name) }
+
 type Inventory struct {
 	Wood      int `json:"wood"`
 	Ore       int `json:"ore"`
@@ -188,19 +191,34 @@ var ErrStorage = errors.New("village save failed")
 
 // Join returns a normalized key. The original capitalization is retained.
 func (w *World) Join(name string) (string, error) {
-	if !validName.MatchString(name) {
+	return w.join(name, false, w.commit)
+}
+
+// JoinAccount can only resume a verified character or create a fresh one.
+// A registration callback writes the identity and initial save together.
+func (w *World) JoinAccount(name string, register func(Save) error) (string, error) {
+	return w.join(name, true, register)
+}
+
+func (w *World) join(name string, account bool, create func(Save) error) (string, error) {
+	if !ValidName(name) {
 		return "", errors.New("Use 1-16 letters, numbers or underscores, starting with a letter.")
 	}
 	k := strings.ToLower(name)
 	if _, ok := w.active[k]; ok {
 		return "", errors.New("That character is already in the village.")
 	}
-	if _, ok := w.save.Slots[k]; !ok {
+	_, exists := w.save.Slots[k]
+	registering := create != nil
+	if account && ((registering && exists) || (!registering && !exists)) {
+		return "", errors.New("Account and character do not match.")
+	}
+	if !exists {
 		if len(w.save.Slots) >= MaxSlots {
 			return "", errors.New("All local character slots are taken.")
 		}
 		w.save.Slots[k] = Character{Name: name, Tile: w.spawn()}
-		if err := w.commit(w.save); err != nil {
+		if err := create(w.save); err != nil {
 			delete(w.save.Slots, k)
 			return "", fmt.Errorf("%w: %w", ErrStorage, err)
 		}

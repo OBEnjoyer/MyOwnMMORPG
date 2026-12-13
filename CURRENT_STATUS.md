@@ -22,6 +22,10 @@ shared weather, scenery collision, chat, friends,
 traders and random events remain planned. Keep test saves isolated.
 The current build has no credential entry or public listener.
 
+DEV-007 adds an [isolated account pilot](docs/account-pilot.md). The
+playtest reports local mode and Bellwater 1. Only the WSS test harness
+allows registration or sign-in. It uses separate saves and generated inputs.
+
 The desktop client has [two connected villagers](docs/screenshots/bellwater-villagers.png),
 click movement, gathering, fishing, foraging, a scrollable inventory and
 skill panel, [quest journal](docs/screenshots/bellwater-journal.png) and
@@ -65,8 +69,8 @@ train Attack, Strength, Defence and Magic on victory.
 
 ## Verification
 
-- Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=1 ./...`
-  passed with 74.5% server and 91.7% game coverage. `go vet ./...` passed.
+- Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
+  passed with 80.2% server and 91.5% game coverage. `go vet ./...` passed.
 - A real [Godot run](client/tests/monster_loop.gd) beat the
   [Glimmer moth](docs/screenshots/bellwater-glimmer.png) and
   [Mireback](docs/screenshots/bellwater-mire.png), checked the panel bounds,
@@ -99,15 +103,17 @@ train Attack, Strength, Defence and Magic on victory.
   three quests, crafted and equipped the badge, cooked stew and used
   [Guard now](docs/screenshots/bellwater-sprite.png). Final totals included
   55 Harmony XP and 40 Crafting XP. The separate rendered run with
-  `BELLWATER_FULL_TRADES=1` earned XP in every skill, made a skiff, chart
+  `BELLWATER_FULL_TRADES=1` earned XP in the original 15 skills, made a skiff, chart
   and restored fitting and [installed all four parts](docs/screenshots/bellwater-ferry.png).
   It checked one debit per part and a disabled button on completion.
+- `go test ./server -run Account -count=10` checked real WSS joins, save
+  isolation, unique salts, rollback, duplicate attempts and restored XP,
+  inventory, position and permanent quest flags.
 - Race detection remains outstanding because the current toolchain has
-  cgo disabled and no C compiler on PATH. The prototype has no account
-  security. Keep it on loopback.
+  cgo disabled and no C compiler on PATH. Keep the prototype on loopback.
 
 ## Next integration
 
-Verify keyboard controls and run speed in the client. Test account
-isolation and encrypted sign-in before considering any remote access.
+Verify keyboard controls and run speed in the client. Test shared time,
+weather, collision and the new local title. Account UI and recovery are pending.
 No public access or deployment.

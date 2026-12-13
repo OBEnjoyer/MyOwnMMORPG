@@ -21,36 +21,47 @@ var invalid = errors.New("Invalid command.")
 
 // Only flat objects are valid. Tokens keep duplicate keys visible and
 // accommodate integral JSON numbers emitted as floats by game clients.
-func decode(data []byte) (game.Command, error) {
-	var cmd game.Command
+func parseFields(data []byte) (map[string]any, error) {
 	if !utf8.Valid(data) {
-		return cmd, invalid
+		return nil, invalid
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	if t, err := d.Token(); err != nil || t != json.Delim('{') {
-		return cmd, invalid
+		return nil, invalid
 	}
 	fields := map[string]any{}
 	for d.More() {
 		k, err := d.Token()
 		if err != nil {
-			return cmd, invalid
+			return nil, invalid
 		}
 		key, ok := k.(string)
 		if _, dup := fields[key]; !ok || dup {
-			return cmd, invalid
+			return nil, invalid
 		}
 		value, err := d.Token()
 		if err != nil {
-			return cmd, invalid
+			return nil, invalid
+		}
+		if _, nested := value.(json.Delim); nested {
+			return nil, invalid
 		}
 		fields[key] = value
 	}
 	if t, err := d.Token(); err != nil || t != json.Delim('}') {
-		return cmd, invalid
+		return nil, invalid
 	}
 	if _, err := d.Token(); err != io.EOF {
-		return cmd, invalid
+		return nil, invalid
+	}
+	return fields, nil
+}
+
+func decode(data []byte) (game.Command, error) {
+	var cmd game.Command
+	fields, err := parseFields(data)
+	if err != nil {
+		return cmd, err
 	}
 	cmd.Type, _ = fields["type"].(string)
 	switch cmd.Type {
