@@ -24,8 +24,10 @@ const INK_DIM := Color("cbb994")
 const GOLD := Color("e2b664")
 const PANEL := Color(0.13, 0.1, 0.075, 0.86)
 const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore", "fish": "Silverfin trout", "herbs": "Meadow herbs", "inlay": "Brass inlay", "badge": "Bellmaker badge", "willow": "Willow logs", "tin": "Tin ore", "perch": "River perch", "sage": "Wild sage", "dust": "Glimmer dust", "marks": "Marks", "reed_staff": "Reedglass staff",
+	"rowan": "Rowan logs", "sunstone": "Sunstone", "heather": "Ridge heather", "dace": "Pool dace",
 	"tidebrand": "Tidebrand", "reed_coat": "Reed coat", "toll_amulet": "Toll amulet", "fen_boots": "Fen boots", "kiln_gloves": "Kiln gloves", "wake_cape": "Wake cape"}
 const ITEM_GLYPHS := {"wood": "wood", "ore": "ore", "fish": "fish", "herbs": "herb", "inlay": "bell", "badge": "bell", "willow": "wood", "tin": "ore", "perch": "fish", "sage": "herb", "dust": "dust", "marks": "coin", "reed_staff": "magic",
+	"rowan": "wood", "sunstone": "ore", "heather": "herb", "dace": "fish",
 	"tidebrand": "blade", "reed_coat": "coat", "toll_amulet": "amulet", "fen_boots": "boots", "kiln_gloves": "gloves", "wake_cape": "cape"}
 ## Placeholder icon for an empty slot or an unknown piece, by server slot.
 const SLOT_GLYPHS := {"hand": "blade", "body": "coat", "amulet": "amulet", "boots": "boots", "gloves": "gloves", "cape": "cape", "trinket": "bell", "head": "bell", "shield": "defence"}
@@ -37,7 +39,8 @@ const PACK_COLUMNS := 4
 const PACK_ROWS := 3
 const GEAR_SLOTS := ["head", "cape", "amulet", "weapon", "body", "shield", "gloves", "boots", "trinket"]
 ## Higher tiers reuse a base icon with a distinct tint until HD icons land.
-const TIER_TINTS := {"willow": Color(0.86, 1.0, 0.78), "tin": Color(0.82, 0.9, 1.05), "perch": Color(1.05, 0.95, 0.8), "sage": Color(0.85, 0.95, 1.0)}
+const TIER_TINTS := {"willow": Color(0.86, 1.0, 0.78), "tin": Color(0.82, 0.9, 1.05), "perch": Color(1.05, 0.95, 0.8), "sage": Color(0.85, 0.95, 1.0),
+	"rowan": Color(1.08, 0.82, 0.76), "sunstone": Color(1.12, 0.96, 0.62), "heather": Color(1.02, 0.8, 1.08), "dace": Color(0.8, 0.95, 1.1)}
 const BASE_ITEMS := ["wood", "ore"]
 ## Items the player can wear, by HUD gear slot. Clicking one asks to equip it.
 const EQUIPPABLE := {"reed_staff": "weapon", "badge": "trinket", "tidebrand": "weapon", "reed_coat": "body",
@@ -415,6 +418,10 @@ func _build_minimap() -> void:
 	place.name = "WorldName"
 	place.position = Vector2(2, 0)
 	holder.add_child(place)
+	var region := _label("", 12, INK_DIM, true)
+	region.name = "RegionName"
+	region.position = Vector2(2, 17)
+	holder.add_child(region)
 	# server clock and weather, top right of the map
 	var sky := VBoxContainer.new()
 	sky.name = "SkyInfo"
@@ -482,6 +489,19 @@ func set_world(world: Dictionary) -> void:
 	sky.tooltip_text = "%s, %s" % [names.get(w, w.capitalize()), _clock_label.text]
 	var place: Label = sky.get_parent().get_node("WorldName")
 	place.text = str(world.get("name", "Bellwater"))
+
+
+## DEV-023: the named area the player stands in, under the world name.
+const REGION_NAMES := {"bellwater": "Village", "bracken": "Bracken Rise", "starwell": "The Starwell"}
+
+
+func set_region(region: String) -> void:
+	var label: Label = minimap.get_parent().get_node("RegionName")
+	label.text = REGION_NAMES.get(region, "")
+
+
+func region_name() -> String:
+	return (minimap.get_parent().get_node("RegionName") as Label).text
 
 
 func world_clock() -> String:

@@ -574,6 +574,8 @@ func test_activities_clear_the_identity_card_in_the_scene() -> void:
 		var main: Node3D = load("res://scenes/main.tscn").instantiate()
 		main.config = ClientConfig.from_args(PackedStringArray(["--name=Fern", "--url=ws://127.0.0.1:%d/ws" % server.port]))
 		t.root.add_child(main)
+		var hellos: int = server.received.size()
+		await _pump(server, 400, func() -> bool: return server.received.size() > hellos)
 		server.send_all(MockServer.state(3, "Fern", 10, 8))
 		await _pump(server, 300, func() -> bool: return main.state.has_state)
 		main.workshop.show()
@@ -606,6 +608,47 @@ func test_activities_clear_the_identity_card_in_the_scene() -> void:
 		await t.process_frame
 	server.stop()
 	t.root.size = Vector2i(1600, 900)
+
+
+func test_bracken_rise_in_the_scene() -> void:
+	var server = MockServer.new()
+	t.eq(server.start(), OK, "fixture listens")
+	t.root.size = Vector2i(1600, 900)
+	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	main.config = ClientConfig.from_args(PackedStringArray(["--name=Fern", "--url=ws://127.0.0.1:%d/ws" % server.port]))
+	t.root.add_child(main)
+	t.check(await _pump(server, 400, func() -> bool: return server.received.size() >= 1), "hello sent")
+	var s := MockServer.state(3, "Fern", 26, 8)
+	s.map = {"width": 33, "height": 17, "region": "bracken", "gate": {"x": 29, "y": 6, "id": "starwell", "quest": "lantern", "open": false}}
+	var blocked: Array = []
+	for p: Vector2i in Grid.permanent_solids():
+		blocked.append({"x": p.x, "y": p.y})
+	s.blocked = blocked + [{"x": 29, "y": 6}]
+	s.nodes = [{"id": "t5", "kind": "tree", "x": 24, "y": 4, "ready": true}, {"id": "r5", "kind": "rock", "x": 30, "y": 2, "ready": true}]
+	s.activities = [{"id": "herbs3", "name": "Ridge heather", "skill": "foraging", "x": 23, "y": 12, "ready": true},
+		{"id": "pool3", "name": "Dace pool", "skill": "fishing", "x": 30, "y": 13, "ready": true}]
+	server.send_all(s)
+	await _pump(server, 300, func() -> bool: return main.state.has_state)
+	await _pump(server, 3)
+	t.eq(main.hud.region_name(), "Bracken Rise", "HUD shows the region")
+	t.check(not main.world._gate_open and main.state.blocked_tiles().has(Grid.GATE), "locked gate drawn closed and blocks the preview")
+	t.eq(main.node_views["t5"].position, Grid.tile_to_world(Vector2i(24, 4)), "rowan tree stands on its tile")
+	t.check(main.activity_views["pool3"].has_own_pond() and main.activity_views["pool3"].get_node_or_null("PondWater") != null, "the dace pool has its own pond")
+	t.check(not main.activity_views["herbs3"].has_own_pond(), "heather is a meadow patch")
+	t.eq(main.state.scenery.size(), 30, "29 permanent solids plus the locked gate")
+	s.tick = 4
+	s.map = {"width": 33, "height": 17, "region": "starwell", "gate": {"x": 29, "y": 6, "id": "starwell", "quest": "lantern", "open": true}}
+	s.blocked = blocked
+	s.players[0].x = 29
+	s.players[0].y = 4
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 4)
+	await _pump(server, 3)
+	t.check(main.world._gate_open and not main.state.blocked_tiles().has(Grid.GATE), "opened for this character")
+	t.eq(main.hud.region_name(), "The Starwell", "region follows the server")
+	main.free()
+	await t.process_frame
+	server.stop()
 
 
 func test_trader_fits_many_offers() -> void:

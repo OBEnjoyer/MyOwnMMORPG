@@ -65,6 +65,68 @@ func test_scenery_keeps_roads_and_tiles_clear() -> void:
 	world.free()
 
 
+func test_bracken_rise_and_the_starwell_gate() -> void:
+	t.eq([Grid.WIDTH, Grid.HEIGHT], [33, 17], "the village grid reaches x = 32")
+	var solids := Grid.permanent_solids()
+	var ridge: Array[Vector2i] = []
+	for y in 7:
+		ridge.append(Vector2i(27, y))
+	for x: int in [28, 30, 31, 32]:
+		ridge.append(Vector2i(x, 6))
+	var houses := solids.filter(func(p: Vector2i) -> bool: return Grid.is_house(p))
+	t.eq(solids.size(), 29, "29 permanent solid tiles")
+	t.eq(houses.size(), 18, "18 of them are the two cottages")
+	for p: Vector2i in ridge:
+		t.check(solids.has(p) and Grid.is_ridge(p), "ridge stone at %s" % p)
+	t.check(not Grid.is_ridge(Grid.GATE) and not solids.has(Grid.GATE) and Grid.is_walkable(Grid.GATE), "the gate is not a permanent solid")
+	for x in Grid.WIDTH:
+		t.check(Grid.is_walkable(Vector2i(x, 8)), "east road tile (%d, 8) open" % x)
+	for y in range(6, 9):
+		t.check(Grid.is_walkable(Vector2i(29, y)), "north spur (29, %d) open" % y)
+	t.eq([Grid.region_of(Vector2i(10, 8)), Grid.region_of(Vector2i(21, 8)), Grid.region_of(Vector2i(30, 3))], ["bellwater", "bracken", "starwell"], "regions")
+	t.check(not Grid.find_path(Vector2i(10, 8), Vector2i(30, 3)).is_empty(), "the Starwell is reachable through an open gate")
+	t.check(Grid.find_path(Vector2i(10, 8), Vector2i(30, 3), {Grid.GATE: "gate"}).is_empty(), "and sealed while the gate is locked")
+	var world := _world()
+	# Flat walkable ground everywhere on the grid, the new east included.
+	var bumps := 0
+	for y in Grid.HEIGHT:
+		for x in Grid.WIDTH:
+			var tile := Vector2i(x, y)
+			if not Grid.is_walkable(tile) or tile == Grid.BRIDGE or tile == Grid.EAST_POND:
+				continue
+			for o: Vector2 in [Vector2.ZERO, Vector2(0.45, 0.45), Vector2(-0.45, 0.45), Vector2(0.45, -0.45), Vector2(-0.45, -0.45)]:
+				if absf(x + o.x - Grid.RIVER_X) > 0.8 and absf(world.height_at(x + o.x, y + o.y)) > 0.001:   # river banks slope by design
+					bumps += 1
+	t.eq(bumps, 0, "every walkable tile is flat ground (river banks aside)")
+	t.check(world.height_at(27, 3) > 0.5 and world.height_at(Grid.EAST_POND.x, Grid.EAST_POND.y) < -0.2, "rock rises under the ridge; the dace pool dips")
+	# The road, the spur and the gate stay clear of every prop and building.
+	for ob: Vector3 in world.obstacles:
+		var near := Vector2(clampf(ob.x, Grid.GATE.x - 0.5, Grid.GATE.x + 0.5), clampf(ob.y, Grid.GATE.y - 0.5, Grid.GATE.y + 0.5))
+		t.check(near.distance_to(Vector2(ob.x, ob.y)) >= ob.z, "prop at (%.2f, %.2f) clear of the gate" % [ob.x, ob.y])
+	for f: Rect2 in world.footprints:
+		t.check(f.position.x > Grid.WIDTH - 0.5 or f.end.x < 20.5 or f.end.y < -0.5 or f.position.y > 16.5, "no building inside Bracken Rise (%s)" % f)
+	t.check(world.lane_weight(32, 8) > 0.5 and world.lane_weight(40, 8) > 0.5, "the cobbled road runs east past the fence")
+	t.check(world.lane_weight(29, 7) > 0.5 and world.lane_weight(29, 4) > 0.5, "the spur climbs to and through the gate")
+	# Lanterns light the gate at dusk; the leaves swing with the server state.
+	t.eq(world.gate_lanterns.size(), 2, "two gate lanterns")
+	for l: Vector3 in world.gate_lanterns:
+		t.check(world.lamps.has(l), "gate lantern lit with the street lamps")
+	t.eq(world.atmosphere.lamp_lights.size(), world.lamps.size(), "every lamp has a night light")
+	t.eq(world.gate_swing(), 0.0, "gate starts closed")
+	world.set_gate_open(true)
+	for i in 30:
+		world._process(0.1)
+	t.check(is_equal_approx(world.gate_swing(), 1.0) and absf(absf(world.gate_leaves[0].rotation.y) - PI * 0.5) < 0.01, "an open gate swings both leaves back")
+	var tip := world.gate_leaves[0].to_global(Vector3(0.54, 0, 0))
+	t.check(tip.z < Grid.GATE.y, "leaves open into the Starwell, off the road side")
+	world.set_gate_open(false)
+	for i in 30:
+		world._process(0.1)
+	t.eq(world.gate_swing(), 0.0, "and closes again")
+	t.check(WorldBuilder.map_bounds.end.x >= Grid.WIDTH + 8, "the minimap terrain covers Bracken Rise")
+	world.free()
+
+
 func _check_horizon(world: WorldBuilder) -> void:
 	var h := world.horizon
 	t.check(h != null and h.get_node_or_null("FarLand") != null, "far land built")
