@@ -29,6 +29,15 @@ var terrain_ray: Callable
 ## before rock or ground is in the way (WorldBuilder.camera_reach).
 var obstruction: Callable
 const NEAREST := 0.8   # the closest a pulled-in camera comes to the focus
+## Backed against a wall so close that even NEAREST would be inside the
+## rock, the arm swings up over the focus in SWING_STEP steps (up to
+## SWING_MAX) until it clears, and eases back down once it can.
+const SWING_STEP := 4.0
+const SWING_MAX := 84.0
+const ARM_GAP := 0.25   # first guess at the gap before whatever stopped the arm
+var _swing := 0.0   # radians of extra pitch from the swing
+var _swing_arm := INF   # the clear arm _swing_needed found at its pitch
+var _swing_needed_last := 0.0
 var _arm := INF   # the pulled-in camera distance, eased back out when clear
 
 var _yaw_goal := DEFAULT_YAW
@@ -154,12 +163,18 @@ func _apply(t: float) -> void:
 	distance = lerpf(distance, _dist_goal, t)
 	var y := deg_to_rad(yaw)
 	var p := deg_to_rad(maxf(pitch, MIN_PITCH))
-	var offset := Vector3(sin(y) * cos(p), sin(p), cos(y) * cos(p)) * distance
+	var offset := _orbit(y, p) * distance
 	global_position = focus
+	if obstruction.is_valid():
+		var need := _swing_needed(y, p)
+		_swing = need if need > _swing else lerpf(_swing, need, t)   # up at once, down gently
+		offset = _orbit(y, p + _swing) * distance
 	var eye := focus + offset
 	if obstruction.is_valid():   # a spring arm: come in front of a cave wall or hillside
-		var reach: float = obstruction.call(focus, eye)
-		var goal := clampf(reach - 0.25, NEAREST, distance)
+		# the longest arm whose every sample, the eye included, clears rock and
+		# ground by camera_reach's margin; shorter than NEAREST only when the
+		# swing topped out
+		var goal: float = _swing_arm if is_equal_approx(_swing, _swing_needed_last) else clear_arm(offset.normalized(), distance)
 		if goal < _arm or _arm >= was - 0.01:
 			_arm = goal   # in at once, and follow the zoom while unobstructed
 		else:
@@ -188,3 +203,35 @@ func ground_point(screen_pos: Vector2) -> Variant:
 	if t < 0.0:
 		return null
 	return origin + dir * t
+
+
+## The unit arm from the focus toward the eye for a yaw and pitch (radians).
+static func _orbit(y: float, p: float) -> Vector3:
+	return Vector3(sin(y) * cos(p), sin(p), cos(y) * cos(p))
+
+
+## Extra pitch (radians) the arm needs before NEAREST plus its gap is clear
+## of rock and ground; 0 when the plain orbit already is.
+func _swing_needed(y: float, p: float) -> float:
+	var lifted := p
+	var top := maxf(p, deg_to_rad(SWING_MAX))
+	_swing_arm = clear_arm(_orbit(y, lifted), distance)
+	while _swing_arm < minf(NEAREST, distance) and lifted < top:
+		lifted = minf(lifted + deg_to_rad(SWING_STEP), top)
+		_swing_arm = clear_arm(_orbit(y, lifted), distance)
+	_swing_needed_last = lifted - p
+	return _swing_needed_last
+
+
+## How far along dir (a unit vector) the eye may sit, up to dist, with the
+## whole arm and the eye itself clear: camera_reach samples a segment's end,
+## so a guess just short of where the arm was stopped is stepped in until a
+## check of the shortened arm finds nothing. Down to 0.3 m.
+func clear_arm(dir: Vector3, dist: float) -> float:
+	var reach: float = obstruction.call(focus, focus + dir * dist)
+	if reach == INF:
+		return dist
+	var arm := clampf(reach - ARM_GAP, 0.3, dist)
+	while arm > 0.3 and obstruction.call(focus, focus + dir * arm) != INF:
+		arm = maxf(arm - 0.1, 0.3)
+	return arm
