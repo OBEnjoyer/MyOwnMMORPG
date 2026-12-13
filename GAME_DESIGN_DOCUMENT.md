@@ -93,6 +93,13 @@ The cottage west of Nella keeps a personal strongbox. A villager can
 leave ferry marks, supplies and spare gear there between trips. The
 strongbox never draws from a worn slot. A banked item still belongs
 to the same character and counts toward one-copy limits.
+
+Two neighbouring villagers can agree on a direct exchange. Each
+offers one stack from a satchel. Both can inspect the exact items
+and quantities and back out before settlement. Every revision
+requires both villagers to confirm again. Equipment stays personal.
+An exchange gives neither quest credit nor practice XP.
+
 Give other towns distinct wares and magic staves.
 
 Connect biomes and cities with roads, NPC shops and places to change

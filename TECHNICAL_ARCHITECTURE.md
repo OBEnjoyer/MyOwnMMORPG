@@ -344,6 +344,38 @@ returns `storage`. All three leave the balances unchanged.
 Banked goods cannot fund a purchase, recipe or delivery. Transfers
 earn no XP or quest progress.
 
+## Player exchanges
+
+Only the two participants see `state.exchange`. The object carries
+`partner`, `phase`, `token`, `revision`, `expires_tick`, `mine` and
+`theirs`. Each offer carries an item `id`, a `count` and a `confirmed`
+flag. An empty offer starts with an empty ID and zero count. The
+[server](server/game/exchange.go) derives the acting character from
+the connection. Each invitation gets a fresh opaque token.
+
+| Command | Required fields beyond `type` | Rule |
+| --- | --- | --- |
+| `exchange_invite` | `name` | Two idle characters one cardinal step apart. One invitation per sender every 40 ticks |
+| `exchange_join` | `token` | Recipient accepts the invitation, without authorizing a transfer |
+| `exchange_offer` | `token`, `revision`, `id`, `count` | One stack per participant from the satchel. Changing a stack increments the revision and clears both checks |
+| `exchange_confirm` | `token`, `revision` | Both offers must be present. Both characters must confirm this revision |
+| `exchange_cancel` | `token` | Either character can withdraw |
+
+An invitation appears as `outgoing` or `incoming` for up to 80 ticks.
+Accepting switches both to `editing` for up to 240 ticks. Marks, materials
+and supplies are eligible. The two items must differ. Badges, wearable
+gear and strongbox contents stay with the owner. A movement order,
+gameplay action, stop, disconnect or timeout cancels the exchange.
+Chat, friends and run preferences can still change.
+
+The second confirmation triggers a final range, stock and capacity
+check. The server writes both inventories in one transaction. Pending
+offers never remove items. When `exchange` disappears, a matching
+`state.exchange_receipt` means the transfer succeeded. The receipt
+holds only the most recent successful token for that connection.
+Inventory balances persist across login. Offers, confirmations and
+receipts do not. There is no XP or story credit for receiving an item.
+
 ## Equipment patterns
 
 `state.gear_recipes` is a separate list from the nine ordinary workshop

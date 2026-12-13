@@ -65,21 +65,34 @@ func decode(data []byte) (game.Command, error) {
 	}
 	cmd.Type, _ = fields["type"].(string)
 	switch cmd.Type {
-	case "deposit", "withdraw", "deposit_all":
+	case "exchange_join", "exchange_cancel":
+		cmd.Token, _ = fields["token"].(string)
+		if len(fields) != 2 || len(cmd.Token) == 0 || len(cmd.Token) > 64 {
+			return cmd, invalid
+		}
+	case "deposit", "withdraw", "deposit_all", "exchange_offer", "exchange_confirm":
+		size := 4
+		if cmd.Type == "exchange_offer" || cmd.Type == "exchange_confirm" {
+			cmd.Token, _ = fields["token"].(string)
+			if len(cmd.Token) == 0 || len(cmd.Token) > 64 {
+				return cmd, invalid
+			}
+			size++
+		}
 		rev, ok := fields["revision"].(float64)
 		if !ok || rev < 0 || rev > game.MaxBankRevision || math.Trunc(rev) != rev {
 			return cmd, invalid
 		}
 		cmd.Revision = int(rev)
-		if cmd.Type == "deposit_all" {
-			if len(fields) != 2 {
+		if cmd.Type == "deposit_all" || cmd.Type == "exchange_confirm" {
+			if len(fields) != size-2 {
 				return cmd, invalid
 			}
 			break
 		}
 		n, ok := fields["count"].(float64)
 		cmd.ID, _ = fields["id"].(string)
-		if len(fields) != 4 || !ok || n < 1 || n > game.MaxStack || n != math.Trunc(n) || !game.ValidName(cmd.ID) {
+		if len(fields) != size || !ok || n < 1 || n > game.MaxStack || n != math.Trunc(n) || !game.ValidName(cmd.ID) {
 			return cmd, invalid
 		}
 		cmd.Count = int(n)
@@ -89,7 +102,7 @@ func decode(data []byte) (game.Command, error) {
 		if len(fields) != 3 || cmd.Channel == "" || cmd.Text == "" {
 			return cmd, invalid
 		}
-	case "friend_add", "friend_remove":
+	case "friend_add", "friend_remove", "exchange_invite":
 		cmd.ID, _ = fields["name"].(string)
 		if len(fields) != 2 || !game.ValidName(cmd.ID) {
 			return cmd, invalid

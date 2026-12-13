@@ -250,9 +250,8 @@ award 45 XP in their own skill. Equip them from the Satchel.
 ![Fern wearing a sunstone circlet and a rowan guard beside Milo](docs/screenshots/bellwater-ridge-gear.png)
 
 *Watch the [timing bar during a monster fight](docs/screenshots/bellwater-charged.png).
-A successful Ward
-charges your next Spark for two extra damage. The guard reduces
-the first pulse you miss by up to two damage. Both effects reset
+A successful Ward charges your next Spark for two extra damage.
+The guard reduces the first pulse you miss by up to two damage. Both effects reset
 when the fight ends. Gathering speed still comes from skill alone.*
 
 ### Workshop and shared goals
@@ -277,6 +276,11 @@ each. Follow the [workshop route](SKILL_PROGRESSION.md) to make the fitting.
 shortens the wait for depleted resources to return for everyone.*
 
 ### A shared village
+
+The [server exchange tests](server/exchange_test.go) now pair two
+neighbours, change an offer, collect fresh confirmations and verify
+both inventories after restart. The current Godot client has no
+player exchange controls yet. Use Nella for in-game trading.
 
 ![Fern and Milo talking beside the path with the clock and map visible](docs/screenshots/bellwater-chat.png)
 

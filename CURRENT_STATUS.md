@@ -141,12 +141,17 @@ Local names still offer no protection against someone else on the
 same computer using the same name. The chest is easiest to see from
 the north. Satchel and Strongbox scroll independently. The shop and
 workbench count stored equipment toward each character’s one-copy
-limit. Direct player exchanges are in separate server tests.
+limit.
+
+DEV-008 also adds [player exchanges](TECHNICAL_ARCHITECTURE.md#player-exchanges)
+to the server. Two neighbours can exchange materials, supplies and
+marks. Both must confirm the latest offers. Independent review,
+client controls and a two-player Godot playthrough are pending.
 
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 83.4% server and 93.4% game coverage. `go vet ./...` and
+  passed with 83.7% server and 93.7% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
@@ -302,6 +307,13 @@ limit. Direct player exchanges are in separate server tests.
   Reedglass staff cannot be bought a second time. After a live
   reconnect, the player put the badge away. The workshop showed
   [its location](docs/screenshots/bellwater-stored.png) and disabled crafting.
+- [Exchange simulations](server/game/exchange_test.go) checked 500 rounds,
+  including 100 cancellations, against expected per-character totals.
+  Other cases covered changing an offer, withdrawing consent, an expired
+  invitation, movement, disconnects, full stacks and failed storage.
+  [Two sockets](server/exchange_test.go) completed an exchange in both
+  local and test account modes. The goods survived restart. An earlier
+  confirmation could not authorize a later transaction.
 - The original seven live checks in `TestClientLoop` passed together at 1600×900,
   including the extended workshop route through all four deliveries.
 - One earlier rendered gathering run failed the combined willow animation and
@@ -313,6 +325,6 @@ limit. Direct player exchanges are in separate server tests.
 ## Next integration
 
 Verify harvestable tree clearance around the cottage and square. Test
-two-character exchanges with explicit agreement and cancellation.
+two-character exchanges in Godot with explicit agreement and cancellation.
 Account recovery and further equipment animations are pending.
 No public access or deployment.

@@ -87,9 +87,10 @@ func TestBankFromV16(t *testing.T) {
 	t.Run("account", func(t *testing.T) { bankRestart(t, true) })
 }
 
-func bankRestart(t *testing.T, account bool) {
+// Use the same two villagers on both sides of a restart. The account
+// variant registers fresh identities, then logs in over test WSS each time.
+func economyVillage(t *testing.T, path string, account bool) func() (func(string) (client, response), func()) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "village.db")
 	secret := map[string]string{"Fern": rand.Text(), "Pip": rand.Text()}
 	if account {
 		connect, stop := secureVillage(t, path)
@@ -102,6 +103,27 @@ func bankRestart(t *testing.T, account bool) {
 		}
 		stop()
 	}
+	return func() (func(string) (client, response), func()) {
+		if account {
+			connect, stop := secureVillage(t, path)
+			return func(name string) (client, response) {
+				c := connect()
+				r := c.authenticate("login", name, secret[name])
+				if r.You != name {
+					t.Fatal("unexpected identity")
+				}
+				return c, r
+			}, stop
+		}
+		url, stop := village(t, path)
+		return func(name string) (client, response) { c := dial(t, url); return c, c.hello(name) }, stop
+	}
+}
+
+func bankRestart(t *testing.T, account bool) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "village.db")
+	launch := economyVillage(t, path, account)
 	db, _, err := openStore(path, account)
 	if err != nil {
 		t.Fatal(err)
@@ -116,17 +138,6 @@ func bankRestart(t *testing.T, account bool) {
 	db.Close()
 	if err != nil {
 		t.Fatal(err)
-	}
-	launch := func() (func(string) (client, response), func()) {
-		if account {
-			connect, stop := secureVillage(t, path)
-			return func(name string) (client, response) {
-				c := connect()
-				return c, c.authenticate("login", name, secret[name])
-			}, stop
-		}
-		url, stop := village(t, path)
-		return func(name string) (client, response) { c := dial(t, url); return c, c.hello(name) }, stop
 	}
 	join, stop := launch()
 	fern, first := join("Fern")
