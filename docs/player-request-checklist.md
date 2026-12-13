@@ -1,0 +1,35 @@
+# Bellwater player checklist
+
+This is a playtest guide for **7b9a09e9**, the Windows build with 19 skills, nine permanent stories and four field-guide creatures. Earlier Windows ZIPs contain earlier versions of the client and server. Check the revision in the extracted **Read me.txt**. The [current status](../CURRENT_STATUS.md) and [roadmap](../DEVELOPMENT_ROADMAP.md) track later changes.
+
+**Local** means the feature works on one PC with the village server. **Partial** means the last column identifies work still needed. **Test only** means the feature runs in an isolated harness. These labels describe specific checks and do not certify visual quality or readiness for an online release.
+
+## Starting and playing together
+
+| Goal | Build state and what to try | Remaining work |
+| --- | --- | --- |
+| A simple one-world opening | **Local.** Start [Bellwater 1](screenshots/bellwater-title.png). Toggle the original instrumental theme, choose a development name, then press H to replay the [guide](screenshots/bellwater-guide.png). | Keep the intro skippable and test whether a new player can find skilling, combat, quests and sales unaided. |
+| Create an account and sign in each launch | **Test only.** The [account screen](screenshots/bellwater-login.png) and [encrypted account tests](account-pilot.md) are separate from the password-free Windows build. Local names select slots. Anyone using the same local name can open that slot. | Finish the player-facing account and recovery flow. Check fresh characters, a new login after exit, isolation and restoration from a second PC. Never ask for passwords on the development connection. |
+| Friends on separate PCs, persistent progress | **Partial.** [Two packaged clients](../server/package_windows_test.go) join one server on the same PC. Its database keeps individual progress, reconnects, unlocks and one-time rewards. | Verify a clean install and authenticated private play across two PCs, including interruptions, backup recovery and a server restart. Downloading the local package on a second PC creates a separate village. |
+| Local and world conversation, green friends | **Partial.** Enter opens [chat](screenshots/bellwater-chat.png). Collapse and reopen the panel. Add or remove a [friend](screenshots/bellwater-friends.png) and check green names and map markers. Local speech appears over the speaker. | Show the same animated text above a visible World speaker. Check rapid messages, a speaker leaving, and continued delivery in the chat panel. |
+
+## Exploring and progressing
+
+| Goal | Build state and what to try | Remaining work |
+| --- | --- | --- |
+| Classless human characters and useful skills | **Local.** The same character can train [all 19 skills](../SKILL_PROGRESSION.md). Press J to follow a story, earn skill XP and reconnect. Completion belongs to each character. | For every new story verify separate characters, an interrupted save, duplicate input and a restart. |
+| Delayed gathering and better resources | **Local.** [Chop](screenshots/bellwater-chopping.png), mine, [fish](screenshots/bellwater-fishing.png) or forage. Esc interrupts. Only the corresponding skill shortens the action. At level 4 visit [Lowmere](../README.md#the-cold-light-below) for higher yields of XP. | Expand resource tiers and use the timing tests when adding gear. Check tool contact, cast, wait and recovery at normal and faster speeds. |
+| Combat that rewards active play | **Partial.** Press M to compare foes, then choose Quick, Power, Ward or Spark. [Skill, timing and equipment](../COMBAT_DESIGN.md) affect outcomes. Each win awards common loot. Additional rare odds range from 1 in 100,000 for a Glimmer moth to 1 in 625 for a Cairnweaver. | Add distinct opponents and moves, pair equipment with matching animations and verify readability with two characters. |
+| Rare materials, crafted gear and clothing | **Partial.** Press G for [gear patterns](screenshots/bellwater-patterns.png). Try a coat, amulet, gloves, boots, shield or cape. Visit the [clothier](screenshots/bellwater-clothier.png) and [staff counter](screenshots/bellwater-rain-shop.png). Some common monster drops already enter recipes. | Add useful upgrades made from rare drops, including moon glass, heartwood, night pearl or star opal. Verify bonus effects, equip, trade, rollback and reconnect. Expand garment cuts and unique weapon handling. |
+| Biomes, secrets, towns and quest-gated dungeons | **Partial.** Follow the [east road](../README.md#take-the-east-road) to Starwell, earn passage into [Lowmere](../README.md#the-pass-to-lowmere), then unlock [Bellglass Hollow](screenshots/bellwater-hollow.png). | Larkcross, its tower story and a second merchant are outside this build. Verify both sides of every gate with separate players. Expand cities, biomes, NPCs and dungeon encounters. |
+| Trading and optional events | **Local.** Sell drops to [Nella](screenshots/bellwater-trader.png), exchange with another player or use a private strongbox. After gathering, accept or dismiss an [event](screenshots/bellwater-event.png). | Keep rewards single-use and check stock, persistence and approach paths for each new merchant. |
+
+## Presentation and controls
+
+| Goal | Build state and what to try | Remaining work |
+| --- | --- | --- |
+| Detailed, naturally moving people and scenery | **Partial.** Inspect the [villagers](screenshots/bellwater-villagers.png), [licensed materials](materials.md), layered clothing, [idle motions](screenshots/bellwater-idle-stretch.png) and [carried gear](screenshots/bellwater-idle-carry.png). | Review close-ups of faces, hair and hands. Improve gait, grip, transitions, individual skill motions and natural follow-through. Capture movement sequences as well as stills. |
+| Compact HD interface and navigation | **Partial.** Click terrain or the round map, use WASD or arrows, toggle run beside the map. Check skills, satchel, gear and chat while fighting. | Keep the center clear at small and wide resolutions, test text scaling and ensure chat input suppresses gameplay hotkeys. |
+| Physical scale and clearance | **Partial.** Walk the roads, run across both bridges and orbit near [the square](screenshots/bellwater-orbit-square.png). The server checks solid cells. Camera obstructions can fade. | Inspect door scale, porches, barrels, boxes, roads, bridge approaches and visible intersections after each expansion. A passing tile test alone cannot rule out model clipping. |
+| A living shared sky | **Local.** Compare the server clock, weather, sunrise and sunset on two clients. Zoom close and hold F to see the [stars and galactic band](screenshots/bellwater-sky.png). Home resets the camera. | Birds, breaching fish and a passing boat are occasional local details. Check late joiners, weather transitions and night visibility in each new area. |
+| Performance at different quality settings | **Partial.** Use Graphics to cycle through four presets. Compare [measured frame times](performance.md) for the village, shore and cave. | Measure the growing town, combat and crowds across more hardware before setting release targets. |
