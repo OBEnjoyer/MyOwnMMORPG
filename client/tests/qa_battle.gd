@@ -54,6 +54,10 @@ func _click_moth(shift := false, ctrl := false) -> void:
 	var at: Vector2 = main.rig.camera.unproject_position(main.monster_views.glimmer.aim_point())
 	_check(root.get_visible_rect().has_point(at), "moth %s outside %s" % [at, root.get_visible_rect()])
 	_check(main._pick_monster(at) == "glimmer", "moth is occluded")
+	_pointer(at, shift, ctrl)
+
+
+func _pointer(at: Vector2, shift := false, ctrl := false) -> void:
 	var motion := InputEventMouseMotion.new()
 	motion.position = at
 	root.push_input(motion, true)
@@ -294,6 +298,7 @@ func _impacts(s: Dictionary) -> void:
 
 
 func _journal(s: Dictionary) -> void:
+	s.monsters[0].pulse_in = 2
 	s.tick += 3
 	if not await _send(s):
 		return
@@ -303,10 +308,46 @@ func _journal(s: Dictionary) -> void:
 	var start := peer.received.size()
 	_key(KEY_1)
 	await _pump(10)
-	if main.hud.has_method("blocks_gameplay_input"):
-		_check(peer.received.size() == start, "Quick passed through modal journal")
+	if not main.hud.has_method("blocks_gameplay_input"):
+		_key(KEY_J)
+		await _pump(4)
+		return
+	_check(peer.received.size() == start, "Quick passed through modal journal")
+	_check(not main.combat.buttons.ward.disabled, "expected a live Ward window")
+	_key(KEY_SPACE)
+	await _pump(5)
+	_check(peer.received.size() == start, "Ward through journal")
+	var at := root.get_visible_rect().size * Vector2(0.74, 0.52)
+	_check(not main.hud.journal.get_global_rect().has_point(at), "probe over journal")
+	# Inject only into this headless process. A tap misses the repeat
+	# path which polls physical keys after the next server tick.
+	var key := InputEventKey.new()
+	key.keycode = KEY_D
+	key.physical_keycode = KEY_D
+	key.pressed = true
+	Input.parse_input_event(key)
+	await _pump(6)
+	s.tick += 1
+	await _send(s)
+	var up := key.duplicate() as InputEventKey
+	up.pressed = false
+	Input.parse_input_event(up)
+	await _pump(5)
+	var held := peer.received.slice(start)
+	start = peer.received.size()
+	_pointer(at)
+	await _pump(10)
+	var pointer := peer.received.slice(start)
+	# Known on 570a0e3. Both slices should be empty after the modal fix.
+	print("Modal ", root.size, " focus ", root.has_focus(), " held ", held, " click ", pointer)
+	_check(main.hud.journal.visible, "outside click closed journal")
 	_key(KEY_J)
 	await _pump(4)
+	start = peer.received.size()
+	_pointer(at)
+	await _pump(10)
+	var after := peer.received.slice(start)
+	_check(after.size() == 1 and after[0].type == "move", "outside click after closing journal")
 
 
 func _field_moves(s: Dictionary) -> void:
@@ -363,6 +404,7 @@ func _controls(s: Dictionary) -> void:
 		await _pump(12)
 		_check(peer.received.slice(start) == [{"type": "technique", "id": id}], "wrong hotkey order for " + id)
 	await _journal(s)
+	m.pulse_in = 8
 	s.tick += 4
 	if not await _send(s):
 		return
