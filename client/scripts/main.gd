@@ -51,6 +51,9 @@ var _event_pending := ""   # answered offer awaiting the server's verdict
 var _chat_was_open := false   # chat folded away while the workshop is open
 var _quitting := false
 var merchant_view: MerchantView
+## DEV-037: views of the other traders by id: a ShopView for one serving from a
+## window inside a building, otherwise a MerchantView with a cart.
+var other_merchant_views := {}
 var strongbox_view: StrongboxView
 var _bank_on_arrival := false   # open the strongbox once the walk there ends
 var clothier_view: ClothierView
@@ -592,7 +595,7 @@ func _wear(kind: String, id: String) -> void:
 
 
 func _trade(kind: String, id: String) -> void:
-	if state.merchant.is_empty() or not net.send_intent(kind, id):
+	if state.merchant_by_id(hud.trader.merchant_id).is_empty() or not net.send_intent(kind, id):
 		hud.log_event("The trader can't hear you right now.", "warn")
 
 
@@ -601,7 +604,8 @@ func _sync_merchant() -> void:
 		if merchant_view != null:
 			merchant_view.queue_free()
 			merchant_view = null
-		hud.trader.refresh({}, state.inventory)
+		_sync_other_merchants()
+		_refresh_trader()
 		return
 	if merchant_view == null or merchant_view.merchant_id != str(state.merchant.id):
 		if merchant_view != null:
@@ -610,14 +614,68 @@ func _sync_merchant() -> void:
 		world.add_child(merchant_view)
 		merchant_view.setup(state.merchant)
 	merchant_view.refresh(state.merchant)
+	_sync_other_merchants()
+	_refresh_trader()
+
+
+## DEV-037: keeps one view per other trader and drops the ones that left.
+func _sync_other_merchants() -> void:
+	var seen := {}
+	for m: Dictionary in state.other_merchants:
+		var id := str(m.id)
+		seen[id] = true
+		var t := Vector2i(m.x, m.y)
+		var view: Node3D = other_merchant_views.get(id)
+		if view != null and view is ShopView and (view as ShopView).tile != t:
+			view.queue_free()   # a window does not walk; rebuild it where it now is
+			view = null
+		if view == null:
+			view = ShopView.new() if _serves_from_window(t) else MerchantView.new()
+			world.add_child(view)
+			view.call("setup", m)
+			other_merchant_views[id] = view
+		elif view is MerchantView:
+			(view as MerchantView).refresh(m)
+	for id: String in other_merchant_views.keys():
+		if not seen.has(id):
+			other_merchant_views[id].queue_free()
+			other_merchant_views.erase(id)
+
+
+## A trader whose tile is part of a building serves from a window.
+static func _serves_from_window(t: Vector2i) -> bool:
+	return Grid.is_town_block(t) or Grid.is_house(t)
+
+
+## Keeps the open counter on the trader it was opened for; it closes if that
+## trader leaves the snapshot, and never switches to another trader's stock.
+func _refresh_trader() -> void:
 	if hud.trader.visible:
-		hud.trader.refresh(state.merchant, state.inventory, _kept_gear())
+		hud.trader.refresh(state.merchant_by_id(hud.trader.merchant_id), state.inventory, _kept_gear())
 
 
 func _pick_merchant(screen_pos: Vector2) -> bool:
-	if merchant_view == null:
-		return false
-	return _aimed_at(screen_pos, merchant_view.aim_point(), 0.6)
+	return _merchant_at(screen_pos) != ""
+
+
+## The id of the trader under the cursor, the nearest one when two line up.
+func _merchant_at(screen_pos: Vector2) -> String:
+	var best := ""
+	var best_d := INF
+	var views: Dictionary = other_merchant_views.duplicate()
+	if merchant_view != null:
+		views[merchant_view.merchant_id] = merchant_view
+	for id: String in views:
+		var view: Node3D = views[id]
+		if not is_instance_valid(view) or view.is_queued_for_deletion() or state.merchant_by_id(id).is_empty():
+			continue
+		var point: Vector3 = view.call("aim_point")
+		if _aimed_at(screen_pos, point, 0.6):
+			var d := rig.camera.global_position.distance_to(point)
+			if d < best_d:
+				best = id
+				best_d = d
+	return best
 
 
 # --- DEV-008 strongbox ---------------------------------------------------------
@@ -1122,8 +1180,9 @@ func _click(screen_pos: Vector2) -> void:
 		return
 	_bank_on_arrival = false   # any new click replaces a walk to the strongbox
 	_clothier_on_arrival = false
-	if _pick_merchant(screen_pos):
-		hud.trader.open(state.merchant, state.inventory, _kept_gear())
+	var trader_id := _merchant_at(screen_pos)
+	if trader_id != "":
+		hud.trader.open(state.merchant_by_id(trader_id), state.inventory, _kept_gear())
 		return
 	if _pick_strongbox(screen_pos):
 		open_strongbox()
@@ -1224,8 +1283,9 @@ func _pick_node(screen_pos: Vector2) -> ResourceNodeView:
 	return best
 
 
-func _update_hover() -> void:
-	var mouse := get_viewport().get_mouse_position()
+## `at` stands in for the pointer (headless tests have none).
+func _update_hover(at: Variant = null) -> void:
+	var mouse: Vector2 = get_viewport().get_mouse_position() if at == null else at
 	if introduction.visible and introduction.get_global_rect().has_point(mouse):
 		hud.hide_tooltip()
 		overlay.hide_hover()
@@ -1251,6 +1311,17 @@ func _update_hover() -> void:
 		_set_hovered(null)
 		overlay.hide_hover()
 		hud.show_tooltip("Browse %s's colours" % state.clothier.name if state.at_clothier() else "Walk to %s's window" % state.clothier.name, mouse)
+		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
+		return
+	var over_trader := _merchant_at(mouse) if state.has_state and not over_window else ""
+	for id: String in other_merchant_views:
+		var shop: Node3D = other_merchant_views[id]
+		if shop is ShopView:
+			(shop as ShopView).set_hovered(id == over_trader)
+	if over_trader != "":
+		_set_hovered(null)
+		overlay.hide_hover()
+		hud.show_tooltip("Trade with %s" % state.merchant_by_id(over_trader).name, mouse)
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 		return
 	var mid := _pick_monster(mouse)
