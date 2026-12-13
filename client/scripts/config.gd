@@ -10,6 +10,9 @@ extends RefCounted
 ##   --auto=gather:t1,wait:3,move:9:9,accept:frame,fish:pool   QA intents after the
 ##                          first state (gather:<id>, move:<x>:<y>, stop, wait:<s>)
 ##   --report=path.json     write final client-side state to JSON on quit (QA)
+##   --camera=x,z,yaw,pitch,distance  fixed QA camera (CameraRig)
+##   --sky=minute,weather   QA preview of a time (0-1439) and weather; overrides
+##                          server time for captures only
 
 const DEFAULT_URL := "ws://127.0.0.1:8787/ws"
 const DEFAULT_NAME := "Fern"
@@ -66,6 +69,8 @@ static func from_args(args: PackedStringArray) -> ClientConfig:
 					cfg.quit_after = clampf(value.to_float(), 0.0, 3600.0)
 			"camera":
 				pass   # read by CameraRig for QA captures
+			"sky":
+				pass   # --sky=minute,weather QA preview, read by Atmosphere
 			_:
 				cfg.warnings.append("Unknown option '--%s'" % key)
 	return cfg

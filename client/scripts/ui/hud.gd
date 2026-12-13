@@ -57,6 +57,8 @@ var _skill_titles := SKILL_NAMES.duplicate()
 var _pack_tabs := {}
 var _run_button: Button
 var _run_glyph: Glyph
+var _sky_glyph: Glyph
+var _clock_label: Label
 var _empty_label: Label
 var _gear_box: GridContainer
 var _skills_scroll: ScrollContainer
@@ -342,8 +344,26 @@ func _build_minimap() -> void:
 	minimap.size = Vector2(Minimap.DIAMETER, Minimap.DIAMETER)
 	holder.add_child(minimap)
 	var place := _label("Bellwater", 13, GOLD, true)
+	place.name = "WorldName"
 	place.position = Vector2(2, 0)
 	holder.add_child(place)
+	# server clock and weather, top right of the map
+	var sky := VBoxContainer.new()
+	sky.name = "SkyInfo"
+	sky.alignment = BoxContainer.ALIGNMENT_BEGIN
+	sky.add_theme_constant_override("separation", 0)
+	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sky.position = Vector2(COLUMN_WIDTH - 16.0 - 50.0, 0)
+	sky.custom_minimum_size = Vector2(50, 0)
+	_sky_glyph = Glyph.new("sun", 30)
+	_sky_glyph.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	sky.add_child(_sky_glyph)
+	_clock_label = _label("", 13, INK, true)
+	_clock_label.name = "Clock"
+	_clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sky.add_child(_clock_label)
+	sky.visible = false
+	holder.add_child(sky)
 	_run_button = Button.new()
 	_run_button.name = "RunToggle"
 	_run_button.toggle_mode = true
@@ -372,6 +392,32 @@ func _build_minimap() -> void:
 	)
 	holder.add_child(_run_button)
 	col.add_child(p)
+
+
+## Shows the server's world name, clock and weather beside the minimap from
+## state.world {name, minute, weather}. An empty dictionary hides the clock.
+func set_world(world: Dictionary) -> void:
+	var sky: Control = _sky_glyph.get_parent()
+	if world.is_empty() or not world.has("minute"):
+		sky.visible = false
+		return
+	sky.visible = true
+	var m := int(fposmod(float(world["minute"]), 1440.0))
+	_clock_label.text = "%02d:%02d" % [m / 60, m % 60]
+	var w := str(world.get("weather", "clear"))
+	var is_night := m < 330 or m >= 1110
+	var k := "moon" if is_night else "sun"
+	if w in ["cloudy", "rain", "mist"]:
+		k = w
+	_sky_glyph.kind = k
+	var names := {"clear": "Clear", "cloudy": "Cloudy", "rain": "Rain", "mist": "Mist"}
+	sky.tooltip_text = "%s, %s" % [names.get(w, w.capitalize()), _clock_label.text]
+	var place: Label = sky.get_parent().get_node("WorldName")
+	place.text = str(world.get("name", "Bellwater"))
+
+
+func world_clock() -> String:
+	return _clock_label.text if _sky_glyph.get_parent().visible else ""
 
 
 ## Reflects the server's run state without emitting run_toggled.

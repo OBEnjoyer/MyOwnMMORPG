@@ -1,10 +1,10 @@
 class_name WorldBuilder
 extends Node3D
-## Builds the static Bellwater scenery. Realistic pass: physically based sky
-## and sun, a PBR splat terrain from the shared material library, refractive
-## water and wind-blown grass. Buildings, landmarks, fences and the far trees
-## below still use the transitional low-poly builders (Props) and are being
-## replaced. Inside the 21x17 grid the ground stays flat at y = 0.
+## Builds the Bellwater scenery: a PBR splat terrain from the shared material
+## library, refractive water, wind-blown grass, timber-framed buildings, a
+## leaf-card forest and an Atmosphere (sky, sun, moon, fog, rain, night lamps)
+## driven by the server clock through set_world. Inside the 21x17 grid the
+## ground stays flat at y = 0.
 
 const GRID_MIN := Vector2(-0.5, -0.5)
 const GRID_MAX := Vector2(20.5, 16.5)
@@ -27,6 +27,9 @@ var path_tiles := {}
 var animated: Array[Dictionary] = []   # {node, axis, speed} spinning parts
 var bell: Node3D
 var sun: DirectionalLight3D
+var atmosphere: Atmosphere
+## Lantern positions of the street lamps, lit at dusk by Atmosphere.
+var lamps: Array[Vector3] = []
 var splat: Image
 var grass_maps := {}
 var grass_clumps := 0
@@ -50,7 +53,6 @@ func build() -> void:
 	noise.frequency = 0.07
 	noise.fractal_octaves = 3
 	_define_paths()
-	_build_environment()
 	_build_terrain()
 	_build_water()
 	_build_cottages()
@@ -59,6 +61,7 @@ func build() -> void:
 	_build_beyond()
 	_build_ground_detail()
 	_paint_map()
+	_build_environment()   # last: night lamps come from the square props
 
 
 func _process(delta: float) -> void:
@@ -122,79 +125,17 @@ func is_path(x: float, z: float) -> bool:
 # --- Sky, light, atmosphere --------------------------------------------------
 
 func _build_environment() -> void:
-	var clouds := NoiseTexture2D.new()
-	clouds.width = 512
-	clouds.height = 512
-	clouds.seamless = true
-	clouds.generate_mipmaps = true
-	var cn := FastNoiseLite.new()
-	cn.seed = 4411
-	cn.frequency = 0.012
-	cn.fractal_octaves = 5
-	clouds.noise = cn
-	var sky_mat := ShaderMaterial.new()
-	sky_mat.shader = load("res://shaders/sky.gdshader")
-	sky_mat.set_shader_parameter("clouds", clouds)
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
-	sky.radiance_size = Sky.RADIANCE_SIZE_256
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.9
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.0
-	env.ssao_enabled = true
-	env.ssao_radius = 0.9
-	env.ssao_intensity = 2.2
-	env.ssao_detail = 0.6
-	env.ssil_enabled = true
-	env.ssil_radius = 4.0
-	env.ssil_intensity = 0.8
-	env.glow_enabled = true
-	env.glow_intensity = 0.35
-	env.glow_bloom = 0.02
-	env.glow_hdr_threshold = 1.2
-	env.fog_enabled = true
-	env.fog_light_color = Color("c9cfd2")
-	env.fog_density = 0.0045
-	env.fog_aerial_perspective = 0.6
-	env.fog_sky_affect = 0.15
-	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.006
-	env.volumetric_fog_albedo = Color("e9e3d8")
-	env.volumetric_fog_anisotropy = 0.55
-	env.volumetric_fog_length = 48.0
-	env.volumetric_fog_sky_affect = 0.0
-	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.04
-	env.adjustment_contrast = 1.03
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
+	atmosphere = Atmosphere.new()
+	add_child(atmosphere)
+	atmosphere.build(lamps)
+	sun = atmosphere.sun
 
-	sun = DirectionalLight3D.new()
-	sun.name = "Sun"
-	sun.light_color = Color("ffe6c4")
-	sun.light_energy = 2.4
-	sun.light_angular_distance = 0.6
-	sun.rotation_degrees = Vector3(-34, -42, 0)
-	sun.shadow_enabled = true
-	sun.shadow_blur = 1.0
-	sun.shadow_bias = 0.03
-	sun.shadow_normal_bias = 1.2
-	sun.directional_shadow_max_distance = 60.0
-	sun.directional_shadow_split_1 = 0.08
-	sun.directional_shadow_split_2 = 0.22
-	sun.directional_shadow_split_3 = 0.5
-	sun.directional_shadow_blend_splits = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.light_volumetric_fog_energy = 1.2
-	add_child(sun)
 
+## Applies the server's shared clock and weather (state.world) to the sky,
+## sun, moon, fog, rain and night lamps. Safe to call with every snapshot.
+func set_world(world: Dictionary) -> void:
+	if atmosphere != null:
+		atmosphere.set_world(world)
 
 # --- Terrain -----------------------------------------------------------------
 
@@ -462,6 +403,7 @@ func _build_beyond() -> void:
 	obstacles.append(Vector3(5.4, -5.2, 0.7))   # counter runs along the lane, 1 m deep
 	for p in [Vector3(5.9, 0, -1.05), Vector3(8.1, 0, -1.05), Vector3(4.2, 0, -1.6), Vector3(14.2, 0, -2.4), Vector3(-1.25, 0, 9.4), Vector3(21.3, 0, 6.6)]:
 		Buildings.lamp_post(b, mats, p, 90.0)
+		lamps.append(p + Vector3(0.0, 2.12, -0.45))
 		obstacles.append(Vector3(p.x, p.z, 0.15))
 	for i in 4:
 		var bp := Vector3(13.5 + (i % 2) * 0.55, 0, -1.55 - (i / 2) * 0.55)

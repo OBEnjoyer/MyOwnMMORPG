@@ -5,7 +5,7 @@ extends Control
 
 ## Every drawable kind; anything else draws a neutral dot.
 const KINDS := ["wood", "ore", "axe", "pick", "connected", "connecting", "offline", "fish", "herb", "bell",
-	"crafting", "harmony", "cooking", "gardening", "weaving", "carpentry", "smithing", "engraving", "boatbuilding", "navigation", "restoration", "walk", "run", "attack", "strength", "defence", "magic"]
+	"crafting", "harmony", "cooking", "gardening", "weaving", "carpentry", "smithing", "engraving", "boatbuilding", "navigation", "restoration", "walk", "run", "attack", "strength", "defence", "magic", "sun", "moon", "cloudy", "rain", "mist"]
 
 var kind := "wood":
 	set(v):
@@ -196,6 +196,43 @@ func _draw() -> void:
 			if run:
 				for k in 3:
 					draw_line(c + Vector2(-s * 0.44, -s * 0.12 + k * s * 0.12), c + Vector2(-s * 0.3, -s * 0.12 + k * s * 0.12), Color(ink, 0.6), 1.5)
+		"sun", "moon", "cloudy", "rain", "mist":
+			_weather(c, s)
 		_:
 			if not kind in KINDS:
 				draw_circle(c, s * 0.12, Color("cbb994"))
+
+
+func _cloud(c: Vector2, s: float, col: Color) -> void:
+	draw_circle(c + Vector2(-s * 0.16, s * 0.04), s * 0.15, col)
+	draw_circle(c + Vector2(s * 0.02, -s * 0.06), s * 0.2, col)
+	draw_circle(c + Vector2(s * 0.2, s * 0.05), s * 0.14, col)
+	draw_rect(Rect2(c + Vector2(-s * 0.3, s * 0.04), Vector2(s * 0.62, s * 0.15)), col)
+
+
+func _weather(c: Vector2, s: float) -> void:
+	match kind:
+		"sun":
+			for k in 8:
+				var a := k * TAU / 8.0
+				draw_line(c + Vector2(cos(a), sin(a)) * s * 0.28, c + Vector2(cos(a), sin(a)) * s * 0.42, Color("f4c45a"), 2.0)
+			draw_circle(c, s * 0.21, Color("f7d77a"))
+			draw_circle(c + Vector2(-s * 0.05, -s * 0.05), s * 0.1, Color("fff1c0"))
+		"moon":
+			draw_circle(c, s * 0.3, Color("dfe6f2"))
+			draw_circle(c + Vector2(s * 0.14, -s * 0.1), s * 0.27, Color("1b1a20"))
+			draw_circle(c + Vector2(-s * 0.3, -s * 0.28), s * 0.03, Color("f0f4ff"))
+			draw_circle(c + Vector2(s * 0.3, s * 0.3), s * 0.025, Color("f0f4ff"))
+		"cloudy":
+			draw_circle(c + Vector2(s * 0.18, -s * 0.18), s * 0.15, Color("f4c45a"))
+			_cloud(c + Vector2(0, s * 0.06), s, Color("cfd5de"))
+		"rain":
+			_cloud(c + Vector2(0, -s * 0.1), s, Color("9aa4b2"))
+			for k in 4:
+				var x := -s * 0.22 + k * s * 0.15
+				draw_line(c + Vector2(x, s * 0.18), c + Vector2(x - s * 0.06, s * 0.38), Color("8fc3f0"), 1.8)
+		"mist":
+			for k in 4:
+				var y := -s * 0.24 + k * s * 0.16
+				var off := s * (0.06 if k % 2 == 0 else -0.06)
+				draw_line(c + Vector2(-s * 0.36 + off, y), c + Vector2(s * 0.36 + off, y), Color(0.85, 0.88, 0.9, 0.9 - k * 0.12), 2.5)
