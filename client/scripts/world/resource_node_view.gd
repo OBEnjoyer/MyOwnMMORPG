@@ -28,7 +28,7 @@ static func verb(node_kind: String) -> String:
 	return "Chop" if node_kind == "tree" else "Mine"
 
 
-func setup(p_id: String, p_kind: String, p_tile: Vector2i, is_ready: bool) -> void:
+func setup(p_id: String, p_kind: String, p_tile: Vector2i, is_ready: bool, item := "") -> void:
 	node_id = p_id
 	kind = p_kind
 	tile = p_tile
@@ -39,8 +39,9 @@ func setup(p_id: String, p_kind: String, p_tile: Vector2i, is_ready: bool) -> vo
 	_spent = Node3D.new()
 	add_child(_full)
 	add_child(_spent)
-	Nature.place(_full, kind, seed_value, false)
-	Nature.place(_spent, kind, seed_value, true)
+	var model := item if item in ["willow", "tin"] else kind
+	Nature.place(_full, model, seed_value, false)
+	Nature.place(_spent, model, seed_value, true)
 	_ring = MeshInstance3D.new()
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.48

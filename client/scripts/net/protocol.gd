@@ -113,6 +113,10 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 		var player := {"name": pname, "x": tile.x, "y": tile.y, "action": action}
 		if p.has("equipped"):
 			player["equipped"] = _as_text(p.get("equipped"), "").substr(0, 32)
+		if action == "gather" and p.has("gather"):
+			player.gather = _parse_gather(p.gather)
+		if action == "craft" and p.has("craft_id"):
+			player.craft_id = _as_text(p.craft_id, "").left(32)
 		players.append(player)
 
 	var nodes: Array = []
@@ -143,6 +147,7 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 			"y": ntile.y,
 			"ready": typeof(n.get("ready")) == TYPE_BOOL and bool(n.get("ready")),
 		})
+		nodes.back().merge(_resource_fields(n))
 
 	var state := {
 		"v": VERSION,
@@ -266,7 +271,34 @@ static func _parse_activities(raw: Variant) -> Array:
 			"skill": _as_text(a.get("skill"), "").substr(0, 32),
 			"ready": typeof(a.get("ready")) == TYPE_BOOL and bool(a.get("ready")),
 		})
+		out.back().merge(_resource_fields(a))
 	return out
+
+
+## Accept incremental extensions to the v1 resource snapshot. Legacy snapshots
+## keep their original shape. A bad optional field cannot grant access or XP.
+static func _resource_fields(raw: Dictionary) -> Dictionary:
+	var fields := {}
+	for key: String in ["name", "skill", "item"]:
+		var value := _as_text(raw.get(key), "")
+		if value != "":
+			fields[key] = value.left(64 if key == "name" else 32)
+	for key: String in ["level", "xp", "steps"]:
+		if _is_integral(raw.get(key)) and int(raw[key]) > 0:
+			fields[key] = int(raw[key])
+	return fields
+
+
+static func _parse_gather(raw: Variant) -> Dictionary:
+	if not raw is Dictionary or not _valid_numbers(raw, ["elapsed", "steps"]):
+		return {}
+	var id := _as_text(raw.get("id"), "")
+	var skill := _as_text(raw.get("skill"), "")
+	if id.is_empty() or id.length() > 32 or skill.is_empty() or skill.length() > 32:
+		return {}
+	if raw.steps < 1 or raw.elapsed > raw.steps:
+		return {}
+	return {"id": id, "skill": skill, "elapsed": int(raw.elapsed), "steps": int(raw.steps)}
 
 
 static func _valid_numbers(row: Dictionary, keys: Array) -> bool:

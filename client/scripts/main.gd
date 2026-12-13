@@ -155,6 +155,9 @@ func _on_status(status: String, detail: String) -> void:
 			state.reset()
 			workshop.refresh(state)
 			sprite.refresh({})
+			_show_progress({})
+			for actor: CharacterView in characters.values():
+				actor.set_server_state(actor.tile, "idle")
 			overlay.clear_route()
 			_gather_target = ""
 		"offline":
@@ -260,7 +263,7 @@ func _sync_nodes() -> void:
 		if view == null:
 			view = ResourceNodeView.new()
 			world.add_child(view)
-			view.setup(nid, n.kind, Vector2i(n.x, n.y), n.ready)
+			view.setup(nid, n.kind, Vector2i(n.x, n.y), n.ready, n.get("item", ""))
 			node_views[nid] = view
 		else:
 			view.set_ready_state(n.ready)
@@ -282,6 +285,10 @@ func _sync_characters() -> void:
 			if pname == state.you:
 				rig.target = view
 		view.set_server_state(Vector2i(p.x, p.y), p.action)
+		view.set_work(p.gather, p.craft_id)
+		if p.action == "duel" and not state.encounter.is_empty():
+			view.gather_target = sprite.global_position
+			view.guarding = state.encounter.guarding
 	for pname: String in characters.keys():
 		if not state.players.has(pname):
 			characters[pname].queue_free()
@@ -296,13 +303,20 @@ func _sync_characters() -> void:
 				_gather_target = ""
 
 
-## Peers face whichever resource they are next to while gathering.
+## Match each character to the server's target. Older snapshots only report
+## the action, so they still fall back to a nearby ready resource.
 func _update_peer_targets() -> void:
 	for pname: String in characters:
 		var view: CharacterView = characters[pname]
 		if view.action != "gather":
 			continue
-		var target_id := _gather_target if pname == state.you else ""
+		var work: Dictionary = state.players.get(pname, {}).get("gather", {})
+		var target_id: String = work.get("id", _gather_target if pname == state.you else "")
+		if activity_views.has(target_id):
+			var activity: ActivityView = activity_views[target_id]
+			view.gather_target = activity.global_position
+			view.gather_kind = "fish" if activity.skill == "fishing" else "herb"
+			continue
 		var best: ResourceNodeView = node_views.get(target_id)
 		if best == null or not Grid.is_adjacent(best.tile, view.tile):
 			best = null
@@ -314,7 +328,7 @@ func _update_peer_targets() -> void:
 		if best != null:
 			view.gather_target = best.global_position
 			view.gather_kind = best.kind
-			if Engine.get_process_frames() % 30 == 0:
+			if view.consume_impact():
 				best.nudge()
 			continue
 		# Activities (fishing pool, herb patch) use the same "gather" action.
@@ -330,8 +344,37 @@ func _update_peer_targets() -> void:
 			view.gather_kind = "fish" if spot.skill == "fishing" else "herb"
 
 
+func _show_progress(work: Dictionary) -> void:
+	hud.set_gather_progress(work)
+
+
+func _node_title(nv: ResourceNodeView) -> String:
+	return state.nodes.get(nv.node_id, {}).get("name", ResourceNodeView.display_name(nv.kind))
+
+
+func _resource_hint(data: Dictionary) -> String:
+	if not data.has("steps") or not data.has("skill"):
+		return ""
+	return "\n%s level %d   +%d XP   %.2f s" % [str(data.skill).capitalize(),
+		int(data.get("level", 1)), int(data.get("xp", 0)), int(data.steps) * 0.25]
+
+
+func _can_gather(data: Dictionary, at: Vector2i) -> bool:
+	var required := int(data.get("level", 1))
+	if required <= 1:
+		return true
+	var skill: String = data.get("skill", "")
+	for row: Dictionary in state.skills:
+		if row.id == skill and int(row.level) >= required:
+			return true
+	hud.log_event("Requires level %d %s." % [required, skill.capitalize()], "warn")
+	overlay.pulse(at, TileOverlay.BLOCKED)
+	return false
+
+
 func _update_action_text() -> void:
 	var me := state.local_player()
+	_show_progress(me.get("gather", {}))
 	if me.is_empty():
 		hud.set_action("bell", "Waiting for the village\u2026")
 		return
@@ -339,7 +382,7 @@ func _update_action_text() -> void:
 		"walk":
 			if _gather_target != "" and node_views.has(_gather_target):
 				var nv: ResourceNodeView = node_views[_gather_target]
-				hud.set_action("axe" if nv.kind == "tree" else "pick", "Heading to the %s" % ResourceNodeView.display_name(nv.kind).to_lower())
+				hud.set_action("axe" if nv.kind == "tree" else "pick", "Heading to the %s" % _node_title(nv).to_lower())
 			else:
 				hud.set_action("bell", "Walking")
 		"craft":
@@ -354,6 +397,14 @@ func _update_action_text() -> void:
 					prompt = "Guard now   [Space]"
 			hud.set_action("bell", prompt)
 		"gather":
+			var work: Dictionary = me.get("gather", {})
+			if not work.is_empty():
+				var target: Dictionary = state.nodes.get(work.id, state.activities.get(work.id, {}))
+				var verbs := {"mining": "Mining", "woodcutting": "Chopping", "fishing": "Fishing at", "foraging": "Picking"}
+				var icons := {"mining": "pick", "woodcutting": "axe", "fishing": "fish", "foraging": "herb"}
+				var task := "%s %s" % [verbs.get(work.skill, "Gathering"), target.get("name", work.id)]
+				hud.set_action(icons.get(work.skill, "bell"), task)
+				return
 			if activity_views.has(_gather_target):
 				var av: ActivityView = activity_views[_gather_target]
 				hud.set_action("fish" if av.skill == "fishing" else "herb", ("Fishing at the %s\u2026" if av.skill == "fishing" else "Foraging %s\u2026") % av.display.to_lower())
@@ -477,8 +528,10 @@ func _request_gather(nv: ResourceNodeView) -> void:
 	if nv == null:
 		return
 	if not nv.ready_state:
-		hud.log_event("That %s is regrowing." % ResourceNodeView.display_name(nv.kind).to_lower(), "warn")
+		hud.log_event("That %s is regrowing." % _node_title(nv).to_lower(), "warn")
 		overlay.pulse(nv.tile, TileOverlay.BLOCKED)
+		return
+	if not _can_gather(state.nodes[nv.node_id], nv.tile):
 		return
 	if net.send_gather(nv.node_id):
 		_gather_target = nv.node_id
@@ -520,7 +573,7 @@ func _update_hover() -> void:
 	if nv != null:
 		overlay.hide_hover()
 		var status := "" if nv.ready_state else "  (regrowing)"
-		hud.show_tooltip("%s %s%s" % [ResourceNodeView.verb(nv.kind), ResourceNodeView.display_name(nv.kind), status], mouse)
+		hud.show_tooltip("%s %s%s" % [ResourceNodeView.verb(nv.kind), _node_title(nv), status] + _resource_hint(state.nodes[nv.node_id]), mouse)
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 		return
 	var av := _pick_activity(mouse) if state.has_state else null
@@ -528,7 +581,7 @@ func _update_hover() -> void:
 		activity_views[aid].set_hovered(activity_views[aid] == av)
 	if av != null:
 		overlay.hide_hover()
-		hud.show_tooltip("%s %s%s" % [av.verb(), av.display, "" if av.ready_state else "  (recovering)"], mouse)
+		hud.show_tooltip("%s %s%s" % [av.verb(), av.display, "" if av.ready_state else "  (recovering)"] + _resource_hint(state.activities[av.activity_id]), mouse)
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 		return
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
@@ -648,6 +701,8 @@ func _request_activity(av: ActivityView) -> void:
 	if not av.ready_state:
 		hud.log_event("%s needs a moment to recover." % av.display, "warn")
 		overlay.pulse(av.tile, TileOverlay.BLOCKED)
+		return
+	if not _can_gather(state.activities[av.activity_id], av.tile):
 		return
 	if net.send_intent(av.intent(), av.activity_id):
 		_gather_target = av.activity_id

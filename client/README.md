@@ -46,6 +46,12 @@ Completion and all skill rewards save together. Activities remain repeatable.
 Each character can finish each story once. The [skill guide](../SKILL_PROGRESSION.md)
 lists all 15 skills and their rewards.
 
+Gathering takes time once you reach the resource. Watch the activity bar
+and stay until the work finishes. Moving or stopping cancels the attempt.
+Only the corresponding skill level shortens that activity. At level 2,
+woodcutting unlocks willow, mining unlocks tin, fishing unlocks perch
+and foraging unlocks sage. These resources grant 25 XP each.
+
 Open **Village activities** to make and equip a badge. Choose a recipe to
 travel to its work site. Each recipe shows how many ingredients you have
 and how many it needs. To help other players restore the ferry bell, open
@@ -66,6 +72,7 @@ uses simplified geometry while the village is being rebuilt.
 ```powershell
 godot --headless --path client --script res://assets/materials/check.gd
 godot --headless --path client --script res://assets/characters/check.gd
+godot --headless --path client --script res://tests/gathering_check.gd
 godot --headless --path client --script res://tests/run_tests.gd
 ```
 
@@ -87,7 +94,14 @@ $env:BELLWATER_FULL_TRADES = "1"
 godot --path client --script res://tests/workshop_loop.gd -- --url=ws://127.0.0.1:8795/ws
 ```
 
-Leave the variable unset for the shorter three-story test. Stop the test
+Leave the variable unset for the shorter three-story test. To test
+interruptions, skill-specific timing, the willow unlock and fishing,
+use another empty server save and run the following.
+
+```powershell
+godot --path client --script res://tests/gathering_loop.gd -- --url=ws://127.0.0.1:8795/ws
+```
+ Stop the test
 server with Ctrl+C when finished. The [integration checks](../README.md)
 also exercise two simultaneous players.
 
