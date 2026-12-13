@@ -1,0 +1,6 @@
+# Godot editor/import cache
+.godot/
+*.tmp
+# Local captures and test output
+/captures/
+/test_output/
