@@ -1,0 +1,79 @@
+extends RefCounted
+
+var t
+
+const SAMPLE := '{"type":"state","v":1,"tick":1,"you":"Fern","players":[{"name":"Fern","x":10,"y":8,"action":"idle"}],"nodes":[{"id":"t1","kind":"tree","x":7,"y":7,"ready":true}],"inventory":{"wood":0,"ore":0},"xp":{"woodcutting":0,"mining":0}}'
+
+
+func test_names() -> void:
+	for ok_name in ["Fern", "a", "Ab_9", "Abcdefghijklmnop"]:
+		t.check(Protocol.is_valid_name(ok_name), "valid name %s" % ok_name)
+	for bad in ["", "9ab", "_ab", "Abcdefghijklmnopq", "F\u00e9", "a b", "a-b"]:
+		t.check(not Protocol.is_valid_name(bad), "invalid name '%s'" % bad)
+
+
+func test_encode_intents() -> void:
+	t.eq(JSON.parse_string(Protocol.encode_hello("Fern")), {"type": "hello", "name": "Fern"}, "hello")
+	var mv := Protocol.encode_move(Vector2i(9, 8))
+	t.check(mv.contains('"x":9') and mv.contains('"y":8'), "move uses integers: " + mv)
+	t.eq(JSON.parse_string(Protocol.encode_gather("t1")), {"type": "gather", "id": "t1"}, "gather")
+	t.eq(Protocol.encode_stop(), '{"type":"stop"}', "stop")
+
+
+func test_parse_contract_sample() -> void:
+	var r := Protocol.parse(SAMPLE)
+	t.check(r.ok, "sample parses")
+	t.eq(r.type, "state", "type")
+	var s: Dictionary = r.state
+	t.eq(s.tick, 1, "tick int")
+	t.eq(s.you, "Fern", "you")
+	t.eq(s.players[0], {"name": "Fern", "x": 10, "y": 8, "action": "idle"}, "player")
+	t.eq(s.nodes[0], {"id": "t1", "kind": "tree", "x": 7, "y": 7, "ready": true}, "node")
+	t.eq(s.inventory, {"wood": 0, "ore": 0}, "inventory")
+	t.eq(s.xp, {"woodcutting": 0, "mining": 0}, "xp")
+
+
+func test_parse_error_message() -> void:
+	var r := Protocol.parse('{"type":"error","code":"invalid","message":"blocked tile"}')
+	t.check(r.ok and r.type == "error", "error parses")
+	t.eq(r.code, "invalid", "code")
+	t.eq(r.message, "blocked tile", "message")
+
+
+func test_rejects_malformed() -> void:
+	for bad in ["", "nope", "[]", '{"type":5}', '{"type":"warp"}',
+			'{"type":"state","v":2,"tick":1,"you":"Fern"}',
+			'{"type":"state","v":1,"tick":1.5,"you":"Fern"}',
+			'{"type":"state","v":1,"tick":1,"you":"9x"}',
+			'{"type":"state","v":1,"tick":1,"you":"Fern","players":{}}']:
+		t.check(not Protocol.parse(bad).ok, "rejects %s" % bad)
+	var big := '{"type":"error","message":"%s"}' % "x".repeat(Protocol.MAX_MESSAGE_BYTES)
+	t.check(not Protocol.parse(big).ok, "rejects oversized")
+
+
+func test_sanitises_entities() -> void:
+	var text := JSON.stringify({
+		"type": "state", "v": 1, "tick": 4, "you": "Fern",
+		"players": [
+			{"name": "Fern", "x": 10, "y": 8, "action": "dance"},
+			{"name": "Fern", "x": 1, "y": 1, "action": "idle"},
+			{"name": "Ghost", "x": 99, "y": 8, "action": "idle"},
+			{"name": "Bad name", "x": 1, "y": 1},
+			{"name": "Oak", "x": 1.0, "y": 2.0, "action": "walk"},
+		],
+		"nodes": [
+			{"id": "r1", "kind": "rock", "x": 12, "y": 6, "ready": "yes"},
+			{"id": "z", "kind": "crystal", "x": 1, "y": 1, "ready": true},
+		],
+		"inventory": {"wood": 3, "ore": -2, "gem": 1.5},
+		"xp": {"mining": 20},
+	})
+	var r := Protocol.parse(text)
+	t.check(r.ok, "parses")
+	var s: Dictionary = r.state
+	t.eq(s.players.size(), 2, "drops duplicate, out-of-bounds and invalid players")
+	t.eq(s.players[0].action, "idle", "unknown action becomes idle")
+	t.eq(s.players[1], {"name": "Oak", "x": 1, "y": 2, "action": "walk"}, "integral floats accepted")
+	t.eq(s.nodes.size(), 1, "drops unknown node kinds")
+	t.eq(s.nodes[0].ready, false, "non-bool ready is false")
+	t.eq(s.inventory, {"wood": 3}, "drops negative and fractional counts")

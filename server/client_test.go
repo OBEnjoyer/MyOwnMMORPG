@@ -1,0 +1,135 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"io/fs"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// TestClientLoop runs the actual game's network layer and 3D scene with
+// isolated databases at the production tick rate. The rendered test is
+// opt-in because a graphics device and a window are required.
+func TestClientLoop(t *testing.T) {
+	bin := os.Getenv("GODOT_BIN")
+	if bin == "" || os.Getenv("BELLWATER_CLIENT_TEST") != "1" {
+		t.Skip("set GODOT_BIN and BELLWATER_CLIENT_TEST=1")
+	}
+	dir := t.TempDir()
+	project := filepath.Join(dir, "client")
+	// Import a clean copy. Leave editor caches and local settings alone.
+	source := os.DirFS("../client")
+	err := fs.WalkDir(source, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if d.Name() == ".godot" {
+				return fs.SkipDir
+			}
+			return os.MkdirAll(filepath.Join(project, path), 0700)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		data, err := fs.ReadFile(source, path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(project, path), data, 0600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(t *testing.T, want string, args ...string) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 70*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, bin, append([]string{"--path", project}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil || bytes.Contains(out, []byte("ERROR:")) || !bytes.Contains(out, []byte(want)) {
+			t.Fatalf("Godot %v: %v\n%s", args, err, out)
+		}
+		if want != "" {
+			t.Log(want)
+		}
+	}
+	run(t, "", "--headless", "--import")
+	run(t, "passed, 0 failed", "--headless", "--script", "res://tests/run_tests.gd", "--quit-after", "8000")
+	testDir, err := filepath.Abs("../tools/tests")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("network", func(t *testing.T) {
+		url := realtimeVillage(t)
+		run(t, "PASS two clients", "--headless", "--script", filepath.Join(testDir, "client_loop.gd"), "--", url)
+	})
+	t.Run("scene", func(t *testing.T) {
+		url := realtimeVillage(t)
+		ctx, cancel := context.WithCancel(t.Context())
+		var log bytes.Buffer
+		peer := exec.CommandContext(ctx, bin, "--headless", "--path", project, "--", "--name=Milo", "--url="+url, "--quit-after=65")
+		peer.Stdout, peer.Stderr = &log, &log
+		if err := peer.Start(); err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		defer func() {
+			cancel()
+			peer.Wait()
+			if bytes.Contains(log.Bytes(), []byte("ERROR:")) || t.Failed() {
+				t.Errorf("second client:\n%s", log.String())
+			}
+		}()
+		args := []string{"--headless"}
+		capture := os.Getenv("BELLWATER_CAPTURE")
+		if capture != "" {
+			if !filepath.IsAbs(capture) || filepath.Ext(capture) != ".png" {
+				t.Fatal("BELLWATER_CAPTURE must be an absolute .png path")
+			}
+			if _, err := os.Stat(capture); !os.IsNotExist(err) {
+				t.Fatal("choose a new capture path")
+			}
+			args = []string{"--windowed", "--resolution", "1600x900"}
+		}
+		args = append(args, "--script", filepath.Join(testDir, "scene_loop.gd"), "--", "--url="+url, "--name=Fern")
+		if capture != "" {
+			args = append(args, "--screenshot="+capture)
+		}
+		run(t, "PASS two character views", args...)
+	})
+}
+
+func realtimeVillage(t *testing.T) string {
+	s, w, err := openVillage(filepath.Join(t.TempDir(), "village.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newHub(w)
+	ts := httptest.NewServer(h)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); h.run(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+		ts.Close()
+		deadline := time.Now().Add(3 * time.Second)
+		for len(h.slots) > 0 && time.Now().Before(deadline) {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if len(h.slots) > 0 {
+			t.Error("client still connected")
+		}
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws"
+}

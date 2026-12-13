@@ -1,0 +1,330 @@
+class_name Hud
+extends CanvasLayer
+## Bellwater HUD: identity and connection card, minimap, satchel and skills,
+## current action, event log, cursor tooltip and connection banner.
+
+signal minimap_clicked(tile: Vector2i)
+
+const INK := Color("f6ead2")
+const INK_DIM := Color("cbb994")
+const GOLD := Color("e2b664")
+const PANEL := Color(0.13, 0.1, 0.075, 0.86)
+const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore"}
+const SKILL_NAMES := {"woodcutting": "Woodcutting", "mining": "Mining"}
+const SKILL_GLYPHS := {"woodcutting": "axe", "mining": "pick"}
+
+var minimap: Minimap
+var _root: Control
+var _name_label: Label
+var _status_glyph: Glyph
+var _status_label: Label
+var _banner: PanelContainer
+var _banner_label: Label
+var _counts := {}      # key -> Label (items and skills)
+var _action_glyph: Glyph
+var _action_label: Label
+var _log: VBoxContainer
+var _tooltip: PanelContainer
+var _tooltip_label: Label
+var _heading_font: SystemFont
+var _body_font: SystemFont
+var _peers_label: Label
+
+
+func _ready() -> void:
+	layer = 10
+	_heading_font = SystemFont.new()
+	_heading_font.font_names = PackedStringArray(["Georgia", "Palatino Linotype", "Book Antiqua", "Cambria", "serif"])
+	_heading_font.font_weight = 700
+	_body_font = SystemFont.new()
+	_body_font.font_names = PackedStringArray(["Segoe UI", "Trebuchet MS", "Verdana", "sans-serif"])
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.theme = _make_theme()
+	add_child(_root)
+	_build_identity()
+	_build_minimap()
+	_build_satchel()
+	_build_action_bar()
+	_build_log()
+	_build_banner()
+	_build_tooltip()
+	_place.call_deferred()
+
+
+func _place() -> void:
+	(_root.get_node("Identity") as Control).set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 16)
+	var col: Control = _root.get_node("RightColumn")
+	col.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	col.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+	var bar: Control = _root.get_node("ActionBar")
+	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 16)
+	_log.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_log.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 20)
+	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 18)
+
+
+# --- Public API ----------------------------------------------------------------
+
+func set_player_name(n: String) -> void:
+	_name_label.text = n
+
+
+func set_connection(kind: String, text: String) -> void:
+	_status_glyph.kind = kind
+	_status_label.text = text
+
+
+func show_banner(text: String) -> void:
+	_banner_label.text = text
+	_banner.visible = text != ""
+
+
+func set_counts(inventory: Dictionary, xp: Dictionary) -> void:
+	for k: String in ITEM_NAMES:
+		_set_count(k, str(int(inventory.get(k, 0))))
+	for k: String in SKILL_NAMES:
+		_set_count(k, "%d xp" % int(xp.get(k, 0)))
+
+
+func set_peers(count: int) -> void:
+	_peers_label.text = "%d villager%s here" % [count, "" if count == 1 else "s"]
+
+
+func set_action(glyph: String, text: String) -> void:
+	_action_glyph.kind = glyph
+	_action_label.text = text
+
+
+func log_event(text: String, tone: String = "info") -> void:
+	var l := Label.new()
+	l.text = ("! " if tone == "warn" else "\u2022 ") + text
+	l.add_theme_color_override("font_color", Color("ffb4a0") if tone == "warn" else (GOLD if tone == "gain" else INK))
+	l.add_theme_font_size_override("font_size", 15)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	l.add_theme_constant_override("outline_size", 4)
+	_log.add_child(l)
+	while _log.get_child_count() > 6:
+		_log.get_child(0).free()
+	var tw := l.create_tween()
+	tw.tween_interval(7.0)
+	tw.tween_property(l, "modulate:a", 0.0, 1.5)
+	tw.tween_callback(l.queue_free)
+
+
+func show_tooltip(text: String, screen_pos: Vector2) -> void:
+	_tooltip_label.text = text
+	_tooltip.visible = true
+	_tooltip.reset_size()
+	var vp := _root.get_viewport_rect().size
+	var p := screen_pos + Vector2(18, 14)
+	p.x = minf(p.x, vp.x - _tooltip.size.x - 8)
+	p.y = minf(p.y, vp.y - _tooltip.size.y - 8)
+	_tooltip.position = p
+
+
+func hide_tooltip() -> void:
+	_tooltip.visible = false
+
+
+func pulse_count(key: String) -> void:
+	var l: Label = _counts.get(key)
+	if l == null:
+		return
+	l.pivot_offset = l.size * 0.5
+	var tw := l.create_tween()
+	tw.tween_property(l, "scale", Vector2(1.35, 1.35), 0.12)
+	tw.tween_property(l, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK)
+
+
+func is_over_ui(screen_pos: Vector2) -> bool:
+	for c: Control in [_root.get_node("Identity"), _root.get_node("RightColumn"), _root.get_node("ActionBar")]:
+		if c.visible and c.get_global_rect().has_point(screen_pos):
+			return true
+	return false
+
+
+# --- Layout --------------------------------------------------------------------
+
+func _make_theme() -> Theme:
+	var t := Theme.new()
+	t.default_font = _body_font
+	t.default_font_size = 16
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = PANEL
+	sb.border_color = Color("b48a4a")
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 8
+	sb.shadow_offset = Vector2(0, 3)
+	sb.set_content_margin_all(12)
+	t.set_stylebox("panel", "PanelContainer", sb)
+	t.set_color("font_color", "Label", INK)
+	return t
+
+
+func _panel(node_name: String) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.name = node_name
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	return p
+
+
+func _label(text: String, size: int, color: Color = INK, heading: bool = false) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	if heading:
+		l.add_theme_font_override("font", _heading_font)
+	return l
+
+
+func _build_identity() -> void:
+	var p := _panel("Identity")
+	_root.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	p.add_child(v)
+	var title := HBoxContainer.new()
+	title.add_child(Glyph.new("bell", 26))
+	title.add_child(_label("Bellwater", 22, GOLD, true))
+	v.add_child(title)
+	_name_label = _label("\u2014", 18, INK, true)
+	v.add_child(_name_label)
+	var row := HBoxContainer.new()
+	_status_glyph = Glyph.new("connecting", 18)
+	_status_label = _label("Connecting\u2026", 14, INK_DIM)
+	row.add_child(_status_glyph)
+	row.add_child(_status_label)
+	v.add_child(row)
+	_peers_label = _label("", 13, INK_DIM)
+	v.add_child(_peers_label)
+
+
+func _build_minimap() -> void:
+	var col := VBoxContainer.new()
+	col.name = "RightColumn"
+	col.add_theme_constant_override("separation", 10)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(col)
+	var p := _panel("Map")
+	var v := VBoxContainer.new()
+	p.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_child(_label("Bellwater Green", 15, GOLD, true))
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(spacer)
+	head.add_child(_label("N \u2191", 13, INK_DIM))
+	v.add_child(head)
+	minimap = Minimap.new()
+	minimap.tile_clicked.connect(func(t: Vector2i) -> void: minimap_clicked.emit(t))
+	v.add_child(minimap)
+	col.add_child(p)
+
+
+func _build_satchel() -> void:
+	var col: VBoxContainer = _root.get_node("RightColumn")
+	var p := _panel("Satchel")
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	p.add_child(v)
+	v.add_child(_label("Satchel", 16, GOLD, true))
+	for k: String in ITEM_NAMES:
+		v.add_child(_count_row(k, k, ITEM_NAMES[k], "0"))
+	var sep := HSeparator.new()
+	sep.add_theme_color_override("separator", Color(0.7, 0.55, 0.3, 0.4))
+	v.add_child(sep)
+	v.add_child(_label("Skills", 16, GOLD, true))
+	for k: String in SKILL_NAMES:
+		v.add_child(_count_row(k, SKILL_GLYPHS[k], SKILL_NAMES[k], "0 xp"))
+	col.add_child(p)
+
+
+func _count_row(key: String, glyph: String, title: String, value: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var slot := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.25, 0.19, 0.13, 0.9)
+	sb.border_color = Color("7a5a33")
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(3)
+	slot.add_theme_stylebox_override("panel", sb)
+	slot.add_child(Glyph.new(glyph, 30))
+	row.add_child(slot)
+	var name_l := _label(title, 15)
+	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_l.custom_minimum_size.x = 120
+	row.add_child(name_l)
+	var count := _label(value, 17, INK, true)
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	count.custom_minimum_size.x = 64
+	row.add_child(count)
+	_counts[key] = count
+	return row
+
+
+func _set_count(key: String, text: String) -> void:
+	if _counts.has(key):
+		(_counts[key] as Label).text = text
+
+
+func _build_action_bar() -> void:
+	var p := _panel("ActionBar")
+	_root.add_child(p)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	p.add_child(v)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_action_glyph = Glyph.new("bell", 24)
+	_action_label = _label("Waiting for the village\u2026", 18, INK, true)
+	row.add_child(_action_glyph)
+	row.add_child(_action_label)
+	v.add_child(row)
+	var hint := _label("Click: walk / gather   \u00b7   Right-drag or Q/E: rotate   \u00b7   Wheel: zoom   \u00b7   Esc: stop   \u00b7   Home: reset view", 13, INK_DIM)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(hint)
+
+
+func _build_log() -> void:
+	_log = VBoxContainer.new()
+	_log.name = "Log"
+	_log.alignment = BoxContainer.ALIGNMENT_END
+	_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_log)
+
+
+func _build_banner() -> void:
+	_banner = _panel("Banner")
+	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb: StyleBoxFlat = _root.theme.get_stylebox("panel", "PanelContainer").duplicate()
+	sb.bg_color = Color(0.32, 0.12, 0.08, 0.9)
+	sb.border_color = Color("e08a5a")
+	_banner.add_theme_stylebox_override("panel", sb)
+	_banner_label = _label("", 16, INK)
+	_banner.add_child(_banner_label)
+	_banner.visible = false
+	_root.add_child(_banner)
+
+
+func _build_tooltip() -> void:
+	_tooltip = _panel("Tooltip")
+	_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tooltip.top_level = true
+	var sb: StyleBoxFlat = _root.theme.get_stylebox("panel", "PanelContainer").duplicate()
+	sb.set_content_margin_all(7)
+	sb.set_corner_radius_all(6)
+	_tooltip.add_theme_stylebox_override("panel", sb)
+	_tooltip_label = _label("", 14)
+	_tooltip.add_child(_tooltip_label)
+	_tooltip.visible = false
+	_root.add_child(_tooltip)

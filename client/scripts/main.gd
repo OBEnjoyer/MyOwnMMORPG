@@ -1,0 +1,458 @@
+extends Node3D
+## Bellwater client entry point: builds the scene, connects to the server and
+## renders authoritative state. Input becomes intents (move, gather, stop).
+
+var config: ClientConfig
+var state := WorldState.new()
+var net: NetClient
+var world: WorldBuilder
+var rig: CameraRig
+var hud: Hud
+var overlay: TileOverlay
+var characters := {}   # name -> CharacterView
+var node_views := {}   # id -> ResourceNodeView
+
+var _gather_target := ""
+var _hovered_node: ResourceNodeView
+var _press_pos := Vector2.ZERO
+var _elapsed := 0.0
+var _captured := false
+var _ever_connected := false
+var _auto_index := 0
+var _auto_wait := 0.0
+var _report := {"states": 0, "first_states": 0, "errors": [], "events": []}
+
+
+func _ready() -> void:
+	if config == null:
+		config = ClientConfig.from_args(OS.get_cmdline_user_args())
+	for w in config.warnings:
+		push_warning(w)
+	world = WorldBuilder.new()
+	world.name = "World"
+	add_child(world)
+	world.build()
+	overlay = TileOverlay.new()
+	overlay.name = "Overlay"
+	add_child(overlay)
+	rig = CameraRig.new()
+	rig.name = "CameraRig"
+	add_child(rig)
+	hud = Hud.new()
+	hud.name = "Hud"
+	add_child(hud)
+	hud.set_player_name(config.player_name)
+	hud.minimap.state = state
+	hud.minimap.path_tiles = world.path_tiles
+	hud.minimap_clicked.connect(_request_move)
+	hud.set_counts({}, {})
+	net = NetClient.new()
+	net.name = "Net"
+	add_child(net)
+	net.status_changed.connect(_on_status)
+	net.state_received.connect(_on_state)
+	net.server_error.connect(_on_server_error)
+	net.start(config.url, config.player_name)
+	get_window().title = "Bellwater \u2014 %s" % config.player_name
+
+
+func _exit_tree() -> void:
+	if net != null:
+		net.shutdown()
+
+
+func _process(delta: float) -> void:
+	_elapsed += delta
+	if config.screenshot_path != "" and not _captured and _elapsed >= config.screenshot_delay:
+		_captured = true
+		_capture.call_deferred()
+	if config.quit_after > 0.0 and _elapsed >= config.quit_after:
+		_quit(0)
+	_run_auto(delta)
+	_update_hover()
+	_update_peer_targets()
+
+
+## QA script (--auto=...): sends real intents through the same paths as clicks.
+func _run_auto(delta: float) -> void:
+	if not state.has_state or _auto_index >= config.auto_steps.size():
+		return
+	if _auto_wait > 0.0:
+		_auto_wait -= delta
+		return
+	var parts := config.auto_steps[_auto_index].split(":")
+	_auto_index += 1
+	match parts[0]:
+		"wait":
+			_auto_wait = parts[1].to_float()
+		"stop":
+			net.send_stop()
+		"gather":
+			_request_gather(node_views.get(parts[1]))
+		"move":
+			_request_move(Vector2i(parts[1].to_int(), parts[2].to_int()))
+
+
+func _quit(code: int) -> void:
+	if config.report_path != "":
+		var me := state.local_player()
+		_report["you"] = state.you
+		_report["tick"] = state.tick
+		_report["position"] = [me.get("x", -1), me.get("y", -1)]
+		_report["action"] = me.get("action", "")
+		_report["inventory"] = state.inventory
+		_report["xp"] = state.xp
+		_report["players"] = state.players.keys()
+		_report["nodes_ready"] = state.nodes.keys().filter(func(k: String) -> bool: return state.nodes[k].ready)
+		_report["connected"] = net.is_open()
+		var f := FileAccess.open(config.report_path, FileAccess.WRITE)
+		if f != null:
+			f.store_string(JSON.stringify(_report, "  "))
+			f.close()
+	get_tree().quit(code)
+
+
+# --- Networking --------------------------------------------------------------
+
+func _on_status(status: String, detail: String) -> void:
+	match status:
+		"connecting":
+			hud.set_connection("connecting", "Connecting\u2026")
+		"open":
+			hud.set_connection("connecting", "Joining as %s\u2026" % config.player_name)
+		"waiting":
+			var lost := state.has_state
+			hud.set_connection("offline", "Reconnecting in %.0fs" % ceilf(net.retry_in))
+			hud.show_banner("Connection lost \u2014 %s. Reconnecting\u2026" % detail if lost or _ever_connected else "Can't reach the village at %s \u2014 retrying (%s)" % [config.url, detail])
+			if lost:
+				hud.log_event("Connection lost. Your progress is kept by the server.", "warn")
+			state.reset()
+			overlay.clear_route()
+			_gather_target = ""
+		"offline":
+			hud.set_connection("offline", "Offline")
+			hud.show_banner("Disconnected: %s" % detail)
+
+
+func _on_state(s: Dictionary) -> void:
+	var events := state.apply(s)
+	_report.states += 1
+	for e: Dictionary in events:
+		_report.events.append(e)
+		if e.type == "first_state":
+			_report.first_states += 1
+	if _report.events.size() > 200:
+		_report.events = _report.events.slice(-200)
+	if events.is_empty() and not state.has_state:
+		return
+	for e: Dictionary in events:
+		match e.type:
+			"first_state":
+				_ever_connected = true
+				hud.set_connection("connected", "Connected")
+				hud.show_banner("")
+				hud.set_player_name(state.you)
+				hud.log_event("Welcome to Bellwater, %s." % state.you)
+			"player_joined":
+				hud.log_event("%s arrived in the village." % e.name)
+			"player_left":
+				hud.log_event("%s headed home." % e.name)
+			"node_depleted":
+				pass
+			"node_regrown":
+				pass
+			"inventory_changed":
+				if e.delta > 0:
+					var label: String = Hud.ITEM_NAMES.get(e.item, e.item)
+					_popup("+%d %s" % [e.delta, label], Color("fff1c9"))
+					hud.pulse_count(e.item)
+			"xp_changed":
+				if e.delta > 0:
+					var skill: String = Hud.SKILL_NAMES.get(e.skill, e.skill)
+					hud.log_event("+%d %s xp (%d total)" % [e.delta, skill, e.total], "gain")
+					_popup("+%d xp" % e.delta, Color("ffd36b"), 0.35)
+					hud.pulse_count(e.skill)
+	_sync_nodes()
+	_sync_characters()
+	hud.set_counts(state.inventory, state.xp)
+	hud.set_peers(state.players.size())
+	_update_action_text()
+
+
+func _on_server_error(code: String, message: String) -> void:
+	_report.errors.append({"code": code, "message": message})
+	hud.log_event(message if message != "" else code, "warn")
+	if code == "hello":
+		hud.show_banner(message)
+	if code in ["busy", "invalid", "storage"]:
+		_gather_target = ""
+		overlay.clear_route()
+
+
+# --- State -> scene ----------------------------------------------------------
+
+func _sync_nodes() -> void:
+	for nid: String in state.nodes:
+		var n: Dictionary = state.nodes[nid]
+		var view: ResourceNodeView = node_views.get(nid)
+		if view == null:
+			view = ResourceNodeView.new()
+			world.add_child(view)
+			view.setup(nid, n.kind, Vector2i(n.x, n.y), n.ready)
+			node_views[nid] = view
+		else:
+			view.set_ready_state(n.ready)
+	for nid: String in node_views.keys():
+		if not state.nodes.has(nid):
+			node_views[nid].queue_free()
+			node_views.erase(nid)
+
+
+func _sync_characters() -> void:
+	for pname: String in state.players:
+		var p: Dictionary = state.players[pname]
+		var view: CharacterView = characters.get(pname)
+		if view == null:
+			view = CharacterView.new()
+			world.add_child(view)
+			view.setup(pname, pname == state.you, Vector2i(p.x, p.y))
+			characters[pname] = view
+			if pname == state.you:
+				rig.target = view
+		view.set_server_state(Vector2i(p.x, p.y), p.action)
+	for pname: String in characters.keys():
+		if not state.players.has(pname):
+			characters[pname].queue_free()
+			characters.erase(pname)
+	var me := state.local_player()
+	if not me.is_empty():
+		var tile := Vector2i(me.x, me.y)
+		overlay.trim_route(tile)
+		if me.action == "idle":
+			overlay.clear_route()
+			if _gather_target != "" and characters.has(state.you) and not characters[state.you].is_moving():
+				_gather_target = ""
+
+
+## Peers face whichever resource they are next to while gathering.
+func _update_peer_targets() -> void:
+	for pname: String in characters:
+		var view: CharacterView = characters[pname]
+		if view.action != "gather":
+			continue
+		var target_id := _gather_target if pname == state.you else ""
+		var best: ResourceNodeView = node_views.get(target_id)
+		if best == null or not Grid.is_adjacent(best.tile, view.tile):
+			best = null
+			for nid: String in node_views:
+				var nv: ResourceNodeView = node_views[nid]
+				if Grid.is_adjacent(nv.tile, view.tile) and nv.ready_state:
+					best = nv
+					break
+		if best != null:
+			view.gather_target = best.global_position
+			view.gather_kind = best.kind
+			if Engine.get_process_frames() % 30 == 0:
+				best.nudge()
+
+
+func _update_action_text() -> void:
+	var me := state.local_player()
+	if me.is_empty():
+		hud.set_action("bell", "Waiting for the village\u2026")
+		return
+	match me.action:
+		"walk":
+			if _gather_target != "" and node_views.has(_gather_target):
+				var nv: ResourceNodeView = node_views[_gather_target]
+				hud.set_action("axe" if nv.kind == "tree" else "pick", "Heading to the %s" % ResourceNodeView.display_name(nv.kind).to_lower())
+			else:
+				hud.set_action("bell", "Walking")
+		"gather":
+			var kind := "tree"
+			if node_views.has(_gather_target):
+				kind = node_views[_gather_target].kind
+			elif characters.has(state.you):
+				kind = characters[state.you].gather_kind
+			hud.set_action("axe" if kind == "tree" else "pick", "Chopping alder\u2026" if kind == "tree" else "Mining russet ore\u2026")
+		_:
+			hud.set_action("bell", "Idle \u2014 click the world to act")
+
+
+# --- Input -------------------------------------------------------------------
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_press_pos = event.position
+		elif _press_pos.distance_to(event.position) < 8.0:
+			_click(event.position)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_ESCAPE:
+				if net.send_stop():
+					overlay.clear_route()
+					_gather_target = ""
+					hud.log_event("Stopped.")
+			KEY_EQUAL:
+				if event.ctrl_pressed:
+					_scale_ui(0.1)
+			KEY_MINUS:
+				if event.ctrl_pressed:
+					_scale_ui(-0.1)
+
+
+func _click(screen_pos: Vector2) -> void:
+	if not state.has_state:
+		hud.log_event("Not connected yet \u2014 hold on a moment.", "warn")
+		return
+	var nv := _pick_node(screen_pos)
+	if nv != null:
+		_request_gather(nv)
+		return
+	var gp: Variant = rig.ground_point(screen_pos)
+	if gp == null:
+		return
+	_request_move(Grid.world_to_tile(gp))
+
+
+func _request_move(t: Vector2i) -> void:
+	if not state.has_state:
+		return
+	var tiles := state.node_tiles()
+	if tiles.has(t):
+		_request_gather(node_views.get(tiles[t]))
+		return
+	if not Grid.is_walkable(t, tiles):
+		overlay.pulse(t, TileOverlay.BLOCKED)
+		hud.log_event("You can't walk there." if Grid.in_bounds(t) else "That's beyond the village fence.", "warn")
+		return
+	if net.send_move(t):
+		_gather_target = ""
+		var me := state.local_player()
+		overlay.set_route(Grid.find_path(Vector2i(me.x, me.y), t, tiles))
+		overlay.pulse(t, TileOverlay.ROUTE)
+
+
+func _request_gather(nv: ResourceNodeView) -> void:
+	if nv == null:
+		return
+	if not nv.ready_state:
+		hud.log_event("That %s is regrowing." % ResourceNodeView.display_name(nv.kind).to_lower(), "warn")
+		overlay.pulse(nv.tile, TileOverlay.BLOCKED)
+		return
+	if net.send_gather(nv.node_id):
+		_gather_target = nv.node_id
+		var me := state.local_player()
+		overlay.set_route(Grid.approach_path(Vector2i(me.x, me.y), nv.tile, state.node_tiles()))
+		overlay.pulse(nv.tile, Color(1.0, 0.8, 0.35, 0.9))
+
+
+func _pick_node(screen_pos: Vector2) -> ResourceNodeView:
+	var origin := rig.camera.project_ray_origin(screen_pos)
+	var dir := rig.camera.project_ray_normal(screen_pos)
+	var best: ResourceNodeView = null
+	var best_d := 0.45
+	for nid: String in node_views:
+		var nv: ResourceNodeView = node_views[nid]
+		var d := nv.ray_distance(origin, dir)
+		if d < best_d:
+			best_d = d
+			best = nv
+	if best == null:
+		var gp: Variant = rig.ground_point(screen_pos)
+		if gp != null:
+			var tiles := state.node_tiles()
+			var t := Grid.world_to_tile(gp)
+			if tiles.has(t):
+				best = node_views.get(tiles[t])
+	return best
+
+
+func _update_hover() -> void:
+	var mouse := get_viewport().get_mouse_position()
+	if hud.is_over_ui(mouse) or rig.camera == null:
+		_set_hovered(null)
+		overlay.hide_hover()
+		hud.hide_tooltip()
+		return
+	var nv := _pick_node(mouse) if state.has_state else null
+	_set_hovered(nv)
+	if nv != null:
+		overlay.hide_hover()
+		var status := "" if nv.ready_state else "  (regrowing)"
+		hud.show_tooltip("%s %s%s" % [ResourceNodeView.verb(nv.kind), ResourceNodeView.display_name(nv.kind), status], mouse)
+		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
+		return
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+	var gp: Variant = rig.ground_point(mouse)
+	if gp == null:
+		overlay.hide_hover()
+		hud.hide_tooltip()
+		return
+	var t := Grid.world_to_tile(gp)
+	if not Grid.in_bounds(t):
+		overlay.hide_hover()
+		hud.hide_tooltip()
+		return
+	var walkable := Grid.is_walkable(t, state.node_tiles())
+	overlay.show_hover(t, walkable)
+	var peer := ""
+	for pname: String in state.players:
+		if pname != state.you and Vector2i(state.players[pname].x, state.players[pname].y) == t:
+			peer = pname
+	if peer != "":
+		hud.show_tooltip(peer, mouse)
+	elif not walkable:
+		hud.show_tooltip("Blocked" if not Grid.is_house(t) else "Cottage", mouse)
+	else:
+		hud.hide_tooltip()
+
+
+func _set_hovered(nv: ResourceNodeView) -> void:
+	if _hovered_node == nv:
+		return
+	if _hovered_node != null and is_instance_valid(_hovered_node):
+		_hovered_node.set_hovered(false)
+	_hovered_node = nv
+	if nv != null:
+		nv.set_hovered(true)
+
+
+func _scale_ui(step: float) -> void:
+	var w := get_window()
+	w.content_scale_factor = clampf(w.content_scale_factor + step, 0.75, 1.75)
+	hud.log_event("Interface scale %d%%" % roundi(w.content_scale_factor * 100.0))
+
+
+# --- Feedback ------------------------------------------------------------------
+
+func _popup(text: String, color: Color, offset: float = 0.0) -> void:
+	var me: CharacterView = characters.get(state.you)
+	if me == null:
+		return
+	var l := Label3D.new()
+	l.text = text
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true
+	l.pixel_size = 0.0012
+	l.font_size = 30
+	l.outline_size = 10
+	l.modulate = color
+	l.outline_modulate = Color(0.15, 0.1, 0.05, 0.9)
+	l.render_priority = 3
+	world.add_child(l)
+	l.global_position = me.global_position + Vector3(0, 1.75 + offset, 0)
+	var tw := l.create_tween().set_parallel()
+	tw.tween_property(l, "global_position:y", l.global_position.y + 0.8, 1.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(l, "modulate:a", 0.0, 1.3).set_delay(0.4)
+	tw.chain().tween_callback(l.queue_free)
+
+
+func _capture() -> void:
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	var err := img.save_png(config.screenshot_path)
+	print("Screenshot %s -> %s" % ["saved" if err == OK else "failed (%d)" % err, config.screenshot_path])
+	_quit(0 if err == OK else 1)
