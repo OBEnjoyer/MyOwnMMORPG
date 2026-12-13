@@ -60,6 +60,9 @@ func openVillage(path string) (*store, *game.World, error) {
 		if saved.Version >= 1 && saved.Version < game.SaveVersion {
 			// New counters, equipment and timers start at their zero values.
 			// Validate and upgrade the record in this transaction.
+			if saved.Version < 6 {
+				saved.Contributors = make(map[string]string)
+			}
 			saved.Version = game.SaveVersion
 			return put(b, saved)
 		}

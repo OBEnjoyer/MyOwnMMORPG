@@ -50,12 +50,16 @@ The client currently supports gathering, fishing, foraging and the journal.
 The workshop and [reed sprite encounter](COMBAT_DESIGN.md) have server tests
 and still need client controls. The third story depends on that encounter.
 
+The [ferry bell](TECHNICAL_ARCHITECTURE.md#shared-ferry-bell) is a shared
+server project. Fitting all four parts shortens new resource timers for
+everyone, including future villagers. Delivery controls are pending.
+
 ## Saves and limits
 
 Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
 origins. Names are local slots without passwords. Keep the prototype on
 loopback. Stop the server with Ctrl+C. Back up `data/bellwater.db` while
-the server is stopped before changing versions. Older formats 1–4 upgrade
+the server is stopped before changing versions. Older formats 1–5 upgrade
 on open. To run a separate village use `go run ./server -port 8791 -save data/second.db`.
 
 ## Art and verification

@@ -47,7 +47,7 @@ break ties east, west, south, then north.
 ```
 
 Error codes are `hello` for join failures, `invalid` for rejected orders,
-`busy` for a lost harvest, `storage` for a failed save and `rate` when
+`busy` for contested work, `storage` for a failed save and `rate` when
 disconnecting a client for too many commands. Clients must also handle
 transport loss without receiving an error. A five-second WebSocket ping
 uses a 1.5-second reply deadline to reclaim stalled slots.
@@ -103,6 +103,29 @@ Each `skills` entry contains `id`, `name`, `xp`, `level`, `floor`, `next` and
 river mint (6,10) with `id`, `name`, `skill`, `x`, `y` and `ready`. Both use
 automatic approach to a cardinal neighbor and shared resource cooldowns.
 
+## Shared ferry bell
+
+`state.project` contains `id` (`ferry_bell`), `name`, coordinates `x` and `y`,
+`parts`, `complete` and a `perk` description. Each part has an `id`, `name`
+and `contributor`. The contributor is an empty string until installation,
+then the preserved character name. All players see the same ledger.
+
+```json
+{"type":"contribute","id":"board"}
+```
+
+Send one of `board`, `rivets`, `bellwork` or `chime`. The server walks the
+contributor to (14,8) and spends four steps fitting the part, shown as
+`craft`. The server checks ownership, proximity and availability again
+before it consumes exactly one item. The inventory and ledger commit
+together. Contested deliveries use the same rotating order as harvesting.
+Stop or disconnect before installation to keep the item.
+
+From the step after the last installation, new wood, ore, fish and herb
+timers run for six seconds. Existing timers and sprite rest are unchanged.
+Completion applies to the entire save. No personal quest requires a free
+project slot, so later characters can still finish their journals.
+
 ## Storage boundary
 
 Quest completion clones the character's journal and updates XP on a private
@@ -111,14 +134,15 @@ commits both. A failed write discards the copy. A retry sees either an
 active quest with no reward or a completed quest with all rewards.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 5 upgrades formats 1 through 4 in a transaction with new counters
-and timers at zero. Older servers cannot read the new version.
+Save format 6 upgrades formats 1 through 5 in a transaction. It initializes
+an empty contribution ledger and preserves existing timers, items, skill
+XP and journal entries. Older servers cannot read the new version.
 The wire format remains v1 with additive fields.
 A mutex serializes joins, commands, steps and disconnects. Each step with
 movement or rewards commits once before sending snapshots. Resource timers
 are absolute milliseconds on the server clock. At level one, four gathering steps award
-one material and ten skill XP. A node recovers after eight seconds, including
-time spent offline. Disconnecting clears all pending actions. A failed save
+one material and ten skill XP. A node recovers after eight seconds by
+default, including time spent offline. Disconnecting clears pending actions. A failed save
 cancels plans and keeps the prior in-memory positions, cooldowns and rewards.
 Unsupported versions, empty files and invalid slot values fail startup.
 

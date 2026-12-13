@@ -37,6 +37,15 @@ an activity without restricting future practice. Create original settings,
 characters, dialogue and rules. Document all licensed inputs. Other games
 inform broad progression principles only.
 
+## A bell for the whole village
+
+At the west end of the bridge, neighbors can fit an alder board, copper
+rivets, a restored bell fitting and a reed chime. A single character can
+bring everything or neighbors can split the work. Each slot records who
+made the delivery. The bell shortens the wait for new resources from
+eight to six seconds for every character. It never restricts the crossing,
+and the personal stories remain available to players who arrive later.
+
 ## Scope
 
 Keep the prototype local. Names identify save slots on a trusted computer.
