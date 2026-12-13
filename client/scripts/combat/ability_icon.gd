@@ -5,6 +5,9 @@ extends Button
 ## with each state, so colour is never the only cue.
 
 const SIZE := 58.0
+## On-screen minimums (QA: 14 px keycap digits at 1024x600).
+const MIN_KEY_PX := 14.0
+const MIN_TILE_PX := 46.0
 const ART := {
 	"quick": {"tint": Color("f2c46b"), "deep": Color("5a3b17"), "name": "Quick", "help": "A fast cut. Short recovery. Trains Attack."},
 	"power": {"tint": Color("ef8a5a"), "deep": Color("5b2214"), "name": "Power", "help": "A heavy committed blow. Long recovery. Trains Strength."},
@@ -71,6 +74,7 @@ func _update_help() -> void:
 
 
 func _process(delta: float) -> void:
+	_fit_screen()
 	var target := 1.0 if (tell or (not disabled and is_hovered())) else 0.0
 	if not is_equal_approx(_glow, target):
 		_glow = move_toward(_glow, target, delta * 6.0)
@@ -79,6 +83,34 @@ func _process(delta: float) -> void:
 		queue_redraw()   # the tell ring breathes
 
 
+## Canvas units to real screen pixels (window stretch and UI scale).
+func screen_scale() -> float:
+	if not is_inside_tree():
+		return 1.0
+	return maxf(0.05, (get_viewport().get_final_transform() * get_global_transform_with_canvas()).get_scale().y)
+
+
+## The keycap digit's font size in canvas units: never under MIN_KEY_PX on
+## screen, however small the window.
+func key_font_size() -> int:
+	return maxi(12, ceili(MIN_KEY_PX / screen_scale()))
+
+
+## The keycap, bottom left, sized to its digit.
+func key_badge() -> Rect2:
+	var fs := key_font_size()
+	var font := ThemeDB.fallback_font
+	var w := maxf(17.0, font.get_string_size(key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 8.0)
+	var h := maxf(15.0, font.get_height(fs) + 2.0)
+	return Rect2(Vector2(4.0, size.y - h - 4.0), Vector2(w, h))
+
+
+## Grows the tile on small windows so the art and keycap stay readable.
+func _fit_screen() -> void:
+	var side := maxf(SIZE, ceilf(MIN_TILE_PX / screen_scale()))
+	if not is_equal_approx(custom_minimum_size.x, side):
+		custom_minimum_size = Vector2(side, side)
+		queue_redraw()
 func _draw() -> void:
 	var art: Dictionary = ART[move]
 	var tint: Color = art.tint
@@ -114,14 +146,19 @@ func _draw() -> void:
 		_risk_mark(r)
 	# Key badge, bottom left: always legible, never colour alone.
 	var font := ThemeDB.fallback_font
-	var badge := Rect2(r.position + Vector2(3, r.size.y - 18), Vector2(17, 15))
-	draw_rect(badge, Color(0.04, 0.05, 0.05, 0.85))
+	var badge := key_badge()
+	var fs := key_font_size()
+	draw_rect(badge, Color(0.04, 0.05, 0.05, 0.9))
 	draw_rect(badge, Color(tint, 0.8 if armed else 0.35), false, 1.0)
-	draw_string(font, badge.position + Vector2(0, 12), key_text, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 12, Color("f4ead2"))
+	var base := badge.position.y + (badge.size.y + font.get_ascent(fs) - font.get_descent(fs)) * 0.5
+	draw_string_outline(font, Vector2(badge.position.x, base), key_text, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, fs, 3, Color(0.02, 0.02, 0.02))
+	draw_string(font, Vector2(badge.position.x, base), key_text, HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, fs, Color("f4ead2"))
 	if bonus != "":
-		var tag := Rect2(r.position + Vector2(r.size.x - 27, 2), Vector2(25, 15))
+		var bs := maxi(11, ceili(12.0 / screen_scale()))
+		var tw := font.get_string_size(bonus, HORIZONTAL_ALIGNMENT_LEFT, -1, bs).x + 6.0
+		var tag := Rect2(Vector2(r.end.x - tw - 2.0, r.position.y + 2.0), Vector2(tw, font.get_height(bs)))
 		draw_rect(tag, Color("2a1d07e6"))
-		draw_string(font, tag.position + Vector2(0, 12), bonus, HORIZONTAL_ALIGNMENT_CENTER, tag.size.x, 11, Color("ffe08a"))
+		draw_string(font, Vector2(tag.position.x, tag.position.y + font.get_ascent(bs)), bonus, HORIZONTAL_ALIGNMENT_CENTER, tag.size.x, bs, Color("ffe08a"))
 
 
 ## Darkens the part of the dial still recovering, clockwise from the top.

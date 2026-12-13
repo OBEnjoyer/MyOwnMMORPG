@@ -54,6 +54,7 @@ func _run() -> void:
 	await test_direct_controls()
 	test_reconnect_gate()
 	test_icons()
+	await test_keycaps()
 	test_splats()
 	await test_drawing()
 	check(errors.count == 0, "no engine errors (%d)" % errors.count)
@@ -254,7 +255,7 @@ func test_icons() -> void:
 	panel.refresh(ws)
 	check(b.quick.bonus == "+6" and b.quick.tooltip_text.contains("+6") and b.quick.tooltip_text.contains("click the creature"), "a full chain marks Quick, hover help names the pointer")
 	for id: String in Encounter.MOVES:
-		check(b[id].text == "" and b[id].custom_minimum_size.x <= 64.0, "%s is a compact icon, not a text button" % id)
+		check(b[id].text == "" and b[id].custom_minimum_size.x <= 80.0, "%s is a compact icon, not a text button" % id)
 	panel.free()
 
 
@@ -352,3 +353,22 @@ func test_reconnect_gate() -> void:
 		panel.strike(false, false)
 		check(sent == ["power", "quick"], "after %s at a reused tick: one immediate Quick (%s)" % [how, sent])
 		panel.free()
+
+
+## QA repro 3: keycap digits stay at least 14 px on screen and the tile at
+## least 46 px, at the four QA window sizes, without leaving the tile.
+func test_keycaps() -> void:
+	var AbilityIcon := load("res://scripts/combat/ability_icon.gd")
+	var before := root.size
+	for res: Vector2i in [Vector2i(1024, 576), Vector2i(1024, 600), Vector2i(1280, 720), Vector2i(3440, 1440)]:
+		root.size = res
+		var icon: Button = AbilityIcon.new("quick", "1", "")
+		root.add_child(icon)
+		for frame: int in 3:
+			await process_frame
+		var k: float = icon.screen_scale()
+		check(icon.key_font_size() * k >= 14.0 - 0.01, "keycap digit %.1f px on screen at %s" % [icon.key_font_size() * k, res])
+		check(icon.size.y * k >= 46.0 - 0.5, "tile %.1f px on screen at %s" % [icon.size.y * k, res])
+		check(Rect2(Vector2.ZERO, icon.size).encloses(icon.key_badge()), "keycap inside its tile at %s" % res)
+		icon.free()
+	root.size = before
