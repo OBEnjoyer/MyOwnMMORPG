@@ -140,7 +140,9 @@ func set_server_state(p_tile: Vector2i, p_action: String) -> void:
 	if action != p_action:
 		# Ending the work near its end (not walking off early) is a finished harvest.
 		var done := action == "gather" and p_action == "idle" and _duration > 0.0 and _progress() >= 0.88
-		_finish_time = 0.0 if done and GatherMotion.FEET.has(gather_kind) and not _last_work.is_empty() else 9.0
+		# MOTION-13: with a staff or blade, GearView puts it back in the hand at
+		# once, so the tool is stowed with it rather than held in the same grip.
+		_finish_time = 0.0 if done and GatherMotion.FEET.has(gather_kind) and not _last_work.is_empty() and carry == "" else 9.0
 		_finish_kind = gather_kind
 		_activity_time = 0.0
 		_impact_index = -1

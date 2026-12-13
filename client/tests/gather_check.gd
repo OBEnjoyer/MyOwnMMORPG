@@ -72,6 +72,7 @@ func _run() -> void:
 	_strokes("rock")
 	_timing()
 	_completion_and_repeat()
+	_gear_finish()
 	_interruption()
 	_fishing()
 	_observers()
@@ -211,6 +212,40 @@ func _completion_and_repeat() -> void:
 			first = t
 	_check(absf(first - GatherMotion.CONTACT * v.stroke_pace()) < 0.05, "repeat: the next tree's first contact comes on its own cycle (%.2f s)" % first)
 	_check(absf(v.rotation.y - PI * 0.5) < 0.2, "repeat: the villager turns to face the new tree")
+	v.free()
+
+
+## MOTION-13: a staff carrier finishing a harvest never holds the axe and
+## the staff in one hand; the tool goes as the staff comes back.
+func _gear_finish() -> void:
+	var v := _worker("Ash", Grid.SPAWN, "tree")
+	var gear := GearView.new()
+	gear.attach(v)
+	gear.apply({"hand": "reed_staff"})
+	for i in 30:
+		gear._process(DT)
+		v._process(DT)
+	_start(v, "g1", 8)
+	for i in roundi(2.0 / DT):
+		gear._process(DT)
+		v._process(DT)
+	var staff: Node3D = gear._pieces["reed_staff"]
+	_check(v._props.tree.visible and not staff.visible, "gear: chopping with the staff slung")
+	v.set_server_state(v.tile, "idle")
+	v.set_work({}, "")
+	var both := false
+	var worst := 0.0
+	var last := _at(v, "WristR")
+	for i in roundi(1.0 / DT):
+		gear._process(DT)
+		v._process(DT)
+		both = both or (v._props.tree.visible and staff.visible)
+		worst = maxf(worst, _at(v, "WristR").distance_to(last))
+		last = _at(v, "WristR")
+	_check(not both, "gear: the axe and the staff are never in the hand together")
+	_check(staff.visible and v.carry == "reed_staff", "gear: the staff is back in hand")
+	_check(worst < 0.08, "gear: back to the staff carry without a pop (worst %.3f m a frame)" % worst)
+	gear.free()
 	v.free()
 
 
