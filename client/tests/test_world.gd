@@ -597,3 +597,16 @@ func test_ridge_gear_cues_and_names() -> void:
 		t.check(Hud.ITEM_NAMES.has(item), "%s is named" % item)
 	t.eq([Hud.EQUIPPABLE.dusk_circlet, Hud.EQUIPPABLE.bracken_guard], ["head", "shield"], "worn in the head and shield slots")
 	t.check(Glyph.KINDS.has(Hud.ITEM_GLYPHS.dusk_circlet) and Glyph.KINDS.has(Hud.ITEM_GLYPHS.bracken_guard), "both have their own icons")
+
+
+func test_foliage_clears_the_camera_line() -> void:
+	var world := _world()
+	var leaves := Forest.leaf_material()
+	t.check(world.occlusion.foliage == leaves, "scenery leaves are wired to the occlusion pass")
+	world.occlusion.update(Vector3(10, 9, 18), Vector3(10, 1, 8))
+	t.eq(leaves.get_shader_parameter("eye"), Vector3(10, 9, 18), "the camera position reaches the leaf shader")
+	t.eq(leaves.get_shader_parameter("focus"), Vector3(10, 1, 8), "and the player focus")
+	t.check(float(leaves.get_shader_parameter("clear_radius")) > 1.0, "a see-through channel wide enough for a villager")
+	var code := leaves.shader.code
+	t.check(code.contains("uniform float clear_radius") and code.contains("discard"), "the foliage shader dithers leaves on that line")
+	world.free()
