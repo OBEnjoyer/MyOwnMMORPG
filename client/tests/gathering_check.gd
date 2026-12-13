@@ -73,9 +73,11 @@ func _run() -> void:
 	scene.free()
 	server.stop()
 	# Let queued frees and the audio server release what the scene played
-	# before quitting, so a clean run reports no leaked instances.
+	# before quitting, so a clean run reports no leaked instances. Headless
+	# frames outrun the mixer thread, so wait a little real time as well.
 	for i in 2:
 		await process_frame
+	await create_timer(0.3).timeout
 	if errors == 0:
 		print("PASS level gates, progress, peer targets, skill animation, interruption and malformed timers")
 	quit(0 if errors == 0 else 1)
