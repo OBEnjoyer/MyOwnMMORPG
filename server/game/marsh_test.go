@@ -96,7 +96,7 @@ func TestMarshTradeDoesNotBuyAccess(t *testing.T) {
 			t.Fatal("unearned encounter", id, err)
 		}
 		receiver.Tile = Tile{8, 5}
-		if receiver.exchange("sell", id) != nil || receiver.Inventory.Marks != 6+lot.price || *receiver.Inventory.stack(id) != 1 {
+		if _, err := receiver.exchange("sell", id); err != nil || receiver.Inventory.Marks != 6+lot.price || *receiver.Inventory.stack(id) != 1 {
 			t.Fatal("market", id)
 		}
 	}

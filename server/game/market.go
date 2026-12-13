@@ -127,16 +127,26 @@ func (item Listing) available(c Character) error {
 	return nil
 }
 
-func (c *Character) exchange(side, id string) error {
+// MerchantReceipt is private to the customer and the settlement tick.
+// A new order, a change in marks or an approach to a shop is not a sale.
+type MerchantReceipt struct {
+	Merchant string `json:"merchant"`
+	Side     string `json:"side"`
+	Item     string `json:"item"`
+	Price    int    `json:"price"`
+	Tick     uint64 `json:"tick"`
+}
+
+func (c *Character) exchange(side, id string) (MerchantReceipt, error) {
 	merchant, item, ok := c.counter(side, id)
 	if !ok {
-		return errors.New("That trade is unavailable.")
+		return MerchantReceipt{}, errors.New("That trade is unavailable.")
 	}
 	if !c.Tile.adjacent(merchant.Tile) {
-		return errors.New("Move closer to the trader.")
+		return MerchantReceipt{}, errors.New("Move closer to the trader.")
 	}
 	if err := item.available(*c); err != nil {
-		return err
+		return MerchantReceipt{}, err
 	}
 	if side == "sell" {
 		*c.Inventory.stack(item.ID)--
@@ -145,5 +155,5 @@ func (c *Character) exchange(side, id string) error {
 		c.Inventory.Marks -= item.Price
 		*c.Inventory.stack(item.ID)++
 	}
-	return nil
+	return MerchantReceipt{Merchant: merchant.ID, Side: item.Side, Item: item.ID, Price: item.Price}, nil
 }

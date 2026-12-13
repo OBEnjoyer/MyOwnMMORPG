@@ -312,6 +312,13 @@ strongbox. No story needs a rare drop.
 
 ## Verification
 
+- [Shop receipts](TECHNICAL_ARCHITECTURE.md#merchant-receipts)
+  now accompany committed orders. [Two players](server/game/market_test.go)
+  sold at separate counters on the same tick. Each saw only their
+  own receipt. A failed save, cancellation and same-tick reconnect
+  returned none. [Live orders](server/tamsin_test.go) passed on
+  both local and temporary account connections. Trader dialogue
+  is still awaiting client integration.
 - [Creature warnings](client/scripts/combat/tell_overlay.gd) now
   count down at the target. The live playfield check follows the
   moth's position, verifies the shield after Ward and waits for the

@@ -545,6 +545,26 @@ that player's catalog. [Settlement tests](server/tamsin_test.go) check
 both save modes. The server derives offers from quest completion
 without storing a second unlock flag.
 
+### Merchant receipts
+
+A successful shop order includes `merchant_receipt` in the customer's
+full v1 state on the settlement tick. For example, a sale at Tamsin's
+window returns the following field.
+
+```json
+{"merchant_receipt":{"merchant":"tamsin","side":"sell","item":"board","price":3,"tick":812}}
+```
+
+The server sets the merchant ID, side (`buy` or `sell`), item, price
+in marks and current tick. The receipt describes one item. Present
+it once on the matching tick. Never infer a sale from a change in
+marks or items alone. A canceled walk, rejected order or failed
+save returns no receipt. Only the change in inventory persists.
+On the next tick a full state replaces the receipt or clears it
+before compact updates can resume. A reconnect starts without any
+old receipt, even on the same tick. The separate player-to-player
+`exchange_receipt` still identifies an accepted exchange.
+
 ## Equipped items
 
 `equip` and `unequip` take an item `id` such as `badge` or `reed_staff`. A character

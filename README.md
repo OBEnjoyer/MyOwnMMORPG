@@ -462,6 +462,11 @@ Sell one alder log, one russet ore, three willow and two tin for 12 marks.
 Nella pays eight marks each for bog yew, blue shale, lantern eel and
 bog myrtle from Lowmere.
 
+You can stop on the way to either counter to cancel an order. Once
+the trade goes through, only your character receives the
+[server receipt](TECHNICAL_ARCHITECTURE.md#merchant-receipts).
+The client currently shows the change in items and marks.
+
 ![Nella's counter with 12 ferry marks available](docs/screenshots/bellwater-trader.png)
 
 *Spend 12 marks on a Reedglass staff. Click the staff in your satchel
