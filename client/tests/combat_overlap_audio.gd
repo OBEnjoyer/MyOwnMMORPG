@@ -21,19 +21,19 @@ func _check(ok: bool, label: String) -> void:
 		push_error(label)
 
 
-func _deliver(fx: Combat, reply: String, local_first: bool, guard_only := false) -> void:
+func _deliver(fx: Combat, reply: String, local_first: bool, reply_only := false) -> void:
 	var panel: Control = EncounterView.new()
 	root.add_child(panel)
 	var hits := []
 	var rows := []
 	for who in (["Fern", "Wren"] if local_first else ["Wren", "Fern"]):
-		if guard_only and who == "Wren":
+		if reply_only and who == "Wren":
 			continue
 		var monster := "glimmer" if who == "Fern" else "mire"
 		var x := 9 if who == "Fern" else 12
 		rows.append({"name": who, "x": x, "y": 8, "action": "duel", "monster_id": monster,
-			"technique": "ward" if guard_only else "quick"})
-		for kind in ([reply] if guard_only else ["quick", reply]):
+			"technique": "" if reply_only else "quick"})
+		for kind in ([reply] if reply_only else ["quick", reply]):
 			hits.append({"tick": 7, "monster_id": monster, "player": who, "kind": kind,
 				"amount": 0 if kind == "ward" else 3, "absorbed": 5 if kind == "ward" else 0,
 				"healed": 0, "final": false, "x": x, "y": 8})
@@ -113,23 +113,24 @@ func _overlap(fps: int, reply: String) -> void:
 	print("Cold overlap %d fps %s, %d/24 misses, prep max %d us, dispatch max %d us" % [fps, reply, misses, prep, worst])
 
 
-func _guards(fps: int) -> void:
+func _immediate(fps: int, reply: String) -> void:
 	for frames: int in [0, int(fps / 4.0), int(fps / 2.0)]:
 		var fx := _fresh()
 		for frame in frames:
 			fx._process(1.0 / fps)
 		var ready := fx._bank.values()
-		_deliver(fx, "ward", true, true)
+		_deliver(fx, reply, true, true)
 		var voice := fx._impacts[0]
-		_check(voice.playing and fx._pending.is_empty(), "immediate block")
-		print("Cold ward %d fps, %d frames, ready %s, %d us" % [fps, frames, ready.has(voice.stream), dispatch_us])
+		_check(voice.playing and fx._pending.is_empty(), "immediate " + reply)
+		_check(frames == 0 or ready.has(voice.stream), "ready in one tick " + reply)
+		print("Cold %s %d fps, %d frames, ready %s, %d us" % [reply, fps, frames, ready.has(voice.stream), dispatch_us])
 		_close(fx)
 
 
 func _run() -> void:
 	for fps: int in [24, 60, 120]:
-		_guards(fps)
 		for response: String in ["hurt", "ward"]:
+			_immediate(fps, response)
 			_overlap(fps, response)
 			await process_frame
 	var deadline := Time.get_ticks_msec() + 200

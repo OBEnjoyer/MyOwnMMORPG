@@ -14,7 +14,8 @@ const VOICES := 4
 const MAX_PENDING := 16
 const EARSHOT := 8.0
 const DETACHED := Vector2i(-1, -1)
-const LENGTH := {"quick": 0.14, "power": 0.26, "ward": 0.32, "spark": 0.36, "hurt": 0.22}
+# First pass starts with the two replies that can arrive without a windup.
+const LENGTH := {"ward": 0.32, "hurt": 0.22, "quick": 0.14, "power": 0.26, "spark": 0.36}
 # Even four coincident peaks at maximum gain sum to less than 0.64.
 const TRIM_DB := {"quick": -18.0, "power": -16.0, "ward": -18.0, "spark": -19.0, "hurt": -17.0}
 
@@ -213,7 +214,13 @@ func _process(delta: float) -> void:
 		if keep > 0:
 			_prepare_windup(delta)
 		elif not dispatched:
-			_prepare_block()
+			# Aim for both immediate replies within one server tick. Return
+			# to one block per frame as soon as the two samples are ready.
+			var budget := clampi(ceili(delta * 110.0), 1, 5)
+			for block in budget:
+				_prepare_block()
+				if not _warming or (_bank.has("ward0") and _bank.has("hurt0")):
+					break
 	if keep == 0 and not _warming:
 		set_process(false)
 
