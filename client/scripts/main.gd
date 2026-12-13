@@ -956,6 +956,11 @@ func _sync_characters() -> void:
 		view.running = p.get("running", false)
 		view.set_dye(str(p.get("dye", "home")))
 		view.set_work(p.gather, p.craft_id)
+		# MOTION-14: a finished harvest settles only when the server names this
+		# player's own harvest_id for that node on this tick, never from depletion.
+		var done_at := view.harvest_node()
+		if done_at != "":
+			view.confirm_harvest(str(p.get("harvest_id", "")) == done_at)
 		var gear := p.get("gear", {}) as Dictionary
 		if gear.is_empty() and str(p.get("equipped", "")) != "":
 			gear = {"trinket": p.equipped}
