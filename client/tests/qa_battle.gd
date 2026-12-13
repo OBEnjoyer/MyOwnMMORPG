@@ -153,14 +153,21 @@ func _separation() -> void:
 	# near the same screen position. Test the legal far orbit and restore it.
 	var rig: CameraRig = main.rig
 	rig._yaw_goal = 90.0
-	rig._pitch_goal = 22.0
+	rig._pitch_goal = 43.0
 	rig._dist_goal = CameraRig.MAX_DIST
+	rig._apply(1.0)
+	rig.focus = rig.target.global_position + Vector3.UP * rig.focus_height()
 	rig._apply(1.0)
 	var first: Variant = splats.screen_point(splats._live[0])
 	var second: Variant = splats.screen_point(splats._live[1])
 	if first is Vector2 and second is Vector2:
-		print("PROBE ", root.size, " far orbit simultaneous centers (canvas units) ", first, " / ", second)
+		var scale := root.get_screen_transform().get_scale().y
+		print("PROBE ", root.size, " simultaneous splash separation px ",
+			snappedf(first.distance_to(second) * scale, 0.01), " at yaw 90, pitch 43, distance ",
+			snappedf(rig.camera.global_position.distance_to(rig.focus), 0.1))
 	rig.reset_view()
+	rig._apply(1.0)
+	rig.focus = rig.target.global_position + Vector3.UP * rig.focus_height()
 	rig._apply(1.0)
 
 
@@ -250,6 +257,8 @@ func _journal(s: Dictionary) -> void:
 	_key(KEY_1)
 	await _pump(10)
 	print("PROBE ", root.size, " 1 with journal open -> ", peer.received.slice(start))
+	if main.hud.has_method("blocks_gameplay_input"):
+		_check(peer.received.size() == start, "Quick passed through modal journal")
 	_key(KEY_J)
 	await _pump(4)
 
