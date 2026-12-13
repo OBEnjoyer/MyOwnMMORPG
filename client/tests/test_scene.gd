@@ -317,3 +317,17 @@ func test_hud_panels_do_not_overlap() -> void:
 		t.check(screen.encloses(hud.chat.get_global_rect()), "chat on screen at %s (%s)" % [res, hud.chat.get_global_rect()])
 		hud.free()
 	t.root.size = Vector2i(1600, 900)
+
+
+func test_every_glyph_draws() -> void:
+	var box := HFlowContainer.new()
+	t.root.add_child(box)
+	var drawn := {}
+	for kind: String in Glyph.KINDS:
+		var g := Glyph.new(kind, 48)
+		g.draw.connect(func() -> void: drawn[kind] = true)
+		box.add_child(g)
+	for i in 3:
+		await t.process_frame
+	t.eq(drawn.size(), Glyph.KINDS.size(), "every glyph kind ran its antialiased draw (%d)" % drawn.size())
+	box.free()
