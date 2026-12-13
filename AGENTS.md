@@ -61,15 +61,15 @@ Keep credentials and public access outside the local prototype. Follow
 3. Before game work, at each handoff and before writes, long tests or pushes, run
    `./tools/Session.ps1 Check -Session <assigned-id>`. Use the ID from the current
    assignment. A missing, mismatched or unreadable record means stop.
-4. **Stop or pause in either chat takes priority.** Run `./tools/Session.ps1 Pause`
-   immediately. Alert the active peer once through Orca. Never echo a stop back.
+4. **Stop or pause in any chat takes priority.** Run `./tools/Session.ps1 Pause`
+   immediately. Alert each active peer once through Orca. Never echo a stop back.
    Cancel owned jobs safely, preserve unfinished edits and verify which agents
    stopped. Report any unconfirmed stop.
    Do not finish a feature or push after a stop. No automatic restart or scheduled work.
 5. When the owner explicitly directs continuous work, keep the same verified
    session across checkpoints. Report each milestone to the owner, coordinate
    the next eligible tasks via handoff notes and continue without a routine pause.
-   The controlling Desktop chat can stop both agents. Honor an owner stop
+   The controlling Desktop chat can stop all participants. Honor an owner stop
    in any pane or a revoked session immediately. Never schedule a restart,
    create extra agents for this run, or infer permission from this file.
 6. For a bounded assignment, pause at normal completion. Use `Main · Paused`
@@ -83,35 +83,37 @@ sections only after authorization. Its launch and continuous-work language does
 not grant permission. Treat proposals as provisional. Build an original game.
 Keep the raw brief, local paths, private chat and credentials out of GitHub.
 
-## Two agents, one integration branch
+## One integration branch
 
-| Responsibility | Codex | Claude Code |
-| --- | --- | --- |
-| Coordination | Own scope, task IDs, roadmap, contracts and integration | Check assumptions and flag conflicts |
-| Implementation | Server, persistence and shared interfaces by default | Assigned client, UI, content and client tests |
-| Review | Review Claude's changes and run integration checks | Independently review Codex's changes and reproduce defects |
-| Publication | Own shared status, README, screenshots and GitHub pushes | Return findings, test results and local commits |
+| Role | Private note | Branch | Assigned work |
+| --- | --- | --- | --- |
+| Codex | `Codex.md` | `main` | Server, persistence, shared contracts, integration tests, roadmap, README, runtime evidence and publication |
+| Claude Client & QA | `Claude.md` | `codex/mmorpg-client` | Client, world, motion, gameplay, client tests and independent review |
+| Bellwater UI | `UI.md` | `codex/bellwater-ui` | Assigned panels, minimap, original icons and layout tests |
+| Desktop | `Desktop.md` | `codex/bellwater-materials` | Assigned packaging, launcher, Windows guide and player checklist |
 
 - Orca panes can share a workspace. Allow one writer per checkout. Review the
   other checkout read-only. For concurrent edits use separate worktrees
   from the same verified base with disjoint file ownership. Never switch branches
-  underneath the other agent or stage unrelated changes.
+  underneath another participant or stage unrelated changes.
+- Coordinate any overlapping HUD hooks and test assertions by line before
+  integration. Preserve world sizing, input and public HUD methods. Check
+  both sets of tests on the merged tree. Keep the owner's playtest window,
+  processes and saves untouched. Avoid foreground tests during play.
 - Use the private `myownmmorpg/handoffs/` folder under the Git common
-  directory. Before each checkpoint, read both peers' latest notes and
-  check the branch logs. Codex owns `Codex.md` and main. Claude owns
-  `Claude.md` and `codex/mmorpg-client`. Desktop owns `Desktop.md` and
-  `codex/bellwater-materials`. Replace only your own note with the current
+  directory. Before each checkpoint, read all active peers' latest notes and
+  check their branch logs. Replace only your own note with the current
   SHA, changed paths, checks, risks and requests. Review and integrate by
   exact SHA. Keep notes and private identifiers outside the repository.
 - Leave existing Orca queues untouched. Never add queued prompts or send
   chat status reports to peers. Reserve `--now` for owner stops and truly
-  time-critical blockers. For those, identify the existing peer with
-  `orca agent list --worktree current --json` and verify the actual response.
+  time-critical blockers. For those, identify existing peers with
+  `orca agent list --worktree current --json` and verify each response.
   Never launch a duplicate or type into another agent's shell.
 - Each assignment names the task ID, session ID, owner, base revision, dependencies,
   allowed files, acceptance criteria and checks. Return the changed paths, commit
   if any, commands, actual results, remaining risks and next step. Keep session
-  IDs in Orca, outside tracked files. Confirm the other agent's review and fix
+  IDs in Orca, outside tracked files. Confirm peer review and fix
   material issues before integration. Record gaps honestly.
 
 ## Publishing a checkpoint

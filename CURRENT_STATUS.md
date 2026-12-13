@@ -24,6 +24,12 @@ restore and attempted replay. Pip moved independently and received no
 rewards. The 7b9a09e ZIP also passed the two-player test after
 extraction, including motion fallback, Lowmere and Hollow entry.
 Older local copies do not update when the source changes.
+
+The [Windows launcher](docs/windows.md#switching-versions) now checks that
+its own server started and copies an existing offline save once per game
+revision. The [launcher test](tools/windowslauncher/main_test.go) uses
+stand-in programs to simulate a busy port, successful startup and an
+existing backup. The earlier extraction check predates this change.
 The ordinary local build has no credential entry or public listener.
 
 The [offline copy command](README.md#copy-and-restore-a-local-village)

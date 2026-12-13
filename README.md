@@ -28,6 +28,10 @@ in tests and what remains unfinished. For changes on main, see
 For a local Windows x64 playtest, see the [ZIP build and launch guide](docs/windows.md).
 The package runs a village on the same computer. This repository includes
 the packaging script and export preset. It has no published binary release.
+Packages built with [StartVillage](docs/windows.md#switching-versions) make
+a one-time copy of an existing save per game revision. The launcher waits
+for its own server to start before opening the client. If another village
+is already running on that port, the new game stays closed.
 
 For release checks, see [Test a local Windows build](#test-a-local-windows-build).
 

@@ -37,6 +37,16 @@ try {
     git -C $repo archive --format=zip "--output=$inputs" $commit -- client server go.mod go.sum docs/materials.md
     if ($LASTEXITCODE -ne 0) { throw 'Could not read tracked project files.' }
     [IO.Compression.ZipFile]::ExtractToDirectory($inputs, $source)
+    # Earlier revisions have no launcher. Use the tracked packaging helper
+    # from this checkout for them, without changing any game or server file.
+    $launcherRevision = $commit
+    if (-not (git -C $repo ls-tree --name-only $commit -- tools/windowslauncher/main.go)) {
+        $launcherRevision = git -C $repo rev-parse HEAD
+    }
+    $launchArchive = Join-Path $work 'launcher.zip'
+    git -C $repo archive --format=zip "--output=$launchArchive" $launcherRevision -- tools/windowslauncher
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot find a tracked Windows launcher.' }
+    [IO.Compression.ZipFile]::ExtractToDirectory($launchArchive, $source)
     $project = Join-Path $source 'client'
     $log = Join-Path $work 'godot.log'
     & $Godot --headless --path $project --import *> $log
@@ -58,6 +68,9 @@ try {
         if ($targetOS -ne 'windows' -or $targetArch -ne 'amd64') { throw 'Expected windows/amd64.' }
         & $Go build -mod=readonly -trimpath -buildvcs=false -ldflags '-s -w' -o (Join-Path $out 'Village.exe') ./server
         if ($LASTEXITCODE -ne 0) { throw 'Server build failed.' }
+        $short = $commit.Substring(0, 8)
+        & $Go build -mod=readonly -trimpath -buildvcs=false -ldflags "-s -w -X main.revision=$short" -o (Join-Path $out 'StartVillage.exe') ./tools/windowslauncher
+        if ($LASTEXITCODE -ne 0) { throw 'Village launcher build failed.' }
         $goRoot = & $Go env GOROOT
         Copy-Item -LiteralPath (Join-Path $goRoot 'LICENSE') -Destination (Join-Path $licenses 'Go.txt')
         $modules = & $Go list -mod=readonly -deps -f '{{with .Module}}{{if not .Main}}{{.Path}}|{{.Dir}}{{end}}{{end}}' ./server
@@ -90,22 +103,24 @@ try {
         '@echo off',
         'setlocal',
         'title Bellwater - Local village',
-        'echo Keep this window open while playing. Press Ctrl+C here to close the village.',
-        'echo Your save lives in your Windows profile under Bellwater.',
-        'start "Bellwater" "%~dp0Bellwater.exe" -- --title --url=ws://127.0.0.1:18787/ws',
-        '"%~dp0Village.exe" -port 18787 -save "%LOCALAPPDATA%\Bellwater\village.db"',
-        'if errorlevel 1 pause'
+        '"%~dp0StartVillage.exe"',
+        'if errorlevel 1 (pause & exit /b 1)'
     )
     Set-Content -LiteralPath (Join-Path $out 'Play Bellwater.cmd') -Value $launcher -Encoding ascii
     $guide = @(
         'BELLWATER   /   Windows x64 local playtest',
         "Source revision $commit",
+        "Launcher revision $launcherRevision",
         '',
         'Extract the entire ZIP and open Play Bellwater.cmd. Keep the server console open while playing.',
         'Choose a character name. Use the same name to resume. Close the game, then press Ctrl+C in the server console.',
-        'The village is saved in %LOCALAPPDATA%\Bellwater\village.db. Keep a backup between versions.',
+        'Close any older village console with Ctrl+C before starting this build.',
+        'Saves and pre-launch backups are kept in %LOCALAPPDATA%\Bellwater.',
+        'The launcher checks the server before opening the game.',
         'This build is for one PC. It does not host a network session for other computers.',
         '',
+        'H replays the guide. Use WASD, arrows or click to move. Click the figure beside the map to run.',
+        'Press Enter for chat. Open Friends to add or remove names. G shows gear crafting. M opens the field guide.',
         'J opens your journal. Accept A Frame for the Bell before gathering.',
         'Click the ground to walk. Click a resource and wait for the progress bar.',
         'B opens village activities and the shared ferry project. Esc interrupts work.',
