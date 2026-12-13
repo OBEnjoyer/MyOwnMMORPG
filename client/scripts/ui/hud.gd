@@ -1198,6 +1198,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_action("ui_accept") and focused_button() != null:
 		get_viewport().set_input_as_handled()
 		return
+	# While the keyboard drives a HUD button, gameplay keys (WASD, 1 to 4,
+	# M, B, G, H...) wait, as over the journal: J, Enter and F1 to F4 still
+	# pass. Esc (if no open window took it first) hands the keys back.
+	# main.gd's polled walking needs its own blocks_gameplay_input() guard.
+	if k.pressed and focused_button() != null and not k.ctrl_pressed and not k.alt_pressed and not MODAL_PASS.has(k.keycode):
+		if k.keycode == KEY_ESCAPE and not k.echo:
+			get_viewport().gui_release_focus()
+		get_viewport().set_input_as_handled()
+		return
 	if not k.pressed or k.echo:
 		return
 	if k.keycode == KEY_ENTER or k.keycode == KEY_KP_ENTER:

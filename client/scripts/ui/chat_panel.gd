@@ -25,6 +25,7 @@ const FRIEND := Color("6fe07a")
 const WORLD_TINT := Color("9fd0ff")
 const AWAY := Color(0.62, 0.62, 0.58)
 const UNDO_SECONDS := 8.0
+const READD_WAIT := 10.0   # how long an early Undo waits for the removal to land
 
 var channel := "local"
 var friends: PackedStringArray = []
@@ -47,6 +48,8 @@ var _add: Button
 var _undo: Button
 var _undo_name := ""
 var _undo_left := 0.0
+var _readd_name := ""   # Undo pressed before the server confirmed the removal
+var _readd_left := 0.0
 var _key_press := false
 var _toggle: Button
 var _head: HBoxContainer
@@ -207,6 +210,11 @@ func _process(delta: float) -> void:
 		_undo_left -= delta
 		if _undo_left <= 0.0:
 			_clear_undo()
+	if _readd_left > 0.0:
+		_readd_left -= delta
+		if _readd_left <= 0.0 and _readd_name != "":
+			_friend_hint.text = "%s is still a friend." % _readd_name   # the removal never landed
+			_readd_name = ""
 
 
 ## Removes control characters and surrounding space, clips to MAX_LEN.
@@ -389,6 +397,8 @@ func set_friends(names: Array, online_names: Array = []) -> void:
 	friends = PackedStringArray(names)
 	online = PackedStringArray(online_names)
 	_refresh_friends()
+	if _readd_name != "" and not (_readd_name in friends):
+		_ask_readd(_readd_name)   # the removal landed: now the early Undo can ask
 
 
 func request_add() -> bool:
@@ -490,6 +500,8 @@ func online_count() -> int:
 ## Undo only asks to add them back (the server decides, as for any add).
 func _remove_friend(n: String) -> void:
 	friend_remove_requested.emit(n)
+	_readd_name = ""   # a fresh Remove replaces any Undo still waiting
+	_readd_left = 0.0
 	_undo_name = n
 	_undo_left = UNDO_SECONDS
 	_undo.visible = true
@@ -497,17 +509,33 @@ func _remove_friend(n: String) -> void:
 	_friend_hint.text = "Asked to remove %s." % n
 
 
+## Undo works before or after the server confirms the removal. Before it
+## does, the name is still listed: the intent is kept and the add is asked
+## for once the removal lands (or dropped if it never does).
 func undo_remove() -> bool:
 	if _undo_name == "":
 		return false
 	var n := _undo_name
 	_clear_undo()   # also keeps keyboard focus in the row
 	if n in friends:
-		_friend_hint.text = "%s is still a friend." % n
-		return false
+		_readd_name = n
+		_readd_left = READD_WAIT
+		_friend_hint.text = "Will ask to add %s back once the removal lands." % n
+		return true
+	_ask_readd(n)
+	return true
+
+
+func _ask_readd(n: String) -> void:
+	_readd_name = ""
+	_readd_left = 0.0
 	_friend_hint.text = "Asked to add %s back." % n
 	friend_add_requested.emit(n)
-	return true
+
+
+## Whether an early Undo is still waiting for the removal to land.
+func readd_pending() -> String:
+	return _readd_name
 
 
 func _clear_undo() -> void:

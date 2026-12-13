@@ -15,7 +15,7 @@ class KeySpy:
 	var keys: Array = []
 
 	func _unhandled_input(e: InputEvent) -> void:
-		if e is InputEventKey:
+		if e is InputEventKey and e.pressed:
 			keys.append((e as InputEventKey).keycode)
 
 
@@ -223,5 +223,32 @@ func test_hud_keyboard_focus_holds_back_movement_until_the_world_is_clicked() ->
 		t.check(cell.has_focus(), "Tab steps back in")
 		await _click(cell)
 		t.check(_focus(hud) == null, "a click on a stack still lets go of focus")
+		hud.free()
+	t.root.size = Vector2i(1600, 900)
+
+
+## QA (High): with a HUD button holding keyboard focus, gameplay key-downs
+## must not reach the game. Polled walking is main.gd's own guard.
+func test_focused_hud_button_holds_back_gameplay_keys() -> void:
+	for res: Vector2i in [Vector2i(1024, 576), Vector2i(3440, 1440)]:
+		var hud := _hud(res)
+		await _frames()
+		var spy := KeySpy.new()
+		t.root.add_child(spy)
+		hud.chat.find_child("Tab_friends", true, false).grab_focus()
+		for code: Key in [KEY_D, KEY_W, KEY_1, KEY_4, KEY_SPACE, KEY_M, KEY_B, KEY_RIGHT]:
+			await _press(code)
+		t.eq(spy.keys.filter(func(c: int) -> bool: return c != KEY_J), [], "no gameplay key reaches the game while a tab has focus at %s" % res)
+		await _press(KEY_ESCAPE)
+		t.check(_focus(hud) == null and not spy.keys.has(KEY_ESCAPE), "Esc hands the keys back without also reaching the game")
+		await _press(KEY_D)
+		t.check(spy.keys.has(KEY_D), "then D reaches the game again")
+		# An open window still closes on Esc first.
+		hud.bank.open({"x": 6, "y": 5, "items": {"ore": 3}, "revision": 1}, {"fish": 4}, true)
+		await _frames()
+		await _press(KEY_TAB)
+		await _press(KEY_ESCAPE)
+		t.check(not hud.bank.visible, "Esc on a focused stack still closes the strongbox")
+		spy.free()
 		hud.free()
 	t.root.size = Vector2i(1600, 900)
