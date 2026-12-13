@@ -331,3 +331,25 @@ func test_every_glyph_draws() -> void:
 		await t.process_frame
 	t.eq(drawn.size(), Glyph.KINDS.size(), "every glyph kind ran its antialiased draw (%d)" % drawn.size())
 	box.free()
+
+
+func test_skill_tooltips_explain_unlocks() -> void:
+	var panel := SkillsPanel.new()
+	t.root.add_child(panel)
+	var wc := {"id": "woodcutting", "name": "Woodcutting", "xp": 40, "level": 1, "floor": 0, "next": 83, "perk": ""}
+	panel.update_skills([wc], {})
+	panel.set_unlocks([
+		{"kind": "tree", "name": "Willow tree", "skill": "woodcutting", "level": 2, "xp": 18, "steps": 10},
+		{"kind": "tree", "name": "Alder tree", "skill": "woodcutting", "level": 1, "xp": 10, "steps": 8},
+		{"kind": "tree", "name": "Alder tree", "skill": "woodcutting", "level": 1, "xp": 10, "steps": 8},
+		{"kind": "rock", "name": "Old rock"},
+	])
+	var tip: String = panel.get_node("Skill_woodcutting").tooltip_text
+	t.check(tip.find("Alder tree") < tip.find("Willow tree") and tip.count("Alder tree") == 1, "unlocks sorted by level, deduplicated:\n" + tip)
+	t.check(tip.contains("Willow tree  (18 xp, 2.5 s)  - needs level 2"), "locked tier explains its level, xp and time")
+	t.check(not tip.contains("Alder tree  (10 xp, 2.0 s)  - needs"), "open tier not marked locked")
+	wc.level = 2
+	panel.update_skills([wc], {})
+	t.check(not panel.get_node("Skill_woodcutting").tooltip_text.contains("needs level"), "level 2 opens willow")
+	t.eq(panel.unlock_text("mining", 1), "", "no unlock text without data")
+	panel.free()
