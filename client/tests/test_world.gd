@@ -152,6 +152,27 @@ func _check_occlusion(world: WorldBuilder) -> void:
 	t.check(Occlusion.focus_of(cam) == null, "upward camera has no focus")
 
 
+func test_camera_looks_up_at_near_zoom() -> void:
+	var rig := CameraRig.new()
+	t.root.add_child(rig)
+	rig.focus = Vector3(10, 1.3, 8)
+	rig._dist_goal = CameraRig.MIN_DIST
+	rig._pitch_goal = -90.0
+	for i in 60:
+		rig._apply(0.5)
+	var fwd := -rig.camera.global_basis.z
+	t.check(absf(rig.pitch - CameraRig.LOOK_UP_PITCH) < 0.5, "closest zoom tilts to the look-up limit (%.1f)" % rig.pitch)
+	t.check(fwd.y > 0.4, "closest zoom looks up into the sky (%s)" % fwd)
+	t.check(rig.camera.global_position.y >= rig.focus.y + 0.2, "the camera stays above the focus while looking up")
+	rig._dist_goal = 12.0
+	for i in 60:
+		rig._apply(0.5)
+	fwd = -rig.camera.global_basis.z
+	t.check(rig.pitch >= 21.0 and fwd.y < -0.3, "zooming out returns to an elevated view (%.1f)" % rig.pitch)
+	t.eq(rig.min_pitch_for(CameraRig.MIN_DIST + 4.0), lerpf(CameraRig.MIN_PITCH, 22.0, 0.5), "mid zoom keeps its old tilt limit")
+	rig.free()
+
+
 func test_wildlife_stays_in_its_places() -> void:
 	var land := WorldBuilder.new()
 	var w := Wildlife.new()
