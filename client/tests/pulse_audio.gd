@@ -252,6 +252,65 @@ func _motion() -> void:
 	actor.free()
 
 
+# Story prototype only, using the proposed normalized WorldState shape.
+# Neither the real Protocol nor its live creature list is altered.
+func _paddle(count: int, left: int, change := {}) -> bool:
+	var row := ["racehob", "knock%d" % count, 3 * (count + 1), 15, 1]
+	var proposed := _packet(row, left)
+	var m: Dictionary = proposed.monsters[0]
+	m.merge(change, true)
+	state.apply(proposed)
+	return sound.observe(state, proposed)
+
+
+func _millrace() -> void:
+	_reset()
+	var knocks := []
+	var max_us := 0
+	for count in [3, 2, 3, 1]:
+		var span: int = 3 * (count + 1)
+		var beats := []
+		for left in range(span, 0, -1):
+			var heard := _paddle(count, left)
+			if heard:
+				beats.append(left)
+				_check(sound._voice.playing and sound._voice.stream == sound._bank.racehob, "paddle only")
+				_check((sound._voice.pitch_scale > 1.0) == (left == 3), "last knock lifts")
+			for frame in 6:
+				if not sound.is_processing():
+					break
+				var start := Time.get_ticks_usec()
+				sound._process(1.0 / 24.0)
+				max_us = maxi(max_us, Time.get_ticks_usec() - start)
+		knocks.append(beats)
+		await process_frame
+	_check(knocks == [[9, 6, 3], [6, 3], [9, 6, 3], [3]], "3/2/3/1 and silence on pulse")
+	var clip: AudioStreamWAV = sound._bank.racehob
+	var data := clip.data
+	var peak := 0
+	for i in Pulse.FRAMES:
+		peak = maxi(peak, absi(data.decode_s16(2 * i)))
+	_check(peak > 10000 and peak < 26000 and clip.loop_mode == AudioStreamWAV.LOOP_DISABLED, "paddle peak")
+	_check(data.decode_s16(0) == 0 and data.decode_s16(data.size() - 2) == 0, "paddle taper")
+	_check(sound._bank.size() == 6 and sound.get_child_count() == 1, "same voice and one new clip")
+	_reset()
+	_check(not _paddle(3, 7) and _paddle(3, 6), "join between beats")
+	_check(not _paddle(3, 6), "held frame")
+	_check(not _paddle(3, 2), "skip missing knock")
+	_check(not _paddle(2, 6, {"rhythm": "knock3"}), "inconsistent span")
+	_check(not _paddle(2, 3, {"locked": true}), "hidden den")
+	_check(not _paddle(2, 6, {"opponent": "Oak"}), "no peer prompts")
+	_check(_paddle(2, 6) and not _paddle(2, 5, {"phase": "rest"}) and not sound._voice.playing, "interruption")
+	_check(not _paddle(2, 3, {"guarding": true}), "guarded")
+	sound.set_enabled(false)
+	_check(not _paddle(3, 9), "muted knock")
+	sound.set_enabled(true)
+	_check(not _paddle(3, 9) and not _paddle(3, 8), "no replay after mute")
+	_check(_paddle(3, 6) and sound.stop_all(), "disconnect drains")
+	_check(not sound._voice.playing and not sound.is_processing(), "no pending knocks")
+	print("Pulse millrace fixture %s, peak %d, max block %d us" % [knocks, peak, max_us])
+
+
 func _run() -> void:
 	root.add_child(sound)
 	_observe(_packet(CASES[0], 4))
@@ -266,6 +325,7 @@ func _run() -> void:
 	sound.set_enabled(true)
 	await _cycles()
 	_interruptions()
+	await _millrace()
 	if OS.get_cmdline_user_args().has("--require-alert"):
 		await _motion()
 	_reset()

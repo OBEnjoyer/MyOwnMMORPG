@@ -6,6 +6,8 @@ extends Node
 const RATE := 12000
 const FRAMES := 2400
 const BLOCK := 400
+# Proposed DEV-040 contract. No counting pattern on any other creature.
+const PADDLE_SPANS := {"knock3": 12, "knock2": 9, "knock1": 6}
 const COLORS := {
 	"reed": {"": 1.0},
 	"glimmer": {"": 1.0},
@@ -20,6 +22,7 @@ var _tick := -1
 var _owner := ""
 var _foe := ""
 var _in_window := false
+var _previous_left := -1
 var _takes := {}
 var _rng := RandomNumberGenerator.new()
 var _bank := {}
@@ -84,7 +87,7 @@ func observe(state: WorldState, snapshot: Dictionary) -> bool:
 		id = "reed"
 		creature = snapshot.get("encounter", {})
 	if me.action != "duel" or creature.get("opponent") != _owner or creature.get("phase") != "duel" \
-			or creature.get("id") != id or creature.get("locked", false) or not COLORS.has(id):
+			or creature.get("id") != id or creature.get("locked", false) or (not COLORS.has(id) and id != "racehob"):
 		if not _foe.is_empty():
 			_quiet()
 			_foe = ""
@@ -93,22 +96,34 @@ func observe(state: WorldState, snapshot: Dictionary) -> bool:
 		_quiet()
 		_foe = id
 		_in_window = false
+		_previous_left = -1
 	var left: int = creature.pulse_in
 	var window: int = creature.guard_steps
 	var span: int = creature.pulse_steps
 	var rhythm: String = creature.get("rhythm", "")
 	var opening := not _in_window and left == window
+	var tune := 1.0
+	var valid := false
+	if id == "racehob":
+		# Three ticks apart. The next beat belongs to the actual contact.
+		valid = PADDLE_SPANS.get(rhythm, 0) == span
+		opening = left != _previous_left and left < span and left % 3 == 0
+		tune = 1.07 if left == 3 else 0.96
+	else:
+		valid = COLORS[id].has(rhythm)
+		tune = COLORS[id].get(rhythm, 1.0)
+	_previous_left = left
 	_in_window = left <= window
-	if not _enabled or creature.guarding or left <= 0 or left > span or window <= 0 \
-			or window >= span or not COLORS[id].has(rhythm):
+	if not _enabled or not valid or creature.guarding or left <= 0 or left > span \
+			or window <= 0 or window >= span:
 		_voice.stop()
 		return false
 	if not _bank.has(id) and _building.is_empty():
 		_begin(id)
-	# Exact opening only. Joining halfway through the window is silent.
+	# Never fill in missed contacts or queue a late warning.
 	if not opening:
 		return false
-	_play(id, COLORS[id][rhythm])
+	_play(id, tune)
 	return true
 
 
@@ -148,6 +163,7 @@ func _advance(frames: int) -> void:
 		var n := _noise.randf_range(-1.0, 1.0)
 		_air = lerpf(_air, n, 0.24)
 		var sample := 0.0
+		var attack := 0.034
 		match _building:
 			"reed":
 				var flute := TAU * t * (438.0 + 310.0 * t)
@@ -164,7 +180,13 @@ func _advance(frames: int) -> void:
 			"weaver":
 				var ring := TAU * 338.0 * t
 				sample = 0.45 * sin(ring) + 0.23 * sin(ring * 2.36) + 0.12 * sin(ring * 3.11)
-		var gate := smoothstep(0.0, 0.034, t) * smoothstep(0.0, 0.12, (FRAMES - 1 - i) / float(RATE))
+			"racehob":
+				# Broad wet slap, hollow paddle ring, then falling spray.
+				attack = 0.005
+				var paddle := sin(TAU * 234.0 * t) + 0.48 * sin(TAU * 527.0 * t)
+				var wet := smoothstep(0.017, 0.045, t) * exp(-18.0 * t)
+				sample = 0.62 * paddle * exp(-29.0 * t) + 0.32 * n * exp(-96.0 * t) + 0.8 * _air * wet
+		var gate := smoothstep(0.0, attack, t) * smoothstep(0.0, 0.12, (FRAMES - 1 - i) / float(RATE))
 		_pcm.encode_s16(2 * i, int(sample * gate * 24500.0))
 	_cursor = end
 	if end == FRAMES:
