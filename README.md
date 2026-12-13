@@ -665,8 +665,9 @@ saves no chat history. [Earlier Friends panel](docs/screenshots/bellwater-friend
 shows the layout before status labels and Undo.
 
 Click the ground to return to walking after using the keyboard in
-a panel. Release movement keys before opening Friends or the journal.
-Held keys can still move your character behind a panel.
+a panel. Holding a movement key while a Friends button has focus
+keeps your character in place. The journal also blocks clicks
+beside it. Close it with **J** to resume play.
 
 The map shows the shared time and weather. One day lasts 24 real minutes.
 Watch for birds, breaching fish and a passing sailboat. These details
@@ -855,7 +856,7 @@ client suite, gathering, keyboard input and the local selector.
 Targeted runs import the client and verify its collision map first.
 
 ```powershell
-go test ./server -run 'TestClientLoop/(field|observer|defeat)' -count=1 -timeout 8m -v
+go test ./server -run 'TestClientLoop/(panels|field|observer|defeat)' -count=1 -timeout 8m -v
 ```
 
 The [audio tests](server/client_test.go) use Godot's silent driver.

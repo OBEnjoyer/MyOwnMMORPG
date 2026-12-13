@@ -79,6 +79,12 @@ isolated peer. One click on an idle moth must request one encounter.
 Two Quick presses in the same tick must request only one move. The
 script also prints what a click during the duel actually sends.
 
+Opening the journal blocks attacks, movement keys and field clicks.
+Keyboard focus on a HUD button also suspends held movement. The
+[panel test](client/tests/combat_scene_check.gd) holds all four
+directions over the journal and clicks beside it, then verifies that
+the next Shift-click reaches the moth once.
+
 The [two-client test](tools/tests/field_loop.gd) uses real pointer
 events. Fern takes one pulse and blocks the next. Both scenes check
 the same six contacts against server damage and the sound signal.

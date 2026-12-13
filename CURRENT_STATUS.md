@@ -318,8 +318,8 @@ strongbox. No story needs a rare drop.
   no reciprocal entry. [Server checks](server/game/social_test.go)
   covered rollback, privacy, expiry and disconnect. At four window
   sizes the [input test](client/tests/qa_battle.gd) observed one add
-  after immediate Undo. Held **D** still sent two steps from the
-  focused Friends tab.
+  after immediate Undo. Held **D** sent no steps from the focused
+  Friends tab. Clicking the world returned control to the player.
 - [Street checks](client/tests/qa_streets.gd) sampled six paths at
   three heights. The closest mesh was 0.30 m from the centre line
   at the village doors. [Server routes](tools/tests/qa_progress_test.go)
@@ -375,7 +375,7 @@ strongbox. No story needs a rare drop.
   combat techniques. The duel tests set the headless viewport after
   startup so a 64×64 dummy window cannot distort pointer targeting.
 
-- [Interaction checks](client/tests/combat_check.gd) passed 319 cases.
+- [Interaction checks](client/tests/combat_check.gd) passed 321 cases.
   At four window sizes, the [two labels](client/tests/combat_scene_check.gd)
   stayed apart even with their targets projected within a pixel.
   The first move after reconnect worked on a reused tick. Duplicate
@@ -433,8 +433,9 @@ strongbox. No story needs a rare drop.
   The sound generator passed 256 requests, the four-voice limit, mute
   and shutdown in isolation. The live test checked the connection
   with a silent audio driver. Pressing **1** over the open journal
-  leaves the moth unharmed. At four sizes, holding **D** still sent
-  two steps and clicking outside the journal sent one move.
+  leaves the moth unharmed. At four sizes, the client sent no
+  movement or combat orders from held keys or clicks beside the
+  open journal. **Shift** plus a click sent one Power after closing it.
   The [design bible](docs/design-bible.md) sets the playtest goals.
 
 - DEV-039 added [ordered combat impacts](TECHNICAL_ARCHITECTURE.md#confirmed-impacts).
@@ -803,7 +804,7 @@ strongbox. No story needs a rare drop.
 
 ## Next integration
 
-Block movement behind the journal and check the finishing pose in play.
+Check the finishing pose in play and the timing of peer reactions.
 The [camera test](client/tests/qa_camera.gd) found the close camera
 below ground in 12 of 264 views in the Hollow, by up to 2.095 m.
 After a pause, a two-tile run dipped a shoe up to 172 mm below

@@ -335,6 +335,15 @@ func screen_point(s: Dictionary) -> Variant:
 	return anchor_point(s)
 
 
+## Seconds until a confirmed contact's splash shows (0 once shown, or when it
+## is not held). Lets a body reaction land with its number.
+func delay_of(info: Dictionary) -> float:
+	for s: Dictionary in _live:
+		if s.info.get("tick") == info.get("tick") and s.info.get("index") == info.get("index"):
+			return maxf(-float(s.age), 0.0)
+	return 0.0
+
+
 const MARK_WORDS := {"counter": "Counter", "chord": "Chord"}
 
 ## The area a bonus mark takes beside a splash of radius r: notes and the

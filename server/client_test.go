@@ -265,6 +265,10 @@ func _initialize() -> void:
 	t.Run("fieldroute", func(t *testing.T) {
 		run(t, "PASS two fights from the playfield", "--headless", "--audio-driver", "Dummy", "--script", duelScript(t, "res://tests/combat_live.gd"), "--", "--url="+realtimeVillage(t), "--name=Fern")
 	})
+	t.Run("panels", func(t *testing.T) {
+		run(t, "PASS simultaneous splashes, single presentation and duel input after panels", "--headless", "--audio-driver", "Dummy", "--script", "res://tests/combat_scene_check.gd")
+		run(t, "PASS battle input, HUD, speech and reconnect", "--headless", "--audio-driver", "Dummy", "--script", "res://tests/qa_battle.gd")
+	})
 	t.Run("observer", func(t *testing.T) {
 		run(t, "PASS two clients, ordered combat, journal, spectator privacy and reconnect", "--headless", "--audio-driver", "Dummy", "--script", "res://tests/qa_observer.gd", "--", "--url="+realtimeVillage(t))
 	})

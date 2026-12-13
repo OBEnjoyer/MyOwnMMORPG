@@ -84,9 +84,22 @@ func _fight() -> void:
 	_press(KEY_J)
 	await _until(func(): return scene.hud.journal.visible, "open journal")
 	_press(KEY_1)
+	# Polling a physically held key spans at least one server turn.
+	# A leaked step would leave the duel or move the actor.
+	var held := InputEventKey.new()
+	held.keycode = KEY_D
+	held.physical_keycode = KEY_D
+	held.pressed = true
+	Input.parse_input_event(held)
 	await create_timer(0.45).timeout
-	if not hits.is_empty() or state.monsters.glimmer.hp != 12:
-		_fail("journal leaked Quick")
+	var down := Input.is_physical_key_pressed(KEY_D)
+	var released := held.duplicate() as InputEventKey
+	released.pressed = false
+	Input.parse_input_event(released)
+	await process_frame
+	var me := state.local_player()
+	if not down or me.action != "duel" or me.x != 4 or me.y != 12 or not hits.is_empty() or state.monsters.glimmer.hp != 12:
+		_fail("journal leaked Quick or held movement")
 		return
 	_press(KEY_J)
 	await _until(func(): return not scene.hud.journal.visible, "close journal")
