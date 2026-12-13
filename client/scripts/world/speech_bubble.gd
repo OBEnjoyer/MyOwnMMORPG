@@ -23,6 +23,9 @@ const GAP := 0.06
 var plate: MeshInstance3D
 ## Metres the plate covers, panel only (tests, stacking).
 var panel_size := Vector2.ZERO
+## DEV-040: parts still to say after this one, in turn (say_all).
+var _next: Array[String] = []
+var _height := HEIGHT
 
 
 ## Shows text above speaker (a character root at its feet) and returns it.
@@ -40,6 +43,17 @@ static func say(speaker: Node3D, text: String, height: float = HEIGHT) -> Speech
 	b.position = Vector3(0, height + b._stack_lift(speaker, height), 0)
 	speaker.add_child(b)
 	b._play(clean.length())
+	return b
+
+
+## Says each part in turn above the speaker: the next replaces this one when
+## its hold ends, so a long line is never cut.
+static func say_all(speaker: Node3D, parts: Array[String], height: float = HEIGHT) -> SpeechBubble:
+	if parts.is_empty():
+		return null
+	var b := say(speaker, parts[0], height)
+	b._next = parts.slice(1)
+	b._height = height
 	return b
 
 
@@ -127,6 +141,7 @@ func _play(length: int) -> void:
 	tw.tween_property(self, "transparency", 0.0, 0.2)
 	tw.parallel().tween_property(self, "position:y", position.y + 0.12, 0.35).set_trans(Tween.TRANS_SINE)
 	tw.tween_interval(hold_for(length))
+	tw.tween_callback(_continue)
 	tw.tween_property(self, "transparency", 1.0, 0.8)
 	tw.tween_callback(queue_free)
 
@@ -134,3 +149,16 @@ func _play(length: int) -> void:
 func _process(_delta: float) -> void:
 	if plate != null:
 		(plate.material_override as ShaderMaterial).set_shader_parameter("fade", transparency)   # the plate fades with the words
+
+
+## When this part's hold ends, the next part takes its place.
+func _continue() -> void:
+	if _next.is_empty() or get_parent() == null:
+		return
+	var speaker := get_parent() as Node3D
+	var rest := _next
+	_next = []
+	name = "SpeechBubbleSaid"   # so say() leaves this one to fade out
+	hide()
+	queue_free()
+	SpeechBubble.say_all(speaker, rest, _height)

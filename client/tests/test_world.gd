@@ -1679,7 +1679,7 @@ func test_trader_lines() -> void:
 				t.check(ascii, "ASCII only: %s" % s)
 	t.eq(NpcLines.line("greet", "tamsin", 0), NpcLines.GREET.tamsin[0], "the first greeting first")
 	t.eq(NpcLines.line("greet", "tamsin", NpcLines.GREET.tamsin.size()), NpcLines.GREET.tamsin[0], "and round again after the last")
-	t.eq(NpcLines.line("thanks", "iven", 0), "", "Iven has no trade thanks: his window sells colours, not goods")
+	t.eq(NpcLines.line("thanks", "iven", 0), "", "Iven has no trade thanks: the window sells colours, not goods")
 	t.eq(NpcLines.line("greet", "nobody", 3), "", "unknown traders say nothing")
 
 
@@ -1829,3 +1829,45 @@ func test_millrace_stage_from_the_journal() -> void:
 	window.set_millrace("")
 	t.check(not window._stray.visible and not window._mended.visible, "no story: the window is unchanged")
 	window.free()
+
+
+## DEV-040: Iven speaks to the local character's millrace stage, in Story's
+## words, and a long line is said in bubble-sized parts, never cut off.
+func test_iven_millrace_lines() -> void:
+	var entry := func(status: String, counts: Array) -> Dictionary:
+		var objectives := []
+		for c: int in counts:
+			objectives.append({"label": "x", "current": c, "required": 1})
+		return {"status": status, "objectives": objectives}
+	t.eq(NpcLines.millrace_key({}, false), "", "no story: everyday greetings")
+	t.eq(NpcLines.millrace_key(entry.call("locked", [0, 0, 0]), false), "", "not offered yet: everyday greetings")
+	t.eq(NpcLines.millrace_key(entry.call("available", [0, 0, 0]), false), "available", "offered: she complains about the blue")
+	var stages := []
+	for counts: Array in [[0, 0, 0], [1, 0, 0], [1, 1, 0], [1, 1, 1]]:
+		stages.append(NpcLines.millrace_key(entry.call("active", counts), false))
+	t.eq(stages, ["available", "thread", "den", "racehob"], "active stages follow the ordered objectives")
+	t.eq(NpcLines.millrace_key(entry.call("active", [0, 1, 1]), false), "available", "counts out of order never skip ahead")
+	t.eq([NpcLines.millrace_key(entry.call("complete", [1, 1, 1]), false), NpcLines.millrace_key(entry.call("complete", [1, 1, 1]), true)], ["complete", "complete_night"], "after the claim, a night line by night")
+	for key: String in NpcLines.MILLRACE:
+		for line: String in NpcLines.MILLRACE[key]:
+			var parts := NpcLines.parts(line)
+			t.eq(" ".join(parts), line, "%s: the parts say the whole line" % key)
+			for p: String in parts:
+				t.check(p.length() <= SpeechBubble.MAX_SHOWN and p == ChatPanel.clean(p), "%s part fits a bubble: %s" % [key, p])
+			var ascii := true
+			for ch in line:
+				ascii = ascii and ch.unicode_at(0) < 128
+			t.check(ascii, "ASCII only: %s" % line)
+	t.eq(NpcLines.parts(NpcLines.MILLRACE.thread[0]).size(), 2, "the long upriver line is said in two parts")
+	t.eq(NpcLines.millrace_line("den", 3), NpcLines.MILLRACE.den[1], "stage lines turn over in order")
+	t.eq(NpcLines.millrace_line("nothing", 0), "", "unknown stage: nothing")
+	var speaker := Node3D.new()
+	t.root.add_child(speaker)
+	var first := SpeechBubble.say_all(speaker, NpcLines.parts(NpcLines.MILLRACE.racehob[0]))
+	t.check(first.text.begins_with("You saw it?") and first._next.size() == 1, "the first part shows, one to follow")
+	first._continue()
+	var second: SpeechBubble = speaker.get_node_or_null("SpeechBubble")
+	t.check(second != null and second != first and second.text.ends_with("cross or flattered.") and second._next.is_empty(), "the next part takes its place")
+	t.check(not first.visible, "the said part steps aside")
+	t.check(SpeechBubble.say_all(speaker, [] as Array[String]) == null, "nothing to say: no bubble")
+	speaker.free()
