@@ -114,6 +114,16 @@ instead of playing a late hit. Live play tests use a silent audio
 driver. Listening and rendered timing review are still pending.
 Reprise in the design bible is a proposal only.
 
+The separate [contact audio test](client/tests/combat_contact_audio.gd)
+checks an alternate connection to the same confirmed impacts. It
+matches the delay on a damage number, preserves the order of two
+hits in one tick and prepares 20 variations in small batches.
+In this test a spectator hears quieter sounds farther from the
+action. The boundary of Bellglass Hollow muffles the sound and a
+distance of eight tiles silences it. Two voices remain available
+for the local player. The live scene still uses the original
+`impact_cue` connection.
+
 The [scene check](client/tests/combat_scene_check.gd) places the
 villager and moth almost directly behind one another at four window
 sizes. Each new number moves clear of earlier labels. A line points

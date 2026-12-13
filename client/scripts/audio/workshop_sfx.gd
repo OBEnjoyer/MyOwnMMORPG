@@ -5,7 +5,8 @@ const RATE := 12000
 const FRAMES := 2400
 const BLOCK := 400
 const CYCLE := TAU / 5.1 # CharacterView's shared work oscillator
-const GRIP := {"board": 0.334, "rivets": 0.39, "cloth": 0.334, "flax": 0.334, "stew": 0.32}
+const GRIP := {"board": 0.334, "rivets": 0.39, "cloth": 0.334, "flax": 0.334, "stew": 0.32,
+	"plate": 0.35, "skiff": 0.36, "chart": 0.58, "bellwork": 0.50}
 
 var _voice := AudioStreamPlayer.new()
 var _enabled := false
@@ -105,6 +106,9 @@ func _process(_delta: float) -> void:
 	var marker := first + beat * period
 	if beat < 0 or before >= marker or time - marker > 0.10 or _actor.is_moving() or not _bank.has(_recipe):
 		return
+	# The chart unfolds once, then stays open through the reading pose.
+	if _recipe == "chart" and beat > 0:
+		return
 	# The left hand takes the shuttle on the alternate pass.
 	var left := _recipe == "cloth" and beat % 2 == 1
 	var take := (int(_takes.get(_recipe, 0)) + _rng.randi_range(1, 3)) % 4
@@ -117,7 +121,7 @@ func _process(_delta: float) -> void:
 
 
 # Only the active material is prepared. At 24 fps all six blocks finish
-# before the earliest low wrist. A cold missed contact stays silent.
+# before the earliest gesture. A cold missed contact stays silent.
 func _bake() -> void:
 	var end := mini(_cursor + BLOCK, FRAMES)
 	for i in range(_cursor, end):
@@ -144,6 +148,24 @@ func _bake() -> void:
 				var pot := 0.38 * sin(TAU * 304.0 * t) * exp(-22.0 * t)
 				var bubble := 0.20 * sin(TAU * (235.0 + t * 630.0) * t)
 				sample = pot + bubble + 0.39 * _soft
+			"plate":
+				# Fine graver chatter with a short trace of metal underneath.
+				var burr := 0.68 + 0.32 * sin(TAU * (83.0 + 145.0 * t) * t)
+				var edge := 0.18 * sin(TAU * 1267.0 * t) * exp(-14.0 * t)
+				sample = (0.44 * (n - _soft) + edge) * burr
+			"skiff":
+				attack = 0.005
+				var hull := sin(TAU * 147.0 * t) + 0.41 * sin(TAU * 348.0 * t)
+				sample = 0.54 * hull * exp(-16.0 * t) + 0.45 * _soft * exp(-35.0 * t)
+			"chart":
+				attack = 0.028
+				var fold := 0.34 + 0.66 * pow(cos(TAU * 5.6 * (t - 0.035)), 2.0)
+				sample = (0.31 * n + 0.47 * _soft) * fold
+			"bellwork":
+				# A seated bronze fitting, damped under the other hand.
+				attack = 0.006
+				var rim := sin(TAU * 485.0 * t) + 0.36 * sin(TAU * 1364.0 * t)
+				sample = 0.51 * rim * exp(-13.0 * t) + 0.42 * _soft * exp(-67.0 * t)
 		var gate := smoothstep(0.0, attack, t) * smoothstep(0.0, 0.1, (FRAMES - 1 - i) / float(RATE))
 		_pcm.encode_s16(i * 2, int(24500.0 * sample * gate))
 	_cursor = end

@@ -312,6 +312,12 @@ strongbox. No story needs a rare drop.
 
 ## Verification
 
+- The [contact audio check](client/tests/combat_contact_audio.gd)
+  passed 18 timing cases and compared a spectator at one, five
+  and eight tiles. Preparing 20 clips took 252 blocks and 229,320
+  bytes of sample data. The full silent suite now covers eleven
+  scripts. The new timing and distance controls await a live
+  connection. Existing game sound and mute still passed.
 - [Two connections](tools/tests/social_loop.gd) verified immediate
   Undo, Undo after confirmation and Undo while a friend was away.
   The returning friend regained a green name and map marker and saw

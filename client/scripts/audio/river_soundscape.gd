@@ -77,16 +77,27 @@ func set_music_enabled(on: bool) -> void:
 
 
 func impact_cue(kind: String, amount: int, _local_target: bool) -> void:
-	if not _enabled or not _joined or _voices.is_empty():
-		return
 	if kind not in ["quick", "power", "spark", "ward", "hurt"]:
 		return
 	if amount < 0 or (amount == 0) != (kind == "ward"):
 		return
-	# One envelope for a whole burst. Never multiply reductions.
-	_duck = DUCK
-	_hold = 0.36
-	_phrase_wait = maxf(_phrase_wait, 5.0)
+	combat_focus(1.0)
+
+
+## Use CombatSfx.combat_focus instead of the flat legacy impact_cue.
+## A quieter observer cannot deepen or prolong a local duck.
+func combat_focus(strength: float) -> void:
+	if not _enabled or not _joined or _voices.is_empty():
+		return
+	if not is_finite(strength) or strength <= 0.0 or strength > 1.0:
+		return
+	var target := 1.0 - (1.0 - DUCK) * strength
+	if target > _duck:
+		return
+	_duck = target
+	_hold = 0.36 * strength
+	if strength == 1.0:
+		_phrase_wait = maxf(_phrase_wait, 5.0)
 	_mix(0.0)
 
 

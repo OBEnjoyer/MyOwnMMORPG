@@ -368,6 +368,83 @@ func _overlay() -> void:
 	panel.free()
 
 
+# The candidate client exposes a real tail stroke and water ring. Drive
+# both from the same parsed row, then measure the PCM peak at playback pitch.
+func _paddle_motion() -> void:
+	var view: Node3D = preload("res://scripts/world/monster_view.gd").new()
+	if not view.has_method("knocks_due"):
+		_check(false, "requires the millrace MonsterView")
+		view.free()
+		return
+	root.add_child(view)
+	view.call("setup", "racehob")
+	view.set_process(false)
+	var panel: Control = preload("res://scripts/ui/encounter.gd").new()
+	root.add_child(panel)
+	var impacts := []
+	panel.connect("impact", func(info: Dictionary) -> void: impacts.append(info.kind))
+	var peak_frame := 0
+	var data: PackedByteArray = sound._bank.racehob.data
+	for i in Pulse.FRAMES:
+		if absi(data.decode_s16(i * 2)) > absi(data.decode_s16(peak_frame * 2)):
+			peak_frame = i
+	var hits := 0
+	var worst := 0.0
+	var nominal := 0.0
+	for fps in [24, 60, 120]:
+		_reset()
+		panel.call("reset_impacts")
+		var dt := 1.0 / float(fps)
+		for count in [3, 2, 3, 1]:
+			var span: int = (count + 1) * 3
+			for left in range(span, 0, -1):
+				var raw := _packet(["racehob", "knock%d" % count, span, 15, 1], left)
+				raw.monsters[0].merge({"max_hp": 28, "damage": 4, "xp": 20, "common": "perch",
+					"rare": "heartwood", "rare_one_in": 10000}, true)
+				if left == span and tick > 1:
+					raw.impacts = [{"tick": tick, "monster_id": "racehob", "player": "Fern",
+						"kind": "hurt", "amount": 4, "absorbed": 0, "healed": 0, "final": false, "x": 14, "y": 1}]
+				var heard := _observe(raw)
+				if not state.monsters.has("racehob"):
+					_check(false, "requires millrace parser")
+					panel.free()
+					view.free()
+					return
+				var before: int = view.get("knocks")
+				view.call("refresh", state.monsters.racehob, Grid.tile_to_world(Vector2i(14, 1)), "")
+				panel.call("consume_impacts", state)
+				panel.call("consume_impacts", state)
+				_check(view.call("knocks_due") == count, "parsed knock count")
+				_check(heard == (view.get("knocks") > before), "one sound per paddle stroke")
+				_check(not _observe(raw), "repeated millrace state")
+				var bottom := 0.0
+				var lowest := INF
+				for frame in int(fps / 4.0):
+					view.call("_process", dt)
+					if heard:
+						var tail: Node3D = view.get("_tail")
+						if tail.rotation.x < lowest:
+							lowest = tail.rotation.x
+							bottom = (frame + 1) * dt
+				if heard:
+					hits += 1
+					var ring: MeshInstance3D = view.get("_splash")
+					_check(ring.visible and sound._voice.playing, "splash with paddle")
+					var peak := float(peak_frame) / (Pulse.RATE * sound._voice.pitch_scale)
+					# At 24 fps the deepest displayed frame is 83 ms. The
+					# continuous stroke bottoms at 16% of its 340 ms arc.
+					_check(absf(peak - bottom) <= dt + 0.001, "within one displayed frame")
+					worst = maxf(worst, absf(peak - bottom))
+					nominal = maxf(nominal, absf(peak - 0.16 * 0.34))
+			await process_frame
+	_check(hits == 27 and impacts.size() == 9 and impacts.count("hurt") == 9, "27 knocks separate from nine confirmed pulses")
+	_check(nominal < 0.010, "paddle peak near tail reversal")
+	print("Pulse paddle %d real knocks, %d contacts, max sampled %.1f ms, continuous %.1f ms" % [
+		hits, impacts.size(), worst * 1000, nominal * 1000])
+	panel.free()
+	view.free()
+
+
 func _run() -> void:
 	root.add_child(sound)
 	_observe(_packet(CASES[0], 4))
@@ -383,6 +460,8 @@ func _run() -> void:
 	await _cycles()
 	_interruptions()
 	await _millrace()
+	if OS.get_cmdline_user_args().has("--require-paddle"):
+		await _paddle_motion()
 	if OS.get_cmdline_user_args().has("--require-overlay"):
 		await _overlay()
 	if OS.get_cmdline_user_args().has("--require-alert"):

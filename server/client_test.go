@@ -285,6 +285,8 @@ func _initialize() -> void:
 			script, want string
 			flags        []string
 		}{
+			{"combat_audio", "four voices, mute and shutdown, 0 failures", nil},
+			{"combat_contact_audio", "Contact failures: 0", []string{"--require-contact"}},
 			{"pulse_audio", "Pulse failures: 0", []string{"--require-overlay"}},
 			{"workshop_audio", "Workshop failures: 0", nil},
 			{"gather_audio", "Gather audio: 0 failures", []string{"--require-motion", "--require-kneel"}},

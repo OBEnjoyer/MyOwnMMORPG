@@ -860,7 +860,7 @@ go test ./server -run 'TestClientLoop/(panels|field|observer|defeat)' -count=1 -
 ```
 
 The [audio tests](server/client_test.go) use Godot's silent driver.
-They exercise nine scripts for river ambience, music, walking,
+They exercise eleven scripts for river ambience, music, walking,
 workshop gestures, gathering and creature warnings. These new cues
 are still being tested separately from the live game. The checks
 measure timing and signal levels. A listening pass remains open.
