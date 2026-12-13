@@ -5,7 +5,7 @@ extends Control
 
 ## Every drawable kind; anything else draws a neutral dot.
 const KINDS := ["wood", "ore", "axe", "pick", "connected", "connecting", "offline", "fish", "herb", "bell",
-	"crafting", "harmony", "cooking", "gardening", "weaving", "carpentry", "smithing", "engraving", "boatbuilding", "navigation", "restoration"]
+	"crafting", "harmony", "cooking", "gardening", "weaving", "carpentry", "smithing", "engraving", "boatbuilding", "navigation", "restoration", "walk", "run", "attack", "strength", "defence", "magic"]
 
 var kind := "wood":
 	set(v):
@@ -148,6 +148,54 @@ func _draw() -> void:
 			draw_rect(Rect2(c + Vector2(-s * 0.02, s * 0.26), Vector2(s * 0.24, s * 0.12)), Color("d07a52"))
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.1, -s * 0.02), c + Vector2(s * 0.36, -s * 0.2), c + Vector2(s * 0.22, s * 0.04)]), Color("c9d1d4"))
 			draw_line(c + Vector2(-s * 0.06, -s * 0.04), c + Vector2(-s * 0.3, -s * 0.34), Color("9a6b42"), 3.0)
+		"attack":
+			# straight sword, point up
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 0.42), c + Vector2(s * 0.06, -s * 0.3), c + Vector2(s * 0.05, s * 0.12), c + Vector2(-s * 0.05, s * 0.12), c + Vector2(-s * 0.06, -s * 0.3)]), Color("d5dde0"))
+			draw_line(c + Vector2(0, -s * 0.36), c + Vector2(0, s * 0.1), Color("8a9296"), 1.0)
+			draw_line(c + Vector2(-s * 0.2, s * 0.14), c + Vector2(s * 0.2, s * 0.14), Color("d9a441"), 3.0)
+			draw_line(c + Vector2(0, s * 0.16), c + Vector2(0, s * 0.34), Color("6e4a31"), 3.0)
+			draw_circle(c + Vector2(0, s * 0.38), s * 0.05, Color("d9a441"))
+		"strength":
+			# war hammer striking with motion arcs
+			draw_line(c + Vector2(-s * 0.3, s * 0.36), c + Vector2(s * 0.12, -s * 0.12), Color("9a6b42"), 3.5)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.02, -s * 0.36), c + Vector2(s * 0.34, -s * 0.02), c + Vector2(s * 0.2, s * 0.12), c + Vector2(-s * 0.16, -s * 0.22)]), Color("7d8488"))
+			draw_arc(c + Vector2(-s * 0.06, -s * 0.06), s * 0.4, deg_to_rad(200), deg_to_rad(250), 6, Color(0.95, 0.8, 0.5, 0.7), 1.5)
+			draw_arc(c + Vector2(-s * 0.06, -s * 0.06), s * 0.32, deg_to_rad(195), deg_to_rad(245), 6, Color(0.95, 0.8, 0.5, 0.5), 1.5)
+		"defence":
+			# heater shield with a boss
+			var sh := PackedVector2Array([c + Vector2(-s * 0.3, -s * 0.32), c + Vector2(s * 0.3, -s * 0.32), c + Vector2(s * 0.28, s * 0.02), c + Vector2(0, s * 0.4), c + Vector2(-s * 0.28, s * 0.02)])
+			draw_colored_polygon(sh, Color("3d6e8a"))
+			draw_polyline(sh + PackedVector2Array([sh[0]]), Color("d9a441"), 2.0)
+			draw_line(c + Vector2(0, -s * 0.3), c + Vector2(0, s * 0.36), Color("d9a441"), 1.5)
+			draw_circle(c + Vector2(0, -s * 0.04), s * 0.07, Color("d9a441"))
+		"magic":
+			# staff crowned with a glowing orb and sparks
+			draw_line(c + Vector2(-s * 0.22, s * 0.4), c + Vector2(s * 0.1, -s * 0.18), Color("7a5236"), 3.0)
+			draw_circle(c + Vector2(s * 0.16, -s * 0.27), s * 0.16, Color(0.55, 0.75, 1.0, 0.35))
+			draw_circle(c + Vector2(s * 0.16, -s * 0.27), s * 0.09, Color("bfe0ff"))
+			for k in 4:
+				var a := k * PI * 0.5 + 0.4
+				var p := c + Vector2(s * 0.16, -s * 0.27) + Vector2(cos(a), sin(a)) * s * 0.24
+				draw_line(p - Vector2(s * 0.03, 0), p + Vector2(s * 0.03, 0), Color("e8f4ff"), 1.2)
+				draw_line(p - Vector2(0, s * 0.03), p + Vector2(0, s * 0.03), Color("e8f4ff"), 1.2)
+		"walk", "run":
+			# a striding figure; running leans forward with a longer stride
+			var run := kind == "run"
+			var lean := s * (0.12 if run else 0.03)
+			var ink := Color("f2d48a") if run else Color("e6dccb")
+			var hip := c + Vector2(-lean * 0.3, s * 0.06)
+			var neck := c + Vector2(lean, -s * 0.2)
+			draw_circle(neck + Vector2(lean * 0.4, -s * 0.12), s * 0.09, ink)
+			draw_line(neck, hip, ink, 3.0)
+			var stride := s * (0.26 if run else 0.14)
+			draw_polyline(PackedVector2Array([hip, hip + Vector2(stride * 0.6, s * 0.14), hip + Vector2(stride, s * 0.32)]), ink, 2.5)
+			draw_polyline(PackedVector2Array([hip, hip + Vector2(-stride * 0.4, s * 0.18), hip + Vector2(-stride * (1.1 if run else 0.6), s * (0.24 if run else 0.32))]), ink, 2.5)
+			var arm := s * (0.2 if run else 0.12)
+			draw_polyline(PackedVector2Array([neck + Vector2(0, s * 0.04), neck + Vector2(arm, s * 0.12), neck + Vector2(arm * 1.3, s * (0.0 if run else 0.2))]), ink, 2.0)
+			draw_polyline(PackedVector2Array([neck + Vector2(0, s * 0.04), neck + Vector2(-arm, s * 0.14), neck + Vector2(-arm * 0.8, s * 0.28)]), ink, 2.0)
+			if run:
+				for k in 3:
+					draw_line(c + Vector2(-s * 0.44, -s * 0.12 + k * s * 0.12), c + Vector2(-s * 0.3, -s * 0.12 + k * s * 0.12), Color(ink, 0.6), 1.5)
 		_:
 			if not kind in KINDS:
 				draw_circle(c, s * 0.12, Color("cbb994"))

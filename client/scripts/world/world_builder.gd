@@ -32,6 +32,14 @@ var grass_maps := {}
 var grass_clumps := 0
 ## Building footprints (world x/z rects) that grass and scatter avoid.
 var footprints: Array[Rect2] = []
+## Roof outlines for the minimap: [{rect: Rect2, color: Color}].
+var roofs: Array[Dictionary] = []
+## Scenery tree trunks (world x/z) and crown radii for the minimap.
+var tree_spots: Array[Vector3] = []
+## Painted top-down terrain for the HUD minimap, shared by all minimaps.
+static var map_texture: Texture2D
+static var map_bounds := Rect2()
+const MAP_PX_PER_M := 5.0
 var _time := 0.0
 
 
@@ -48,6 +56,7 @@ func build() -> void:
 	_build_border()
 	_build_beyond()
 	_build_ground_detail()
+	_paint_map()
 
 
 func _process(delta: float) -> void:
@@ -377,6 +386,10 @@ func _house(pos: Vector3, yaw: float, o: Dictionary) -> Node3D:
 	var d: float = o.get("d", 2.9) + 1.4
 	var size := Vector2(w, d) if absf(fmod(yaw, 180.0)) < 45.0 else Vector2(d, w)
 	footprints.append(Rect2(Vector2(pos.x, pos.z) - size * 0.5, size))
+	var rw: float = o.get("w", 2.9) + 0.76
+	var rd: float = o.get("d", 2.9) + 0.76 + (0.44 if o.get("storeys", 1) > 1 else 0.0)
+	var rsize := Vector2(rw, rd) if absf(fmod(yaw, 180.0)) < 45.0 else Vector2(rd, rw)
+	roofs.append({"rect": Rect2(Vector2(pos.x, pos.z) - rsize * 0.5, rsize), "color": (o.get("roof", Color(0.9, 0.92, 0.96)) as Color) * Color(0.42, 0.45, 0.5)})
 	return root
 
 
@@ -411,8 +424,11 @@ func _build_border() -> void:
 func _build_beyond() -> void:
 	bell = Buildings.bell_tower(self, Vector3(9.5, height_at(9.5, -4.0), -4.0)).get_node("Bell")
 	footprints.append(Rect2(7.9, -5.6, 3.2, 3.2))
+	roofs.append({"rect": Rect2(8.05, -5.45, 2.9, 2.9), "color": Color(0.36, 0.38, 0.42)})
 	var wheel := Buildings.watermill(self, Vector3(17.6, height_at(17.6, -3.2), -3.2), -90.0)
 	footprints.append(Rect2(15.8, -5.6, 3.8, 4.8))
+	roofs.append({"rect": Rect2(15.6, -5.6, 4.1, 4.9), "color": Color(0.36, 0.38, 0.42)})
+	roofs.append({"rect": Rect2(23.1, 0.1, 3.8, 3.8), "color": Color(0.36, 0.38, 0.42), "round": true})
 	animated.append({"node": wheel, "axis": Vector3.BACK, "speed": -0.55})
 	var sails := Buildings.windmill(self, Vector3(25.0, height_at(25.0, 2.0), 2.0), -70.0)
 	animated.append({"node": sails, "axis": Vector3.BACK, "speed": 0.35})
@@ -480,6 +496,7 @@ func _scatter_trees() -> void:
 			Props.add_alder(trunk, leaves, Vector3(x, y - 0.05, z), s, r.randf() < 0.12)
 		if r.randf() < 0.2:
 			Props.add_boulder(rocks, Vector3(x + r.randf_range(-0.8, 0.8), y, z + r.randf_range(-0.8, 0.8)), r.randf_range(0.6, 1.4))
+		tree_spots.append(Vector3(x, z, 1.1 * s))
 		placed += 1
 	# a few hedges and bushes just outside the fence line
 	for i in 40:
@@ -528,3 +545,72 @@ func _grass_amount(x: float, z: float) -> float:
 	var outside := sqrt(dx * dx + dz * dz)
 	var patch := (noise.get_noise_2d(x * 1.3, z * 1.3) + 1.0) * 0.5
 	return (1.0 - bare * 1.6) * clampf(1.0 - outside / 7.0, 0.0, 1.0) * lerpf(0.55, 1.0, patch)
+
+# --- Minimap terrain ------------------------------------------------------------
+
+## Paints a hill-shaded top-down image of ground, water, roofs and tree
+## crowns for the HUD minimap, using the same data as the 3D scene.
+func _paint_map() -> void:
+	var w := int((TERRAIN_MAX.x - TERRAIN_MIN.x) * MAP_PX_PER_M)
+	var h := int((TERRAIN_MAX.y - TERRAIN_MIN.y) * MAP_PX_PER_M)
+	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
+	var light := Vector3(-0.5, 0.75, -0.45).normalized()
+	for py in h:
+		for px in w:
+			var x := TERRAIN_MIN.x + (px + 0.5) / MAP_PX_PER_M
+			var z := TERRAIN_MIN.y + (py + 0.5) / MAP_PX_PER_M
+			var y := height_at(x, z)
+			var g := ground_at(x, z)
+			var n := (noise.get_noise_2d(x * 2.0, z * 2.0) + 1.0) * 0.5
+			var col := Color(0.33, 0.47, 0.22).lerp(Color(0.42, 0.52, 0.26), n)
+			col = col.lerp(Color(0.52, 0.4, 0.28), g.r)
+			col = col.lerp(Color(0.62, 0.6, 0.55), g.g)
+			col = col.lerp(Color(0.48, 0.47, 0.44), g.b)
+			if y < -0.1:
+				col = Color(0.2, 0.42, 0.5).lerp(Color(0.12, 0.3, 0.38), clampf((-y - 0.1) * 2.0, 0.0, 1.0))
+			else:
+				var e := 0.4
+				var nrm := Vector3(height_at(x - e, z) - height_at(x + e, z), 2.0 * e, height_at(x, z - e) - height_at(x, z + e)).normalized()
+				col = col * (0.72 + 0.4 * maxf(nrm.dot(light), 0.0))
+				col = col.lightened(clampf(y * 0.05, 0.0, 0.2))
+			img.set_pixel(px, py, col)
+	var to_px := func(p: Vector2) -> Vector2: return (p - TERRAIN_MIN) * MAP_PX_PER_M
+	# bridge deck
+	var bp: Vector2 = to_px.call(Vector2(Grid.BRIDGE) - Vector2(1.45, 0.7))
+	img.fill_rect(Rect2i(Vector2i(bp), Vector2i(Vector2(2.9, 1.4) * MAP_PX_PER_M)), Color(0.55, 0.42, 0.3))
+	# tree crowns with a darker core
+	for t: Vector3 in tree_spots:
+		_disc(img, to_px.call(Vector2(t.x, t.y)), t.z * MAP_PX_PER_M, Color(0.16, 0.3, 0.14), Color(0.22, 0.38, 0.18))
+	# roofs with drop shadow and ridge line
+	for r: Dictionary in roofs:
+		var rect: Rect2 = r.rect
+		var a: Vector2 = to_px.call(rect.position)
+		var s := rect.size * MAP_PX_PER_M
+		if r.get("round", false):
+			_disc(img, a + s * 0.5 + Vector2(2, 2), s.x * 0.5, Color(0.1, 0.12, 0.08), Color(0.1, 0.12, 0.08))
+			_disc(img, a + s * 0.5, s.x * 0.5, r.color, (r.color as Color).lightened(0.2))
+			continue
+		img.fill_rect(Rect2i(Vector2i(a + Vector2(2, 3)), Vector2i(s)), Color(0.1, 0.12, 0.08))
+		img.fill_rect(Rect2i(Vector2i(a), Vector2i(s)), r.color)
+		var horizontal := s.x >= s.y
+		if horizontal:
+			img.fill_rect(Rect2i(Vector2i(a), Vector2i(int(s.x), int(s.y * 0.5))), (r.color as Color).lightened(0.18))
+		else:
+			img.fill_rect(Rect2i(Vector2i(a), Vector2i(int(s.x * 0.5), int(s.y))), (r.color as Color).lightened(0.18))
+	img.generate_mipmaps()
+	map_texture = ImageTexture.create_from_image(img)
+	map_bounds = Rect2(TERRAIN_MIN, TERRAIN_MAX - TERRAIN_MIN)
+
+
+func _disc(img: Image, c: Vector2, radius: float, edge: Color, core: Color) -> void:
+	var r := int(ceil(radius))
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var d := Vector2(dx, dy).length()
+			if d > radius:
+				continue
+			var px := int(c.x) + dx
+			var py := int(c.y) + dy
+			if px < 0 or py < 0 or px >= img.get_width() or py >= img.get_height():
+				continue
+			img.set_pixel(px, py, core.lerp(edge, d / maxf(radius, 0.001)))

@@ -153,6 +153,22 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	t.check(hud._counts["wood"] != old_wood and not hud._counts.values().has(old_wood), "rebuilt rows drop stale labels")
 	t.eq((hud._counts["willow"] as Label).text, "1", "willow row")
 
+	# Gear slots and the run toggle.
+	hud.set_equipment({"trinket": "badge"})
+	var trinket: Control = hud._gear_box.get_node("Trinket")
+	t.check((trinket.find_child("Icon", true, false) as Glyph).visible, "equipped badge shows an icon")
+	t.eq((trinket.find_child("Caption", true, false) as Label).text, "Bellmaker badge", "equipped badge caption")
+	hud.set_equipment({})
+	t.check(not (trinket.find_child("Icon", true, false) as Glyph).visible, "cleared slot hides the icon")
+	t.eq((trinket.find_child("Caption", true, false) as Label).text, "Trinket", "cleared slot caption")
+	var toggles: Array = []
+	hud.run_toggled.connect(func(on: bool) -> void: toggles.append(on))
+	hud._run_button.button_pressed = true
+	t.eq(toggles, [true], "run toggle emits once")
+	hud.set_running(false)
+	t.check(not hud.is_running() and toggles.size() == 1, "set_running reflects state silently")
+	t.check(WorldBuilder.map_texture != null and WorldBuilder.map_bounds.size.x > 0.0, "minimap terrain painted")
+
 	main.queue_free()
 	await t.process_frame
 	server.stop()
