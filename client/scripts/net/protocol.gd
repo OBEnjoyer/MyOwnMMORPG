@@ -12,7 +12,7 @@ const ACTIONS := ["idle", "walk", "gather", "fish", "forage", "craft", "duel", "
 const NODE_KINDS := ["tree", "rock"]
 const REGIONS := ["bellwater", "bracken", "starwell", "lowmere", "hollow", "larkcross"]
 const MAX_OTHER_MERCHANTS := 4
-const MONSTER_IDS := ["glimmer", "mire", "veil", "weaver"]
+const MONSTER_IDS := ["glimmer", "mire", "veil", "weaver", "racehob"]
 const QUEST_STATUSES := ["locked", "available", "active", "complete"]
 const MAX_TEXT := 400
 const MAX_MESSAGE_BYTES := 65536
@@ -909,7 +909,8 @@ static func _parse_monsters(raw: Array) -> Array:
 			continue
 		if not row.get("phase") in ["ready", "duel", "rest"] or m.max_hp == 0 or m.hp > m.max_hp:
 			continue
-		if m.player_hp > m.player_max_hp or m.pulse_steps == 0 or m.pulse_in > m.pulse_steps or m.rare_one_in == 0:
+		# DEV-040: a creature without a rare drop (the Racehob) sends rare "" and odds 0.
+		if m.player_hp > m.player_max_hp or m.pulse_steps == 0 or m.pulse_in > m.pulse_steps or (m.rare_one_in == 0 and _as_text(row.get("rare"), "") != ""):
 			continue
 		m.merge({"id": row.id, "phase": row.phase, "opponent": _as_text(row.get("opponent"), "").left(16),
 			"guarding": row.get("guarding") is bool and row.guarding,
@@ -919,7 +920,7 @@ static func _parse_monsters(raw: Array) -> Array:
 			m.locked = row.locked
 		if typeof(row.get("requires")) == TYPE_STRING and row.requires != "":
 			m.requires = _as_text(row.requires, "").left(32)
-		if row.get("rhythm") in ["swell", "rush", "toll", "echo", "aftertone"]:
+		if row.get("rhythm") in ["swell", "rush", "toll", "echo", "aftertone", "knock1", "knock2", "knock3"]:
 			m.rhythm = row.rhythm
 		# DEV-031: the Cairnweaver's ward chain, 0..3 (omitted at 0).
 		if _is_integral(row.get("ward_chain")) and int(row.ward_chain) >= 0 and int(row.ward_chain) <= 3:

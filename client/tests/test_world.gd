@@ -62,6 +62,7 @@ func test_scenery_keeps_roads_and_tiles_clear() -> void:
 	_check_occlusion(world)
 	_check_quality(world)
 	_check_horizon(world)
+	_check_sluice(world)
 	world.free()
 
 
@@ -309,6 +310,21 @@ func test_bracken_rise_and_the_starwell_gate() -> void:
 	t.eq(world.gate_swing(), 0.0, "and closes again")
 	t.check(WorldBuilder.map_bounds.end.x >= Grid.VALLEY_WIDTH + 8, "the minimap terrain covers Bracken Rise")
 	world.free()
+
+
+## DEV-040: the sluice the Racehob lies on stands wholly in river tile (15, 1),
+## with its beam above the water, so both challenge banks stay clear.
+func _check_sluice(world: WorldBuilder) -> void:
+	var parts := world.find_children("Sluice*", "MeshInstance3D", false, false)
+	t.check(not parts.is_empty(), "the sluice is built")
+	for mi: MeshInstance3D in parts:
+		var box: AABB = mi.transform * mi.get_aabb()
+		t.check(box.position.x > WorldBuilder.SLUICE.x - 0.5 and box.end.x < WorldBuilder.SLUICE.x + 0.5, "sluice stays within the river tile across (%.2f..%.2f)" % [box.position.x, box.end.x])
+		t.check(box.position.z > WorldBuilder.SLUICE.y - 0.5 and box.end.z < WorldBuilder.SLUICE.y + 0.5, "sluice stays within the river tile along (%.2f..%.2f)" % [box.position.z, box.end.z])
+		t.check(is_equal_approx(box.end.y, WorldBuilder.SLUICE_TOP), "the beam top is where the Racehob lies (%.3f)" % box.end.y)
+		t.check(not _walkable_tile_hit(Vector2(box.get_center().x, box.get_center().z), 0.0) and Grid.is_river(Vector2i(WorldBuilder.SLUICE)), "the sluice stands in the river")
+	for bank: Vector2i in [Vector2i(14, 1), Vector2i(16, 1)]:
+		t.check(Grid.is_walkable(bank, {}), "challenge bank %s stays walkable" % bank)
 
 
 func _check_horizon(world: WorldBuilder) -> void:
@@ -1685,3 +1701,71 @@ func test_camera_never_buried_against_walls() -> void:
 	t.eq(drift, 0, "the focus stays centred while the arm swings up")
 	rig.free()
 	world.free()
+
+
+const RACE_STATE := '{"type":"state","v":1,"tick":%d,"you":"Fern","players":[{"name":"Fern","x":14,"y":1,"action":"idle"}],"nodes":[],"inventory":{},"xp":{},"monsters":[%s]}'
+const RACEHOB := '{"id":"racehob","name":"Racehob","x":15,"y":1,"phase":"%s","hp":28,"max_hp":28,"player_hp":12,"player_max_hp":12,"pulse_in":%d,"pulse_steps":%d,"guard_steps":4,"rest_ms":0,"xp":20,"damage":4,"recovery":0,"common":"perch","rare":"%s","rare_one_in":0,"locked":false,"rhythm":"%s","opponent":"Fern"}'
+
+
+func _racehob_row(phase: String, pulse_in: int, steps: int, rhythm: String, rare := "") -> Dictionary:
+	var parsed := Protocol.parse(RACE_STATE % [pulse_in + 1, RACEHOB % [phase, pulse_in, steps, rare, rhythm]])
+	var monsters: Array = parsed.get("state", {}).get("monsters", [])
+	return monsters[0] if monsters.size() == 1 else {}
+
+
+## DEV-040: the Racehob on its sluice. The client accepts its id, its knock
+## rhythms and its missing rare drop; its tail knocks follow the server's pulse
+## countdown, one every three ticks, so the pulse lands on the missing knock.
+func test_racehob_counts_its_knocks_on_the_sluice() -> void:
+	var row := _racehob_row("duel", 12, 12, "knock3")
+	t.check(not row.is_empty() and row.id == "racehob" and row.rhythm == "knock3", "the Racehob and its knock rhythm parse")
+	t.check(row.rare == "" and row.rare_one_in == 0, "no rare drop is accepted as rare \"\" with odds 0")
+	t.check(_racehob_row("duel", 12, 12, "knock3", "moon_glass").is_empty(), "a named rare with odds 0 is still refused")
+	t.check(not _racehob_row("duel", 12, 12, "knock4").has("rhythm"), "an unknown knock count is dropped")
+	var View := load("res://scripts/world/monster_view.gd")
+	for phrase: Array in [["knock3", 12, [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3]], ["knock2", 9, [0, 0, 0, 1, 1, 1, 2, 2, 2]], ["knock1", 6, [0, 0, 0, 1, 1, 1]]]:
+		var heard := []
+		for left in range(phrase[1], 0, -1):
+			heard.append(View.knocks_struck({"phase": "duel", "rhythm": phrase[0], "pulse_in": left}))
+		t.eq(heard, phrase[2], "%s knocks at 9/6/3 below its %d-step beat" % [phrase[0], phrase[1]])
+	t.eq(View.knocks_struck({"phase": "ready", "rhythm": "knock3", "pulse_in": 3}), 0, "no knocks outside a duel")
+	var v: Node3D = View.new()
+	t.root.add_child(v)
+	v.setup("racehob")
+	v.refresh(_racehob_row("ready", 0, 12, "knock3"), Vector3(14, 0, 1), "")
+	for i in 30:
+		v._process(0.05)
+	t.check(absf(angle_difference(v._body.rotation.y, PI * 0.5)) < 0.05, "at rest it lies along the beam")
+	var belly: float = v.global_position.y + v._body.position.y - 0.09
+	t.check(absf(belly - WorldBuilder.SLUICE_TOP) < 0.03, "it lies on the beam, not in the water (%.3f)" % belly)
+	t.check(absf(v.aim_point().y - v.global_position.y - 0.3) < 0.01, "spells aim at its low body")
+	t.check(not v._splash.visible and v.knocks == 0, "quiet before a duel")
+	v.refresh(_racehob_row("duel", 12, 12, "knock3"), Vector3(14, 0, 1), "")
+	for i in 12:
+		v._process(0.05)
+	t.check(v._tail.rotation.x > 0.8, "the tail lifts high before a knock (%.2f)" % v._tail.rotation.x)
+	var splashes := 0
+	for left in [11, 10, 9]:
+		v.refresh(_racehob_row("duel", left, 12, "knock3"), Vector3(14, 0, 1), "")
+		splashes += 1 if v._splash.visible else 0
+	t.check(splashes == 1 and v.knocks == 1, "the first knock lands at 9 with one splash ring")
+	var lowest := 9.0
+	for i in 6:
+		v._process(0.02)
+		lowest = minf(lowest, v._tail.rotation.x)
+	t.check(lowest < 0.2, "the paddle comes down on the knock (%.2f)" % lowest)
+	var ring: Vector3 = v._splash.global_position
+	t.check(absf(ring.y - (v.WATER_Y + 0.012)) < 0.001, "the splash rings the water surface")
+	t.check(ring.x > WorldBuilder.SLUICE.x + 0.2 and absf(ring.x - WorldBuilder.SLUICE.x) < 0.8, "behind it, away from Fern, still over the river (%.2f)" % ring.x)
+	for left in [8, 7, 6, 5, 4, 3]:
+		v.refresh(_racehob_row("duel", left, 12, "knock3"), Vector3(14, 0, 1), "")
+	t.check(v.knocks == 3 and v._warning, "after the third knock the Ward window is open")
+	for i in 20:
+		v._process(0.05)
+	t.check(v._tail.rotation.x < 0.5, "no fourth knock is coming: the tail stays low (%.2f)" % v._tail.rotation.x)
+	for i in 20:
+		v._process(0.05)
+	t.check(not v._splash.visible, "the ring fades")
+	v.refresh(_racehob_row("duel", 9, 9, "knock2"), Vector3(14, 0, 1), "")
+	t.check(v.knocks == 0 and v.knocks_due() == 2, "a new beat starts counting again")
+	v.free()
