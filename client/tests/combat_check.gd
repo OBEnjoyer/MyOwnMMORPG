@@ -52,6 +52,7 @@ func _run() -> void:
 	test_no_inference_without_impacts()
 	test_observer_and_reconnect()
 	await test_direct_controls()
+	test_reconnect_gate()
 	test_icons()
 	test_splats()
 	await test_drawing()
@@ -322,3 +323,32 @@ func test_drawing() -> void:
 	box.free()
 	layer.free()
 	cam.free()
+
+
+## QA repro 2: a move sent on tick 56, then a reconnect to a restarted server
+## that reaches tick 56 again. The first new move must go out at once, once.
+func test_reconnect_gate() -> void:
+	for how: String in ["first_state", "disconnect", "regression"]:
+		var made := _panel()
+		var panel: Control = made[0]
+		var sent: Array = []
+		panel.order.connect(func(kind: String, id: String) -> void: sent.append(id))
+		var ws := WorldState.new()
+		ws.apply(_state(56, _moth(12, 12, 8)))
+		panel.refresh(ws)
+		panel.strike(true, false)
+		ws.reset()
+		match how:
+			"first_state":
+				panel.reset_impacts()   # main does this on every first_state
+			"disconnect":
+				panel.refresh(ws)       # main refreshes once the state is gone
+		for tick: int in [54, 55]:
+			ws.apply(_state(tick, _moth(12, 12, 8, 0, false, "", "ready")))
+			panel.refresh(ws)
+		ws.apply(_state(56, _moth(12, 12, 8)))
+		panel.refresh(ws)
+		panel.strike(false, false)
+		panel.strike(false, false)
+		check(sent == ["power", "quick"], "after %s at a reused tick: one immediate Quick (%s)" % [how, sent])
+		panel.free()

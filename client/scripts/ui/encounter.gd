@@ -207,10 +207,12 @@ func _engage(id: String) -> void:
 	order.emit("engage", id)
 
 
-## Forget presented contacts (a new connection starts empty).
+## A new connection (or a restarted server) starts empty: forget presented
+## contacts and the one-move-per-tick gate, since tick numbers may repeat.
 func reset_impacts() -> void:
 	_shown.clear()
 	_shown_tick = -1
+	_sent_tick = -1
 
 
 ## Presents this tick's confirmed contacts, each (tick, index) once per
