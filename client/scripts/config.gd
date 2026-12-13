@@ -6,7 +6,7 @@ extends RefCounted
 ##   --screenshot=path.png  save one frame after --screenshot-delay seconds, then quit
 ##   --screenshot-delay=6   seconds before the capture (default 6)
 ##   --quit-after=30        quit after N seconds (smoke runs)
-##   --auto=gather:t1,wait:3,move:9:9   QA script of intents, run after the
+##   --auto=gather:t1,wait:3,move:9:9,accept:frame,fish:pool   QA intents after the
 ##                          first state (gather:<id>, move:<x>:<y>, stop, wait:<s>)
 ##   --report=path.json     write final client-side state to JSON on quit (QA)
 
@@ -67,9 +67,9 @@ static func from_args(args: PackedStringArray) -> ClientConfig:
 static func _valid_step(step: String) -> bool:
 	var parts := step.split(":")
 	match parts[0]:
-		"stop":
+		"stop", "journal":
 			return parts.size() == 1
-		"gather":
+		"gather", "accept", "complete", "fish", "forage":
 			return parts.size() == 2 and parts[1] != ""
 		"wait":
 			return parts.size() == 2 and parts[1].is_valid_float()

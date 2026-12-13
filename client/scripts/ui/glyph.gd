@@ -49,6 +49,21 @@ func _draw() -> void:
 		"offline":
 			draw_line(c + Vector2(-s * 0.25, -s * 0.25), c + Vector2(s * 0.25, s * 0.25), Color("ef6b5e"), 3.5)
 			draw_line(c + Vector2(s * 0.25, -s * 0.25), c + Vector2(-s * 0.25, s * 0.25), Color("ef6b5e"), 3.5)
+		"fish":
+			var body := PackedVector2Array()
+			for i in 12:
+				var a := float(i) / 12.0 * TAU
+				body.append(c + Vector2(cos(a) * s * 0.3 - s * 0.05, sin(a) * s * 0.14))
+			draw_colored_polygon(body, Color("9fc3d6"))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(s * 0.22, 0), c + Vector2(s * 0.42, -s * 0.16), c + Vector2(s * 0.42, s * 0.16)]), Color("7aa3b8"))
+			draw_circle(c + Vector2(-s * 0.22, -s * 0.03), s * 0.035, Color("1e2a30"))
+		"herb":
+			draw_line(c + Vector2(0, s * 0.38), c + Vector2(0, -s * 0.2), Color("4f8a3a"), 2.0)
+			for k in 3:
+				var y := s * (0.2 - k * 0.18)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0, y), c + Vector2(-s * 0.28, y - s * 0.1), c + Vector2(-s * 0.1, y - s * 0.02)]), Color("7bb54a"))
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0, y - s * 0.06), c + Vector2(s * 0.28, y - s * 0.16), c + Vector2(s * 0.1, y - s * 0.08)]), Color("6aa443"))
+			draw_circle(c + Vector2(0, -s * 0.26), s * 0.07, Color("c77dd9"))
 		"bell":
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.3, s * 0.22), c + Vector2(-s * 0.2, -s * 0.12), c + Vector2(0, -s * 0.3), c + Vector2(s * 0.2, -s * 0.12), c + Vector2(s * 0.3, s * 0.22)]), Color("d9a441"))
 			draw_circle(c + Vector2(0, s * 0.28), s * 0.07, Color("8a6420"))

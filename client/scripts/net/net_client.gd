@@ -55,6 +55,13 @@ func send_stop() -> bool:
 	return _send(Protocol.encode_stop())
 
 
+## accept / complete (quest id) and fish / forage (activity id).
+func send_intent(kind: String, id: String) -> bool:
+	if not kind in ["accept", "complete", "fish", "forage", "craft", "equip", "unequip"]:
+		return false
+	return _send(Protocol.encode_id_intent(kind, id))
+
+
 func _process(delta: float) -> void:
 	match status:
 		Status.WAITING:

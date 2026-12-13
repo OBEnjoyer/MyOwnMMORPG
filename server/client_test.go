@@ -96,6 +96,9 @@ func TestClientLoop(t *testing.T) {
 			if _, err := os.Stat(capture); !os.IsNotExist(err) {
 				t.Fatal("choose a new capture path")
 			}
+			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + "-journal.png"); !os.IsNotExist(err) {
+				t.Fatal("choose a new journal capture path")
+			}
 			args = []string{"--windowed", "--resolution", "1600x900"}
 		}
 		args = append(args, "--script", filepath.Join(testDir, "scene_loop.gd"), "--", "--url="+url, "--name=Fern")

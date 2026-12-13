@@ -47,6 +47,6 @@ partly finished objectives. Quest XP is added to practice XP in the same
 save as completion. There is no second claim or reset. Repeat the activities
 freely without reopening the story.
 
-These are server rules. The journal, additional activity controls and
-encounter interface are being integrated. Run
+Press J to use the journal. The first two stories use gathering, fishing
+and foraging. The final encounter still needs client controls. Run
 `go test ./... -run 'Quest|Journal|Skill'` to check the progression rules.

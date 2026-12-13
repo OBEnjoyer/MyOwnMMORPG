@@ -1,86 +1,91 @@
-# MyOwnMMORPG
+# MyOwnMMORPG · Bellwater
 
-![Bellwater baseline showing Fern and Milo in the square with wood, ore and skill XP](docs/screenshots/bellwater-baseline.png)
+![Two connected players in Bellwater wearing textured clothing](docs/screenshots/bellwater-villagers.png)
 
-*Transitional low-poly baseline from the running Godot client. Fern has
-just gathered wood and ore. Milo is a second connected player.*
+*Fern and Milo in the village square, captured in the running Godot client.
+The characters use an original animated mesh and textured clothing. The
+surrounding village still uses the earlier scenery.*
 
-## Bellwater's direction
-
-We are building an original, richly detailed, realistic 3D village with
-textured surfaces, naturally proportioned people, layered clothing,
-expressive full-body motion and animated daily life. The first running
-scene is a **transitional low-poly baseline**. The realistic art pass is
-in development.
-
-The [surface library and licenses](docs/materials.md) cover all 33
-ambientCG texture maps by Lennart Demes, released under
-[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
-All eleven Godot presets pass the import check. The scene above predates
-their use in the environment and clothing.
-
-The server supports 15 independently levelled skills. Practice
-an activity as often as you like. Each original quest can be finished
-**only once per character**, with its skill XP saved alongside completion.
-See [three quests and the skill guide](SKILL_PROGRESSION.md) for the
-practice loops and XP rewards. Journal and production controls are still
-being integrated.
-
-**Bellwater** is a small river settlement where the bellmakers have run
-out of materials. The first goal is to walk across the village with a
-friend, harvest wood and ore, and come back to a character who remembers
-the trip. Later, neighbors will be able to spend those materials together
-to bring the village bells back into service.
+The ferry bell has fallen silent. Help the village workshop test a new
+frame, follow silverfin along the river and learn why a reed sprite keeps
+answering the missing bell.
 
 ## Play locally
 
-The Go server supports shared movement, woodcutting, mining, crafting,
-a [reed sprite encounter](COMBAT_DESIGN.md) and saved progress. The baseline
-client exposes movement, woodcutting and mining. Crafting and the sprite
-still need client controls.
-
-With Go 1.26 or newer, run these from the repository root.
+Use Go 1.26 or newer and Godot 4.8. Run these from the repository root.
 
 ```sh
 go test ./...
 go run ./server
 ```
 
-With Godot 4.8 on PATH, open another terminal in the repository root.
-Import the project once, then start the client.
+In another terminal, import the client once and join as Fern.
 
 ```sh
 godot --headless --path client --import
 godot --path client -- --name=Fern
 ```
 
-For a second player, run `godot --path client -- --name=Milo` in another
-terminal. Click the ground to walk. Click a tree or ore rock to approach
-and harvest it. Scroll to zoom, right-drag to orbit and press Esc to stop.
-Reconnect with the same name to resume. [More controls](client/README.md)
+Run `godot --path client -- --name=Milo` in a third terminal for a second
+player. Each name selects a persistent character on this computer.
 
-Use the numeric address `ws://127.0.0.1:8787/ws`. The server rejects
-`localhost` and browser origins. Stop it with Ctrl+C. Character names
-select local save slots without passwords. Keep the server on your computer.
+1. Press **J** and accept **A Frame for the Bell**. Progress starts at acceptance.
+2. Click an alder and a russet ore rock. Your character walks into range
+   and gathers. Click open ground to walk, scroll to zoom, right-drag
+   to orbit and press Esc to stop.
+3. Open the journal and complete the quest. Check the skill levels, then
+   follow the next story to the silverfin pool and river mint.
 
-The server stores progress in `data/bellwater.db` and upgrades versions 1–4
-saves when opened. Back up the file with the server stopped before changing
-versions. To start a separate village, run
-`go run ./server -port 8791 -save data/second.db`.
+![The journal after finishing A Frame for the Bell, with skill levels and rewards](docs/screenshots/bellwater-journal.png)
 
-To include the Godot 4.8 smoke test in PowerShell, set
-`$env:GODOT_BIN = (Get-Command godot).Source` and run
-`go test ./server -run TestGodotPeer -count=1 -v`. This starts a temporary
-server on a free loopback port and leaves your village alone.
+*The first story is complete. Where the Water Turns is now available.
+The server saves completion and all quest XP in one transaction.*
 
-[Roadmap](DEVELOPMENT_ROADMAP.md) · [Status and tests](CURRENT_STATUS.md) ·
-[Architecture](TECHNICAL_ARCHITECTURE.md) · [Research](RESEARCH_AND_ANALYSIS.md)
+Activities can be repeated. **Every quest is once per character.** The
+server supports [three stories and 15 independently levelled skills](SKILL_PROGRESSION.md).
+The client currently supports gathering, fishing, foraging and the journal.
+The workshop and [reed sprite encounter](COMBAT_DESIGN.md) have server tests
+and still need client controls. The third story depends on that encounter.
 
-Development defaults to paused. During an explicitly authorized continuous
-run, the team works through successive verified checkpoints until the owner
-stops work or the session is revoked. See [working agreement](AGENTS.md).
+## Saves and limits
 
-For the full two-client check, also set `$env:BELLWATER_CLIENT_TEST = '1'`
-and run `go test ./server -run TestClientLoop -count=1 -v`. Optionally set
-`BELLWATER_CAPTURE` to an unused absolute PNG filename to render the scene
-with a graphics device and save a real frame after both harvests.
+Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
+origins. Names are local slots without passwords. Keep the prototype on
+loopback. Stop the server with Ctrl+C. Back up `data/bellwater.db` while
+the server is stopped before changing versions. Older formats 1–4 upgrade
+on open. To run a separate village use `go run ./server -port 8791 -save data/second.db`.
+
+## Art and verification
+
+The [villager](client/assets/characters/README.md) has a 16-joint skeleton
+and animated walking, idle and work poses. It currently has one body and
+hairstyle with color variations. Clothing can intersect at extreme angles.
+The [material library](docs/materials.md) includes 33 ambientCG texture maps
+by Lennart Demes under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The goal is a richly detailed, realistic world with expressive people and
+animated surroundings. [Historical low-poly baseline](docs/screenshots/bellwater-baseline.png).
+
+To run the client and integration checks from PowerShell with Godot on PATH,
+use the following after import.
+
+```powershell
+godot --headless --path client --script res://assets/materials/check.gd
+godot --headless --path client --script res://assets/characters/check.gd
+godot --headless --path client --script res://tests/run_tests.gd
+$env:GODOT_BIN = (Get-Command godot).Source
+$env:BELLWATER_CLIENT_TEST = '1'
+go test ./server -run 'TestGodotPeer|TestClientLoop' -count=1 -v
+```
+
+For real frames, set `BELLWATER_CAPTURE` to a new absolute PNG filename
+before running the Go tests. The scene test saves the connected players
+there and the journal beside it with a `-journal.png` suffix. It runs on
+a temporary village and leaves your own save untouched.
+
+[Status](CURRENT_STATUS.md) · [Roadmap](DEVELOPMENT_ROADMAP.md) ·
+[Design](GAME_DESIGN_DOCUMENT.md) · [Architecture](TECHNICAL_ARCHITECTURE.md)
+· [Research](RESEARCH_AND_ANALYSIS.md)
+
+Development defaults to paused. An explicitly authorized continuous run
+continues across checkpoints until an owner stop or a revoked session.
+See [the working agreement](AGENTS.md).
