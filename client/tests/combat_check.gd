@@ -57,6 +57,7 @@ func _run() -> void:
 	await test_keycaps()
 	test_splats()
 	await test_drawing()
+	await test_splash_lanes()
 	check(errors.count == 0, "no engine errors (%d)" % errors.count)
 	OS.remove_logger(errors)
 	print("%d checks, %d failed" % [checks, failures])
@@ -271,8 +272,6 @@ func test_splats() -> void:
 		next.index = i + 1
 		layer.add_impact(next)
 	check(layer.live_count("creature:glimmer") == HitSplats.MAX_PER_TARGET, "rapid hits stay capped per target")
-	var slots: Array = layer._live.map(func(s: Dictionary) -> int: return s.slot)
-	check(slots.max() > 0 and layer._live[0].lift > layer._live[-1].lift, "they fan out and older ones rise")
 	var ward := base.duplicate()
 	ward.merge({"index": 20, "kind": "ward", "amount": 0, "absorbed": 3, "healed": 2}, true)
 	layer.add_impact(ward)
@@ -316,9 +315,9 @@ func test_drawing() -> void:
 			layer.add_impact({"tick": 200, "index": n, "monster_id": "glimmer", "player": "Fern", "kind": kind, "amount": 0 if kind == "ward" else 4,
 				"absorbed": 2, "healed": 2 if kind == "ward" else 0, "final": final, "mine": n % 2 == 0})
 			n += 1
-	check(layer.screen_point(layer._live[0]) != null, "a splash finds its anchor on screen")
+	check(layer.anchor_point(layer._live[0]) != null, "a splash finds its anchor on screen")
 	layer.anchor = func(_i: Dictionary) -> Variant: return null
-	check(layer.screen_point(layer._live[0]) != null, "a finishing splash stays where its target was")
+	check(layer.anchor_point(layer._live[0]) != null, "a finishing splash stays where its target was")
 	for frame: int in 20:
 		await process_frame
 	box.free()
@@ -371,4 +370,50 @@ func test_keycaps() -> void:
 		check(icon.size.y * k >= 46.0 - 0.5, "tile %.1f px on screen at %s" % [icon.size.y * k, res])
 		check(Rect2(Vector2.ZERO, icon.size).encloses(icon.key_badge()), "keycap inside its tile at %s" % res)
 		icon.free()
+	root.size = before
+
+
+## QA repro 1: Power on the creature and a hurt on the villager in the same
+## tick, with both targets projecting to (almost) one point. At the four QA
+## sizes and through the whole life of the pair, measured bounds never
+## intersect and each splash keeps its own target, with a leader once moved.
+func test_splash_lanes() -> void:
+	var before := root.size
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.make_current()
+	var points := {"creature:glimmer": Vector3(0, 1.1, -6), "player:Fern": Vector3(0.0005, 1.1, -6)}
+	for res: Vector2i in [Vector2i(1024, 576), Vector2i(1024, 600), Vector2i(1280, 720), Vector2i(3440, 1440)]:
+		root.size = res
+		var layer: Control = HitSplats.new()
+		root.add_child(layer)
+		layer.camera = cam
+		layer.anchor = func(i: Dictionary) -> Variant: return points[HitSplats.target_key(i)]
+		await process_frame
+		var hit := {"tick": 300, "monster_id": "glimmer", "player": "Fern", "absorbed": 0, "healed": 0, "final": false, "mine": true}
+		layer.add_impact(hit.merged({"index": 0, "kind": "power", "amount": 4}))
+		layer.add_impact(hit.merged({"index": 1, "kind": "hurt", "amount": 3, "absorbed": 1}))
+		for age: float in [0.0, 0.04, 0.3, 0.55, 0.7]:
+			for s: Dictionary in layer._live:
+				s.age = age
+			var rows: Array = layer.layout()
+			check(rows.size() == 2, "both splashes laid out at %s" % res)
+			if rows.size() != 2:
+				continue
+			check(not rows[0].rect.intersects(rows[1].rect), "bounds apart at %s age %.2f (%s / %s)" % [res, age, rows[0].rect, rows[1].rect])
+			for row: Dictionary in rows:
+				var own: Vector2 = cam.unproject_position(points[row.s.key])
+				check(row.anchor.distance_to(own) < 0.01, "%s points at its own target at %s" % [row.s.key, res])
+			var moved := rows.filter(func(r: Dictionary) -> bool: return r.s.shift.length() > 6.0)
+			check(moved.size() >= 1, "the later splash took its own lane at %s" % res)
+			check(rows[0].s.key == "creature:glimmer" and rows[1].s.info.kind == "hurt", "server order kept at %s" % res)
+		# A lone splash stays on its target.
+		layer.clear()
+		layer.add_impact(hit.merged({"tick": 301, "index": 0, "kind": "quick", "amount": 2}))
+		var lone: Array = layer.layout()
+		check(lone.size() == 1 and lone[0].s.shift == Vector2.ZERO, "a lone splash is not displaced at %s" % res)
+		var k: float = layer.screen_scale()
+		check(HitSplats.geometry(hit.merged({"kind": "quick", "amount": 2}), k).fs * k >= 14.0 - 0.01, "own digits at least 14 px at %s" % res)
+		layer.free()
+	cam.free()
 	root.size = before
