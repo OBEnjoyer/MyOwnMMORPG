@@ -126,7 +126,9 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	server.send_all(many)
 	await _pump(server, 100, func() -> bool: return main.state.tick == 8)
 	await _pump(server, 3)
+	main.hud._show_pack_tab("Skills")   # one side panel page at a time
 	main.hud._fit_satchel()
+	await _pump(server, 2)
 	var col: Control = main.hud._root.get_node("RightColumn")
 	t.check(col.get_combined_minimum_size().y <= 900.0, "right column fits 900px (%.0f)" % col.get_combined_minimum_size().y)
 	var skills_box: Control = main.hud._root.find_child("SkillsScroll", true, false)

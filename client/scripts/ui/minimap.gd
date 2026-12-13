@@ -175,8 +175,16 @@ func _draw_markers() -> void:
 	m.draw_circle(c, 7.0, Color(1, 0.85, 0.4, 0.22), true, -1.0, true)
 	m.draw_circle(c, 4.6, Color(0.08, 0.06, 0.04), true, -1.0, true)
 	m.draw_circle(c, 3.4, SELF, true, -1.0, true)
-	# rim: dark bevel, gold ring, north tick
+	# soft inner shade so markers near the edge stay readable against terrain
+	for i in 4:
+		m.draw_arc(c, r - RING - 1.5 - i * 2.0, 0, TAU, 96, Color(0.03, 0.02, 0.01, 0.22 - i * 0.05), 2.0, true)
+	# rim: dark bevel, gold ring, compass ticks, north mark
 	m.draw_arc(c, r - RING * 0.5, 0, TAU, 96, Color("2a2015"), RING, true)
+	for i in 8:
+		var a := float(i) / 8.0 * TAU
+		var d := Vector2(sin(a), -cos(a))
+		var long := i % 2 == 0
+		m.draw_line(c + d * (r - RING + 0.5), c + d * (r - RING + (4.5 if long else 2.5)), Color("c9a25a") if long else Color("8a6a3a"), 1.4, true)
 	m.draw_arc(c, r - RING + 0.5, 0, TAU, 96, Color("c9a25a"), 1.6, true)
 	m.draw_arc(c, r - 0.8, 0, TAU, 96, Color("8a6a3a"), 1.4, true)
 	var top := c + Vector2(0, -r + RING * 0.5)
