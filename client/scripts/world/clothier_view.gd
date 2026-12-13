@@ -12,6 +12,13 @@ const COLOURS := {"home": "d8cdb4", "kingfisher": "2b78a6", "madder": "9e3b2f", 
 var tile := Vector2i(-1, -1)
 var figure: CharacterView
 var _glint: MeshInstance3D
+## DEV-040: the millrace stage at this window for the local character: a single
+## blue thread unravelling from the drying Kingfisher length while the story is
+## open; after it, a fringe of reclaimed thread on the sill and a blue length
+## left out on the arm.
+var millrace_stage := ""
+var _stray: Node3D
+var _mended: Node3D
 
 
 func setup(clothier: Dictionary) -> void:
@@ -104,6 +111,40 @@ func _build_figure(display: String, back: Vector2) -> void:
 	for c in figure.get_children():
 		if c is Label3D:
 			(c as Label3D).modulate = Color("f2c96b")   # villagers who trade read gold
+
+
+func set_millrace(stage: String) -> void:
+	millrace_stage = stage
+	if _stray == null:
+		_build_millrace()
+	_stray.visible = stage == "open" or stage == "found"
+	_mended.visible = stage == "done"
+
+
+func _build_millrace() -> void:
+	var z := -WALL
+	var blue := Pbr.plain(Color(COLOURS.kingfisher), 0.5, 0.0, 0.3)
+	var b := Pbr.Batch.new()
+	# From the foot of the drying blue length, down the wall and off along the
+	# ground toward the river: one thread, unpicked, never cut.
+	var path: Array[Vector3] = [Vector3(-0.98, 1.24, z + 0.18), Vector3(-0.96, 0.72, z + 0.24), Vector3(-0.93, 0.02, z + 0.33), Vector3(-1.2, 0.01, z + 0.62), Vector3(-1.45, 0.01, z + 0.78)]
+	for i in path.size() - 1:
+		b.beam(path[i], path[i + 1], 0.008, blue)
+	_stray = Node3D.new()
+	_stray.name = "StrayThread"
+	add_child(_stray)
+	b.commit(_stray, "StrayThread", false)
+	var m := Pbr.Batch.new()
+	var cloth := Pbr.material("linen", Color(COLOURS.kingfisher))
+	for k in 13:
+		var x := -0.48 + k * 0.08
+		m.beam(Vector3(x, 0.93, z + 0.262), Vector3(x + 0.01, 0.86 - (k % 3) * 0.012, z + 0.265), 0.008, blue)
+	m.beam(Vector3(-0.98, 1.86, z + 0.34), Vector3(-0.98, 1.86, z + 0.48), 0.026, Pbr.material("timber", Color(0.62, 0.46, 0.32)))   # a peg added to the arm
+	m.box(Vector3(0.012, 0.6, 0.1), Vector3(-0.98, 1.55, z + 0.41), cloth, Vector3(0, 0, 2.0))
+	_mended = Node3D.new()
+	_mended.name = "MendedThread"
+	add_child(_mended)
+	m.commit(_mended, "MendedThread", false)
 
 
 func set_hovered(on: bool) -> void:
