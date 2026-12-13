@@ -3,6 +3,8 @@ extends SceneTree
 ## Use -- --require-contact on the combined client. No network or profile.
 const Effects := preload("res://scripts/audio/combat_sfx.gd")
 const EncounterView := preload("res://scripts/ui/encounter.gd")
+signal drained
+
 var fx := Effects.new()
 var failures := 0
 
@@ -31,6 +33,37 @@ func _voices() -> int:
 func _cue(tick: int, index: int, kind: String, delay: float, mine := true) -> Dictionary:
 	return {"tick": tick, "index": index, "kind": kind, "contact": delay, "mine": mine,
 		"amount": 0 if kind == "ward" else 3, "x": 2, "y": 12}
+
+
+func _prepare() -> void:
+	fx.prepare_contacts()
+	fx._process(1.0 / 60.0)
+	_check(fx._bake != null and fx._bank.is_empty(), "incremental preparation")
+	fx.set_enabled(false, false)
+	fx.prepare_contacts()
+	_check(fx._bake == null and not fx.is_processing(), "mute cancels partial clip")
+	fx.set_enabled(true, false)
+	fx.prepare_contacts()
+	var costs: Array[int] = []
+	for i in 320:
+		var start := Time.get_ticks_usec()
+		fx._process(1.0 / 60.0)
+		costs.append(Time.get_ticks_usec() - start)
+		if not fx.is_processing():
+			break
+	var bytes := 0
+	for kind: String in Effects.LENGTH:
+		for take in Effects.TAKES:
+			var key := kind + str(take)
+			var clip: AudioStreamWAV = fx._bank[key]
+			bytes += clip.data.size()
+			_check(clip.data == Effects.synthesize(kind, take).data, "block equivalence " + key)
+	fx.prepare_contacts()
+	_check(not fx.is_processing() and fx._bake == null and _voices() == 0, "prepared once and silent")
+	_check(fx._bank.size() == 20 and bytes <= 230000, "bounded cache")
+	costs.sort()
+	print("Contact %d bytes in %d blocks, p95 %d us, max %d us" % [
+		bytes, costs.size(), costs[int(0.95 * costs.size())], costs.back()])
 
 
 func _timing() -> void:
@@ -161,9 +194,18 @@ func _combined() -> void:
 func _run() -> void:
 	root.add_child(fx)
 	fx.set_enabled(true, false)
+	_prepare()
 	_timing()
 	await _combined()
-	await create_timer(0.2).timeout
+	# A long synthesis frame can consume a SceneTree timer immediately.
+	# Give the Dummy mixer real time to release its stopped playback refs.
+	var deadline := Time.get_ticks_msec() + 200
+	var finish := func() -> void:
+		if Time.get_ticks_msec() >= deadline:
+			drained.emit()
+	process_frame.connect(finish)
+	await drained
+	process_frame.disconnect(finish)
 	fx.free()
 	await process_frame
 	print("Contact failures: %d" % failures)

@@ -2,6 +2,7 @@ extends Sfx
 ## Inherits Sound, the Master bus and quit path. The detailed impact
 ## path aligns with the rig. impact_cue remains available for direct use.
 
+const Render := preload("res://scripts/audio/pcm_render.gd")
 const TAKES := 4
 const VOICES := 4
 const MAX_PENDING := 16
@@ -9,6 +10,9 @@ const LENGTH := {"quick": 0.14, "power": 0.26, "ward": 0.32, "spark": 0.36, "hur
 # Even four coincident peaks at maximum gain sum to less than 0.64.
 const TRIM_DB := {"quick": -18.0, "power": -16.0, "ward": -18.0, "spark": -19.0, "hurt": -17.0}
 
+var _bake: Render
+var _warming := false
+var _next := 0
 var _tick := -1
 var _index := -1
 var _barrier := 0.0
@@ -63,6 +67,32 @@ func confirmed_impact(info: Dictionary) -> void:
 	set_process(true)
 
 
+## Optional, idempotent on each accepted state. Build one of each cue
+## before the next set of variations. No work before Sound is enabled.
+func prepare_contacts() -> void:
+	if enabled and not _warming and _bank.size() < LENGTH.size() * TAKES:
+		_warming = true
+		set_process(true)
+
+
+func _prepare_block() -> void:
+	var kinds := LENGTH.keys()
+	if _bake == null:
+		while _next < TAKES * kinds.size():
+			var kind: String = kinds[_next % kinds.size()]
+			var take := floori(float(_next) / kinds.size())
+			_next += 1
+			if not _bank.has(kind + str(take)):
+				_bake = _renderer(kind, take)
+				break
+	if _bake != null:
+		var wav := _bake.advance(640 if _bake.sampling() else 2048)
+		if wav != null:
+			_bank[_bake.cue] = wav
+			_bake = null
+	_warming = _bake != null or _next < TAKES * kinds.size()
+
+
 func _process(delta: float) -> void:
 	_barrier = maxf(0.0, _barrier - delta)
 	var keep := 0
@@ -74,7 +104,9 @@ func _process(delta: float) -> void:
 			_pending[keep] = hit
 			keep += 1
 	_pending.resize(keep)
-	if keep == 0:
+	if _warming:
+		_prepare_block()
+	if keep == 0 and not _warming:
 		set_process(false)
 
 
@@ -96,6 +128,13 @@ func impact_cue(kind: String, amount: int, local_target: bool) -> void:
 			take = (int(_previous[kind]) + _rng.randi_range(1, TAKES - 1)) % TAKES
 		else:
 			take = _rng.randi_range(0, TAKES - 1)
+		if _warming:
+			# Prefer an available articulation to a synchronous cache miss.
+			for offset in TAKES:
+				var ready := (take + offset) % TAKES
+				if _bank.has(kind + str(ready)) and ready != _previous.get(kind, -1):
+					take = ready
+					break
 		_previous[kind] = take
 		var key := kind + str(take)
 		if not _bank.has(key):
@@ -112,6 +151,9 @@ func impact_cue(kind: String, amount: int, local_target: bool) -> void:
 func stop_all() -> bool:
 	set_process(false)
 	_pending.clear()
+	_bake = null
+	_next = 0
+	_warming = false
 	_tick = -1
 	_index = -1
 	_barrier = 0.0
@@ -132,8 +174,10 @@ func _exit_tree() -> void:
 static func synthesize(kind: String, take: int) -> AudioStreamWAV:
 	if not LENGTH.has(kind) or take < 0 or take >= TAKES:
 		return null
-	var noise := RandomNumberGenerator.new()
-	noise.seed = hash(kind) + take
+	return _renderer(kind, take).advance(Sfx.RATE * 2)
+
+
+static func _renderer(kind: String, take: int) -> Render:
 	var tune: float = [0.963, 1.014, 0.992, 1.041][take]
 	var gap := 0.012 + 0.003 * take
 	var damp := 0.35
@@ -178,4 +222,4 @@ static func synthesize(kind: String, take: int) -> AudioStreamWAV:
 				var pulse := sin(TAU * tune * (196.0 - 305.0 * t) * t)
 				var echo := sin(TAU * tune * 143.0 * u) * exp(-28.0 * u)
 				return pulse * exp(-27.0 * t) + 0.46 * echo + 1.45 * n * exp(-18.0 * t)
-	return Sfx._to_wav(Sfx._render(LENGTH[kind], sample, noise, damp))
+	return Render.new(kind + str(take), LENGTH[kind], sample, damp, hash(kind) + take)
