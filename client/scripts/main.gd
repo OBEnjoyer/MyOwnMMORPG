@@ -304,7 +304,7 @@ func _update_action_text() -> void:
 		"gather":
 			if activity_views.has(_gather_target):
 				var av: ActivityView = activity_views[_gather_target]
-				hud.set_action("fish" if av.skill == "fishing" else "herb", ("Fishing at the %s…" if av.skill == "fishing" else "Foraging %s…") % av.display.to_lower())
+				hud.set_action("fish" if av.skill == "fishing" else "herb", ("Fishing at the %s\u2026" if av.skill == "fishing" else "Foraging %s\u2026") % av.display.to_lower())
 				return
 			var kind := "tree"
 			if node_views.has(_gather_target):

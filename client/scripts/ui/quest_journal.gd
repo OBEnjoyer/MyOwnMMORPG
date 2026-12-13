@@ -10,10 +10,10 @@ signal accept_requested(id: String)
 signal complete_requested(id: String)
 
 const STATUS_TEXT := {
-	"locked": "○ Locked",
-	"available": "◆ Available",
-	"active": "▶ In progress",
-	"complete": "✓ Completed",
+	"locked": "\u25cb Locked",
+	"available": "\u25c6 Available",
+	"active": "\u25b6 In progress",
+	"complete": "\u2713 Completed",
 }
 const STATUS_COLOR := {
 	"locked": Color("9a8c76"),
@@ -56,7 +56,7 @@ func _ready() -> void:
 	hint.add_theme_color_override("font_color", Hud.INK_DIM)
 	head.add_child(hint)
 	var close := Button.new()
-	close.text = " ✕ "
+	close.text = " \u2715 "
 	close.tooltip_text = "Close journal (J)"
 	close.pressed.connect(func() -> void: visible = false)
 	head.add_child(close)
@@ -199,7 +199,7 @@ func _render_detail(q: Dictionary) -> void:
 			var row := HBoxContainer.new()
 			var done := int(o.current) >= int(o.required)
 			var l := Label.new()
-			l.text = ("✓ " if done else "• ") + o.label
+			l.text = ("\u2713 " if done else "\u2022 ") + o.label
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			l.add_theme_color_override("font_color", Color("8ed081") if done else Hud.INK)
 			row.add_child(l)
@@ -233,7 +233,7 @@ func _render_detail(q: Dictionary) -> void:
 			_detail.add_child(_action_button("Finish the objectives to complete", false, Callable()))
 	if q.status == "complete":
 		var lock := Label.new()
-		lock.text = "✓ Completed. This quest cannot be repeated or claimed again."
+		lock.text = "\u2713 Completed. This quest cannot be repeated or claimed again."
 		lock.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lock.add_theme_color_override("font_color", Color("8ed081"))
 		_detail.add_child(lock)
