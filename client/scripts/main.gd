@@ -58,12 +58,10 @@ var merchant_view: MerchantView
 ## window inside a building, otherwise a MerchantView with a cart.
 var other_merchant_views := {}
 ## World speech: the next line per trader and kind, when each trader last
-## greeted, and the trader awaiting the server after a trade request.
+## greeted, and the tick of the last trade receipt a trader thanked for.
 var _npc_turn := {}
 var _npc_greeted := {}
-var _thanks_for := ""
-var _thanks_until := 0.0
-var _thanks_item := ""
+var _thanked_tick := -1
 var strongbox_view: StrongboxView
 var _bank_on_arrival := false   # open the strongbox once the walk there ends
 var clothier_view: ClothierView
@@ -427,9 +425,6 @@ func _on_state(s: Dictionary) -> void:
 				else:
 					hud.log_event("Exchange with %s closed. Nothing changed hands." % e.partner)
 			"inventory_changed":
-				if _thanks_for != "" and _now() < _thanks_until and e.item in ["marks", _thanks_item]:
-					_npc_say(_thanks_for, "thanks")   # the sale or purchase went through
-					_thanks_for = ""
 				if e.delta > 0:
 					var label: String = Hud.ITEM_NAMES.get(e.item, e.item)
 					rewards.append("+%d %s" % [e.delta, label])
@@ -494,6 +489,7 @@ func _on_state(s: Dictionary) -> void:
 	hud.exchange.refresh(state.exchange, state.inventory, state.tick)
 	_sync_clothier()
 	_sync_millrace()
+	_thank_for_receipt()
 	_sync_gear()
 	workshop.refresh(state)
 	sprite.refresh(state.encounter)
@@ -622,9 +618,6 @@ func _trade(kind: String, id: String) -> void:
 	if state.merchant_by_id(hud.trader.merchant_id).is_empty() or not net.send_intent(kind, id):
 		hud.log_event("The trader can't hear you right now.", "warn")
 		return
-	_thanks_for = hud.trader.merchant_id   # thanked once the server settles it
-	_thanks_item = id
-	_thanks_until = _now() + 20.0   # the server may walk you to the counter first
 
 
 func _sync_merchant() -> void:
@@ -1733,3 +1726,15 @@ func _npc_attend(delta: float) -> void:
 	for figure: Variant in figures:
 		if figure is CharacterView:
 			NpcAttention.attend(figure, villagers, delta)
+
+
+## A trader thanks the customer only for a trade the server settled: its
+## private state.merchant_receipt, once per receipt. Nothing is inferred from
+## the satchel, so an unrelated harvest or a cancelled walk never earns thanks,
+## and an older server without receipts gets none.
+func _thank_for_receipt() -> void:
+	var receipt := state.merchant_receipt
+	if receipt.is_empty() or int(receipt.tick) == _thanked_tick:
+		return
+	_thanked_tick = int(receipt.tick)
+	_npc_say(str(receipt.merchant), "thanks")
