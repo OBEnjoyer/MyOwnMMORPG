@@ -1,0 +1,57 @@
+# Windows x64 playtest
+
+This build packages Godot, the game and its local village server. Players do
+not need Godot or Go installed. Each PC runs its own save. A shared game
+across PCs requires a separate private hosting and character ownership
+milestone. The current server listens only on the same computer.
+
+## Play
+
+1. Extract the **entire** ZIP into a folder you can write to. The development
+   build is unsigned. Use a build you trust and check its published SHA-256
+   when available.
+2. Run **Play Bellwater.cmd** once. Leave the village console running while
+   you play. The game connects as Fern and resumes that character.
+3. Press **J** to accept the first quest. Click a resource and wait for
+   your character to finish the action. Press **B** to open the workshop,
+   reed sprite challenge and shared ferry bell. See the [controls](../client/README.md).
+4. Exit the game and press Ctrl+C in the local server window. With the
+   server stopped, back up `%LOCALAPPDATA%\Bellwater\village.db` before
+   upgrading. Keep saves outside the extracted game folder.
+
+To test two people on one machine, start the first game as above. Open
+PowerShell in the extracted Bellwater folder and run a second character.
+
+```powershell
+.\Bellwater.exe -- --name=Oak --url=ws://127.0.0.1:18787/ws
+```
+
+Names select existing local saves. No port forwarding or remote hosting is
+part of this playtest. Development databases in the source checkout remain
+separate from packaged saves.
+
+## Build from source
+
+Use Windows x64, PowerShell 7, Git, Go 1.26 or newer, and the official
+[Godot 4.8 stable editor and standard export templates](https://godotengine.org/download/archive/4.8-stable/).
+Use the console executable for builds. Install the export templates through
+Godot, or pass the extracted `templates/windows_release_x86_64.exe` as
+`-Template`. Run the following from the repository root.
+
+```powershell
+./tools/PackageWindows.ps1 -Godot godot -OutputDirectory "$HOME/Downloads/Bellwater"
+```
+
+The script reads the current commit by default. Pass `-Revision` to build a
+specific commit. It imports a fresh archive, creates the game pack,
+checks the runtime hash and adds the matching Go server with trimmed paths.
+The [engine notices](https://docs.godotengine.org/en/stable/about/complying_with_licenses.html)
+are fetched from the Godot release tag and verified. For offline builds
+with cached Go modules, pass `-NoticeDirectory` containing matching
+`GODOT_LICENSE.txt` and `GODOT_COPYRIGHT.txt`. No editor cache, user settings,
+local SDK, save files or Git history are packaged.
+
+Extract a new build, start the village and check movement, gathering,
+quest completion, reconnect and a second character before distributing it.
+The build command creates a local ZIP and prints the SHA-256 digest. It
+does not upload a release or change network settings.
