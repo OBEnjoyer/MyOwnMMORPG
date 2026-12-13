@@ -1,0 +1,276 @@
+extends SceneTree
+## Full and compact v1 snapshots. No server, real profile or speakers.
+const Pulse := preload("res://scripts/audio/pulse_sfx.gd")
+const CASES := [
+	["reed", "", 8, 13, 10], ["glimmer", "", 10, 3, 12], ["mire", "", 8, 18, 11],
+	["veil", "swell", 10, 31, 4], ["veil", "rush", 7, 31, 4],
+	["weaver", "toll", 12, 41, 23], ["weaver", "echo", 7, 41, 23],
+	["weaver", "aftertone", 6, 41, 23],
+]
+var sound := Pulse.new()
+var state := WorldState.new()
+var failures := 0
+var tick := 0
+
+
+func _initialize() -> void:
+	if AudioServer.get_driver_name() != "Dummy":
+		sound.free()
+		quit(1)
+		return
+	_run.call_deferred()
+
+
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(message)
+
+
+func _packet(row: Array, left: int, window := 4, guarding := false) -> Dictionary:
+	tick += 1
+	var foe := {"id": row[0], "name": "Test", "x": row[3], "y": row[4], "phase": "duel",
+		"opponent": "Fern", "hp": 8, "max_hp": 12, "player_hp": 6, "player_max_hp": 12,
+		"pulse_in": left, "pulse_steps": row[2], "guard_steps": window, "guarding": guarding,
+		"rest_ms": 0, "xp": 10, "rare_one_in": 100000, "damage": 3, "recovery": 0}
+	var me := {"name": "Fern", "x": row[3] - 1, "y": row[4], "action": "duel"}
+	var raw := {"type": "state", "v": 1, "you": "Fern", "tick": tick, "players": [me],
+		"nodes": [], "inventory": {}, "xp": {}, "monsters": []}
+	if row[0] == "reed":
+		raw.encounter = foe
+	else:
+		me.monster_id = row[0]
+		if row[1] != "":
+			foe.rhythm = row[1]
+		raw.monsters.append(foe)
+	return raw
+
+
+func _observe(raw: Dictionary) -> bool:
+	var parsed := Protocol.parse(JSON.stringify(raw))
+	_check(parsed.ok, "snapshot parses")
+	if not parsed.ok:
+		return false
+	state.apply(parsed.state)
+	return sound.observe(state, parsed.state)
+
+
+func _reset() -> void:
+	sound.stop_all()
+	state.reset()
+	tick = 0
+
+
+func _cycles() -> void:
+	var pulses := 0
+	var max_us := 0
+	var previous := {}
+	for row: Array in CASES:
+		for window in [4, 5]:
+			_reset()
+			for cycle in 2:
+				for left in range(row[2], 0, -1):
+					var raw := _packet(row, left, window)
+					var heard := _observe(raw)
+					_check(heard == (left == window), "opening %s %d/%d" % [row[0], left, window])
+					for frame in 6:
+						if not sound.is_processing():
+							break
+						var start := Time.get_ticks_usec()
+						sound._process(1.0 / 24.0)
+						max_us = maxi(max_us, Time.get_ticks_usec() - start)
+					_check(not _observe(raw), "duplicate is silent")
+					if heard:
+						pulses += 1
+						var p := sound._voice
+						_check(p.playing and p.stream == sound._bank[row[0]], "correct stream")
+						_check(p.pitch_scale != previous.get(row[0], 0.0), "different adjacent pitch")
+						previous[row[0]] = p.pitch_scale
+						_check(p.volume_db <= -21 and p.stream.get_length() / p.pitch_scale < 0.25, "quiet one-tick decay")
+			await process_frame
+	_check(pulses == 32 and sound.get_child_count() == 1, "one bounded warning player")
+	var bytes := 0
+	var hashes := {}
+	for clip: AudioStreamWAV in sound._bank.values():
+		var data := clip.data
+		hashes[hash(data)] = true
+		bytes += data.size()
+		_check(clip.loop_mode == AudioStreamWAV.LOOP_DISABLED, "one-shot")
+		_check(data.decode_s16(0) == 0 and data.decode_s16(data.size() - 2) == 0, "endpoints silent")
+		var peak := 0
+		for i in Pulse.FRAMES:
+			peak = maxi(peak, absi(data.decode_s16(i * 2)))
+		_check(peak > 6000 and peak < 26000, "sample headroom")
+	_check(hashes.size() == 5 and bytes <= 24 * 1024, "five original clips")
+	print("Pulse openings %d, five clips %d bytes, largest block %d us" % [pulses, bytes, max_us])
+
+
+func _interruptions() -> void:
+	_reset()
+	var moth: Array = CASES[1]
+	_check(not _observe(_packet(moth, 2)), "late join")
+	var peer := _packet(moth, 4)
+	peer.monsters[0].opponent = "Oak"
+	_check(not _observe(peer), "no warning for another player")
+	_check(_observe(_packet(moth, 4)), "new local duel")
+	var old := _packet(moth, 3)
+	old.tick = 1
+	_check(not _observe(old) and sound._voice.playing, "stale snapshot cannot interrupt")
+	_check(not _observe(_packet(moth, 3, 4, true)) and not sound._voice.playing, "guard cuts warning")
+	_observe(_packet(moth, 5))
+	_check(not _observe(_packet(moth, 4, 4, true)), "already guarding")
+	_observe(_packet(moth, 5))
+	sound.set_enabled(false)
+	_check(not _observe(_packet(moth, 4)), "muted window")
+	sound.set_enabled(true)
+	_check(not _observe(_packet(moth, 3)), "no delayed sound")
+	var locked := _packet(moth, 4)
+	locked.monsters[0].locked = true
+	_check(not _observe(locked), "locked creature")
+	_check(_observe(_packet(CASES[0], 4)), "sprite starts")
+	var absent := _packet(CASES[0], 3)
+	absent.erase("encounter")
+	_check(not _observe(absent) and not sound._voice.playing, "no retained sprite")
+	_check(_observe(_packet(moth, 4)), "new warning")
+	var leave := _packet(moth, 3)
+	leave.players[0].action = "walk"
+	_check(not _observe(leave) and not sound._voice.playing, "retreat")
+	_reset()
+	_check(_observe(_packet(moth, 4)), "reused tick")
+	_check(sound.stop_all() and not sound.stop_all() and not sound.is_processing(), "disconnect drains once")
+
+
+func _height(actor: CharacterView, bone: String) -> float:
+	var rig := actor._rig
+	var point := rig.get_bone_global_pose(rig.find_bone(bone)).origin
+	return actor.to_local(rig.global_transform * point).y
+
+
+func _step(actor: CharacterView, fps: int, seconds: float) -> void:
+	for frame in ceili(seconds * fps):
+		actor._process(1.0 / fps)
+
+
+func _pose(actor: CharacterView) -> void:
+	var me := state.local_player()
+	var m: Dictionary = state.monsters.get(me.monster_id, state.encounter)
+	actor.set_server_state(Vector2i(me.x, me.y), me.action)
+	actor.guarding = m.guarding
+	actor.set("threat", m.opponent == state.you and m.pulse_in > 0 and m.pulse_in <= m.guard_steps and not m.guarding)
+
+
+func _peak(capture: AudioEffectCapture) -> float:
+	await create_timer(0.33).timeout
+	var frames := capture.get_buffer(capture.get_frames_available())
+	_check(not frames.is_empty() and capture.get_discarded_frames() == 0, "complete silent capture")
+	var peak := 0.0
+	for sample in frames:
+		peak = maxf(peak, maxf(absf(sample.x), absf(sample.y)))
+	return peak
+
+
+# Combined client only. Route confirmed contacts through the real panel,
+# leaving the warning component independent of the impact signals.
+func _motion() -> void:
+	var actor := CharacterView.new()
+	var panel: Control = preload("res://scripts/ui/encounter.gd").new()
+	if actor.get("threat") == null or not actor.has_method("react_to_impact") or not panel.has_signal("impact_cue"):
+		_check(false, "requires MOTION-07 and Encounter")
+		actor.free()
+		panel.free()
+		return
+	var fx := preload("res://scripts/audio/combat_sfx.gd").new()
+	root.add_child(fx)
+	root.add_child(panel)
+	root.add_child(actor)
+	actor.setup("Fern", true, Vector2i(2, 12))
+	actor.set_process(false)
+	actor.gather_target = Grid.tile_to_world(Vector2i(3, 12))
+	fx.set_enabled(true, false)
+	var impacts := []
+	panel.connect("impact", Callable(actor, "react_to_impact"))
+	panel.connect("impact_cue", fx.impact_cue)
+	panel.connect("impact_cue", func(kind: String, amount: int, mine: bool) -> void:
+		impacts.append([kind, amount, mine]))
+	var capture := AudioEffectCapture.new()
+	capture.buffer_length = 1.5
+	var slot := AudioServer.get_bus_effect_count(0)
+	AudioServer.add_bus_effect(0, capture)
+	await process_frame
+	await process_frame
+	var moth: Array = CASES[1]
+	for fps in [24, 60, 120]:
+		_reset()
+		panel.call("reset_impacts")
+		impacts.clear()
+		_observe(_packet(moth, 5))
+		_pose(actor)
+		_step(actor, fps, 1.0)
+		var hand := _height(actor, "WristR")
+		var heel := _height(actor, "AnkleL")
+		capture.clear_buffer()
+		var raw := _packet(moth, 4)
+		_check(_observe(raw) and sound._voice.playing, "cue at accepted warning")
+		_pose(actor)
+		_step(actor, fps, 0.15)
+		_check(_height(actor, "WristR") - hand > 0.02 and _height(actor, "AnkleL") - heel > 0.008,
+			"hands and heel rise with cue")
+		var frame := {"type": "motion", "v": 1, "you": "Fern", "base": tick, "tick": tick + 1,
+			"players": raw.players, "world": {"minute": 830, "weather": "rain"}}
+		tick += 1
+		_check(not _observe(Protocol.rebuild_motion(raw, frame)), "retained window stays quiet")
+		panel.call("consume_impacts", state)
+		_check(impacts.is_empty(), "pose does not resolve hit")
+		var warning := await _peak(capture)
+		_check(warning > 0.008 and warning < 0.08, "warning level")
+		var block: bool = fps != 60
+		_observe(_packet(moth, 2, 4, block))
+		_pose(actor)
+		_step(actor, fps, 0.2)
+		_check((float(actor.get("_alert")) < 0.05) == block, "guard replaces alert")
+		_observe(_packet(moth, 1, 4, block))
+		var result := _packet(moth, 10)
+		var kind := "ward" if block else "hurt"
+		result.impacts = [{"tick": tick, "monster_id": "glimmer", "player": "Fern",
+			"kind": kind, "amount": 0 if block else 3, "absorbed": 3 if block else 0,
+			"healed": 0, "final": false, "x": 2, "y": 12}]
+		_check(not _observe(result), "silent pulse boundary")
+		_pose(actor)
+		capture.clear_buffer()
+		panel.call("consume_impacts", state)
+		panel.call("consume_impacts", state)
+		_check(impacts == [[kind, 0 if block else 3, true]] and fx._impacts[0].playing,
+			"one confirmed sound across duplicate delivery")
+		_check(actor.get("_react_kind") == ("block" if block else "hurt"), "same frame reaction")
+		var hit := await _peak(capture)
+		_check(hit > warning and hit < 0.4, "room for contact")
+		print("Pulse %d fps warning %.2f %s %.2f dBFS" % [fps, linear_to_db(warning), kind, linear_to_db(hit)])
+	AudioServer.remove_bus_effect(0, slot)
+	fx.stop_all()
+	panel.free()
+	fx.free()
+	actor.free()
+
+
+func _run() -> void:
+	root.add_child(sound)
+	_observe(_packet(CASES[0], 4))
+	_check(not sound._voice.playing and sound._bank.is_empty(), "default off")
+	sound.set_enabled(true)
+	_reset()
+	_observe(_packet(CASES[1], 8))
+	sound._process(0.01)
+	_check(sound._cursor == Pulse.BLOCK, "incremental")
+	sound.set_enabled(false)
+	_check(sound._pcm.is_empty() and not sound.is_processing(), "mute discards partial work")
+	sound.set_enabled(true)
+	await _cycles()
+	_interruptions()
+	if OS.get_cmdline_user_args().has("--require-alert"):
+		await _motion()
+	_reset()
+	await create_timer(0.2).timeout
+	sound.free()
+	await process_frame
+	print("Pulse failures: %d" % failures)
+	quit(1 if failures else 0)
