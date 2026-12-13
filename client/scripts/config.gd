@@ -1,6 +1,7 @@
 class_name ClientConfig
 extends RefCounted
 ## Command-line options, passed after `--`:
+##   --title                open the local world and character selector
 ##   --name=Fern            player name (letter, then letters/digits/_ ; 1-16)
 ##   --url=ws://host:port/ws server address (ws:// or wss://)
 ##   --screenshot=path.png  save one frame after --screenshot-delay seconds, then quit
@@ -13,6 +14,7 @@ extends RefCounted
 const DEFAULT_URL := "ws://127.0.0.1:8787/ws"
 const DEFAULT_NAME := "Fern"
 
+var show_title := false
 var player_name := DEFAULT_NAME
 var url := DEFAULT_URL
 var screenshot_path := ""
@@ -25,6 +27,7 @@ var warnings: PackedStringArray = []
 
 static func from_args(args: PackedStringArray) -> ClientConfig:
 	var cfg := ClientConfig.new()
+	cfg.show_title = args.is_empty()
 	for raw: String in args:
 		if not raw.begins_with("--"):
 			cfg.warnings.append("Ignored argument '%s'" % raw)
@@ -33,6 +36,8 @@ static func from_args(args: PackedStringArray) -> ClientConfig:
 		var key := raw.substr(2) if eq < 0 else raw.substr(2, eq - 2)
 		var value := "" if eq < 0 else raw.substr(eq + 1)
 		match key:
+			"title":
+				cfg.show_title = true
 			"name":
 				if Protocol.is_valid_name(value):
 					cfg.player_name = value

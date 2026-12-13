@@ -2,11 +2,16 @@ extends Node3D
 ## Bellwater client entry point: builds the scene, connects to the server and
 ## renders authoritative state. Input becomes intents (move, gather, stop).
 
+const Welcome := preload("res://scripts/ui/welcome.gd")
+const Introduction := preload("res://scripts/ui/introduction.gd")
 const MonsterView := preload("res://scripts/world/monster_view.gd")
 const Encounter := preload("res://scripts/ui/encounter.gd")
 const Workshop := preload("res://scripts/ui/workshop.gd")
 const ReedSprite := preload("res://scripts/world/reed_sprite.gd")
 
+var welcome: Welcome
+var introduction := Introduction.new()
+var _guide_requested := false
 var combat := Encounter.new()
 var monster_views := {}
 var workshop := Workshop.new()
@@ -63,6 +68,11 @@ func _ready() -> void:
 	hud.complete_requested.connect(func(id: String) -> void: _send_quest("complete", id))
 	hud.set_counts({}, {})
 	hud.journal.get_parent().add_child(workshop)
+	hud.journal.get_parent().add_child(introduction)
+	combat.visibility_changed.connect(func() -> void:
+		if combat.visible:
+			introduction.hide()
+	)
 	workshop.order.connect(_order)
 	hud.journal.get_parent().add_child(combat)
 	combat.order.connect(_order)
@@ -80,7 +90,30 @@ func _ready() -> void:
 	net.status_changed.connect(_on_status)
 	net.state_received.connect(_on_state)
 	net.server_error.connect(_on_server_error)
-	net.start(config.url, config.player_name)
+	if config.show_title:
+		get_window().title = "Bellwater"
+		hud.hide()
+		rig.set_process_unhandled_input(false)
+		rig.set_process(false)
+		welcome = Welcome.new()
+		welcome.player.text = config.player_name
+		welcome.enter.connect(_enter_village)
+		add_child(welcome)
+	else:
+		_enter_village(config.player_name, false)
+
+
+func _enter_village(chosen: String, show_guide: bool) -> void:
+	if welcome != null:
+		welcome.queue_free()
+		welcome = null
+	config.player_name = chosen
+	_guide_requested = show_guide
+	hud.show()
+	rig.set_process(true)
+	rig.set_process_unhandled_input(true)
+	hud.set_player_name(chosen)
+	net.start(config.url, chosen)
 	get_window().title = "Bellwater \u2014 %s" % config.player_name
 
 
@@ -96,6 +129,8 @@ func _process(delta: float) -> void:
 		_capture.call_deferred()
 	if config.quit_after > 0.0 and _elapsed >= config.quit_after:
 		_quit(0)
+	if welcome != null:
+		return
 	_run_auto(delta)
 	_keyboard_move()
 	_update_hover()
@@ -201,6 +236,9 @@ func _on_state(s: Dictionary) -> void:
 		match e.type:
 			"first_state":
 				_ever_connected = true
+				if _guide_requested:
+					introduction.replay()
+					_guide_requested = false
 				hud.set_connection("connected", "Connected")
 				hud.show_banner("")
 				hud.set_player_name(state.you)
@@ -445,7 +483,7 @@ func _update_action_text() -> void:
 # --- Input -------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _editing_text():
+	if welcome != null or _editing_text():
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
@@ -469,6 +507,11 @@ func _unhandled_input(event: InputEvent) -> void:
 					overlay.clear_route()
 					_gather_target = ""
 					hud.log_event("Stopped.")
+			KEY_H:
+				if introduction.visible:
+					introduction.hide()
+				elif not combat.visible:
+					introduction.replay()
 			KEY_M:
 				combat.toggle(state)
 			KEY_1, KEY_2, KEY_3, KEY_4:
@@ -609,6 +652,10 @@ func _pick_node(screen_pos: Vector2) -> ResourceNodeView:
 
 func _update_hover() -> void:
 	var mouse := get_viewport().get_mouse_position()
+	if introduction.visible and introduction.get_global_rect().has_point(mouse):
+		hud.hide_tooltip()
+		overlay.hide_hover()
+		return
 	if (combat.visible and combat.get_global_rect().has_point(mouse)) or workshop.contains(mouse) or hud.is_over_ui(mouse) or rig.camera == null:
 		_set_hovered(null)
 		overlay.hide_hover()
