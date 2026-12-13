@@ -78,6 +78,22 @@ func decode(data []byte) (game.Command, error) {
 		if len(fields) != 1 {
 			return cmd, invalid
 		}
+	case "run":
+		enabled, ok := fields["enabled"].(bool)
+		if len(fields) != 2 || !ok {
+			return cmd, invalid
+		}
+		cmd.Enabled = enabled
+	case "step":
+		x, okX := fields["dx"].(float64)
+		y, okY := fields["dy"].(float64)
+		if len(fields) != 3 || !okX || !okY || math.Abs(x) > 1 || math.Abs(y) > 1 || x != math.Trunc(x) || y != math.Trunc(y) {
+			return cmd, invalid
+		}
+		cmd.Tile = game.Tile{X: int(x), Y: int(y)}
+		if !cmd.Tile.Cardinal() {
+			return cmd, invalid
+		}
 	case "move":
 		x, okX := fields["x"].(float64)
 		y, okY := fields["y"].(float64)

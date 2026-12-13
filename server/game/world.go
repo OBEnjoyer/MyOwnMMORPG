@@ -160,18 +160,20 @@ func (p plan) action() string {
 }
 
 type World struct {
-	save   Save
-	active map[string]plan
-	tick   uint64
-	commit func(Save) error
-	roll   func(int) int
+	save    Save
+	active  map[string]plan
+	running map[string]bool
+	sky     Sky
+	tick    uint64
+	commit  func(Save) error
+	roll    func(int) int
 }
 
 func New(s Save, commit func(Save) error) (*World, error) {
 	if err := s.Validate(); err != nil {
 		return nil, err
 	}
-	return &World{save: s, active: make(map[string]plan), commit: commit}, nil
+	return &World{save: s, active: make(map[string]plan), running: make(map[string]bool), commit: commit}, nil
 }
 
 func (w *World) spawn() Tile {
@@ -227,12 +229,16 @@ func (w *World) join(name string, account bool, create func(Save) error) (string
 	return k, nil
 }
 
-func (w *World) Leave(key string) { delete(w.active, key) }
+func (w *World) Leave(key string) {
+	delete(w.active, key)
+	delete(w.running, key)
+}
 
 type Command struct {
 	Type string
 	Tile
-	ID string
+	ID      string
+	Enabled bool
 }
 
 func (w *World) Order(key string, cmd Command, now time.Time) error {
@@ -243,6 +249,23 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 	var goal func(Tile) bool
 	var next plan
 	switch cmd.Type {
+	case "run":
+		w.running[key] = cmd.Enabled
+		return nil
+	case "step":
+		if !cmd.Tile.Cardinal() {
+			return errors.New("Choose one direction.")
+		}
+		dest := c.Tile.add(cmd.Tile)
+		if !dest.open() {
+			return errors.New("Choose an open tile.")
+		}
+		next.path = []Tile{dest}
+		if second := dest.add(cmd.Tile); w.running[key] && second.open() {
+			next.path = append(next.path, second)
+		}
+		w.active[key] = next
+		return nil
 	case "accept", "complete":
 		return w.journalOrder(key, cmd)
 	case "stop":
@@ -371,6 +394,7 @@ type Notice struct{ Key, Message string }
 // characters and nodes in one transaction before any snapshot is emitted.
 func (w *World) Advance(now time.Time) ([]Notice, error) {
 	w.tick++
+	w.sky = skyAt(now, w.tick)
 	var notices []Notice
 	var moving []string
 	for k, p := range w.active {
@@ -405,8 +429,13 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 			continue
 		}
 		if len(p.path) > 0 {
-			c.Tile = p.path[0]
-			p.path = p.path[1:]
+			// A two-cell stride may never turn across a solid corner.
+			stride := 1
+			if w.running[k] && len(p.path) > 1 && (p.path[1].X == c.X || p.path[1].Y == c.Y) {
+				stride = 2
+			}
+			c.Tile = p.path[stride-1]
+			p.path = p.path[stride:]
 			if len(p.path) == 0 && p.target != "" {
 				r, _ := resource(p.target)
 				p.duration = r.work(c.XP).Steps
@@ -489,7 +518,8 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 }
 
 type Player struct {
-	Name string `json:"name"`
+	Name    string `json:"name"`
+	Running bool   `json:"running"`
 	Tile
 	Action    string          `json:"action"`
 	Equipped  string          `json:"equipped"`
@@ -520,6 +550,8 @@ type State struct {
 	Recipes    []Recipe       `json:"recipes"`
 	Project    Project        `json:"project"`
 	Monsters   []MonsterState `json:"monsters"`
+	World      Sky            `json:"world"`
+	Blocked    []Tile         `json:"blocked"`
 }
 
 func (w *World) Snapshot(key string, now time.Time) State {
@@ -527,13 +559,20 @@ func (w *World) Snapshot(key string, now time.Time) State {
 	s := State{Type: "state", Version: 1, Tick: w.tick, You: me.Name, Inventory: me.Inventory, XP: me.XP, Workshop: workshop}
 	s.Encounter = w.encounter(now)
 	s.Monsters = w.opponents(now)
+	s.World = w.sky
+	if s.World.ID == "" {
+		s.World = skyAt(now, w.tick)
+	}
+	s.Blocked = Scenery()
 	s.Quests = me.Quests.snapshot()
 	s.Skills = me.XP.skills()
 	s.Recipes = me.recipeList()
 	s.Project = w.save.project()
 	for _, k := range slices.Sorted(maps.Keys(w.active)) {
 		c := w.save.Slots[k]
-		s.Players = append(s.Players, w.active[k].player(c))
+		view := w.active[k].player(c)
+		view.Running = w.running[k]
+		s.Players = append(s.Players, view)
 	}
 	for _, r := range activities {
 		s.Activities = append(s.Activities, Node{r, r.work(me.XP), w.save.ReadyAt[r.ID] <= now.UnixMilli()})

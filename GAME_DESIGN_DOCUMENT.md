@@ -65,9 +65,11 @@ and the personal stories remain available to players who arrive later.
 
 ## Beyond the first crossing
 
-Planned active encounters use movement, readable cues and timed responses.
+The [Glimmer moth and Mireback](COMBAT_DESIGN.md#creatures-of-the-crossing)
+use readable cues and timed responses.
 Train Attack, Strength, Defence and Magic alongside existing Harmony.
-Gear affects damage and protection. Every monster has an original silhouette,
+The badge reduces damage. Future gear will also improve offense.
+Every monster has an original silhouette,
 behavior, common rewards and explicit server-rolled rare odds. Weak
 creatures have extremely low chances. Stronger ones offer better odds.
 Make upgrades for weapons, armor, amulets, boots, gloves and capes.
@@ -83,8 +85,8 @@ scalable visual settings for less powerful PCs.
 
 ### Opening the game
 
-Write an original melodic instrumental theme with a medieval adventure
-feel. In the planned account build, offer **Create account** and **Log in**
+The local title pairs the village with *The Crossing at Dawn*, an original
+instrumental theme. In the planned account build, offer **Create account** and **Log in**
 each launch, with a one-entry selector for **Bellwater 1**. Never remember
 passwords or sign anyone in automatically. New accounts start at the green
 with an empty journal. A returning player keeps every earned item, level,
@@ -93,8 +95,8 @@ interface, quests, gathering XP, encounter XP and selling loot.
 
 ### Finding your way
 
-Keep click-to-walk and add WASD and arrow movement. Put an obvious,
-clickable run toggle beside a round high-resolution terrain minimap.
+Walk by clicking, using WASD or pressing the arrow keys. Switch to a run
+with the button beside the round terrain minimap.
 Keep paths clear even when the camera passes behind a lamp or a roof.
 Buildings should stand well above human height. Include porch steps,
 crates, barrels and other solid scenery in shared collision data. Walk

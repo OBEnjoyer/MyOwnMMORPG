@@ -5,7 +5,7 @@
 *Fern and Milo in the village square, captured in the running Godot client.
 The characters wear textured clothing and move on an original animated
 mesh. The round map shows the crossing. Satchel and Gear sit above the
-skill grid. Distant trees still use early models.*
+skill grid. Beyond the river, wind moves the new forest canopy.*
 
 Bellwater is an original, classless human sandbox MMORPG in development.
 One character can learn every skill. The playable build is a local village
@@ -28,15 +28,36 @@ go test ./...
 go run ./server
 ```
 
-In another terminal, import the client once and join as Fern.
+In another terminal, import the client once and start the game.
 
 ```sh
 godot --headless --path client --import
-godot --path client -- --name=Fern
+godot --path client
 ```
 
-Run `godot --path client -- --name=Milo` in a third terminal for a second
-player. Each name selects a persistent character on this computer.
+![The local Bellwater 1 title and character selector](docs/screenshots/bellwater-title.png)
+
+*Choose a local name and enter Bellwater 1. The music button mutes
+The Crossing at Dawn, an [original instrumental loop](tools/render_theme.py).*
+
+Enter **Fern**. Run `godot --path client -- --name=Milo` in a third
+terminal for a second player. Each name selects a persistent character
+on this computer. Use `--name=Fern` to skip the selector during testing.
+
+### Getting around
+
+| Action | Control |
+| --- | --- |
+| Walk | Click the ground or round map, or use WASD or the arrow keys relative to the camera |
+| Run or walk | Click the figure beside the map. The server confirms the change |
+| Turn, tilt and zoom | Right-drag, Q/E to turn, R/F to tilt, mouse wheel to zoom |
+| Replay the [optional guide](docs/screenshots/bellwater-guide.png) | H |
+| Stop moving or gathering, or leave an encounter | Esc |
+
+Running covers up to two clear tiles in a straight line per tick.
+It cannot cross walls, skip a corner or speed up gathering.
+
+### Your first three stories
 
 1. Press **J** and accept **A Frame for the Bell**. Progress starts at acceptance.
 2. Click an alder and a russet ore rock. Your character walks into range
@@ -120,11 +141,10 @@ shortens the wait for depleted resources to return for everyone.*
 ## Direction
 
 The [roadmap](DEVELOPMENT_ROADMAP.md) covers more gear, loot traders, connected regions,
-quest-gated dungeons and scalable graphics. Click the map or ground to walk.
-The run toggle is visible but does not yet change movement speed. WASD
-and arrow movement are planned. The [world design](GAME_DESIGN_DOCUMENT.md) calls
-for original instrumental title music, an optional guide, synchronized
-weather and skies, wildlife, friends, chat and optional random events.
+quest-gated dungeons and scalable graphics. The server shares its clock
+and weather. The client can render the new sky in previews. Live sky
+synchronization still needs verification. The [world design](GAME_DESIGN_DOCUMENT.md)
+also calls for wildlife, friends, chat and optional random events.
 See the [world playtest checklist](docs/world-experience.md) for the
 planned sign-in, exploration and progression tests.
 
@@ -190,7 +210,7 @@ For real frames, set `BELLWATER_CAPTURE` to a new absolute PNG filename
 before running the Go tests. The scene test saves the connected players
 there and adds `-alder.png`, `-ore.png`, `-journal.png`, `-workshop.png`
 `-sprite.png`, `-chopping.png`, `-willow.png`, `-fishing.png`, `-glimmer.png`
-and `-mire.png` beside it.
+`-mire.png`, `-title.png` and `-guide.png` beside it.
 The extended run also adds `-ferry.png`. Use a fresh filename for each
 run. Tests use temporary villages and leave your own save untouched.
 

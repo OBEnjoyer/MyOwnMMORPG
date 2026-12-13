@@ -4,8 +4,8 @@ A single Go process owns one village. Godot 4 interpolates between positions.
 The visual target is realistic 3D with detailed PBR materials,
 human proportions, layered clothing,
 full-body animation and active scenery. Clients submit intentions. A 250 ms server
-step advances each player at most one cardinal tile. Uniform movement costs
-make breadth-first search sufficient here. Characters can share tiles.
+step advances a walker one tile or a runner up to two in a straight line.
+Breadth-first search chooses the shortest path in tiles. Characters can share tiles.
 Gathering routes to a free neighboring tile, consumes time, and awards
 one player per ready node. A new valid destination replaces the old plan.
 
@@ -15,7 +15,11 @@ The grid has 21 columns and 17 rows, indexed from zero. Tile centers map to
 Godot (x, 0, y). East increases x, south increases y. Spawn at (10,8) or a
 nearby free tile. River column 15 has a single crossing at row 8. The two
 houses occupy columns 3–5 and 9–11 on rows 3–5. Resource tiles remain solid
-during regrowth. All remaining ground is traversable.
+during regrowth. The Glimmer moth and Mireback cells also remain solid.
+`state.blocked` contains solid scenery cells in row order. `TestClientLoop`
+compares all of them with the Godot collision manifest. Both cottages
+occupy 18 cells in total. The other buildings, crates, barrels and trees
+sit outside the walkable grid. Check this manifest again when expanding it.
 
 | Kind | IDs and tile centers | Reward |
 | --- | --- | --- |
@@ -29,12 +33,15 @@ during regrowth. All remaining ground is traversable.
 ## Transport
 
 One JSON object per WebSocket text frame at `ws://127.0.0.1:8787/ws`.
-Send hello first. Names start with an ASCII letter and contain up to 16
+Send hello directly or after a single `availability` probe. Names start
+with an ASCII letter and contain up to 16
 letters, digits or underscores. A name selects a local save slot.
 
 ```json
 {"type":"hello","name":"Fern"}
 {"type":"move","x":9,"y":8}
+{"type":"run","enabled":true}
+{"type":"step","dx":0,"dy":1}
 {"type":"gather","id":"t1"}
 {"type":"stop"}
 ```
@@ -178,7 +185,7 @@ cancels plans and keeps the prior in-memory positions, cooldowns and rewards.
 Unsupported versions, empty files and invalid slot values fail startup.
 
 The listener accepts up to 16 local sockets. Hello has a five-second deadline.
-Each connection has a 512-byte input limit per message, a 20-command
+Gameplay has a 512-byte input limit per message, a 20-command
 one-second window and eight queued outgoing messages. A slow reader is
 disconnected. A village holds 256 case-insensitive character slots.
 Full snapshots and synchronous local saves bound this design to a small
@@ -194,15 +201,23 @@ Argon2id verifiers and atomic registration. The normal server accepts
 local names only and rejects account commands. The account handler runs
 only in isolated WSS tests. No runtime flag enables it.
 
-## Future boundaries
+## Shared sky and movement
 
-The proposed `state.world` carries day, fractional minute, day duration,
-weather and the next weather boundary. Clients interpolate from the same
-server tick. Keep `move` for click navigation. Add cardinal `step` inputs
-and `run` with a boolean `enabled` value. Route and validate all three
-against the same scenery blockers the client uses for previews. Validate
-clearance along roads and across the bridge. Client camera occlusion
-must never change server collision.
+`state.world` carries `id`, `name`, `day`, fractional `minute` in [0,1440),
+`day_seconds` (1440 real seconds), `weather` and `weather_until_tick`.
+The server computes one sky per tick for all clients. Each real second
+advances one game minute. The day's anchor is Unix time so a restart
+preserves the phase. Clear, cloudy, mist and rain rotate in three-minute
+periods. The weather deadline is in server ticks for the current process.
+
+`step` takes one cardinal direction. Each request replaces any pending
+path. Multiple requests before a tick cannot stack movement. `move`
+still accepts a destination. A boolean `run.enabled` updates
+`players[].running` without changing an activity or its timer. Runners
+follow the same open cells as walkers and stop at corners for a tick
+boundary. Reconnect restores position and resets pace to walking.
+
+## Future boundaries
 
 The classless server owns skill gates, encounter timing, gear effects,
 loot rolls and permanent quest access. Publish loot odds with the content

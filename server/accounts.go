@@ -25,8 +25,8 @@ var (
 )
 
 const (
-	worldID         = "bellwater_1"
-	worldName       = "Bellwater 1"
+	worldID         = game.WorldID
+	worldName       = game.WorldName
 	saltLen         = 16
 	digestLen       = 32
 	verifierVersion = 1 // Argon2id, two passes, 32 MiB, one lane

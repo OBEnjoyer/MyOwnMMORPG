@@ -15,11 +15,10 @@ progress and level-gated resource tiers. Larger regions,
 scalable quality and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
-The ZIP built from b1bbe66 contains the client, pack, local server, launch
-script, instructions and notices. It is unsigned and has no public release.
-Manual accounts, title music, a guide, keyboard movement, run toggle,
-shared weather, scenery collision, chat, friends,
-traders and random events remain planned. Keep test saves isolated.
+The unsigned ZIP has no public release. The packaging handoff reports a
+two-client extraction and restart test at 7b682cd. That package predates
+the server's run control. Public accounts, chat, friends, traders and
+random events remain planned. Keep test saves isolated.
 The current build has no credential entry or public listener.
 
 DEV-007 adds an [isolated account pilot](docs/account-pilot.md). The
@@ -35,7 +34,8 @@ The alders have wind-animated foliage and the ore uses textured stone
 with copper seams. The terrain pass from e775772 adds textured ground,
 moving grass, clouds, lighting and refractive water. The buildings pass
 from 3e5cdd8 adds timber framing, slate roofs, lamps, bridge railings,
-fences and village landmarks. Distant trees still use early models.
+fences and village landmarks. The forest now uses animated leaf cards,
+bark textures and instanced broadleaf trees, conifers and shrubs.
 GPU performance has yet to be measured.
 
 DEV-010 and DEV-012 add [three permanent quests and 15 skills](SKILL_PROGRESSION.md)
@@ -61,16 +61,34 @@ Progress and the target are visible to other villagers. Only the matching
 skill changes gathering duration. The new round minimap sits above separate
 inventory and skills panels. At 1600×900 all 19 skill cells are visible
 with the starter inventory. Larger inventories have independent scrolling.
-The Gear tab shows the equipped badge. Running is still pending.
+The Gear tab shows the equipped badge.
 
 DEV-014 adds [Glimmer moth and Mireback](COMBAT_DESIGN.md#creatures-of-the-crossing)
 encounters. Press **M** or click either creature. Quick, Power, Ward and Spark
 train Attack, Strength, Defence and Magic on victory.
 
+DEV-018 opens on a [local name selector](docs/screenshots/bellwater-title.png)
+with an original 36-second instrumental loop and mute button. Press **H**
+to replay the skippable guide. Its panel occupies too much vertical space.
+Quitting directly from the title can leave the audio resource in use at
+shutdown. Entering the village before exit passed without that warning.
+
+DEV-019 and DEV-020 add a server clock, weather, scenery checks, keyboard
+travel and running. The renderer passed preview tests for sky transitions.
+Live clock and weather display are pending. Walk with WASD or arrows,
+click the map or ground and switch pace with the button beside the map.
+
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 80.2% server and 91.5% game coverage. `go vet ./...` passed.
+  passed with 80.5% server and 91.9% game coverage. `go vet ./...` and
+  `go mod verify` passed.
+- Ten runs of the travel tests covered identical two-socket snapshots,
+  a weather transition at midnight, restart, bridge traffic, blocked
+  steps and unchanged gathering times. A [live scene test](tools/tests/arrival_loop.gd)
+  joined through the title, skipped the guide, ran across the bridge
+  and tried to leave the bridge over water. The exported world manifest
+  matched all 18 solid building cells on the server.
 - A real [Godot run](client/tests/monster_loop.gd) beat the
   [Glimmer moth](docs/screenshots/bellwater-glimmer.png) and
   [Mireback](docs/screenshots/bellwater-mire.png), checked the panel bounds,
@@ -97,7 +115,7 @@ train Attack, Strength, Defence and Magic on victory.
   the first story and verified level 2 Mining at 20 XP. It accepted the
   second story, fished, foraged, completed it and verified 25 XP each in
   Fishing and Foraging. The third story unlocked. Completed quests had no
-  further action. A clean Godot import passed 25 tests, the check of all 11
+  further action. A clean Godot import passed 27 tests, the check of all 11
   material presets and 33 maps, and the skin, clothing and motion tests.
 - `TestClientLoop/workshop` passed headless and rendered. Fern completed
   three quests, crafted and equipped the badge, cooked stew and used
@@ -114,6 +132,6 @@ train Attack, Strength, Defence and Magic on victory.
 
 ## Next integration
 
-Verify keyboard controls and run speed in the client. Test shared time,
-weather, collision and the new local title. Account UI and recovery are pending.
+Verify live weather, the clock and camera clearance. Add range-limited
+chat and private friend lists. Account UI and recovery are pending.
 No public access or deployment.

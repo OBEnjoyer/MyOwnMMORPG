@@ -3,14 +3,18 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io/fs"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/OBEnjoyer/MyOwnMMORPG/server/game"
 )
 
 // TestClientLoop runs the actual game's network layer and 3D scene with
@@ -48,7 +52,7 @@ func TestClientLoop(t *testing.T) {
 		t.Fatal(err)
 	}
 	extended := os.Getenv("BELLWATER_FULL_TRADES") == "1"
-	run := func(t *testing.T, want string, args ...string) {
+	run := func(t *testing.T, want string, args ...string) []byte {
 		t.Helper()
 		timeout := 120 * time.Second
 		if extended {
@@ -64,10 +68,15 @@ func TestClientLoop(t *testing.T) {
 		if want != "" {
 			t.Log(want)
 		}
+		return out
 	}
 	run(t, "", "--headless", "--import")
 	run(t, "passed, 0 failed", "--headless", "--script", "res://tests/run_tests.gd", "--quit-after", "8000")
 	run(t, "PASS level gates, progress, peer targets", "--headless", "--script", "res://tests/gathering_check.gd")
+	run(t, "PASS keyboard, text focus", "--headless", "--script", "res://tests/control_check.gd")
+	run(t, "PASS local selector", "--headless", "--script", "res://tests/welcome_check.gd")
+	manifest := run(t, "grid_tiles", "--headless", "--script", "res://tests/collision_manifest.gd")
+	checkScenery(t, manifest)
 	testDir, err := filepath.Abs("../tools/tests")
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +86,7 @@ func TestClientLoop(t *testing.T) {
 		if !filepath.IsAbs(capture) || filepath.Ext(capture) != ".png" {
 			t.Fatal("BELLWATER_CAPTURE must be an absolute .png path")
 		}
-		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire"} {
+		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide"} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
 			}
@@ -89,7 +98,7 @@ func TestClientLoop(t *testing.T) {
 		if capture != "" {
 			mode = "--windowed"
 		}
-		args := []string{mode, "--resolution", "1600x900", "--script", script, "--", "--url=" + url, "--name=Fern"}
+		args := []string{mode, "--audio-driver", "Dummy", "--resolution", "1600x900", "--script", script, "--", "--url=" + url, "--name=Fern"}
 		if capture != "" {
 			args = append(args, "--screenshot="+capture)
 		}
@@ -98,6 +107,9 @@ func TestClientLoop(t *testing.T) {
 	t.Run("network", func(t *testing.T) {
 		url := realtimeVillage(t)
 		run(t, "PASS two clients", "--headless", "--script", filepath.Join(testDir, "client_loop.gd"), "--", url)
+	})
+	t.Run("arrival", func(t *testing.T) {
+		scene(t, realtimeVillage(t), filepath.Join(testDir, "arrival_loop.gd"), "PASS local title, guide, shared scenery, run, keyboard and bridge")
 	})
 	t.Run("scene", func(t *testing.T) {
 		url := realtimeVillage(t)
@@ -131,6 +143,26 @@ func TestClientLoop(t *testing.T) {
 		}
 		scene(t, realtimeVillage(t), "res://tests/workshop_loop.gd", want)
 	})
+}
+
+func checkScenery(t *testing.T, output []byte) {
+	t.Helper()
+	for line := range bytes.Lines(output) {
+		if !bytes.HasPrefix(line, []byte("{")) {
+			continue
+		}
+		var data struct {
+			Tiles []game.Tile `json:"grid_tiles"`
+		}
+		if err := json.Unmarshal(line, &data); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(data.Tiles, game.Scenery()) {
+			t.Fatalf("client solids %v differ from server %v", data.Tiles, game.Scenery())
+		}
+		return
+	}
+	t.Fatal("missing collision manifest")
 }
 
 func realtimeVillage(t *testing.T) string {

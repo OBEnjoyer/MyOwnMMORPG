@@ -31,6 +31,31 @@ func resource(id string) (Resource, bool) {
 	return Resource{}, false
 }
 
+func (p Tile) add(other Tile) Tile { return Tile{p.X + other.X, p.Y + other.Y} }
+
+func (p Tile) Cardinal() bool {
+	return p == (Tile{1, 0}) || p == (Tile{-1, 0}) || p == (Tile{0, 1}) || p == (Tile{0, -1})
+}
+
+func (p Tile) solid() bool {
+	return p.Y >= 3 && p.Y <= 5 && ((p.X >= 3 && p.X <= 5) || (p.X >= 9 && p.X <= 11))
+}
+
+// Scenery lists solid cells in row order for route previews. The integration
+// test compares it directly to the bounds emitted by the built Godot scene.
+func Scenery() []Tile {
+	out := make([]Tile, 0, 18)
+	for y := range Height {
+		for x := range Width {
+			p := Tile{x, y}
+			if p.solid() {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
 func (p Tile) ground() bool {
 	if p.X < 0 || p.Y < 0 || p.X >= Width || p.Y >= Height {
 		return false
@@ -38,10 +63,7 @@ func (p Tile) ground() bool {
 	if p.X == 15 && p.Y != 8 {
 		return false
 	}
-	if p.Y >= 3 && p.Y <= 5 && ((p.X >= 3 && p.X <= 5) || (p.X >= 9 && p.X <= 11)) {
-		return false
-	}
-	return true
+	return !p.solid()
 }
 
 func (p Tile) open() bool {
