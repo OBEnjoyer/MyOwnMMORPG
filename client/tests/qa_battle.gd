@@ -315,6 +315,43 @@ func _hold(s: Dictionary, code: Key) -> void:
 	await _pump(5)
 
 
+# Delay the fake peer's removal confirmation across an Undo click.
+# Compare with an Undo click made after that confirmation.
+func _friend_undo(s: Dictionary, chat, early: bool) -> void:
+	s.tick += 1
+	s.friends = ["dj12"]
+	if not await _send(s):
+		return
+	var remove := chat.find_child("Remove", true, false) as Button
+	if remove == null or not remove.is_visible_in_tree():
+		_check(false, "missing friend remove button")
+		return
+	var start := peer.received.size()
+	_pointer(remove.get_global_rect().get_center())
+	await _pump(8)
+	var undo := chat.find_child("UndoRemove", true, false) as Button
+	if undo == null or not undo.is_visible_in_tree():
+		_check(false, "missing friend undo")
+		return
+	_check(peer.received.slice(start) == [{"type": "friend_remove", "name": "dj12"}], "wrong removal")
+	start = peer.received.size()
+	if early:
+		_pointer(undo.get_global_rect().get_center())
+		await _pump(4)
+	s.tick += 1
+	s.friends = []
+	if not await _send(s):
+		return
+	if not early:
+		_pointer(undo.get_global_rect().get_center())
+	await _pump(10)
+	var orders := peer.received.slice(start)
+	if early:
+		print("Early Undo ", root.size, " orders ", orders, " still offered ", undo.is_visible_in_tree())
+	else:
+		_check(orders == [{"type": "friend_add", "name": "dj12"}], "Undo after removal " + str(orders))
+
+
 # Use keys which would move, open the journal and cast if focus escaped.
 func _friends(s: Dictionary) -> void:
 	var chat = main.hud.chat
@@ -342,7 +379,10 @@ func _friends(s: Dictionary) -> void:
 		_key(KEY_ESCAPE)
 	await _pump(3)
 	_check(not main.hud.is_typing(), "friend focus retained")
-	if main.hud.has_method("focused_button"):
+	# The early HUD focus helper also ships without keyboard chat tabs.
+	if chat.has_method("undo_remove"):
+		await _friend_undo(s, chat, true)
+		await _friend_undo(s, chat, false)
 		_check(tab.focus_mode == Control.FOCUS_ALL, "friend tab is not keyboard accessible")
 		tab.grab_focus()
 		await _pump(3)
