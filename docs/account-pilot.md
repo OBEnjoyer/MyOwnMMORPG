@@ -79,9 +79,9 @@ replacing it. Login and reset cannot race between verification and world
 entry. Gameplay continues during password hashing.
 
 If the reply is lost after commit, the new password is already active.
-A test can request another code with that password. Restoring an older
+A test can request another code with that password. A raw copy of an older
 account backup can restore an older verifier and a previously used code.
-Before real use we need a restore policy that prevents this, independent
+Before real use we need independent checkpoint storage,
 recovery notifications, secure offline handling and a reviewed enrollment
 flow. No player should provide account data in this build.
 
@@ -135,6 +135,19 @@ authenticate again. It checks inventory, XP, position, a completed
 story, rejection of a second claim, and byte equality of the untouched
 original and backup. This tests restoration of the whole database.
 Backups contain account verifiers. Keep them private and outside Git.
+
+The [recovery drill](../server/recovery_test.go) also takes a copy
+before rotating the password and code. It records the SHA-256 digest
+of the latest trusted, stopped village separately in memory. The copy
+routine checks the entire stream against that digest before publishing
+the destination. The older copy fails even though its internal records
+are valid. Restoring the current bytes preserves the new login and the
+completed quest. The old password and spent code still fail.
+
+This works only with an independently trusted current digest. Taking
+a checksum of the candidate backup itself cannot establish freshness.
+Opening an old file directly bypasses the copy routine. The test has
+no persistent checkpoint service or automatic disaster recovery.
 
 The public client, certificate provisioning and renewal, multi-source
 abuse controls, player-facing recovery, operational backups, security review and a

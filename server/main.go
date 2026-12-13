@@ -280,7 +280,7 @@ func main() {
 	})
 	flag.Parse()
 	if destination != "" {
-		if err := copyVillage(*save, destination, false); err != nil {
+		if err := copyVillage(*save, destination, nil); err != nil {
 			log.Fatal(err)
 		}
 		log.Print("Verified local village copy. The original is unchanged.")

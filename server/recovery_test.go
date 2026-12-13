@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base32"
 	"encoding/json"
 	"errors"
@@ -100,6 +101,13 @@ func TestAccountRecoveryOverWSS(t *testing.T) {
 	connect().recoveryCode(recoverFor("Fern", code, start), false)
 	stop()
 
+	// Keep the last known checkpoint independently of the backup.
+	before := sha256.Sum256(readCopy(t, path))
+	stale := filepath.Join(t.TempDir(), "before.db")
+	if err := copyVillage(path, stale, &before); err != nil {
+		t.Fatal(err)
+	}
+
 	connect, stop = secureVillage(t, path)
 	fresh := connect().recoveryCode(recoverFor("fErN", code, next), true)
 	if fresh == code || fresh == old {
@@ -120,7 +128,27 @@ func TestAccountRecoveryOverWSS(t *testing.T) {
 		}
 	}
 
-	connect, stop = secureVillage(t, path)
+	// The original password and spent code are both valid in the old
+	// backup. A structurally valid older village cannot be trusted here.
+	current := sha256.Sum256(data)
+	dir := t.TempDir()
+	restored := filepath.Join(dir, "restored.db")
+	for _, digest := range []*[sha256.Size]byte{nil, {}, &current} {
+		if err := copyVillage(stale, restored, digest); err == nil {
+			t.Fatal("accepted pre-reset account backup")
+		}
+		if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
+			t.Fatal("rejected restore left a file behind")
+		}
+	}
+	if err := copyVillage(path, restored, &current); err != nil {
+		t.Fatal(err)
+	}
+	connect, stop = secureVillage(t, restored)
+	connect().recoveryCode(recoverFor("Fern", code, rand.Text()), false)
+	if connect().authenticate("login", "Fern", start).Code != "auth" {
+		t.Fatal("restored an obsolete password")
+	}
 	fern = connect()
 	resumed := fern.authenticate("login", "Fern", next)
 	if resumed.You != "Fern" || resumed.Inventory != done.Inventory || resumed.XP != done.XP || resumed.Quests[0].Status != "complete" {
@@ -140,7 +168,7 @@ func TestAccountRecoveryOverWSS(t *testing.T) {
 	pip.conn.CloseNow()
 	stop()
 
-	connect, stop = secureVillage(t, path)
+	connect, stop = secureVillage(t, restored)
 	final := rand.Text()
 	connect().recoveryCode(recoverFor("Fern", fresh, final), true)
 	fern = connect()
@@ -189,7 +217,8 @@ func TestAccountRecoveryIsolationAndCorruption(t *testing.T) {
 			db.Close()
 			t.Fatal("account world accepted malformed or orphaned recovery entry")
 		}
-		if err := copyVillage(path, filepath.Join(dir, "copy.db"), true); err == nil {
+		trusted := sha256.Sum256(readCopy(t, path))
+		if err := copyVillage(path, filepath.Join(dir, "copy.db"), &trusted); err == nil {
 			t.Fatal("corrupted recovery record survived validation")
 		}
 	}

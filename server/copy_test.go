@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"os"
 	"path/filepath"
@@ -53,7 +54,7 @@ func TestCopyStoppedVillage(t *testing.T) {
 	}
 	before := w.Snapshot(fern, now)
 	// Even a read-only copy must refuse a world that is in use.
-	busy := copyVillage(source, backup, false)
+	busy := copyVillage(source, backup, nil)
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -61,20 +62,21 @@ func TestCopyStoppedVillage(t *testing.T) {
 		t.Fatal("accepted a running village")
 	}
 	raw := readCopy(t, source)
-	if err := copyVillage(source, backup, true); err == nil {
+	trusted := sha256.Sum256(raw)
+	if err := copyVillage(source, backup, &trusted); err == nil {
 		t.Fatal("account copy accepted local source")
 	}
-	if err := copyVillage(source, backup, false); err != nil {
+	if err := copyVillage(source, backup, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := copyVillage(backup, restored, false); err != nil {
+	if err := copyVillage(backup, restored, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(readCopy(t, restored), raw) {
 		t.Fatal("restored bytes differ")
 	}
 	for _, p := range []string{source, backup, restored} {
-		if err := copyVillage(source, p, false); err == nil {
+		if err := copyVillage(source, p, nil); err == nil {
 			t.Fatal("replaced existing file")
 		}
 	}
@@ -112,7 +114,7 @@ func TestCopyBeforeMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := readCopy(t, source)
-	if err := copyVillage(source, target, false); err != nil {
+	if err := copyVillage(source, target, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(before, readCopy(t, target)) {
@@ -133,7 +135,7 @@ func TestCopyRefusesBadSource(t *testing.T) {
 	dir := t.TempDir()
 	source := filepath.Join(dir, "bad.db")
 	target := filepath.Join(dir, "out.db")
-	if err := copyVillage(source, target, false); err == nil {
+	if err := copyVillage(source, target, nil); err == nil {
 		t.Fatal("missing source accepted")
 	}
 	if _, err := os.Stat(source); !errors.Is(err, os.ErrNotExist) {
@@ -152,16 +154,16 @@ func TestCopyRefusesBadSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	original := readCopy(t, source)
-	if err := copyVillage(source, target, false); err == nil || !bytes.Equal(original, readCopy(t, source)) {
+	if err := copyVillage(source, target, nil); err == nil || !bytes.Equal(original, readCopy(t, source)) {
 		t.Fatal("unsupported format accepted or altered")
 	}
-	if err := publishCopy(strings.NewReader("short"), 100, target); err == nil {
+	if err := publishCopy(strings.NewReader("short"), 100, target, nil); err == nil {
 		t.Fatal("short copy published")
 	}
 	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("failed copy left a destination")
 	}
-	if err := publishCopy(strings.NewReader("new"), 3, source); err == nil || !bytes.Equal(original, readCopy(t, source)) {
+	if err := publishCopy(strings.NewReader("new"), 3, source, nil); err == nil || !bytes.Equal(original, readCopy(t, source)) {
 		t.Fatal("existing file replaced during publication")
 	}
 	files, err := os.ReadDir(dir)

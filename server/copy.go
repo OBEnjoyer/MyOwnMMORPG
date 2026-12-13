@@ -16,9 +16,11 @@ import (
 
 // copyVillage serves both backup and restore. It never starts a server,
 // migrates the source, overwrites another file or joins two villages.
-// The CLI can copy only a local world. Account copies are tested in the
-// isolated account pilot, which has no route through the local command.
-func copyVillage(source, target string, accounts bool) error {
+// The CLI passes nil and can only copy local worlds. The account pilot
+// must supply an independently trusted digest of the latest stopped
+// village, never a checksum obtained from the proposed restore source.
+func copyVillage(source, target string, accountDigest *[sha256.Size]byte) error {
+	accounts := accountDigest != nil
 	if source == "" || target == "" {
 		return errors.New("choose a source and a new destination")
 	}
@@ -70,14 +72,14 @@ func copyVillage(source, target string, accounts bool) error {
 		if err != nil || !os.SameFile(info, stat) || info.Size() != stat.Size() {
 			return errors.New("source changed while opening")
 		}
-		return publishCopy(io.NewSectionReader(file, 0, stat.Size()), stat.Size(), target)
+		return publishCopy(io.NewSectionReader(file, 0, stat.Size()), stat.Size(), target, accountDigest)
 	})
 }
 
 // Create the temporary file beside the destination. The final hard link
 // exposes only the complete, verified copy and fails if another file won
 // the name. The live database is never the target of a link.
-func publishCopy(source io.Reader, size int64, target string) error {
+func publishCopy(source io.Reader, size int64, target string, accountDigest *[sha256.Size]byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(target), ".bellwater-*.tmp")
 	if err != nil {
 		return fmt.Errorf("create temporary copy: %w", err)
@@ -88,6 +90,9 @@ func publishCopy(source io.Reader, size int64, target string) error {
 	n, err := io.Copy(io.MultiWriter(tmp, expected), source)
 	if err != nil || n != size {
 		return errors.New("incomplete village copy")
+	}
+	if accountDigest != nil && !bytes.Equal(expected.Sum(nil), accountDigest[:]) {
+		return errors.New("account copy does not match the trusted checkpoint")
 	}
 	if err := tmp.Sync(); err != nil {
 		return fmt.Errorf("flush copy: %w", err)

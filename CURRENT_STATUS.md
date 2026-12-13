@@ -41,6 +41,10 @@ and generated test inputs. Each launch requires an explicit choice.
 on encrypted loopback. Two concurrent uses produced one reset. A failed
 transaction preserved the previous login and code. A restart kept quest
 completion and inventory. The local build rejects these commands.
+For the account restore drill, the test held the latest stopped
+village’s SHA-256 digest in memory. It rejected the pre-reset backup,
+restored the current copy and denied the old password and spent code.
+No independent production store for the digest exists yet.
 
 The desktop client has [two connected villagers](docs/screenshots/bellwater-villagers.png),
 click movement, gathering, fishing, foraging, a scrollable inventory and
@@ -180,7 +184,7 @@ Godot support is pending.
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 84.0% server and 93.8% game coverage. `go vet ./...` and
+  passed with 84.1% server and 93.8% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
@@ -399,6 +403,6 @@ Godot support is pending.
 
 Keep trunks and branches clear of the player during camera turns.
 Test the shorter motion messages in Godot on both connection modes.
-Recovery UI, notifications, safeguards against restoring old credentials
+Recovery UI, notifications, independent checkpoint storage
 and further equipment animations are pending.
 No public access or deployment.

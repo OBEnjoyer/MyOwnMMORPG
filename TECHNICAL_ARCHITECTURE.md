@@ -246,7 +246,10 @@ The [tests](server/copy_test.go) cover a short write, a name collision,
 a running server, an older version, recovery and further play.
 
 The account pilot uses the same internal copy routine in isolated tests.
-The local command refuses that mode. Copies are unencrypted and private.
+Account copies require the SHA-256 digest of the latest trusted stopped
+village. The test retains it separately and rejects stale backups before
+publishing a destination. The local command refuses account mode. Copies
+are unencrypted and private.
 
 The listener accepts up to 16 local sockets. Hello has a five-second deadline.
 Gameplay has a 1,024-byte input limit per message, a 20-command
