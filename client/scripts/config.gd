@@ -15,11 +15,11 @@ extends RefCounted
 ##                          server time for captures only
 ##   --quality=high         graphics preset low|medium|high|ultra for this run
 ##                          (otherwise the level saved in user://graphics.cfg)
-##   --account=wss://host:port/ws  account sign-in screen (Bellwater 1). Only wss;
-##                          names and passwords are typed on every launch, never
-##                          passed here, saved or sent before the certificate checks out
-##   --account-host=name    certificate name to verify (default: the URL's host)
-##   --account-ca=path.crt  trusted certificate chain for a QA harness (PEM)
+##
+## There is no command-line route to account sign-in, endpoint or trust store.
+## Account mode exists only for the editor QA harness, which sets account_url,
+## account_host and account_ca in code (validated again by AccountGate).
+## Warnings never repeat the text of an argument: it could be a mistyped secret.
 
 const DEFAULT_URL := "ws://127.0.0.1:8787/ws"
 const DEFAULT_NAME := "Fern"
@@ -55,12 +55,12 @@ static func from_args(args: PackedStringArray) -> ClientConfig:
 				if Protocol.is_valid_name(value):
 					cfg.player_name = value
 				else:
-					cfg.warnings.append("Invalid name '%s'; using %s" % [value, DEFAULT_NAME])
+					cfg.warnings.append("Invalid --name; using %s" % DEFAULT_NAME)
 			"url":
 				if value.begins_with("ws://") or value.begins_with("wss://"):
 					cfg.url = value
 				else:
-					cfg.warnings.append("Invalid url '%s'; using %s" % [value, DEFAULT_URL])
+					cfg.warnings.append("Invalid --url; using %s" % DEFAULT_URL)
 			"screenshot":
 				cfg.screenshot_path = value
 			"screenshot-delay":
@@ -71,7 +71,7 @@ static func from_args(args: PackedStringArray) -> ClientConfig:
 					if _valid_step(step):
 						cfg.auto_steps.append(step)
 					else:
-						cfg.warnings.append("Ignored auto step '%s'" % step)
+						cfg.warnings.append("Ignored an invalid --auto step")
 			"report":
 				cfg.report_path = value
 			"quit-after":
@@ -81,22 +81,15 @@ static func from_args(args: PackedStringArray) -> ClientConfig:
 				pass   # read by CameraRig for QA captures
 			"quality":
 				if not Quality.valid(value):
-					cfg.warnings.append("Unknown quality '%s'; use low, medium, high or ultra" % value)
-			"account":
-				if value.to_lower().begins_with("wss://"):
-					cfg.account_url = value
-				else:
-					cfg.warnings.append("Accounts need a wss:// address; account sign-in is off")
-			"account-host":
-				cfg.account_host = value
-			"account-ca":
-				cfg.account_ca = value
+					cfg.warnings.append("Unknown --quality; use low, medium, high or ultra")
+			"account", "account-host", "account-ca":
+				cfg.warnings.append("Account sign-in cannot be enabled from the command line; ignored")
 			"password", "pass", "pw":
 				cfg.warnings.append("Passwords are never accepted on the command line; ignored")
 			"sky":
 				pass   # --sky=minute,weather QA preview, read by Atmosphere
 			_:
-				cfg.warnings.append("Unknown option '--%s'" % key)
+				cfg.warnings.append("Ignored an unknown option")
 	return cfg
 
 

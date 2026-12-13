@@ -2,6 +2,8 @@ class_name AccountGate
 extends Node
 ## The only path that may carry a password (account pilot, docs/account-pilot.md).
 ##
+## 0. Pilot only: the sole allowed target is the editor QA harness on loopback
+##    (target_problem). Anything else is refused before a socket exists.
 ## 1. open() refuses anything but wss:// and verifies the server certificate
 ##    against the expected host with a trusted chain (TLSOptions.client, never
 ##    the unsafe variant). A failed handshake simply closes: fail closed.
@@ -25,6 +27,7 @@ const CONNECT_TIMEOUT := 6.0
 const PROBE_TIMEOUT := 5.0
 const ANSWER_TIMEOUT := 20.0
 const READY_LIMIT := 80.0   # the server allows 90 s after the probe; re-verify before then
+const QA_HOST := "127.0.0.1"
 
 var status: Status = Status.IDLE
 var url := ""
@@ -48,18 +51,38 @@ static func host_of(address: String) -> String:
 	return rest.to_lower()
 
 
-## Starts a verified connection. ca: the trusted chain for a QA harness, or
-## null for the system store. Returns false (and emits refused) when the
-## address is not an encrypted endpoint.
-func open(p_url: String, p_expected_host: String = "", ca: X509Certificate = null) -> bool:
+## Why a target may not be used, or "" when it is the editor QA harness:
+## exactly wss://127.0.0.1:<port>/ws (no user, query, fragment or spaces),
+## verified as 127.0.0.1, inside an editor build. No production endpoint
+## exists until the owner approves one, so exported builds never sign in.
+static func target_problem(address: String, host: String) -> String:
+	return check_target(address, host, OS.has_feature("editor"))
+
+
+static func check_target(address: String, host: String, editor: bool) -> String:
+	if not editor:
+		return "Account sign-in is not available in this build."
+	var m := RegEx.create_from_string("^wss://127\\.0\\.0\\.1:([1-9][0-9]{0,4})/ws$").search(address)
+	if m == null or m.get_string(1).to_int() > 65535 or address != "wss://127.0.0.1:%s/ws" % m.get_string(1):
+		return "Account sign-in needs the encrypted local test server address."
+	if host != QA_HOST:
+		return "Account sign-in only verifies the local test server."
+	return ""
+
+
+## Starts a verified connection to the QA harness. ca: its trusted root,
+## required (no fallback to another trust store). Returns false and emits
+## refused, without opening any socket, when the target is not allowed.
+func open(p_url: String, p_expected_host: String = QA_HOST, ca: X509Certificate = null) -> bool:
 	close()
-	url = p_url.strip_edges()
-	expected_host = p_expected_host.strip_edges().to_lower()
-	if expected_host == "":
-		expected_host = host_of(url)
+	url = p_url
+	expected_host = p_expected_host
 	_ca = ca
-	if not url.to_lower().begins_with("wss://") or host_of(url) == "" or expected_host == "":
-		_refuse("Accounts need an encrypted (wss) server address.")
+	var problem := target_problem(url, expected_host)
+	if problem == "" and ca == null:
+		problem = "The trusted certificate for this server is missing."
+	if problem != "":
+		_refuse(problem)
 		return false
 	_ws = WebSocketPeer.new()
 	_ws.inbound_buffer_size = Protocol.MAX_MESSAGE_BYTES * 2
@@ -162,6 +185,12 @@ func _handle(msg: Dictionary) -> void:
 				entered.emit(str(msg.state.you), ws, msg.state)
 			elif msg.type == "error":
 				_reject("Sign-in failed. Check your name and password." if msg.code == "auth" else "The server refused the request.")
+
+
+## Refuses without connecting (for example, the trusted root could not be read).
+func refuse(reason: String) -> void:
+	close()
+	_refuse(reason)
 
 
 func _refuse(reason: String) -> void:
