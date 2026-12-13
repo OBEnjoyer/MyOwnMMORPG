@@ -23,6 +23,8 @@ var world := {}
 ## Server-confirmed friend names; has_friends once the server sends the list.
 var friends: PackedStringArray = []
 var has_friends := false
+## Current optional event offer from the server, {} when none (DEV-022).
+var event := {}
 
 
 ## Forget everything (used on reconnect so the next snapshot rebuilds the view
@@ -45,6 +47,7 @@ func reset() -> void:
 	skills.clear()
 	activities.clear()
 	world.clear()
+	event.clear()
 	friends.clear()
 	has_friends = false
 
@@ -115,6 +118,7 @@ func apply(s: Dictionary) -> Array:
 	xp = s.xp.duplicate()
 	if s.has("world"):
 		world = s.world.duplicate()
+	event = s.get("event", {}).duplicate()   # absent clears the offer
 	if s.has("friends"):
 		friends = PackedStringArray(s.friends)
 		has_friends = true

@@ -203,6 +203,10 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 			if typeof(n) == TYPE_STRING and is_valid_name(n) and not names.has(n):
 				names.append(n)
 		state.friends = names
+	# DEV-022: an optional event offer; absent means no offer.
+	var ev := _parse_event(msg.get("event"))
+	if not ev.is_empty():
+		state.event = ev
 	if msg.has("project"):
 		state["project"] = _parse_project(msg.project)
 	if msg.has("workshop"):
@@ -247,6 +251,17 @@ static func _parse_world(raw: Variant) -> Dictionary:
 	if _is_integral(w.get("weather_until_tick")):
 		out.weather_until_tick = int(w.weather_until_tick)
 	return out
+
+
+## An optional world event offer {id, title, text, reward}; {} when invalid.
+static func _parse_event(raw: Variant) -> Dictionary:
+	if typeof(raw) != TYPE_DICTIONARY:
+		return {}
+	var e: Dictionary = raw
+	var eid := _as_text(e.get("id"), "")
+	if eid == "" or eid.length() > 32:
+		return {}
+	return {"id": eid, "title": _as_text(e.get("title"), "").left(60), "text": _as_text(e.get("text"), "").left(MAX_TEXT), "reward": _as_text(e.get("reward"), "").left(120)}
 
 
 ## A delivered chat line: {type:"chat", channel, from, text, tick}.
