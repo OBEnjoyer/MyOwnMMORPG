@@ -487,15 +487,42 @@ func _build_ridge() -> void:
 		hinge.name = "GateLeafW" if side < 0 else "GateLeafE"
 		hinge.position = g + Vector3(side * 0.55, 0, 0)
 		add_child(hinge)
-		var leaf := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(0.54, 1.75, 0.07)
-		leaf.mesh = box
-		leaf.material_override = mats.oak
-		leaf.position = Vector3(-side * 0.27, 0.95, 0)
-		hinge.add_child(leaf)
+		_gate_leaf(hinge, side, mats, r)
 		gate_leaves.append(hinge)
 	set_gate_open(false)
+
+
+## One ledged and braced oak leaf, hinged at its outer edge: four upright
+## planks whose tops rise to a shallow arch where the leaves meet, ledges
+## and a diagonal brace on the Starwell face, strap hinges and a ring pull
+## facing the road.
+func _gate_leaf(hinge: Node3D, side: float, mats: Dictionary, r: RandomNumberGenerator) -> void:
+	var b := Pbr.Batch.new()
+	var width := 0.54
+	var inward := -side   # from the hinge toward the middle of the gate
+	for k in 4:
+		var mid := (k + 0.5) * width / 4.0
+		var top := 1.8 + 0.12 * smoothstep(0.0, width, mid)
+		var plank := Vector3(width / 4.0 - 0.006, top - 0.08, 0.04)
+		b.box(plank, Vector3(inward * mid, 0.08 + plank.y * 0.5, 0.0), mats.oak, Vector3(0, 0, r.randf_range(-0.4, 0.4)))
+	for y: float in [0.3, 1.0, 1.62]:
+		b.box(Vector3(width - 0.04, 0.1, 0.03), Vector3(inward * width * 0.5, y, -0.035), mats.oak)
+	for y: float in [0.3, 1.0]:   # braces climb from the hinge side, as a real ledged door's do
+		b.beam(Vector3(inward * 0.06, y + 0.05, -0.035), Vector3(inward * (width - 0.06), y + 0.57, -0.035), 0.07, mats.oak, 0.03)
+	for y: float in [0.4, 1.5]:
+		b.box(Vector3(0.42, 0.045, 0.012), Vector3(inward * 0.2, y, 0.027), mats.iron)
+		b.cylinder(0.022, 0.022, 0.12, Vector3(0, y, 0.0), mats.iron)   # hinge knuckle on the pier side
+		for n in 3:
+			b.cylinder(0.009, 0.009, 0.01, Vector3(inward * (0.06 + n * 0.13), y, 0.035), mats.iron, Vector3(90, 0, 0), 6)
+	var ring_at := Vector3(inward * (width - 0.07), 1.0, 0.04)
+	b.cylinder(0.025, 0.025, 0.012, ring_at, mats.iron, Vector3(90, 0, 0), 10)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.034
+	ring.outer_radius = 0.044
+	ring.rings = 16
+	ring.ring_segments = 5
+	b.add(ring, Transform3D(Basis.from_euler(Vector3(PI * 0.5, 0, 0)), ring_at + Vector3(0, -0.04, 0.012)), mats.iron)
+	b.commit(hinge, "Leaf")
 
 
 const WALL_HEIGHT := 1.44

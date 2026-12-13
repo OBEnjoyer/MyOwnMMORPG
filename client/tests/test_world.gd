@@ -149,6 +149,12 @@ func test_bracken_rise_and_the_starwell_gate() -> void:
 		t.check(world.lamps.has(l), "gate lantern lit with the street lamps")
 	t.eq(world.atmosphere.lamp_lights.size(), world.lamps.size(), "every lamp has a night light")
 	t.eq(world.gate_swing(), 0.0, "gate starts closed")
+	for leaf: Node3D in world.gate_leaves:
+		var parts := leaf.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D)
+		t.check(parts.size() >= 2, "%s is planked oak with ironwork (%d meshes)" % [leaf.name, parts.size()])
+		for mi: MeshInstance3D in parts:
+			var box := mi.global_transform * mi.get_aabb()
+			t.check(box.position.x >= Grid.GATE.x - 0.58 and box.end.x <= Grid.GATE.x + 0.58 and absf(box.get_center().z - Grid.GATE.y) < 0.1 and box.end.y < 2.5, "%s closes inside the gateway (%s)" % [leaf.name, box])
 	world.set_gate_open(true)
 	for i in 30:
 		world._process(0.1)
