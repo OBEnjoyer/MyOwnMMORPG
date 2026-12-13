@@ -10,7 +10,7 @@ const CHAT_MAX := 160
 const GEAR_SLOTS := ["hand", "trinket", "head", "body", "cape", "amulet", "shield", "gloves", "boots"]
 const ACTIONS := ["idle", "walk", "gather", "fish", "forage", "craft", "duel", "equip", "unequip"]
 const NODE_KINDS := ["tree", "rock"]
-const REGIONS := ["bellwater", "bracken", "starwell", "lowmere"]
+const REGIONS := ["bellwater", "bracken", "starwell", "lowmere", "hollow"]
 const MONSTER_IDS := ["glimmer", "mire", "veil"]
 const QUEST_STATUSES := ["locked", "available", "active", "complete"]
 const MAX_TEXT := 400
@@ -393,6 +393,10 @@ static func _parse_map(raw: Variant) -> Dictionary:
 	var sg := _parse_gate(m.get("south_gate"))
 	if not sg.is_empty():
 		out.south_gate = sg
+	# DEV-031: the mouth of Bellglass Hollow, opened by The Cold Light Below.
+	var hg := _parse_gate(m.get("hollow_gate"))
+	if not hg.is_empty():
+		out.hollow_gate = hg
 	return out
 
 

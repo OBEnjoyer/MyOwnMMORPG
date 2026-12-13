@@ -4,7 +4,11 @@ extends RefCounted
 ## Used for rendering and for movement *previews* only. The server decides
 ## every real position.
 
-const WIDTH := 33   # DEV-023: Bracken Rise extends the village east to x = 32
+## DEV-031: the bounding box reaches x = 42 for Bellglass Hollow, a spur
+## under the eastern hills (x 33..42, y 19..27 only). The village, ridge,
+## escarpment and fences still end at VALLEY_WIDTH - 1 = 32.
+const WIDTH := 43
+const VALLEY_WIDTH := 33   # DEV-023: Bracken Rise extends the village east to x = 32
 const HEIGHT := 29   # DEV-029: Lowmere extends the map south to y = 28
 const RIVER_X := 15
 const BRIDGE := Vector2i(15, 8)
@@ -28,11 +32,22 @@ const EAST_POND := Vector2i(30, 13)   # the dace pool: a one-tile pond on dry gr
 const ESCARPMENT_Y := 17
 const SOUTH_GATE := Vector2i(10, 17)
 const SOUTH_BRIDGE := Vector2i(15, 23)
+## DEV-031 Bellglass Hollow: a cave entered from the Lowmere track through
+## a mouth at (33, 23) in a rock wall down x = 33. The mouth, like the other
+## gates, is solid only while the server lists it in state.blocked. Inside,
+## ten rock pillars stand in two staggered rows before the Cairnweaver.
+const HOLLOW := Rect2i(33, 19, 10, 9)
+const HOLLOW_GATE := Vector2i(33, 23)
+const HOLLOW_PILLARS: Array[Vector2i] = [Vector2i(36, 21), Vector2i(36, 22), Vector2i(36, 24), Vector2i(36, 25),
+	Vector2i(38, 19), Vector2i(38, 20), Vector2i(38, 26), Vector2i(38, 27), Vector2i(40, 22), Vector2i(40, 24)]
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 
+## On the grid: the valley (x 0..32, y 0..28) or the Bellglass Hollow spur.
 static func in_bounds(t: Vector2i) -> bool:
-	return t.x >= 0 and t.y >= 0 and t.x < WIDTH and t.y < HEIGHT
+	if t.x < 0 or t.y < 0 or t.y >= HEIGHT:
+		return false
+	return t.x < VALLEY_WIDTH or HOLLOW.has_point(t)
 
 
 static func is_house(t: Vector2i) -> bool:
@@ -46,12 +61,19 @@ static func is_house(t: Vector2i) -> bool:
 static func is_ridge(t: Vector2i) -> bool:
 	if t == GATE:
 		return false
-	return (t.x == RIDGE_X and t.y >= 0 and t.y <= RIDGE_Y) or (t.y == RIDGE_Y and t.x > RIDGE_X and t.x < WIDTH)
+	return (t.x == RIDGE_X and t.y >= 0 and t.y <= RIDGE_Y) or (t.y == RIDGE_Y and t.x > RIDGE_X and t.x < VALLEY_WIDTH)
 
 
 ## Permanent escarpment rocks along y = 17 (not the south gate, not the river).
 static func is_escarpment(t: Vector2i) -> bool:
-	return t.y == ESCARPMENT_Y and t.x >= 0 and t.x < WIDTH and t != SOUTH_GATE and t.x != RIVER_X
+	return t.y == ESCARPMENT_Y and t.x >= 0 and t.x < VALLEY_WIDTH and t != SOUTH_GATE and t.x != RIVER_X
+
+
+## DEV-031: the hollow's rock wall down x = 33 (not its mouth) and its pillars.
+static func is_hollow_rock(t: Vector2i) -> bool:
+	if not HOLLOW.has_point(t):
+		return false
+	return (t.x == HOLLOW.position.x and t != HOLLOW_GATE) or HOLLOW_PILLARS.has(t)
 
 
 ## A bridge deck over the river (the village bridge or Lowmere's).
@@ -59,20 +81,23 @@ static func is_bridge(t: Vector2i) -> bool:
 	return t == BRIDGE or t == SOUTH_BRIDGE
 
 
-## Every permanent solid scenery tile (houses, ridge and escarpment), in row
-## order. This is the static collision manifest shared with the server (60).
+## Every permanent solid scenery tile (houses, ridge, escarpment and the
+## hollow's rock), in row order: the static collision manifest shared with
+## the server (78).
 static func permanent_solids() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for y in HEIGHT:
 		for x in WIDTH:
 			var t := Vector2i(x, y)
-			if is_house(t) or is_ridge(t) or is_escarpment(t):
+			if is_house(t) or is_ridge(t) or is_escarpment(t) or is_hollow_rock(t):
 				out.append(t)
 	return out
 
 
 ## The named area a tile belongs to (matches state.map.region).
 static func region_of(t: Vector2i) -> String:
+	if t.x > HOLLOW_GATE.x:
+		return "hollow"
 	if t.y > ESCARPMENT_Y:
 		return "lowmere"
 	if STARWELL.has_point(t):
@@ -85,7 +110,7 @@ static func is_river(t: Vector2i) -> bool:
 
 
 static func is_terrain_blocked(t: Vector2i) -> bool:
-	return is_river(t) or is_house(t) or is_ridge(t) or is_escarpment(t)
+	return is_river(t) or is_house(t) or is_ridge(t) or is_escarpment(t) or is_hollow_rock(t)
 
 
 ## node_tiles: Dictionary of Vector2i -> node id. Resource nodes block movement.

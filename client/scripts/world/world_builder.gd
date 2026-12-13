@@ -13,8 +13,14 @@ const POND := Vector2(-5.0, 11.0)
 const MARSH_POOL := Vector2(-4.6, 23.0)   # DEV-029: a reedy pool in the marsh west of Lowmere
 ## Reedy pools of the marsh, all off the grid: west of Lowmere and south of its fence.
 const MARSH_POOLS := [MARSH_POOL, Vector2(4.0, 33.6), Vector2(-2.6, 32.2)]
-## A cairn on a knoll at the end of the Lowmere track, beyond the east fence.
-const HILL_CAIRN := Vector2(37.0, 23.5)
+## A waymark cairn on the hill shoulder beside the mouth of Bellglass Hollow.
+const HILL_CAIRN := Vector2(33.2, 17.7)
+## DEV-031 Bellglass Hollow: the cave floor (world x/z) under the eastern
+## hills, its ceiling height and the hillside cut around it.
+const HOLLOW_MIN := Vector2(32.5, 18.5)
+const HOLLOW_MAX := Vector2(42.5, 27.5)
+const HOLLOW_ROOF := 4.2
+const HOLLOW_CLIFF := 5.6
 ## Lowmere tiles proposed for resources (DEV-030): bog yew, blue shale and bog
 ## myrtle. Reeds and bedded stones leave them and their corners clear.
 const LOWMERE_SITES: Array[Vector2i] = [Vector2i(5, 20), Vector2i(26, 20), Vector2i(6, 26)]
@@ -31,7 +37,7 @@ const EARTH_LANES := [
 	# DEV-029: down x = 10 through the escarpment gate (narrow between its posts,
 	# as at the Starwell) and across Lowmere by the south bridge on y = 23
 	[Vector2(10, 13), Vector2(10, 16.2), 0.5], [Vector2(10, 16.2), Vector2(10, 17.8), 0.28], [Vector2(10, 17.8), Vector2(10, 23), 0.5],
-	[Vector2(3, 23), Vector2(28, 23), 0.5], [Vector2(1.6, 23), Vector2(3, 23), 0.32], [Vector2(28, 23), Vector2(30.4, 23), 0.32],   # a track that peters out short of the fences
+	[Vector2(3, 23), Vector2(28, 23), 0.5], [Vector2(1.6, 23), Vector2(3, 23), 0.32], [Vector2(28, 23), Vector2(33.6, 23), 0.36],   # west, a track that peters out short of the fence; east, into Bellglass Hollow
 ]
 const COBBLE_ROADS := [[Vector2(-16, 8), Vector2(48, 8), 0.7]]
 ## Off-grid landmarks east of Bracken Rise (moved out of the new play area).
@@ -48,6 +54,8 @@ var sun: DirectionalLight3D
 var atmosphere: Atmosphere
 ## Fades buildings between the camera and the player.
 var occlusion: Occlusion
+## DEV-031 Bellglass Hollow: wall, mouth, roof, pillars and glass.
+var hollow: Hollow
 ## Occasional birds, breaching fish and a river punt.
 var wildlife: Wildlife
 ## Meadows, tree belts and mountains beyond the terrain.
@@ -93,6 +101,9 @@ func build() -> void:
 	_build_ridge()
 	_build_escarpment()
 	_build_lowmere()
+	hollow = Hollow.new()   # DEV-031
+	add_child(hollow)
+	hollow.build(obstacles, noise)
 	_build_beyond()
 	_build_ground_detail()
 	_paint_map()
@@ -103,6 +114,9 @@ func build() -> void:
 
 
 func _process(delta: float) -> void:
+	if hollow != null:
+		hollow.set_inside(_villager_in_hollow())
+		hollow.set_lights(atmosphere == null or atmosphere.lamps_enabled)
 	_time += delta
 	if wildlife != null and atmosphere != null:
 		wildlife.set_conditions(atmosphere.night, atmosphere.weather)
@@ -122,6 +136,8 @@ func _process(delta: float) -> void:
 # --- Height field ------------------------------------------------------------
 
 func height_at(x: float, z: float) -> float:
+	if x > HOLLOW_MIN.x and x < HOLLOW_MAX.x and z > HOLLOW_MIN.y and z < HOLLOW_MAX.y:
+		return _hollow_rock_lift(x, z)   # DEV-031: a flat cave floor and its wall
 	var dx := maxf(maxf(GRID_MIN.x - x, x - GRID_MAX.x), 0.0)
 	var dz := maxf(maxf(GRID_MIN.y - z, z - GRID_MAX.y), 0.0)
 	var d := sqrt(dx * dx + dz * dz)
@@ -137,8 +153,9 @@ func height_at(x: float, z: float) -> float:
 		var pd := Vector2(x, z).distance_to(POND)
 		h *= smoothstep(2.4, 5.0, pd)
 		h *= smoothstep(2.4, 5.0, pool)
-		if x > HILL_CAIRN.x - 6.0:
-			h += 1.7 * (1.0 - smoothstep(0.8, 5.5, Vector2(x, z).distance_to(HILL_CAIRN)))   # the cairn knoll
+		var dh := _rect_dist(x, z, HOLLOW_MIN, HOLLOW_MAX)
+		if dh < 9.0:   # the hill the hollow is cut into: sheer close to it, easing out
+			h = maxf(h, HOLLOW_CLIFF * smoothstep(0.0, 0.7, dh) * (1.0 - smoothstep(3.0, 9.0, dh)) * smoothstep(0.0, 1.2, d))
 		h *= smoothstep(0.6, 3.0, absf(z - 8.0)) * 0.85 + 0.15 if x > GRID_MAX.x and x < GRID_MAX.x + 7.0 else 1.0   # the east road climbs gently
 	var rd := absf(x - Grid.RIVER_X)
 	if d > 0.0:
@@ -218,6 +235,11 @@ func _roofs_along(origin: Vector3, dir: Vector3, reach: float) -> Array:
 	var span := _ray_span(origin, dir, reach, ridge)
 	if span.x <= span.y:
 		out.append([Rect2(), 0.0, span.x, span.y])
+	if hollow != null and hollow.roof_shown():   # the hollow's roof, while drawn, as [rect, -1, t_in, t_out]
+		var cave := Rect2(Hollow.ROOF_MIN, Hollow.ROOF_MAX - Hollow.ROOF_MIN)
+		span = _ray_span(origin, dir, reach, cave)
+		if span.x <= span.y:
+			out.append([cave, -1.0, span.x, span.y])
 	if occlusion == null:
 		return out
 	for e: Dictionary in occlusion.entries:
@@ -261,6 +283,9 @@ func _blocks(p: Vector3, t: float, scenery: bool, roofs: Array) -> bool:
 			continue
 		if r[1] == 0.0:
 			if p.y <= ground + WALL_HEIGHT and _in_ridge_wall(p.x, p.z):
+				return true
+		elif r[1] < 0.0:
+			if p.y > HOLLOW_ROOF - 0.3 and p.y < HOLLOW_CLIFF + 1.1:
 				return true
 		elif p.y < _roof_line(r[0], r[1], p):
 			return true
@@ -307,6 +332,22 @@ func _ridge_lift(x: float, z: float) -> float:
 	if Grid.is_ridge(t + Vector2i(0, roundi(signf(z - t.y)))):
 		iz = 0.5
 	return 0.9 * smoothstep(0.0, 0.4, minf(ix, iz))
+
+
+## DEV-031: the rock wall of Bellglass Hollow down x = 33, as tall as the
+## hillside around it, unbroken along the column and into the hill at both
+## ends, falling to the floor at its walkable sides and at the mouth.
+func _hollow_rock_lift(x: float, z: float) -> float:
+	var t := Vector2i(roundi(x), roundi(z))
+	if t.x != Grid.HOLLOW.position.x or not Grid.is_hollow_rock(t):
+		return 0.0
+	var ix := 0.5 - absf(x - t.x)
+	var iz := 0.5 - absf(z - t.y)
+	var along := t + Vector2i(0, roundi(signf(z - t.y)))
+	if Grid.is_hollow_rock(along) or not Grid.in_bounds(along):
+		iz = 0.5
+	var crag := (noise.get_noise_2d(x * 2.2 + 50.0, z * 2.2) + 1.0) * 0.5
+	return HOLLOW_CLIFF * (0.86 + 0.14 * crag) * smoothstep(0.0, 0.42, minf(ix, iz))
 
 
 ## DEV-029: the escarpment bank along y = 17. Higher and craggier than the
@@ -507,6 +548,9 @@ func _paint_splat() -> void:
 				wet = maxf(wet, low.x)
 				earth = maxf(earth, low.y)
 				rock = maxf(rock, low.z)
+			if _rect_dist(x, z, HOLLOW_MIN, HOLLOW_MAX) < 0.05 + wobble * 0.2:
+				rock = 1.0   # DEV-031: bare stone underfoot in Bellglass Hollow
+				wet = 0.0
 			cobble = minf(cobble, 1.0 - rock)
 			earth = minf(earth, 1.0 - cobble - rock)
 			splat.set_pixel(px, py, Color(clampf(earth, 0.0, 1.0), clampf(cobble, 0.0, 1.0), clampf(rock, 0.0, 1.0), clampf(wet, 0.0, 1.0)))
@@ -630,7 +674,7 @@ func _build_border() -> void:
 	var mats := Buildings._m()
 	var e := 0.75
 	var x0 := -e
-	var x1 := Grid.WIDTH - 1 + e
+	var x1 := Grid.VALLEY_WIDTH - 1 + e
 	var z0 := -e
 	var z1 := Grid.HEIGHT - 1 + e
 	var runs := [
@@ -640,7 +684,9 @@ func _build_border() -> void:
 		[Vector3(x0, 0, z1), Vector3(14.0, 0, z1)], [Vector3(16.0, 0, z1), Vector3(x1, 0, z1)],
 		# west and east edges with gaps for the road at y=8
 		[Vector3(x0, 0, z0), Vector3(x0, 0, 7.2)], [Vector3(x0, 0, 8.8), Vector3(x0, 0, z1)],
-		[Vector3(x1, 0, z0), Vector3(x1, 0, 7.2)], [Vector3(x1, 0, 8.8), Vector3(x1, 0, z1)],
+		# the east fence stops at the escarpment: Lowmere's east side is the hill
+		# Bellglass Hollow is cut into (DEV-031)
+		[Vector3(x1, 0, z0), Vector3(x1, 0, 7.2)], [Vector3(x1, 0, 8.8), Vector3(x1, 0, Grid.ESCARPMENT_Y - 0.6)],
 	]
 	for r in runs:
 		Buildings.fence(b, mats, r[0], r[1], height_at)
@@ -902,6 +948,21 @@ func _build_escarpment() -> void:
 	set_south_gate_open(false)
 
 
+## The local villager stands past the hollow's mouth: the roof hides for the camera.
+func _villager_in_hollow() -> bool:
+	var v := occlusion.villager if occlusion != null else null
+	if v == null or not is_instance_valid(v) or not v.is_inside_tree():
+		return false
+	var p := v.global_position
+	return p.x > Hollow.INSIDE_X and p.x < HOLLOW_MAX.x + 0.5 and p.z > HOLLOW_MIN.y - 0.5 and p.z < HOLLOW_MAX.y + 0.5
+
+
+## DEV-031: opens or closes the bellglass curtain at the hollow's mouth.
+func set_hollow_gate_open(open: bool) -> void:
+	if hollow != null:
+		hollow.set_gate_open(open)
+
+
 ## Opens or closes the Lowmere gate (from state.map.south_gate, per character).
 func set_south_gate_open(open: bool) -> void:
 	_south_open = open
@@ -930,7 +991,7 @@ func _build_lowmere() -> void:
 	var tints: Array[Material] = [Pbr.material("rock", Color(0.56, 0.54, 0.49)), Pbr.material("rock", Color(0.47, 0.46, 0.42))]
 	var moss := Pbr.plain(Color(0.31, 0.4, 0.17), 0.95)
 	for y in range(Grid.ESCARPMENT_Y + 1, Grid.HEIGHT):
-		for x in Grid.WIDTH:
+		for x in Grid.VALLEY_WIDTH:
 			# reeds stand at tile corners, clear of every tile centre a player walks to
 			var corner := Vector2(x + 0.5, y + 0.5)
 			var lane := lane_weight(corner.x, corner.y)
@@ -1063,6 +1124,8 @@ func _reserved(x: float, z: float, margin: float = 0.0) -> bool:
 			return true
 	if Vector2(x, z).distance_to(HILL_CAIRN) < 2.2:
 		return true
+	if _rect_dist(x, z, HOLLOW_MIN, HOLLOW_MAX) < 1.6 + margin:   # nothing grows through the hollow's roof
+		return true
 	if Vector2(x, z).distance_to(WINDMILL) < 3.6:
 		return true
 	return false
@@ -1137,7 +1200,7 @@ func _scatter_trees() -> void:
 			2: p = Vector3(-1.6, 0, lerpf(-1.4, GRID_MAX.y + 0.9, t))
 			3: p = Vector3(GRID_MAX.x + 1.1, 0, lerpf(-1.4, GRID_MAX.y + 0.9, t))
 		var g := ground_at(p.x, p.z)
-		if g.r > 0.1 or g.g > 0.1 or absf(p.x - Grid.RIVER_X) < 1.6 or absf(p.z - 8.0) < 1.3 or absf(p.x - 7.0) < 1.2:
+		if g.r > 0.1 or g.g > 0.1 or absf(p.x - Grid.RIVER_X) < 1.6 or absf(p.z - 8.0) < 1.3 or absf(p.x - 7.0) < 1.2 or _rect_dist(p.x, p.z, HOLLOW_MIN, HOLLOW_MAX) < 1.4:
 			continue
 		var blocked := false
 		for f: Rect2 in footprints:

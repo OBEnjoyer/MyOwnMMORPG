@@ -680,6 +680,55 @@ func test_lowmere_resources_in_the_scene() -> void:
 	server.stop()
 
 
+func test_bellglass_hollow_in_the_scene() -> void:
+	var server = MockServer.new()
+	t.eq(server.start(), OK, "fixture listens")
+	t.root.size = Vector2i(1600, 900)
+	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	main.config = ClientConfig.from_args(PackedStringArray(["--name=Fern", "--url=ws://127.0.0.1:%d/ws" % server.port]))
+	t.root.add_child(main)
+	t.check(await _pump(server, 400, func() -> bool: return server.received.size() >= 1), "hello sent")
+	var s := MockServer.state(5, "Fern", 32, 23)
+	var gates := {"gate": {"x": 29, "y": 6, "id": "starwell", "quest": "lantern", "open": false},
+		"south_gate": {"x": 10, "y": 17, "id": "lowmere", "quest": "soundings", "open": true}}
+	s.map = {"width": 43, "height": 29, "region": "lowmere", "hollow_gate": {"x": 33, "y": 23, "id": "hollow", "quest": "coldlight", "open": false}}
+	s.map.merge(gates)
+	var blocked: Array = []
+	for p: Vector2i in Grid.permanent_solids():
+		blocked.append({"x": p.x, "y": p.y})
+	s.blocked = blocked + [{"x": 29, "y": 6}, {"x": 33, "y": 23}]
+	server.send_all(s)
+	await _pump(server, 300, func() -> bool: return main.state.has_state)
+	await _pump(server, 3)
+	t.check(not main.state.hollow_gate_open() and main.world.hollow.gate_swing() == 0.0, "a sealed mouth keeps its bellglass curtain down")
+	var sent: int = server.raw.size()
+	main._request_move(Vector2i(37, 23))
+	t.eq(server.raw.size(), sent, "no move is sent into a sealed hollow")
+	s.tick = 6
+	s.map.hollow_gate.open = true
+	s.blocked = blocked + [{"x": 29, "y": 6}]
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 6)
+	await _pump(server, 3)
+	t.check(main.state.hollow_gate_open() and main.world.hollow._open, "the server opened it for this character")
+	t.check(main.world.hollow.roof_shown(), "from the mouth, the roof still closes the cave")
+	main._request_move(Vector2i(37, 23))
+	t.eq(server.raw[-1], '{"type":"move","x":37,"y":23}', "a click inside walks in")
+	s.tick = 7
+	s.map.region = "hollow"
+	s.players[0].x = 37
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 7)
+	await _pump(server, 120, func() -> bool: return not main.world.hollow.roof_shown())
+	t.eq(main.hud.region_name(), "Bellglass Hollow", "HUD names the hollow")
+	t.check(not main.world.hollow.roof_shown() and main.world.hollow.roof_shadow.visible, "inside, the roof is cut away for the camera")
+	for p: Vector2i in Grid.HOLLOW_PILLARS:
+		t.check(main.state.blocked_tiles().has(p), "pillar %s blocks the preview" % p)
+	main.free()
+	await t.process_frame
+	server.stop()
+
+
 func test_bracken_rise_in_the_scene() -> void:
 	var server = MockServer.new()
 	t.eq(server.start(), OK, "fixture listens")
@@ -713,7 +762,7 @@ func test_bracken_rise_in_the_scene() -> void:
 		t.check(maxf(absf(box.position.x), absf(box.end.x)) < 0.56 and maxf(absf(box.position.z), absf(box.end.z)) < 0.56, "the bank stays on its tile (%s)" % box)
 		t.check(box.end.y > 0.35 and box.end.y < 0.8, "reeds stand knee high (%.2f m)" % box.end.y)
 	t.check(not main.activity_views["herbs3"].has_own_pond(), "heather is a meadow patch")
-	t.eq(main.state.scenery.size(), 61, "60 permanent solids plus the locked gate")
+	t.eq(main.state.scenery.size(), 79, "78 permanent solids plus the locked gate")
 	s.tick = 4
 	s.map = {"width": 33, "height": 17, "region": "starwell", "gate": {"x": 29, "y": 6, "id": "starwell", "quest": "lantern", "open": true}}
 	s.blocked = blocked

@@ -1,7 +1,8 @@
 extends SceneTree
 ## Prints the client scenery collision manifest as JSON for the server's
 ## state.blocked: building footprints and solid props in world metres, and
-## every grid tile (x 0..32, y 0..28) any of them overlaps. Run headless:
+## every grid tile (the valley x 0..32, y 0..28 and Bellglass Hollow) any of
+## them overlaps. Run headless:
 ##   godot --headless --path client --script res://tests/collision_manifest.gd
 
 
@@ -28,6 +29,8 @@ func _init() -> void:
 					tiles[Vector2i(x, y)] = true
 	var blocked: Array = []
 	for k: Vector2i in tiles:
+		if not Grid.in_bounds(k):   # props east of the valley but outside the hollow are off the grid
+			continue
 		blocked.append({"x": k.x, "y": k.y, "walkable_in_grid": Grid.is_walkable(k, {})})
 	blocked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.y * 100 + a.x < b.y * 100 + b.x)
 	print(JSON.stringify({"buildings": buildings, "props": props, "grid_tiles": blocked}))

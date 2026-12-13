@@ -189,6 +189,33 @@ func test_lowmere_south_gate_and_region() -> void:
 	hud.set_region("lowmere")
 	t.eq(hud.region_name(), "Lowmere", "HUD names Lowmere")
 	hud.free()
+
+
+func test_hollow_gate_and_region() -> void:
+	var sealed := ',"map":{"width":43,"height":29,"region":"lowmere","south_gate":{"x":10,"y":17,"id":"lowmere","quest":"soundings","open":true},"hollow_gate":{"x":33,"y":23,"id":"hollow","quest":"coldlight","open":false}},"blocked":[{"x":33,"y":23},{"x":33,"y":22},{"x":36,"y":21},{"x":34,"y":8}]'
+	var s := _state(1, sealed)
+	t.eq(s.map.width, 43, "the reported width reaches Bellglass Hollow")
+	t.eq(s.map.hollow_gate, {"x": 33, "y": 23, "open": false, "id": "hollow", "quest": "coldlight"}, "hollow gate parsed")
+	t.eq(s.blocked, [Vector2i(33, 23), Vector2i(33, 22), Vector2i(36, 21)], "blocked tiles in the hollow are kept; (34, 8) is off the grid")
+	t.check(not _state(2, ',"map":{"width":43,"height":29,"hollow_gate":{"x":40,"y":10,"open":true}}').map.has("hollow_gate"), "a hollow gate outside the spur is dropped")
+	var ws := WorldState.new()
+	ws.apply(s)
+	t.check(not ws.hollow_gate_open() and ws.blocked_tiles().has(Grid.HOLLOW_GATE), "a sealed mouth blocks the preview")
+	t.check(Grid.find_path(Vector2i(32, 23), Vector2i(37, 23), ws.blocked_tiles()).is_empty(), "no way in while sealed")
+	var opened := ',"map":{"width":43,"height":29,"region":"hollow","south_gate":{"x":10,"y":17,"id":"lowmere","quest":"soundings","open":true},"hollow_gate":{"x":33,"y":23,"id":"hollow","quest":"coldlight","open":true}},"blocked":[{"x":33,"y":22}]'
+	var events := ws.apply(_state(3, opened))
+	t.eq(events.filter(func(e: Dictionary) -> bool: return e.type == "gate_opened").map(func(e: Dictionary) -> String: return e.id), ["hollow"], "only the hollow reports opening")
+	t.check(events.any(func(e: Dictionary) -> bool: return e.type == "region_changed" and e.to == "hollow"), "walking in reports the hollow")
+	t.check(ws.hollow_gate_open() and ws.south_gate_open() and ws.region() == "hollow", "open, and the region follows the server")
+	t.eq(Grid.find_path(Vector2i(32, 23), Vector2i(40, 23), ws.blocked_tiles()).size(), 8, "the preview walks straight in")
+	ws.reset()
+	ws.apply(_state(4, ',"blocked":[{"x":33,"y":23}]'))
+	t.check(not ws.hollow_gate_open(), "on a server without map the listed mouth stays closed")
+	var hud := Hud.new()
+	t.root.add_child(hud)
+	hud.set_region("hollow")
+	t.eq(hud.region_name(), "Bellglass Hollow", "HUD names Bellglass Hollow")
+	hud.free()
 func test_veilfin_seal_rhythm_and_loot() -> void:
 	var Encounter := load("res://scripts/ui/encounter.gd")
 	var s := _state(1, ',"monsters":[%s,%s]' % [VEIL % ["ready", 10, "true", "swell"], MOTH])

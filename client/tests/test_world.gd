@@ -152,7 +152,7 @@ func test_lowmere_marsh_rocks_and_mist() -> void:
 	t.eq(on_site, 0, "proposed resource tiles stay clear of reeds and stones")
 	t.eq(at_centre, 0, "reeds keep to tile corners, clear of every tile centre")
 	for ob: Vector3 in world.obstacles:
-		t.check(ob.y < Grid.ESCARPMENT_Y + 0.6, "Lowmere adds no obstacles (%s)" % ob)
+		t.check(ob.y < Grid.ESCARPMENT_Y + 0.6 or Grid.is_hollow_rock(Vector2i(roundi(ob.x), roundi(ob.y))), "Lowmere adds no obstacles but the hollow's rock (%s)" % ob)
 	t.eq(world.marsh_mist.size(), 16, "sixteen low mist cards")
 	for card: MeshInstance3D in world.marsh_mist:
 		var p := card.position
@@ -179,7 +179,7 @@ func test_lowmere_vistas_stay_open() -> void:
 	var marsh_trees := 0
 	var hill_trees := 0
 	for s: Vector3 in world.tree_spots:
-		var edge := Vector2(clampf(s.x, -0.5, Grid.WIDTH - 0.5), clampf(s.y, -0.5, Grid.HEIGHT - 0.5))
+		var edge := Vector2(clampf(s.x, -0.5, Grid.VALLEY_WIDTH - 0.5), clampf(s.y, -0.5, Grid.HEIGHT - 0.5))
 		if s.y > Grid.ESCARPMENT_Y + 0.6 and edge.distance_to(Vector2(s.x, s.y)) < 10.0:   # the near view from Lowmere
 			if s.x < Grid.RIVER_X + 2.0:
 				marsh_trees += 1
@@ -190,22 +190,23 @@ func test_lowmere_vistas_stay_open() -> void:
 	var pools := world.find_children("MarshPool*", "MeshInstance3D", false, false)
 	t.eq(pools.size(), WorldBuilder.MARSH_POOLS.size(), "every marsh pool has water")
 	for c: Vector2 in WorldBuilder.MARSH_POOLS:
-		var near := Vector2(clampf(c.x, -0.5, Grid.WIDTH - 0.5), clampf(c.y, -0.5, Grid.HEIGHT - 0.5))
+		var near := Vector2(clampf(c.x, -0.5, Grid.VALLEY_WIDTH - 0.5), clampf(c.y, -0.5, Grid.HEIGHT - 0.5))
 		t.check(near.distance_to(c) > 3.2, "pool at %s lies clear of the grid" % c)
-	t.check(world.lane_weight(31.0, 23.0) < 0.05 and world.lane_weight(1.0, 23.0) < 0.05, "the Lowmere track gives out before the fences")
+	t.check(world.lane_weight(1.0, 23.0) < 0.05, "the Lowmere track gives out before the west fence")
+	t.check(world.lane_weight(33.0, 23.0) > 0.3 and world.lane_weight(35.0, 23.0) < 0.05, "and in the east leads just into the mouth of Bellglass Hollow")
 	t.check(world.lane_weight(29.5, 23.0) > 0.3 and world.lane_weight(2.0, 23.0) > 0.3, "and narrows as it goes")
 	var cairn := 0
 	for mi: MeshInstance3D in world.find_children("Lowmere*", "MeshInstance3D", false, false):
 		for v: Vector3 in (mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
 			if Vector2(v.x, v.z).distance_to(WorldBuilder.HILL_CAIRN) < 1.0 and v.y > world.height_at(v.x, v.z) + 0.6:
 				cairn += 1
-	t.check(cairn > 0, "a cairn stands on the eastern knoll")
+	t.check(cairn > 0, "a cairn on the hill shoulder marks the mouth of Bellglass Hollow")
 	t.check(world.height_at(WorldBuilder.HILL_CAIRN.x, WorldBuilder.HILL_CAIRN.y) > world.height_at(-3.0, 26.0) + 0.8, "the eastern hills rise above the western marsh")
 	world.free()
 
 
 func test_bracken_rise_and_the_starwell_gate() -> void:
-	t.eq([Grid.WIDTH, Grid.HEIGHT], [33, 29], "the grid reaches x = 32 and, with Lowmere, y = 28")
+	t.eq([Grid.VALLEY_WIDTH, Grid.WIDTH, Grid.HEIGHT], [33, 43, 29], "the valley reaches x = 32, Bellglass Hollow x = 42 and, with Lowmere, y = 28")
 	var solids := Grid.permanent_solids()
 	var ridge: Array[Vector2i] = []
 	for y in 7:
@@ -213,13 +214,15 @@ func test_bracken_rise_and_the_starwell_gate() -> void:
 	for x: int in [28, 30, 31, 32]:
 		ridge.append(Vector2i(x, 6))
 	var houses := solids.filter(func(p: Vector2i) -> bool: return Grid.is_house(p))
-	t.eq(solids.size(), 60, "60 permanent solid tiles: 29 in the village and 31 escarpment rocks")
+	t.eq(solids.size(), 78, "78 permanent solid tiles: 29 in the village, 31 escarpment rocks and 18 in the hollow")
+	t.eq(solids.filter(func(p: Vector2i) -> bool: return Grid.is_hollow_rock(p)).size(), 18, "8 wall rocks beside the mouth and 10 pillars")
 	t.eq(houses.size(), 18, "18 of them are the two cottages")
 	for p: Vector2i in ridge:
 		t.check(solids.has(p) and Grid.is_ridge(p), "ridge stone at %s" % p)
 	t.check(not Grid.is_ridge(Grid.GATE) and not solids.has(Grid.GATE) and Grid.is_walkable(Grid.GATE), "the gate is not a permanent solid")
-	for x in Grid.WIDTH:
+	for x in Grid.VALLEY_WIDTH:
 		t.check(Grid.is_walkable(Vector2i(x, 8)), "east road tile (%d, 8) open" % x)
+	t.check(not Grid.in_bounds(Vector2i(Grid.VALLEY_WIDTH, 8)) and not Grid.in_bounds(Vector2i(42, 8)), "the road leaves the grid at x = 33: only the hollow reaches further")
 	for y in range(6, 9):
 		t.check(Grid.is_walkable(Vector2i(29, y)), "north spur (29, %d) open" % y)
 	t.eq([Grid.region_of(Vector2i(10, 8)), Grid.region_of(Vector2i(21, 8)), Grid.region_of(Vector2i(30, 3))], ["bellwater", "bracken", "starwell"], "regions")
@@ -279,7 +282,7 @@ func test_bracken_rise_and_the_starwell_gate() -> void:
 		var near := Vector2(clampf(ob.x, Grid.GATE.x - 0.5, Grid.GATE.x + 0.5), clampf(ob.y, Grid.GATE.y - 0.5, Grid.GATE.y + 0.5))
 		t.check(near.distance_to(Vector2(ob.x, ob.y)) >= ob.z, "prop at (%.2f, %.2f) clear of the gate" % [ob.x, ob.y])
 	for f: Rect2 in world.footprints:
-		t.check(f.position.x > Grid.WIDTH - 0.5 or f.end.x < 20.5 or f.end.y < -0.5 or f.position.y > 16.5, "no building inside Bracken Rise (%s)" % f)
+		t.check(f.position.x > Grid.VALLEY_WIDTH - 0.5 or f.end.x < 20.5 or f.end.y < -0.5 or f.position.y > 16.5, "no building inside Bracken Rise (%s)" % f)
 	t.check(world.lane_weight(32, 8) > 0.5 and world.lane_weight(40, 8) > 0.5, "the cobbled road runs east past the fence")
 	t.check(world.lane_weight(29, 7) > 0.5 and world.lane_weight(29, 4) > 0.5, "the spur climbs to and through the gate")
 	# Lanterns light the gate at dusk; the leaves swing with the server state.
@@ -304,7 +307,7 @@ func test_bracken_rise_and_the_starwell_gate() -> void:
 	for i in 30:
 		world._process(0.1)
 	t.eq(world.gate_swing(), 0.0, "and closes again")
-	t.check(WorldBuilder.map_bounds.end.x >= Grid.WIDTH + 8, "the minimap terrain covers Bracken Rise")
+	t.check(WorldBuilder.map_bounds.end.x >= Grid.VALLEY_WIDTH + 8, "the minimap terrain covers Bracken Rise")
 	world.free()
 
 
@@ -1050,4 +1053,80 @@ func test_foliage_clears_the_camera_line() -> void:
 	t.eq(rock.ray_distance(eye, at_villager, world.occlusion.cleared), rock.ray_distance(eye, at_villager), "rocks never dither, so the channel never hides them")
 	var inc := FileAccess.get_file_as_string("res://shaders/see_through.gdshaderinc")
 	t.check(inc.contains("uniform float clear_radius") and inc.contains("LENS_CLEAR") and inc.contains("distance(camera, eye) > EYE_SLACK"), "the channel also clears the lens and spares shadow passes")
+	world.free()
+
+
+func test_bellglass_hollow() -> void:
+	# DEV-031 bounds: the valley plus x 33..42 for y 19..27 only.
+	for p: Vector2i in [Vector2i(33, 19), Vector2i(42, 27), Vector2i(37, 23)]:
+		t.check(Grid.in_bounds(p), "%s lies in the hollow" % p)
+	for p: Vector2i in [Vector2i(33, 18), Vector2i(34, 8), Vector2i(42, 28), Vector2i(43, 23), Vector2i(36, 0)]:
+		t.check(not Grid.in_bounds(p), "%s is off the grid" % p)
+	t.eq([Grid.region_of(Grid.HOLLOW_GATE), Grid.region_of(Vector2i(34, 23)), Grid.region_of(Vector2i(32, 23))], ["lowmere", "hollow", "lowmere"], "the mouth is Lowmere; past it, the hollow")
+	var route := Grid.find_path(Vector2i(32, 23), Vector2i(40, 23))
+	t.eq(route.size(), 8, "eight steps straight in along y = 23")
+	t.check(route.has(Grid.HOLLOW_GATE), "through the mouth")
+	t.check(Grid.find_path(Vector2i(32, 23), Vector2i(40, 23), {Grid.HOLLOW_GATE: "hollow_gate"}).is_empty(), "a closed mouth seals the hollow")
+	for y in range(Grid.HOLLOW.position.y, Grid.HOLLOW.end.y):
+		var t2 := Vector2i(33, y)
+		t.check(Grid.is_walkable(t2) == (t2 == Grid.HOLLOW_GATE), "the wall down x = 33 is solid but for the mouth (y %d)" % y)
+	for p: Vector2i in Grid.HOLLOW_PILLARS:
+		t.check(not Grid.is_walkable(p), "pillar at %s" % p)
+	var world := _world()
+	# The manifest: obstacles cover exactly the hollow's rock tiles.
+	var covered := {}
+	for ob: Vector3 in world.obstacles:
+		for y in range(Grid.HOLLOW.position.y, Grid.HOLLOW.end.y):
+			for x in range(Grid.HOLLOW.position.x, Grid.HOLLOW.end.x):
+				var near := Vector2(clampf(ob.x, x - 0.5, x + 0.5), clampf(ob.y, y - 0.5, y + 0.5))
+				if near.distance_to(Vector2(ob.x, ob.y)) < ob.z:
+					covered[Vector2i(x, y)] = true
+	var rock: Array = Grid.permanent_solids().filter(func(p: Vector2i) -> bool: return Grid.is_hollow_rock(p))
+	t.eq(covered.size(), rock.size(), "obstacles cover the 18 rock tiles and nothing else in the hollow")
+	for p: Vector2i in rock:
+		t.check(covered.has(p), "rock tile %s in the manifest" % p)
+	# The ground: a flat stone floor, a tall wall, a hill around it.
+	t.check(world.height_at(33.0, 21.0) > WorldBuilder.HOLLOW_CLIFF * 0.8 and absf(world.height_at(33.0, 23.0)) < 0.001, "the wall stands tall either side of a level mouth")
+	t.check(world.height_at(43.4, 23.0) > 4.5 and world.height_at(37.0, 28.3) > 4.5 and world.height_at(37.0, 17.6) > 4.5, "sheer hillside beyond the floor on three sides")
+	var floor_rock := world.ground_at(37.0, 23.0)
+	t.check(floor_rock.b > 0.9 and floor_rock.r < 0.1, "bare stone underfoot (%s)" % floor_rock)
+	t.check(world.lane_weight(33.0, 23.0) > 0.3, "the Lowmere track runs into the mouth")
+	for s: Vector3 in world.tree_spots:
+		t.check(world._rect_dist(s.x, s.y, WorldBuilder.HOLLOW_MIN, WorldBuilder.HOLLOW_MAX) > 1.6, "no tree grows through the roof (%s)" % s)
+	t.eq(world._grass_amount(37.0, 21.5), 0.0, "no grass on the cave floor")
+	# Nothing below head height near the centre of a walkable hollow tile.
+	var intrusions := 0
+	for mi: MeshInstance3D in world.hollow.find_children("Hollow*", "MeshInstance3D", false, false):
+		for v: Vector3 in (mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+			var p := mi.global_transform * v
+			var tile := Grid.world_to_tile(p)
+			if Grid.in_bounds(tile) and tile.x >= Grid.HOLLOW.position.x and Grid.is_walkable(tile) and p.y > 0.05 and p.y < 2.0 and Vector2(p.x, p.z).distance_to(Vector2(tile)) < 0.35:
+				intrusions += 1
+	t.eq(intrusions, 0, "rock, arch and glass leave every walkable hollow tile centre clear")
+	# The roof hides only while the villager is inside; its shadow twin stays.
+	var who := Node3D.new()
+	world.add_child(who)
+	world.occlusion.villager = who
+	who.global_position = Vector3(32, 0, 23)
+	world._process(0.1)
+	t.check(world.hollow.roof_shown() and world.hollow.roof_shadow.visible, "outside, the roof closes the cave")
+	t.eq(world.hollow.roof_shadow.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "a shadow-only twin keeps the floor shaded")
+	var eye := Vector3(28.0, 9.0, 23.0)
+	var inside := Vector3(39.0, 0.9, 23.0)
+	var look := (inside - eye).normalized()
+	t.check(world.ray_sight(eye, look) < eye.distance_to(inside) - 1.0, "from outside, sight into the cave stops at the roof")
+	who.global_position = Vector3(36, 0, 23)
+	world._process(0.1)
+	t.check(not world.hollow.roof_shown() and world.hollow.roof_shadow.visible, "inside, the roof is cut away for the camera")
+	t.check(world.ray_sight(eye, look) > eye.distance_to(inside) - 0.6, "and the floor can be pointed at")
+	# The bellglass curtain draws up when the server opens the mouth.
+	t.eq(world.hollow.strands.size(), 9, "nine strands hang in the mouth")
+	t.check(world.hollow.strands[0].scale.y > 0.99, "closed by default")
+	world.set_hollow_gate_open(true)
+	for k in 40:
+		world.hollow._process(0.1)
+	t.check(world.hollow.gate_swing() > 0.99 and world.hollow.strands[0].scale.y < 0.15, "opened, the strands draw up into the arch")
+	world.atmosphere.lamps_enabled = false
+	world._process(0.1)
+	t.check(world.hollow.lights.size() == 4 and not world.hollow.lights[0].visible, "presets without lamps keep the glow but drop the lights")
 	world.free()

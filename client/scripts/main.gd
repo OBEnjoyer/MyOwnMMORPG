@@ -58,8 +58,8 @@ var _clothier_on_arrival := false   # open the dye book once the walk to the win
 ## Picks may reach this far past where the pointer ray met the ground: a
 ## trunk or a pool rim stands a little behind its own base.
 const PICK_GROUND_MARGIN := 0.6
-const REGION_NEWS := {"bellwater": "You are back among the cottages of Bellwater.", "bracken": "Bracken and heather climb toward the ridge: Bracken Rise.", "starwell": "Beyond the ridge, the Starwell glimmers.", "lowmere": "Below the escarpment, mist lies on the reeds: Lowmere."}
-const GATE_NEWS := {"starwell": "The Starwell gate swings open for you.", "lowmere": "The escarpment gate swings open: the way down to Lowmere is yours."}
+const REGION_NEWS := {"bellwater": "You are back among the cottages of Bellwater.", "bracken": "Bracken and heather climb toward the ridge: Bracken Rise.", "starwell": "Beyond the ridge, the Starwell glimmers.", "lowmere": "Below the escarpment, mist lies on the reeds: Lowmere.", "hollow": "Cold air and a far chiming: Bellglass Hollow."}
+const GATE_NEWS := {"starwell": "The Starwell gate swings open for you.", "lowmere": "The escarpment gate swings open: the way down to Lowmere is yours.", "hollow": "The cold light shows you the way under the hill, into Bellglass Hollow."}
 const WEATHER_NEWS := {"clear": "The sky clears over Bellwater.", "cloudy": "Clouds gather over the village.", "rain": "Rain begins to fall.", "mist": "Mist rolls in from the river."}
 
 
@@ -487,6 +487,7 @@ func _sync_world() -> void:
 	hud.set_region(state.region())
 	world.set_gate_open(state.gate_open())
 	world.set_south_gate_open(state.south_gate_open())
+	world.set_hollow_gate_open(state.hollow_gate_open())
 	if state.has_friends:
 		var online: Array = []
 		for n: String in state.friends:
