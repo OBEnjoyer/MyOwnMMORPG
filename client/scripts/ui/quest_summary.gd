@@ -57,6 +57,7 @@ func _row(q: Dictionary, is_ready: bool) -> Button:
 	b.name = "Row_" + str(q.get("id", ""))
 	b.flat = true
 	b.focus_mode = Control.FOCUS_ALL
+	UiStyle.click_releases_focus(b)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text = true
 	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

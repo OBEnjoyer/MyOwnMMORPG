@@ -299,7 +299,7 @@ comes from finishing the workshop recipe. The claim adds 40 Attack,
 40 Defence and 55 Restoration XP in one write. No new command is needed.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 26 upgrades formats 1 through 25 in a transaction. The
+Save format 27 upgrades formats 1 through 26 in a transaction. The
 journal determines southern access without a separate unlock flag.
 Saves through format 19 cannot contain a position south of row 16.
 Format 20 characters standing on a new tree, rock or myrtle tile move to
@@ -314,6 +314,14 @@ Formats before 24 cannot contain `chime_mantle` in the cape slot,
 satchel or strongbox.
 Formats before 25 cannot contain `rain_staff` in the hand slot,
 satchel or strongbox.
+Formats before 27 cannot contain `measure`. After `frame`, accepting
+`measure` starts four independent counters. Crafting `board` and `rivets`
+uses the ordinary production events. Visiting (15,8) or (41,11) records
+`bridge` or `tower` respectively. Check the entire stride before
+crediting either cell. Position and progress share a transaction.
+Spawning, reconnecting, buying materials and standing still give no
+credit. No new movement or claim commands are required.
+
 Formats before 26 cannot place a character in Larkcross. The expansion
 leaves the existing southern and underground coordinates intact.
 Characters with a missing friend list get an empty one. The upgrade
@@ -490,7 +498,7 @@ offer in the same transaction as any payout. The server picks one of
 four equally likely items when it creates the offer. The saved choice
 of wood, ore, fish or herbs stays private until acceptance. A full
 stack leaves the offer open. Dismissal grants nothing. A gift never
-counts as practice or a quest objective. The nine permanent stories
+counts as practice or a quest objective. The ten permanent stories
 remain separate from these repeatable opportunities.
 
 ## Nella's counter

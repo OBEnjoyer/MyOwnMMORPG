@@ -44,13 +44,20 @@ save failure, a forged damage field, victory and reloading a resting sprite.
 
 The first playfield combat pass focuses on the Glimmer moth. Read the
 wing flare, choose a technique and watch the response at the target.
-The planned controls keep the opponent visible during each windup,
-contact and recovery. Compact illustrated hotkeys should work without
-selecting a text row. Locally generated motions can anticipate an action.
+The [playfield controls](README.md#creatures-of-the-crossing) let a player
+keep the pointer on the opponent. The illustrated keys show recovery.
 Only [confirmed impacts](TECHNICAL_ARCHITECTURE.md#confirmed-impacts)
 can show damage, a successful block, a heal or the finishing blow.
 
 ### Playfield and sound checks
+
+The [motion tracks](client/scripts/world/combat_motion.gd) give Quick
+half a second, Power 1.25 seconds and Spark 0.75 seconds to return to
+stance. Ward braces in 0.09 seconds and lowers over 0.42 seconds.
+The server’s recovery ticks govern when another move is legal.
+The [pose checks](client/tests/motion_check.gd) sample joint and foot
+positions, equipped variants and transitions. Use a running render to
+judge hand placement and intersections with clothing.
 
 The [first combat playtest](docs/design-bible.md#combat-should-be-readable-in-the-creature)
 starts with the Glimmer moth. The [input check](client/tests/qa_battle.gd)
@@ -59,18 +66,29 @@ isolated peer. One click on an idle moth must request one encounter.
 Two Quick presses in the same tick must request only one move. The
 script also prints what a click during the duel actually sends.
 
+The [two-client test](tools/tests/field_loop.gd) uses real pointer
+events. Fern takes one pulse and blocks the next. Both scenes check
+the same six contacts against server damage and the sound signal.
+Quick takes 2 HP, the first pulse takes 3 from Fern, Spark takes 3
+from the moth and Ward absorbs 3. Power takes 4, then only the
+remaining 3. The mixer reserves one channel for the local player's
+guard and damage responses. Only Fern receives dust and
+practice XP. Milo sees the same fight with an unchanged inventory.
+
 The [audio check](client/tests/combat_audio.gd) drives a test signal.
 The [sound generator](client/scripts/audio/combat_sfx.gd) has four
 variations for each of five effects. One of four voices stays available
 for the local player's Ward or damage response. Overflow drops sounds
-instead of playing a late hit. Verify actual encounter cues, startup
-cost and the mix with the game before marking the feature playable.
+instead of playing a late hit. Live play tests use a silent audio
+driver. Listening and rendered timing review are still pending.
 Reprise in the design bible is a proposal only.
 
 ### Current controls
 
-Open **M** or click a creature. **1–4** select Quick, Power, Ward and
-Spark. **Esc** retreats. The Glimmer moth flares over the meadow. A
+Open **M** or click a creature. During a duel, click for Quick,
+Shift-click for Power, Ctrl-click for Spark or press Space to Ward.
+**1–4** select Quick, Power, Ward and Spark. **Esc** retreats.
+The Glimmer moth flares over the meadow. A
 Mireback near the eastern bank sends out stronger, more frequent pulses.
 Each accepts one challenger. The reed sprite remains independent.
 

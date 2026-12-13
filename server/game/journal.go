@@ -64,6 +64,19 @@ var stories = []Quest{
 		Description: "The ferryman heard a second note beneath the hill. Ward three pulses in a row, then use Quick and win. Tune a bell fitting to match.",
 		Objectives:  []Objective{{"counter", "Win with a Cairnweaver counter", 0, 1}, {"bellwork", "Restore a bell fitting", 0, 1}},
 		Rewards:     map[string]int{"attack": 40, "defence": 40, "restoration": 55}},
+	{ID: "measure", Title: "The Long Measure", Requires: "frame",
+		Description: "Linn is marking the road to Larkcross. Make a survey board and fasteners. Pace the route from the village bridge to the bell tower.",
+		Objectives:  []Objective{{"board", "Plane an alder board", 0, 1}, {"rivets", "Forge copper rivets", 0, 1}, {"bridge", "Step onto the village bridge", 0, 1}, {"tower", "Visit the tower steps at (41,11)", 0, 1}},
+		Rewards:     map[string]int{"carpentry": 25, "smithing": 25, "navigation": 20}},
+}
+
+func (c *Character) visit(cell Tile) {
+	switch cell {
+	case Tile{15, 8}:
+		c.record("bridge")
+	case Tile{41, 11}:
+		c.record("tower")
+	}
 }
 
 func story(id string) (Quest, bool) {

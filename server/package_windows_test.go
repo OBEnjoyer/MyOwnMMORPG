@@ -137,7 +137,7 @@ func TestWindowsPackage(t *testing.T) {
 	check := dial(t, url)
 	check.checkAvailability(false)
 	s := check.hello("Fern")
-	if len(s.Quests) != 9 || s.Quests[0].Status != "complete" || s.Quests[6].ID != "soundings" || s.Quests[6].Status != "locked" || s.XP != f.XP {
+	if len(s.Quests) != 10 || s.Quests[0].Status != "complete" || s.Quests[6].ID != "soundings" || s.Quests[6].Status != "locked" || s.XP != f.XP {
 		t.Fatal("first quest or locked survey branch changed")
 	}
 	if s.Quests[7].ID != "coldlight" || s.Quests[7].Status != "locked" || len(s.Nodes) != 12 || len(s.Activities) != 8 {
@@ -164,7 +164,7 @@ func TestWindowsPackage(t *testing.T) {
 			break
 		}
 	}
-	if full.Type != "state" || full.You != s.You || full.Inventory != f.Inventory || full.XP != f.XP || len(full.Quests) != 9 || full.Quests[0].Status != "complete" {
+	if full.Type != "state" || full.You != s.You || full.Inventory != f.Inventory || full.XP != f.XP || len(full.Quests) != 10 || full.Quests[0].Status != "complete" {
 		t.Fatal("lost character data when resuming full snapshots")
 	}
 	check.conn.CloseNow()
@@ -201,7 +201,7 @@ func TestWindowsPackage(t *testing.T) {
 	defer last.conn.CloseNow()
 	resumed := last.hello("Fern")
 	if resumed.Map.Region != "lowmere" || !resumed.Map.SouthGate.Open || resumed.Inventory != basin.Inventory || resumed.XP != basin.XP ||
-		len(resumed.Quests) != 9 || resumed.Quests[7].Status != "active" || len(resumed.Quests[7].Objectives) != 4 || resumed.Quests[7].Objectives[0].Current != 1 {
+		len(resumed.Quests) != 10 || resumed.Quests[7].Status != "active" || len(resumed.Quests[7].Objectives) != 4 || resumed.Quests[7].Objectives[0].Current != 1 {
 		t.Fatal("lost Lowmere task after restart")
 	}
 	if resumed.Map.HollowGate.Open || len(resumed.Monsters) != 4 || !resumed.Monsters[3].Locked {

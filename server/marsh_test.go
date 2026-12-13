@@ -90,7 +90,7 @@ func TestMarshV20(t *testing.T) {
 			t.Fatal("new position or access")
 		}
 		paired := f.withObserver(p, &other)
-		if len(start.Quests) != 9 || start.Quests[7].Status != "available" || other.Quests[7].Status != "locked" {
+		if len(start.Quests) != 10 || start.Quests[7].Status != "available" || other.Quests[7].Status != "locked" {
 			t.Fatal("quest upgrade")
 		}
 		f.send(`{"type":"accept","id":"coldlight"}`)

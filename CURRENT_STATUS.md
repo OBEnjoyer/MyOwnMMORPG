@@ -15,7 +15,8 @@ progress and level-gated resource tiers. Larger regions and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
 The unsigned ZIP has no public release. The last two-client extraction
-check was reported at 7b9a09e. The Windows export of 0b100f1 passed
+check was reported at 7b9a09e. The Windows export combining Larkcross
+and UI revision 7d14bbe passed
 the [two-client runtime test](server/package_windows_test.go). The test
 ran the release binaries directly with temporary settings and a new
 loopback save. Fern finished the first quest and kept the same inventory,
@@ -35,9 +36,9 @@ The ordinary local build has no credential entry or public listener.
 
 The [offline copy command](README.md#copy-and-restore-a-local-village)
 can back up a stopped development village and restore it under a new
-filename. The Windows test used the 0b100f1 client export and format 26
+filename. The Windows test used the updated journal and format 27
 server to do both operations before rejoining the restored save.
-The server reported local mode, 19 skills, nine stories, a locked
+The server reported local mode, 19 skills, ten stories, a locked
 Kingfisher blue and matching progression across compact and full updates.
 The restored village still had all three gates locked for Fern. The
 server rejected a direct order to move to the southern bridge.
@@ -104,10 +105,10 @@ grass and lighting. Measurements include the distant landscape in
 clear daylight and a rainy night, plus a separate eight-player run
 with the HUD on one GPU. The horizon is scenery.
 
-The [nine permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
+The [ten permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
 share one character. Successful actions advance only active quests.
-Completion and all quest XP commit together. Save format 26 migrates
-formats 1 through 25. Existing quests, equipment, items, timers and XP
+Completion and all quest XP commit together. Save format 27 migrates
+formats 1 through 26. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 DEV-026 adds [A Colour for the Crossing](README.md#a-colour-for-the-crossing).
@@ -138,11 +139,14 @@ Bag, Gear, Skills and Quests. Pressing the active key again folds the
 page. Gear has nine usable slots. Skills scrolls through all 19 skills.
 Quests links each story to its journal entry. The [layout tests](client/tests/test_hud_layout.gd)
 check five viewport sizes from 1024×600 to 3440×1440. This layout
-postdates the Windows playtest and the existing captures.
+postdates the earlier ZIP playtest and the existing captures.
+The journal shows a bar and count for each objective. Rewards have
+their own lines. Item tooltips include exact stack counts.
 
 DEV-014 adds [Glimmer moth and Mireback](COMBAT_DESIGN.md#creatures-of-the-crossing)
 encounters. Press **M** or click either creature. Quick, Power, Ward and Spark
-train Attack, Strength, Defence and Magic on victory.
+train Attack, Strength, Defence and Magic on victory. [Playfield controls](README.md#creatures-of-the-crossing)
+let you fight by clicking the opponent and pressing Space to Ward.
 
 DEV-015 adds [Nella Vey’s shop](docs/screenshots/bellwater-trader.png).
 Sell one item at a time from 25 kinds of goods. Spend 12 marks on the
@@ -287,14 +291,48 @@ lanterns and camera fading. The village spire now tapers upward. The
 north square has continuous cobbles. Rendered views and updated frame
 times are pending. Existing captures predate those changes.
 
+DEV-036 adds [The Long Measure](README.md#the-long-measure) after the
+frame. Workshop practice and survey rewards stay separate. Completing
+the story leaves the board and rivets in the bag.
+
 ## Verification
+
+- In the [two-client playfield test](tools/tests/field_loop.gd) Fern
+  won with clicks, Shift, Ctrl and Space. Fern and Milo saw the same
+  six contacts in order, including a missed block, a successful Ward
+  and the finishing hit. The sound signal fired once per contact.
+  Fern gained one dust and 10 XP each in Attack, Strength, Defence and
+  Magic. Milo gained neither loot nor XP. A second route beat the
+  moth and Mireback without using the move buttons.
+
+- [Combat motion](client/scripts/world/combat_motion.gd) passed 80
+  checks of foot placement, transitions, Ward and equipment variants.
+  [Independent server checks](tools/tests/qa_battle_test.go) passed
+  twelve runs covering cancellation, failed victory saves, hit order
+  and private rewards. The gathering check intermittently reported
+  two audio objects at exit on the previous and current client.
+  The finishing splash passed. The final pose, sound mix and
+  rendered review are still open.
+
+- The [tower test](server/measure_test.go) migrated a format 26 save
+  in local and account modes. Running from (14,8) to (16,8) counted
+  the bridge. The [client](tools/tests/soundings_loop.gd) selected
+  the tenth story, made both parts and reconnected at the tower.
+  The claim raised Carpentry and Smithing from 15 to 40 each and
+  Navigation from 0 to 20. A second reconnect kept those totals.
+  The other player stayed locked. The server refused a second claim.
 
 - [Playfield input](client/tests/qa_battle.gd) and [combat sound](client/tests/combat_audio.gd)
   were tested headlessly with the compact HUD. At both 1024×576 and
   3440×1440, a click engaged the moth once and a double press of **1**
-  issued one Quick. A click in an ongoing duel issued no technique.
+  issued one Quick. A click in an ongoing duel now issues Quick.
   The sound generator passed 256 requests, the four-voice limit, mute
-  and shutdown in isolation. The game has yet to connect it to impacts.
+  and shutdown in isolation. The live test checked the connection
+  with a silent audio driver. Pressing **1** over the open journal
+  leaves the moth unharmed. Held movement and clicks outside the
+  journal still need a guard. At distant camera angles two simultaneous
+  labels can overlap. Rejoining at the same tick as the last move
+  can suppress the first input.
   The [design bible](docs/design-bible.md) sets the playtest goals.
 
 - DEV-039 added [ordered combat impacts](TECHNICAL_ARCHITECTURE.md#confirmed-impacts).
@@ -334,7 +372,7 @@ times are pending. Existing captures predate those changes.
   for a counter after recovery. Retreat gave no XP.
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=1 ./...`
-  passed with 84.1% server, 95.2% game and 71.0% launcher coverage. `go vet ./...` and
+  passed with 84.1% server, 95.4% game and 71.0% launcher coverage. `go vet ./...` and
   `go mod verify` passed.
 - The [mantle tests](server/game/mantle_test.go) checked each tick of
   the Ward window, extra health from boots, an interrupted fight, slot
@@ -663,9 +701,8 @@ times are pending. Existing captures predate those changes.
 
 ## Next integration
 
-Check the workshop and two travel objectives in The Long Measure,
-then the market window and offers that finishing the story opens.
-The current town is open for exploration only.
+Check the market window and the offers The Long Measure opens.
+Retest overlapping labels and input across reconnects.
 Recovery UI, notifications, independent protection for checkpoints
 and further equipment animations are pending.
 No public access or deployment.

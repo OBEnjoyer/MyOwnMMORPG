@@ -46,6 +46,15 @@ static func style_tab(b: Button) -> void:
 	b.add_theme_stylebox_override("disabled", box(WOOD, EDGE.darkened(0.3), 7, 1, 4.0))
 
 
+## Keeps a control reachable with Tab but lets go of focus after a mouse
+## click, so Space (guard) and Enter (chat) still reach the game afterwards.
+static func click_releases_focus(c: Control) -> void:
+	c.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and not e.pressed:
+			c.release_focus.call_deferred()
+	)
+
+
 ## A plain text button inside a page (open journal, gear crafting).
 static func style_button(b: Button) -> void:
 	b.add_theme_stylebox_override("normal", box(WOOD_RAISED, EDGE, 6, 1, 6.0))

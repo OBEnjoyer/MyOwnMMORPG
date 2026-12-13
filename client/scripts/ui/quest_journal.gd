@@ -60,8 +60,10 @@ func _ready() -> void:
 	hint.add_theme_color_override("font_color", Hud.INK_DIM)
 	head.add_child(hint)
 	var close := Button.new()
+	close.name = "Close"
 	close.text = " \u2715 "
 	close.tooltip_text = "Close journal (J)"
+	UiStyle.style_button(close)
 	close.pressed.connect(func() -> void: visible = false)
 	head.add_child(close)
 	outer.add_child(head)
@@ -211,8 +213,8 @@ func _render() -> void:
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # long titles wrap inside the list
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.text = "%s\n%s" % [q.title, STATUS_TEXT.get(q.status, q.status)]
-		b.add_theme_color_override("font_color", STATUS_COLOR.get(q.status, Hud.INK))
-		b.add_theme_color_override("font_pressed_color", Color.WHITE)
+		b.focus_mode = Control.FOCUS_ALL
+		_style_row(b, STATUS_COLOR.get(q.status, Hud.INK))
 		var qid: String = q.id
 		b.pressed.connect(func() -> void:
 			selected = qid
@@ -267,24 +269,17 @@ func _render_detail(q: Dictionary) -> void:
 	if not q.objectives.is_empty():
 		_detail.add_child(_heading("Objectives"))
 		for o: Dictionary in q.objectives:
-			var row := HBoxContainer.new()
-			var done := int(o.current) >= int(o.required)
-			var l := Label.new()
-			l.text = ("\u2713 " if done else "\u2022 ") + o.label
-			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			l.add_theme_color_override("font_color", Color("8ed081") if done else Hud.INK)
-			row.add_child(l)
-			var count := Label.new()
-			count.text = "%d / %d" % [mini(int(o.current), int(o.required)), int(o.required)]
-			row.add_child(count)
+			var row := _objective_row(o, q.status == "active" or q.status == "complete")
+			row.name = "Objective%d" % _detail.get_child_count()
 			_detail.add_child(row)
 	if not q.rewards.is_empty():
 		_detail.add_child(_heading("Rewards"))
 		var parts := PackedStringArray()
 		for k: String in q.rewards:
-			parts.append("+%d %s xp" % [q.rewards[k], skill_names.get(k, k.capitalize())])
+			parts.append("+%d %s XP" % [q.rewards[k], skill_names.get(k, k.capitalize())])
 		var r := Label.new()
-		r.text = ", ".join(parts)
+		r.name = "Rewards"
+		r.text = "\n".join(parts)   # one reward per line reads at a glance
 		r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		r.custom_minimum_size.x = 320
 		r.add_theme_color_override("font_color", Hud.GOLD)
@@ -341,6 +336,65 @@ func _action_button(text: String, enabled: bool, cb: Callable) -> Button:
 	b.disabled = not enabled
 	b.custom_minimum_size = Vector2(220, 36)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	UiStyle.style_button(b)
+	b.add_theme_font_size_override("font_size", 15)
 	if cb.is_valid():
 		b.pressed.connect(cb)
 	return b
+
+
+## One objective: a tick or bullet, its text, the count, and a thin bar so
+## progress reads without doing the sum. Counts come from the server; a
+## story not yet accepted is dimmed because progress counts after accepting.
+func _objective_row(o: Dictionary, counting: bool) -> VBoxContainer:
+	var req := int(o.get("required", 0))
+	var need := maxi(req, 1)   # bar range only
+	var have := mini(int(o.get("current", 0)), req)
+	var done := have >= req
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	var row := HBoxContainer.new()
+	var l := Label.new()
+	l.name = "Text"
+	l.text = ("\u2713 " if done else "\u2022 ") + str(o.get("label", ""))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.add_theme_color_override("font_color", Color("8ed081") if done else (Hud.INK if counting else Hud.INK_DIM))
+	row.add_child(l)
+	var count := Label.new()
+	count.name = "Count"
+	count.text = "%d / %d" % [have, req]
+	count.add_theme_color_override("font_color", Color("8ed081") if done else Hud.INK)
+	row.add_child(count)
+	box.add_child(row)
+	var bar := ProgressBar.new()
+	bar.name = "Bar"
+	bar.show_percentage = false
+	bar.max_value = need
+	bar.value = need if done else have
+	bar.custom_minimum_size = Vector2(0, 5)
+	var bg := UiStyle.box(Color(0.06, 0.045, 0.03, 0.9), UiStyle.EDGE.darkened(0.2), 3, 1, 0.0)
+	var fill := UiStyle.box(Color("8ed081") if done else Hud.GOLD, Color(0, 0, 0, 0), 3, 0, 0.0)
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fill)
+	bar.modulate.a = 1.0 if counting else 0.5
+	box.add_child(bar)
+	return box
+
+
+## A story row in the list: status colour, wood hover, brass selection and a
+## light focus ring, matching the side panel tabs.
+func _style_row(b: Button, col: Color) -> void:
+	b.add_theme_stylebox_override("normal", UiStyle.box(Color(0, 0, 0, 0.18), Color(0, 0, 0, 0), 6, 0, 6.0))
+	b.add_theme_stylebox_override("hover", UiStyle.box(UiStyle.WOOD_HOVER, UiStyle.EDGE, 6, 1, 6.0))
+	var sel := UiStyle.box(UiStyle.WOOD_SELECTED, UiStyle.EDGE_BRIGHT, 6, 1, 6.0)
+	sel.border_width_left = 3
+	b.add_theme_stylebox_override("pressed", sel)
+	b.add_theme_stylebox_override("hover_pressed", sel)
+	b.add_theme_stylebox_override("focus", UiStyle.box(Color(0, 0, 0, 0), UiStyle.FOCUS, 6, 2, 6.0))
+	b.add_theme_color_override("font_color", col)
+	b.add_theme_color_override("font_hover_color", col.lightened(0.2))
+	b.add_theme_color_override("font_pressed_color", Color.WHITE)
+	b.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
+	b.add_theme_color_override("font_focus_color", col.lightened(0.15))
+	b.add_theme_font_size_override("font_size", 14)

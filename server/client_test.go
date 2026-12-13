@@ -94,7 +94,9 @@ func TestClientLoop(t *testing.T) {
 			"-idle-stretch", "-idle-trader", "-idle-carry",
 			"-rain-shop", "-rain-staff", "-rain-walk", "-rain-notes", "-rain-win",
 			"-ensemble", "-ensemble-cast",
+			"-field-spark", "-field-ward", "-field-finish",
 			"-east-road", "-larkcross", "-belfry", "-market-street", "-town", "-town-low",
+			"-measure", "-measure-tower", "-measure-done",
 		} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
@@ -201,7 +203,11 @@ func TestClientLoop(t *testing.T) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Second)
 		defer cancel()
-		witness := exec.CommandContext(ctx, bin, "--headless", "--path", project, "--script", filepath.Join(testDir, "gear_witness.gd"), "--", "--url="+url, "--name=Milo", mode)
+		driver, flag := "gear_witness.gd", mode
+		if mode == "--field" {
+			driver, flag = "field_loop.gd", "--watch"
+		}
+		witness := exec.CommandContext(ctx, bin, "--headless", "--path", project, "--script", filepath.Join(testDir, driver), "--", "--url="+url, "--name=Milo", flag)
 		var output bytes.Buffer
 		witness.Stdout, witness.Stderr = &output, &output
 		if err := witness.Start(); err != nil {
@@ -218,11 +224,20 @@ func TestClientLoop(t *testing.T) {
 			}
 		}()
 		script := "market_loop.gd"
+		if mode == "--field" {
+			script = "field_loop.gd"
+		}
 		if mode == "--wardrobe" {
 			script = "colours_loop.gd"
 		}
 		scene(t, url, filepath.Join(testDir, script), expect, mode)
 	}
+	t.Run("field", func(t *testing.T) {
+		gearRoute(t, realtimeVillage(t), "--field", "PASS field pointer, Ward, six contacts and one victory", "PASS field observer, six contacts and private rewards")
+	})
+	t.Run("fieldroute", func(t *testing.T) {
+		run(t, "PASS two fights from the playfield", "--headless", "--resolution", "1600x900", "--script", "res://tests/combat_live.gd", "--", "--url="+realtimeVillage(t), "--name=Fern")
+	})
 	t.Run("gear", func(t *testing.T) {
 		if !extended {
 			t.Skip("set BELLWATER_FULL_TRADES=1 to make the coat")
@@ -269,6 +284,9 @@ func TestClientLoop(t *testing.T) {
 	})
 	t.Run("larkcross", func(t *testing.T) {
 		scene(t, realtimeVillage(t), filepath.Join(testDir, "lowmere_loop.gd"), "PASS Larkcross road, tower, reconnect and return", "--town")
+	})
+	t.Run("measure", func(t *testing.T) {
+		scene(t, realtimeVillage(t, earnMeasureSupplies), filepath.Join(testDir, "soundings_loop.gd"), "PASS workshop, bridge stride, tower and one claim", "--measure")
 	})
 	t.Run("hollow", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnHollow), filepath.Join(testDir, "hollow_loop.gd"), "PASS Bellglass Hollow, three beats, counter, reconnect and return")

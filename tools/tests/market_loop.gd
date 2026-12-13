@@ -334,7 +334,7 @@ func _rain_route() -> void:
 	var health := [26, 22, 13, 9, 5]
 	for i in 6:
 		await _wait_for(func(): return not combat.buttons.spark.disabled, "next Spark")
-		var ready: bool = combat.buttons.spark.text.contains("+6")
+		var ready: bool = combat.buttons.spark.bonus == "+6"
 		if ready != (i % 3 == 2) or state.monsters.mire.get("rain_notes", 0) != i % 3:
 			_fail("third cast cue " + str(i))
 			return

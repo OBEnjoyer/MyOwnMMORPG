@@ -2,8 +2,9 @@
 
 **Build note.** The east road now leads to [Larkcross](#larkcross).
 The [controls](#getting-around) describe the new tabbed panel on main.
-The screenshots show earlier runs, before the panel, town, corrected
-village spire and new paving. Updated captures and frame times are pending.
+The screenshots show earlier runs, before the panel, town, playfield
+combat, corrected village spire and new paving. Updated captures and
+frame times are pending. Existing ZIPs keep their original controls.
 
 ![Two connected players in Bellwater wearing textured clothing](docs/screenshots/bellwater-villagers.png)
 
@@ -90,7 +91,9 @@ for chopping, mining, fishing, foraging, trades, crafting and leveling.
 If you gather while viewing another page, a **+** on Bag signals new
 items. Check Skills to see each activity's level and XP. The number on
 Quests counts available stories and those ready to finish. A star marks
-a story ready to claim. You can leave the panel folded while you travel.
+a story ready to claim. The journal shows each objective's progress and
+lists the skill rewards. Hover over a stack for its exact count.
+You can leave the panel folded while you travel.
 
 Leave your character still for a few seconds. Villagers look around,
 shift their weight, stretch, rub their hands or scratch their heads.
@@ -124,7 +127,7 @@ The server saves completion and all quest XP in one transaction.*
 Press **J** to return to your selected story. The journal scrolls to
 its title when it opens. Activities can be repeated. **Every quest is
 once per character.**
-You can play [nine stories and train 19 independent skills](SKILL_PROGRESSION.md).
+You can play [ten stories and train 19 independent skills](SKILL_PROGRESSION.md).
 If saving a claim fails, the story stays active. You can try again
 without losing your progress. The [claim test](server/game/claim_test.go)
 checks each story before and after a reload.
@@ -314,19 +317,50 @@ The steps are at (41,11). Follow Market Street east to (55,8), or
 head west for the bridge back to Bellwater. The town has no quest
 requirement. The ridge wall keeps the Starwell gate intact.
 
+### The Long Measure
+
+Finish **A Frame for the Bell** to unlock Linn’s survey. Open **F4**,
+scroll to **The Long Measure** and accept it in the journal. The four
+objectives count in any order after you accept.
+
+1. Bring one alder log and one copper ore to the workshop. In **B**,
+   plane a board and forge rivets. If you used your first supplies,
+   gather another pair. Keep both finished pieces.
+2. Cross the village bridge at (15,8). Running across counts even
+   if you finish a stride on the far bank.
+3. Follow the east road to [Larkcross](#larkcross) and stand at the
+   tower steps at (41,11).
+4. Open **J** and complete the story once for **25 Carpentry, 25 Smithing
+   and 20 Navigation XP**. Each workshop task also grants 15 practice XP.
+
 ### Creatures of the crossing
 
-Press **M** to open the field guide. Hover over a creature to check the
-rare drop odds. Select it in the guide or click its model to approach.
-Use **1** Quick, **2** Power or **4** Spark when ready. Watch the pulse
-bar and press **3** Ward during the warning. **Esc** retreats.
+For your first fight, head southwest to the Glimmer moth at (3,12).
+Click it once to approach. When the duel starts, keep the pointer on
+the moth and choose your move. **M** opens the field guide with drop
+odds. **Esc** retreats.
+
+| Move | Playfield control | Key | When to use it |
+| --- | --- | --- | --- |
+| Quick | Click the creature | **1** | A short opening. Recover in half a second. |
+| Power | **Shift** + click | **2** | Just after a pulse. Recovery takes 1.25 seconds. |
+| Ward | **Space** | **3** | During the warning. Hold off the incoming pulse. |
+| Spark | **Ctrl** + click | **4** | Cast with or without a staff. Recover in 0.75 seconds. |
+
+Try Quick, then watch the wings. Press Space during the
+warning, wait for the block and use Power. A hit shows the health
+actually lost. A shield shows how much the Ward absorbed. You can
+also click the illustrated move icons.
+
 The Veilfin guards Starwell. The [Cairnweaver](#bellglass-hollow) waits
 under the eastern hill in Lowmere. Both require personal quest progress.
 
 The server now reports [each impact](TECHNICAL_ARCHITECTURE.md#confirmed-impacts)
 in order, including the final hit, blocked damage and actual healing.
-The illustrated combat controls, new animations and synchronized sound
-are still in development. The images below show the existing controls.
+Quick, Power and Spark use different full-body movements. Ward plants
+the feet and raises the arms. Each confirmed contact triggers a cue
+for the [combat sound generator](client/scripts/audio/combat_sfx.gd).
+The images below predate these poses and the current controls.
 
 ![The Glimmer moth signals its pulse while Fern prepares a ward](docs/screenshots/bellwater-glimmer.png)
 
@@ -563,6 +597,10 @@ Exchanges award no skill XP or quest progress.
 six tiles. World messages reach every connected player. The small button
 in the top right of the chat panel collapses it.*
 
+In the current build, folded chat shows a count of new messages.
+Hover for the Local and World counts. Press **Enter** or click the
+button to reopen the panel. Folding it keeps your draft.
+
 Open [Friends](docs/screenshots/bellwater-friends.png) to add a player
 who is online. Their name and map marker turn green. Your list stays
 private and you can remove someone while they’re away. The
@@ -597,8 +635,8 @@ come from running the game.
 
 The [roadmap](DEVELOPMENT_ROADMAP.md) covers gear-specific animation, more shops,
 connected regions and quest-gated dungeons. Larkcross is open for
-exploration. A story at the bell tower and a buyer for workshop
-goods are in development.
+exploration and [Linn’s survey](#the-long-measure). A buyer for workshop
+goods is in development.
 See the [world playtest checklist](docs/world-experience.md) for the
 planned sign-in, exploration and progression tests.
 
@@ -684,13 +722,14 @@ more data.
 
 ## Art and verification
 
-Two [combat checks](COMBAT_DESIGN.md#playfield-and-sound-checks) run
-after the normal client import. The first exercises the input path.
-The second tests the sound generator with a signal fixture. Live combat
-audio is still in development.
+These [combat checks](COMBAT_DESIGN.md#playfield-and-sound-checks) run
+after the normal client import. They test input, contact ordering,
+poses and sound generation.
 
 ```sh
 godot --headless --path client --script res://tests/qa_battle.gd
+godot --headless --path client --script res://tests/combat_check.gd
+godot --headless --path client --script res://tests/motion_check.gd
 godot --headless --audio-driver Dummy --path client --script res://tests/combat_audio.gd
 ```
 
@@ -721,6 +760,14 @@ godot --headless --path client --script res://tests/run_tests.gd
 $env:GODOT_BIN = (Get-Command godot).Source
 $env:BELLWATER_CLIENT_TEST = '1'
 go test ./server -run 'TestGodotPeer|TestClientLoop' -count=1 -timeout 20m -v
+```
+
+For a shorter check, keep the two environment variables above and run
+the playfield fights. The first starts two clients and compares every
+contact. The second takes on the Glimmer moth and Mireback in sequence.
+
+```powershell
+go test ./server -run 'TestClientLoop/field' -count=1 -timeout 8m -v
 ```
 
 For the original 15 skills, all four ferry deliveries, two event choices
@@ -762,6 +809,8 @@ and `-hills.png`. Harvesting in Lowmere adds `-yew.png`, `-shale.png`,
 `-coldlight.png`, `-coldlight-done.png` and `-hollow-sealed.png`.
 The [town route](tools/tests/lowmere_loop.gd) saves `-east-road.png`,
 `-larkcross.png`, `-belfry.png` and `-market-street.png`.
+The [tower story](tools/tests/soundings_loop.gd) uses `-measure-tower.png`,
+`-measure.png` and `-measure-done.png`.
 The [Hollow test](tools/tests/hollow_loop.gd) saves `-hollow-gate.png`,
 `-hollow-fade.png`, `-hollow-wall.png`, `-hollow-pillar.png`, `-hollow.png`,
 `-toll.png`, `-echo.png`, `-aftertone.png`, `-counter.png` and `-weaver-loot.png`.
@@ -801,7 +850,7 @@ While Fern finishes the first story, Pip walks to the Larkcross tower.
 After recovery, Pip must return at the tower with no rewards or open gates.
 After the restore it checks all three gates and attempts to enter Lowmere
 without the required story. The village must refuse that move.
-The restored server must still offer local mode, nine journal entries,
+The restored server must still offer local mode, ten journal entries,
 19 skills and the expected dye locks. The test switches to compact
 updates and back to full snapshots with the same XP and items. Test the
 launcher and graphics separately using the [play guide](docs/windows.md).

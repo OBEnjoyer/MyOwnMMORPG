@@ -26,7 +26,7 @@ func TestQuestMigrationReplayAndRestart(t *testing.T) {
 	a, b := dial(t, url), dial(t, url)
 	old := a.hello("FERN")
 	if old.You != "Fern" || old.Players[0].Equipped != "badge" || old.Nodes[2].Ready || old.XP.Harmony != 25 ||
-		old.Inventory.Wood != 3 || len(old.Quests) != 9 || len(old.Skills) != 19 || len(old.Activities) != 8 ||
+		old.Inventory.Wood != 3 || len(old.Quests) != 10 || len(old.Skills) != 19 || len(old.Activities) != 8 ||
 		old.Quests[0].Status != "available" || old.Quests[1].Status != "locked" {
 		t.Fatal(old)
 	}
