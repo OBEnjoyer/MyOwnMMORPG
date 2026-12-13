@@ -794,6 +794,44 @@ func test_rowan_and_sunstone_have_their_own_models() -> void:
 	holder.free()
 
 
+func test_picks_never_reach_through_the_ground() -> void:
+	var world := _world()
+	var alder := ResourceNodeView.new()
+	world.add_child(alder)
+	alder.setup("t1", "tree", Vector2i(7, 7), true)
+	# A low view from Lowmere toward the village alder passes into the escarpment bank.
+	var origin := Vector3(7, 0.9, 22)
+	var dir := (Vector3(7, 0.5, 7) - origin).normalized()
+	t.check(alder.ray_distance(origin, dir) < 0.45, "without the ground the far alder would be picked")
+	var ground := world.ray_ground(origin, dir)
+	var hit := origin + dir * ground
+	t.check(absf(hit.z - Grid.ESCARPMENT_Y) < 0.7 and hit.y > 0.3, "the ray meets the bank first (%s)" % hit)
+	t.check(alder.ray_distance(origin, dir, Callable(), ground + 0.6) >= 0.45, "so the alder behind it is out of reach")
+	var pool := ActivityView.new()
+	world.add_child(pool)
+	pool.setup({"id": "herbs1", "name": "Meadow herbs", "skill": "foraging", "x": 13, "y": 5, "ready": true})
+	var from := Vector3(13, 0.9, 22)
+	var to_pool := (pool.global_position + Vector3(0, 0.15, 0) - from).normalized()
+	var blocked := world.ray_ground(from, to_pool)
+	t.check(pool.ray_distance(from, to_pool) < 0.45 and pool.ray_distance(from, to_pool, blocked + 0.6) == INF, "nor a village herb patch behind the bank")
+	var gorge := (Vector3(15, 0.0, 5) - Vector3(15, 0.9, 22)).normalized()
+	t.check(world.ray_ground(Vector3(15, 0.9, 22), gorge) > 15.0, "while the river gorge leaves a clear view north")
+	# An ordinary view from above the village still reaches the tree and its base.
+	var eye := Vector3(10, 9, 14)
+	for aim: Vector3 in [Vector3(7, 0.1, 7), Vector3(7, 1.5, 7), Vector3(7, 3.0, 7)]:
+		var d := (aim - eye).normalized()
+		var reach := world.ray_ground(eye, d) + 0.6
+		t.check(alder.ray_distance(eye, d, Callable(), reach) < 0.45, "an open view still picks the alder at height %.1f" % aim.y)
+	t.check(is_inf(world.ray_ground(Vector3(10, 5, 8), Vector3.UP)), "a ray into the sky never meets the ground")
+	var highest := -INF
+	for z in range(int(WorldBuilder.TERRAIN_MIN.y), int(WorldBuilder.TERRAIN_MAX.y) + 1):
+		for x in range(int(WorldBuilder.TERRAIN_MIN.x), int(WorldBuilder.TERRAIN_MAX.x) + 1):
+			highest = maxf(highest, world.height_at(x, z))
+	t.check(highest < WorldBuilder.RAY_TOP, "no terrain rises above the ray ceiling (%.2f m)" % highest)
+	t.check(Grid.world_to_tile(hit) == Vector2i(7, 17) and not Grid.is_walkable(Grid.world_to_tile(hit)), "a click on the bank lands on the solid bank tile, not beyond it")
+	world.free()
+
+
 func test_lowmere_resources_have_their_own_looks() -> void:
 	var Nature := preload("res://assets/nature/harvest.gd")
 	var holder := Node3D.new()

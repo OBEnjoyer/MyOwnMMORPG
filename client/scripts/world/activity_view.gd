@@ -69,9 +69,13 @@ func set_hovered(on: bool) -> void:
 	_ring.visible = on
 
 
-func ray_distance(origin: Vector3, dir: Vector3) -> float:
+## Distance from a ray to the spot, or INF when the spot lies beyond
+## max_along, where the ray already met the ground.
+func ray_distance(origin: Vector3, dir: Vector3, max_along: float = INF) -> float:
 	var p := global_position + Vector3(0, 0.15, 0)
 	var along := maxf((p - origin).dot(dir), 0.0)
+	if along > max_along:
+		return INF
 	return (origin + dir * along).distance_to(p)
 
 

@@ -162,6 +162,37 @@ func _marsh_pool_dist(x: float, z: float) -> float:
 	return best
 
 
+## No terrain stands higher than this (test_world checks it), so a ray may
+## skip the open air above it.
+const RAY_TOP := 10.0
+
+## Distance along a ray to where it first meets the terrain (the escarpment
+## and ridge banks included), or INF within reach. Picking uses it so nothing
+## is chosen through the ground: a tree beyond a bank is out of sight.
+func ray_ground(origin: Vector3, dir: Vector3, reach: float = 70.0) -> float:
+	const STEP := 0.35   # finer than the banks are wide
+	var t := 0.0
+	if dir.y < 0.0 and origin.y > RAY_TOP:
+		t = (origin.y - RAY_TOP) / -dir.y   # skip the open air above all ground
+	var prev := t
+	while t < reach:
+		t += STEP
+		var p := origin + dir * t
+		if p.y <= height_at(p.x, p.z):
+			var lo := prev
+			var hi := t
+			for i in 6:
+				var mid := (lo + hi) * 0.5
+				var q := origin + dir * mid
+				if q.y <= height_at(q.x, q.z):
+					hi = mid
+				else:
+					lo = mid
+			return hi
+		prev = t
+	return INF
+
+
 ## Raised rock under the permanent ridge wall. It runs on unbroken between
 ## neighbouring ridge cells and falls to zero at every other cell edge, so
 ## the walkable neighbours (and the gate) stay flat.
