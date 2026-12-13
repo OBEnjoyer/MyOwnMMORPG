@@ -21,6 +21,16 @@ const AIRS := {
 	"larkcross": [[72, 76, 79, 74, 0, 77, 76, 72], [48, 55, 0, 50, 0, 53, 0, 48]],
 }
 
+# The first four beats after rain replace the next opening, never an
+# extra phrase. A glass drop and its reed answer at the landing, a lower
+# descent at the southern crossing. In mist, strings answer from below.
+const AFTER_RAIN := {
+	"bellwater": [76, 69, 74, 65],
+	"lowmere": [72, 67, 69, 62],
+}
+enum Rain { DRY, FALLING, WAITING, PLAYING }
+var _rain := Rain.DRY
+
 var _parts: Array[AudioStreamPlayer] = []
 var _samples: Array[AudioStreamWAV] = []
 var _pcm := PackedByteArray()
@@ -60,11 +70,17 @@ func set_scene(region: String, minute: float, weather: String) -> void:
 	if region != _region:
 		# Let an outgoing note decay naturally. Repeated boundary crossings
 		# cannot pile up downbeats or restart the score on each snapshot.
+		_rain = Rain.DRY
 		_region = region
 		_beat = 0
 		_wait = maxf(3.0, _wait)
 	if Atmosphere.WEATHERS.has(weather):
 		_weather = weather
+		if _music and AFTER_RAIN.has(region):
+			if weather == "rain":
+				_rain = Rain.FALLING
+			elif _rain == Rain.FALLING:
+				_rain = Rain.WAITING
 	_night = Atmosphere.sun_direction(fposmod(minute, 1440.0)).y < -0.1
 	set_process(_music)
 
@@ -130,7 +146,24 @@ func _step() -> void:
 			span = 1.55 if _beat % 2 == 0 else 1.86
 			if not glass:
 				instrument = 0
+	if _beat == 0 and _rain == Rain.WAITING:
+		_rain = Rain.PLAYING
 	var gain := 0.026
+	if _rain == Rain.PLAYING:
+		var note: int = AFTER_RAIN[_region][_beat]
+		bass = 0
+		gain = 0.018
+		if _beat % 2 == 0:
+			lead = note
+			instrument = 1 if _night else 2
+		elif _weather == "mist":
+			lead = 0
+			bass = note - 12
+		else:
+			lead = note
+			instrument = 1
+		if _beat == 3:
+			_rain = Rain.DRY
 	if _region == "hollow":
 		gain *= pow(0.64, slot % 4)
 		if lead > 0:
@@ -208,6 +241,7 @@ func _silence() -> bool:
 			active = true
 			part.stop()
 	_wait = 3.0
+	_rain = Rain.DRY
 	_beat = 0
 	_duck = 1.0
 	_hold = 0.0

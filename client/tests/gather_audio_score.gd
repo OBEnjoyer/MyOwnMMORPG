@@ -102,6 +102,85 @@ func _tails(score: Score) -> void:
 	print("Score checked %d pitched note tails at 24 fps" % notes)
 
 
+func _sky(score: Score, region: String, weather: String, minute: int) -> void:
+	var packet := {"type": "state", "v": 1, "tick": 8, "you": "Fern",
+		"players": [{"name": "Fern", "x": 15, "y": 8 if region == "bellwater" else 23, "action": "idle"}],
+		"world": {"minute": minute, "weather": weather}, "nodes": [], "inventory": {}, "xp": {}}
+	var parsed := Protocol.parse(JSON.stringify(packet))
+	_check(parsed.ok, "weather packet parses")
+	var state := WorldState.new()
+	state.apply(parsed.state)
+	var me := state.local_player()
+	score.set_scene(Grid.region_of(Vector2i(me.x, me.y)), state.world.minute, state.world.weather)
+	score.set_process(false)
+
+
+func _clearing(score: Score) -> void:
+	var bank := score._samples.duplicate()
+	var openings := {}
+	var notes := 0
+	for region: String in ["bellwater", "lowmere"]:
+		for sky: String in ["mist", "cloudy"]:
+			for minute: int in [720, 0]:
+				score.stop_all()
+				_sky(score, region, "rain", minute)
+				score._wait = 0.0
+				score._answer = false
+				score._process(1.0 / 24.0)
+				var first := score._parts[0]
+				var stream := first.stream
+				var wait := score._wait
+				for repeat in 3:
+					_sky(score, region, sky, minute)
+				_check(score._beat == 1 and score._wait == wait and first.playing and first.stream == stream,
+					"changing forecast preserves the current note")
+				for i in 7:
+					for part in score._parts:
+						part.stop()
+					score._wait = 0.0
+					score._process(1.0 / 24.0)
+				_check(score._rain == Score.Rain.WAITING and score._wait >= 52.0, "respect phrase rest")
+				score._wait = 0.5
+				score.combat_focus(1.0)
+				_check(score._wait >= 2.0 and score._beat == 0, "local combat postpones opening")
+				var phrase := []
+				for beat in 4:
+					for part in score._parts:
+						part.stop()
+					_sky(score, region, sky, minute)
+					score._wait = 0.0
+					score._process(1.0 / 24.0)
+					var low := sky == "mist" and beat % 2 == 1
+					var player := score._parts[int(low)]
+					_check(player.playing and not score._parts[1 - int(low)].playing, "one answering part")
+					var instrument := bank.find(player.stream)
+					var expected := 0 if low else (2 if beat % 2 == 0 and minute == 720 else 1)
+					_check(instrument == expected, "glass by day, reed by night, string in mist")
+					var pitch := roundi(Score.ROOT[instrument] + 12.0 * log(player.pitch_scale) / log(2.0))
+					phrase.append([pitch, instrument])
+					_check(player.stream.get_length() / player.pitch_scale + 0.03 < score._wait, "answer tail clears")
+					notes += 1
+				openings[hash(phrase)] = true
+				_sky(score, region, sky, minute)
+				_check(score._rain == Score.Rain.DRY and score._beat == 4, "opening spent once")
+				await process_frame
+	_check(openings.size() == 8 and score._samples == bank and score.get_child_count() == 2, "shared bank and voices")
+	score.stop_all()
+	score.set_scene("bellwater", 720, "rain")
+	score.set_scene("lowmere", 720, "mist")
+	_check(score._rain == Score.Rain.DRY, "no borrowed opening across a boundary")
+	score.set_scene("lowmere", 720, "rain")
+	score.set_scene("lowmere", 720, "cloudy")
+	score.set_music_enabled(false)
+	score.set_music_enabled(true)
+	_check(score._rain == Score.Rain.DRY, "mute discards the opening")
+	score.set_scene("lowmere", 720, "rain")
+	score.stop_all()
+	score.set_scene("lowmere", 720, "cloudy")
+	_check(score._rain == Score.Rain.DRY, "no old forecast on rejoin")
+	print("Score after rain %d variants, %d notes, same three instruments" % [openings.size(), notes])
+
+
 func _run() -> void:
 	var score := Score.new()
 	var work := Gather.new()
@@ -115,6 +194,7 @@ func _run() -> void:
 	_render(score)
 	await _arrangements(score)
 	await _tails(score)
+	await _clearing(score)
 	score.stop_all()
 	score.set_scene("lowmere", 720, "clear")
 	score.set_process(false)
