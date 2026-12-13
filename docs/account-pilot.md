@@ -120,6 +120,27 @@ Remove-Item Env:BELLWATER_ACCOUNT_QA
 
 To render the empty selector, set `BELLWATER_CAPTURE` to an unused
 absolute PNG filename before the run. The result uses `-login.png`.
+
+### Four separate launches
+
+The same command also runs four headless Godot processes on one PC.
+Each starts with a fresh WSS server, temporary certificate and empty
+sign-in fields. The test clicks a choice before entering generated data.
+A private input pipe keeps those values out of the process arguments.
+The harness checks output, settings, logs and profile files for the
+generated strings. The four launches do not take screenshots.
+
+| Launch | Profile | Expected result |
+| --- | --- | --- |
+| Register Fern | First | Finish the first story. Walk to (14,8). |
+| Sign in as Fern | First | Restore the log, ore, XP and position. Reject a second quest claim. |
+| Register Pip | First | Start at (10,8) with no items or XP and the first story available. |
+| Sign in as Fern | Second | Restore Fern’s progress from the server and reject replay again. |
+
+The server closes its database between runs. The final process has
+a different settings directory on the same machine. A remote machine,
+certificate renewal in service and a packaged account client still
+need separate verification.
 The ordinary game has no password prompt. No private data is required.
 
 ## Verification and remaining work

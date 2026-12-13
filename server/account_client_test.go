@@ -9,6 +9,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -65,8 +66,13 @@ func accountCertificate(t *testing.T) (tls.Certificate, []byte) {
 
 func testAccountEndpoint(t *testing.T) (string, []byte) {
 	t.Helper()
+	return accountEndpointAt(t, filepath.Join(t.TempDir(), "accounts.db"))
+}
+
+func accountEndpointAt(t *testing.T, path string) (string, []byte) {
+	t.Helper()
 	cert, ca := accountCertificate(t)
-	db, h, err := openAccountVillage(filepath.Join(t.TempDir(), "accounts.db"))
+	db, h, err := openAccountVillage(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,14 +183,20 @@ func TestAccountClientHarness(t *testing.T) {
 		mode = "--windowed"
 		extra = append(extra, "--screenshot="+capture)
 	}
-	run := func(name, pass string, env []string, args ...string) {
+	run := func(t *testing.T, profile, name, pass string, env []string, input string, args ...string) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, bin, append([]string{"--path", project, "--audio-driver", "Dummy", "--log-file", filepath.Join(dir, name+".log")}, args...)...)
-		cmd.Env = append(os.Environ(), "APPDATA="+dir, "LOCALAPPDATA="+dir, "XDG_DATA_HOME="+dir, "XDG_CONFIG_HOME="+dir)
+		cmd := exec.CommandContext(ctx, bin, append([]string{"--path", project, "--audio-driver", "Dummy", "--log-file", filepath.Join(profile, name+".log")}, args...)...)
+		cmd.Env = append(os.Environ(), "APPDATA="+profile, "LOCALAPPDATA="+profile, "XDG_DATA_HOME="+profile, "XDG_CONFIG_HOME="+profile)
 		cmd.Env = append(cmd.Env, env...)
+		if input != "" {
+			cmd.Stdin = strings.NewReader(input + "\n")
+		}
 		out, err := cmd.CombinedOutput()
+		if input != "" && bytes.Contains(out, []byte(input)) {
+			t.Fatal("generated input in client output")
+		}
 		// Never relay arbitrary client output during authentication.
 		if err != nil || bytes.Contains(out, []byte("ERROR:")) || !bytes.Contains(out, []byte(pass)) {
 			out = bytes.ReplaceAll(out, []byte("\r\n"), []byte("\n"))
@@ -202,12 +214,65 @@ func TestAccountClientHarness(t *testing.T) {
 		}
 		t.Log(name, "passed")
 	}
-	run("import", "", nil, "--headless", "--import")
-	env := accountTestEnv(t, dir)
+	run(t, dir, "import", "", nil, "", "--headless", "--import")
 	script, err := filepath.Abs("../tools/tests/account_loop.gd")
 	if err != nil {
 		t.Fatal(err)
 	}
 	args := []string{mode, "--resolution", "1600x900", "--script", script, "--"}
-	run("account client", "PASS authenticated account", env, append(args, extra...)...)
+	t.Run("scenes", func(t *testing.T) {
+		run(t, dir, "account client", "PASS authenticated account", accountTestEnv(t, dir), "", append(args, extra...)...)
+	})
+	// Each subtest's cleanup stops the WSS village before the next
+	// process starts. Keep only the account database across restarts.
+	db := filepath.Join(t.TempDir(), "relocated.db")
+	first, second := t.TempDir(), t.TempDir()
+	generated := func() string {
+		var raw [24]byte
+		rand.Read(raw[:])
+		return hex.EncodeToString(raw[:])
+	}
+	fern, pip := generated(), generated()
+	for _, trial := range []struct{ phase, profile, input string }{
+		{"register", first, fern},
+		{"resume", first, fern},
+		{"fresh", first, pip},
+		{"different-profile", second, fern},
+	} {
+		if !t.Run(trial.phase, func(t *testing.T) {
+			url, root := accountEndpointAt(t, db)
+			ca := filepath.Join(t.TempDir(), "root.crt")
+			if err := os.WriteFile(ca, root, 0600); err != nil {
+				t.Fatal(err)
+			}
+			env := []string{"BELLWATER_QA_CA=" + ca, "BELLWATER_QA_WSS=" + url}
+			run(t, trial.profile, trial.phase, "PASS account launch", env, trial.input, "--headless", "--resolution", "1600x900", "--script", script, "--", "--qa-launch="+trial.phase)
+			// Include Godot logs, settings, and all user:// files. Never
+			// echo a matching path or content on failure.
+			err := filepath.WalkDir(trial.profile, func(path string, d os.DirEntry, err error) error {
+				if err != nil {
+					return err
+				}
+				if strings.Contains(path, fern) || strings.Contains(path, pip) {
+					return denied
+				}
+				if d.IsDir() {
+					return nil
+				}
+				if !d.Type().IsRegular() {
+					return denied
+				}
+				data, err := os.ReadFile(path)
+				if err != nil || bytes.Contains(data, []byte(fern)) || bytes.Contains(data, []byte(pip)) {
+					return denied
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatal("could not verify clean client profile")
+			}
+		}) {
+			return
+		}
+	}
 }

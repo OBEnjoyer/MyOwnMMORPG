@@ -18,6 +18,11 @@ The ferry bell has fallen silent. Help the village workshop test a new
 frame, follow silverfin along the river and learn why a reed sprite keeps
 answering the missing bell.
 
+The [Windows playtest checklist](docs/player-request-checklist.md) covers
+build **7b9a09e9**. It lists what you can play locally, what runs only
+in tests and what remains unfinished. For changes on main, see
+[current status](CURRENT_STATUS.md).
+
 ## Play locally
 
 For a local Windows x64 playtest, see the [ZIP build and launch guide](docs/windows.md).
@@ -565,6 +570,11 @@ planned sign-in, exploration and progression tests.
 *The [isolated account pilot](docs/account-pilot.md) offers manual
 sign-in or account creation for Bellwater 1. The test creates a fresh
 character, gathers a log, then signs back in to the same server save.*
+
+A [four-launch test](docs/account-pilot.md#four-separate-launches) restarts
+the server between Godot processes. Fern returned with the same quest,
+items, position and XP, even from a different client profile. Pip started
+with an empty satchel. Both profiles were on one PC.
 
 [Server tests](docs/account-pilot.md#saved-recovery-codes) also reset a
 test account with a single-use code and check its quest rewards after

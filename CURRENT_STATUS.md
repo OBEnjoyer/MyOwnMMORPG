@@ -49,6 +49,13 @@ playtest reports local mode and Bellwater 1. Only the WSS test harness
 allows registration or sign-in. Its [empty selector](docs/screenshots/bellwater-login.png)
 appears after transport and world verification. It uses separate saves
 and generated test inputs. Each launch requires an explicit choice.
+[Four separate processes](docs/account-pilot.md#four-separate-launches)
+checked the blank selector after every restart. Fern finished the first
+story and returned to (14,8) with one log, one ore and 20 Woodcutting,
+20 Mining and 10 Crafting XP. A fresh account started empty in the
+same profile. A second client profile restored Fern from the same local
+server database. Neither profile contained the generated test passwords.
+This remains editor QA on one computer.
 [Recovery tests](server/recovery_test.go) exercised optional saved codes
 on encrypted loopback. Two concurrent uses produced one reset. A failed
 transaction preserved the previous login and code. A restart kept quest

@@ -1,7 +1,6 @@
 extends SceneTree
-## Runs only inside the temporary Go account harness. One generated secret
-## lives in this test while two independent scenes simulate fresh launches.
-## The sole image is written before the secret is generated.
+## Disposable test inputs only. The two-scene check captures the blank
+## selector before generating any input. Process checks never capture.
 var scene
 var stage := 0
 var denial := false
@@ -74,14 +73,14 @@ func _launch() -> void:
 		_fail()
 
 
-func _submit(secret: String, register: bool) -> void:
+func _submit(secret: String, register: bool, player := "Fern") -> void:
 	var panel: AccountPanel = scene.account
 	await _press(panel.create if register else panel.sign_in)
 	await process_frame
 	if not panel.form.visible or not panel.password.secret or panel.confirm.visible != register:
 		_fail()
 		return
-	panel.username.text = "Fern"
+	panel.username.text = player
 	panel.password.text = secret
 	if register:
 		panel.confirm.text = secret
@@ -94,6 +93,10 @@ func _initialize() -> void:
 	stage = 1
 	await _launch()
 	stage = 2
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--qa-launch="):
+			await _process_check(arg.trim_prefix("--qa-launch="))
+			return
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--screenshot=") and DisplayServer.get_name() != "headless":
 			await create_timer(0.8).timeout
@@ -147,4 +150,79 @@ func _initialize() -> void:
 		_fail()
 		return
 	print("PASS authenticated account")
+	quit(0)
+
+
+func _process_check(phase: String) -> void:
+	if DisplayServer.get_name() != "headless" or phase not in ["register", "resume", "fresh", "different-profile"]:
+		_fail()
+		return
+	var world: Label = scene.account.find_child("World", true, false)
+	if world == null or world.text != "World: Bellwater 1" or not world.is_visible_in_tree():
+		_fail()
+		return
+	# The Go test supplies one generated line via a private pipe only
+	# after a verified account endpoint has shown the empty selector.
+	var secret := OS.read_string_from_stdin().strip_edges()
+	if secret.length() != 48 or not secret.is_valid_hex_number(false):
+		_fail()
+		return
+	var player := "Pip" if phase == "fresh" else "Fern"
+	var creating := phase in ["register", "fresh"]
+	stage = 3
+	await _submit(secret, creating, player)
+	secret = ""
+	stage = 4
+	var state: WorldState = scene.state
+	await _wait(func(): return state.has_state and scene.account == null)
+	if state.you != player or scene.net.auto_reconnect or state.players.size() != 1:
+		_fail()
+		return
+	if creating:
+		if state.quest("frame").status != "available" or state.local_player().x != 10 or state.local_player().y != 8:
+			_fail()
+			return
+		for value in state.inventory.values() + state.xp.values():
+			if value != 0:
+				_fail()
+				return
+	if phase == "register":
+		stage = 5
+		scene._send_quest("accept", "frame")
+		await _wait(func(): return state.quest("frame").status == "active")
+		scene._request_gather(scene.node_views.t1)
+		await _wait(func(): return state.inventory.wood == 1)
+		stage = 6
+		scene._request_gather(scene.node_views.r1)
+		await _wait(func(): return state.inventory.ore == 1)
+		scene._send_quest("complete", "frame")
+		await _wait(func(): return state.quest("frame").status == "complete")
+		scene._request_move(Vector2i(14, 8))
+		await _wait(func(): return state.local_player().x == 14 and state.local_player().y == 8)
+	if not creating:
+		stage = 7
+		scene.net.server_error.connect(func(code: String, _message: String): denial = code == "invalid")
+		if not scene.net.send_intent("complete", "frame"):
+			_fail()
+			return
+		await _wait(func(): return denial)
+	stage = 8
+	await _wait(func(): return scene.net.motion_enabled and scene.net.motion_frames >= 3)
+	if scene.net.motion_fallbacks != 0 or scene.net.dropped_messages != 0:
+		_fail()
+		return
+	if player == "Fern":
+		if state.quest("frame").status != "complete" or state.local_player().x != 14 or state.local_player().y != 8:
+			_fail()
+			return
+		if state.xp.woodcutting != 20 or state.xp.mining != 20 or state.xp.crafting != 10 or state.inventory.wood != 1 or state.inventory.ore != 1:
+			_fail()
+			return
+	scene.queue_free()
+	await create_timer(0.4).timeout
+	stage = 9
+	if FileAccess.file_exists("user://account-report.json") or FileAccess.file_exists("user://account-screen.png"):
+		_fail()
+		return
+	print("PASS account launch")
 	quit(0)

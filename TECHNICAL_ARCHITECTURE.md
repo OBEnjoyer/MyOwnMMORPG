@@ -386,6 +386,10 @@ connection. The panel requires an explicit choice and clears secrets
 after submission. On success the ordinary game client adopts the same
 socket. Automatic name-based reconnection stays off. Generic screenshots,
 reports and automatic commands are disabled during the pilot.
+The [launch test](server/account_client_test.go) closes the WSS server
+and database between editor processes. The next process uses a fresh
+socket and public test root. A private pipe supplies generated input.
+The harness checks the temporary profiles for that input after exit.
 
 ## Shared sky and movement
 
