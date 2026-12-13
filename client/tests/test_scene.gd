@@ -250,6 +250,9 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	(main.hud.trader.find_child("buy_reed_staff", true, false).get_node("Trade") as Button).pressed.emit()
 	await _pump(server, 200, func() -> bool: return server.raw.size() > trade_mark)
 	t.eq(server.raw[-1], '{"type":"buy","id":"reed_staff"}', "buy intent sent")
+	t.check(main.sfx.played.has("coin") or not main.sfx.enabled, "earning marks rings a coin")
+	var sound_button: Button = main.hud._root.find_child("Sound", true, false)
+	t.eq(sound_button.text, "Sound: On" if main.sfx.enabled else "Sound: Off", "HUD shows the sound setting")
 	main.hud.trader.hide()
 	# A rejected event answer (full stack) re-offers the card while it stands.
 	se.tick = 56

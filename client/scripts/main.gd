@@ -11,6 +11,11 @@ const ReedSprite := preload("res://scripts/world/reed_sprite.gd")
 
 var welcome: Welcome
 var account: AccountPanel
+var sfx: Sfx
+## Item gains that make a sound of their own (impacts cover wood and ore).
+const GAIN_SOUNDS := {"fish": "splash", "perch": "splash", "herbs": "rustle", "sage": "rustle", "marks": "coin",
+	"badge": "craft", "inlay": "craft", "tidebrand": "craft", "reed_coat": "craft", "toll_amulet": "craft",
+	"fen_boots": "craft", "kiln_gloves": "craft", "wake_cape": "craft"}
 var introduction := Introduction.new()
 var _guide_requested := false
 var combat := Encounter.new()
@@ -113,6 +118,11 @@ func _ready() -> void:
 	net = NetClient.new()
 	net.name = "Net"
 	add_child(net)
+	sfx = Sfx.new()
+	add_child(sfx)
+	sfx.set_enabled(Sfx.load_enabled(), false)
+	hud.set_sound(sfx.enabled)
+	hud.sound_toggled.connect(func(on: bool) -> void: sfx.set_enabled(on))
 	net.status_changed.connect(_on_status)
 	net.state_received.connect(_on_state)
 	net.server_error.connect(_on_server_error)
@@ -263,10 +273,12 @@ func _quit(code: int) -> void:
 		if f != null:
 			f.store_string(JSON.stringify(_report, "  "))
 			f.close()
-	if welcome != null and welcome.music.playing:
+	var sounding := sfx != null and sfx.stop_all()
+	if sounding or (welcome != null and welcome.music.playing):
 		# The audio server frees a stopped playback on its next mix; quitting at
-		# once leaks the title theme's WAV and playback.
-		welcome.music.stop()
+		# once leaks the title theme's WAV and playback (and effect voices).
+		if welcome != null:
+			welcome.music.stop()
 		await get_tree().create_timer(0.15, true, false, true).timeout
 	get_tree().quit(code)
 
@@ -322,6 +334,7 @@ func _on_state(s: Dictionary) -> void:
 	hud.set_counts(state.inventory, state.xp, state.skills)
 	var rewards := PackedStringArray()
 	var levels := PackedStringArray()
+	var sounds: Array[String] = []   # each effect at most once per snapshot
 	var earned := 0
 	var completed := false
 	for e: Dictionary in events:
@@ -348,6 +361,8 @@ func _on_state(s: Dictionary) -> void:
 					var label: String = Hud.ITEM_NAMES.get(e.item, e.item)
 					rewards.append("+%d %s" % [e.delta, label])
 					hud.pulse_count(e.item)
+					if GAIN_SOUNDS.has(e.item) and not sounds.has(GAIN_SOUNDS[e.item]):
+						sounds.append(GAIN_SOUNDS[e.item])
 			"xp_changed":
 				if e.delta > 0:
 					var skill: String = _skill_name(e.skill)
@@ -362,6 +377,8 @@ func _on_state(s: Dictionary) -> void:
 			"level_up":
 				hud.log_event("%s reached level %d!" % [e.name, e.level], "gain")
 				levels.append("%s %d" % [e.name, e.level])
+				if not sounds.has("level"):
+					sounds.append("level")
 			"quest_status":
 				match e.to:
 					"active":
@@ -373,6 +390,10 @@ func _on_state(s: Dictionary) -> void:
 						hud.log_event("New quest available: %s" % e.title)
 	if completed:
 		rewards.insert(0, "Quest complete")
+		if not sounds.has("level"):
+			sounds.append("level")
+	for id: String in sounds:
+		sfx.play(id)
 	if earned > 0:
 		rewards.append("+%d XP" % earned)
 	if not rewards.is_empty() or not levels.is_empty():
@@ -648,6 +669,7 @@ func _update_peer_targets() -> void:
 			view.gather_kind = best.kind
 			if view.consume_impact():
 				best.nudge()
+				sfx.play("chop" if best.kind == "tree" else "mine", best.global_position)
 			continue
 		# Activities (fishing pool, herb patch) use the same "gather" action.
 		var spot: ActivityView = activity_views.get(target_id)

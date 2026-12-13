@@ -204,6 +204,36 @@ func test_worn_gear_shows_on_the_villager() -> void:
 	view.free()
 
 
+func test_sound_effects_are_synthesised_cleanly() -> void:
+	var seen := {}
+	for id: String in Sfx.SOUNDS:
+		var wav := Sfx.make(id)
+		t.check(wav != null and wav.format == AudioStreamWAV.FORMAT_16_BITS and wav.mix_rate == Sfx.RATE and not wav.stereo, "%s is 16-bit mono" % id)
+		var count: int = wav.data.size() / 2
+		t.check(count > int(0.15 * Sfx.RATE) and count < int(1.5 * Sfx.RATE), "%s lasts %.2f s" % [id, float(count) / Sfx.RATE])
+		var peak := 0
+		for i in count:
+			peak = maxi(peak, absi(wav.data.decode_s16(i * 2)))
+		t.check(peak > 20000 and peak < 32000, "%s is loud enough without clipping (peak %d)" % [id, peak])
+		t.check(absi(wav.data.decode_s16(0)) < 200 and absi(wav.data.decode_s16((count - 1) * 2)) < 200, "%s starts and ends without a click" % id)
+		t.eq(Sfx.make(id).data, wav.data, "%s is the same every run" % id)
+		seen[wav.data.slice(0, 2000).hex_encode()] = id
+	t.eq(seen.size(), Sfx.SOUNDS.size(), "every effect sounds different")
+	t.eq(Sfx.make("nothing"), null, "unknown effects are not made")
+	var sfx := Sfx.new()
+	t.root.add_child(sfx)
+	sfx.set_enabled(true, false)
+	sfx.play("chop", Vector3(10, 0, 8))
+	sfx.play("coin")
+	sfx.play("roar")
+	t.eq(Array(sfx.played), ["chop", "coin"], "known effects play, unknown ones are ignored")
+	t.check(sfx.streams.has("chop") and not sfx.streams.has("level"), "effects are synthesised on first use")
+	sfx.set_enabled(false, false)
+	sfx.play("mine")
+	t.eq(sfx.played.size(), 2, "nothing plays while sound is off")
+	sfx.free()
+
+
 func test_wildlife_stays_in_its_places() -> void:
 	var land := WorldBuilder.new()
 	var w := Wildlife.new()

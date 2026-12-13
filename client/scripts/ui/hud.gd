@@ -17,6 +17,7 @@ signal equip_requested(id: String)
 signal unequip_requested(id: String)
 signal trade_requested(kind: String, id: String)
 signal gear_craft_requested(id: String)
+signal sound_toggled(on: bool)
 
 const INK := Color("f6ead2")
 const INK_DIM := Color("cbb994")
@@ -86,6 +87,7 @@ var _skills_scroll: ScrollContainer
 var _total_label: Label
 var chat: ChatPanel
 var _quality_button: Button
+var _sound_button: Button
 var _quality := Quality.DEFAULT
 var event_card: EventCard
 var trader: TraderPanel
@@ -372,6 +374,21 @@ func _build_identity() -> void:
 	_quality_button.pressed.connect(func() -> void: quality_requested.emit(Quality.next(_quality)))
 	v.add_child(_quality_button)
 	set_quality(Quality.DEFAULT)
+	_sound_button = Button.new()
+	_sound_button.name = "Sound"
+	_sound_button.focus_mode = Control.FOCUS_NONE
+	_sound_button.flat = true
+	_sound_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_sound_button.add_theme_font_size_override("font_size", 13)
+	_sound_button.add_theme_color_override("font_color", INK_DIM)
+	_sound_button.tooltip_text = "Sound effects (click to switch)"
+	_sound_button.toggle_mode = true
+	_sound_button.toggled.connect(func(on: bool) -> void:
+		_sound_button.text = "Sound: On" if on else "Sound: Off"
+		sound_toggled.emit(on)
+	)
+	v.add_child(_sound_button)
+	set_sound(true)
 
 
 func _build_minimap() -> void:
@@ -469,6 +486,12 @@ func set_world(world: Dictionary) -> void:
 
 func world_clock() -> String:
 	return _clock_label.text if _sky_glyph.get_parent().visible else ""
+
+
+## Reflects the sound effects setting without emitting sound_toggled.
+func set_sound(on: bool) -> void:
+	_sound_button.set_pressed_no_signal(on)
+	_sound_button.text = "Sound: On" if on else "Sound: Off"
 
 
 ## Shows the active graphics preset.
