@@ -282,6 +282,10 @@ func _ensemble(state: WorldState) -> void:
 
 
 func _initialize() -> void:
+	if DisplayServer.get_name() == "headless":
+		# The dummy display resets the root to 64x64 on the first frame.
+		await process_frame
+		root.size = Vector2i(1600, 900)
 	var args := OS.get_cmdline_user_args()
 	var ensemble := args.has("--ensemble")
 	args.erase("--ensemble")

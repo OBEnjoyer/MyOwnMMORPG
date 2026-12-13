@@ -1,18 +1,25 @@
 extends Control
 ## Animated hit splashes pinned to whoever took the blow. Fed only with
 ## confirmed server contacts (the encounter panel's impact signal); draws
-## nothing on its own. Each splash pops in, settles, rises and fades.
-## Rapid hits on one target fan out and push older splashes upward.
-## Contacts in other villagers' fights show smaller and fainter.
+## nothing on its own. Each splash opens (70 ms), holds its digits steady
+## (about 450 ms), then lifts and fades (200 ms). layout() measures every
+## splash (shape, number and chips) and moves a later one into its own lane
+## until no two bounds touch, even when two targets project to one point;
+## a displaced splash draws a leader back to its own target. Contacts in
+## other villagers' fights show smaller and fainter. Text never drops below
+## MIN_TEXT_PX on screen.
 
 const AbilityIcon := preload("res://scripts/combat/ability_icon.gd")
 
-const LIFE := 1.2
-const POP := 0.14
+const OPEN := 0.07
+const HOLD := 0.52    # digits stay steady until here
+const LIFE := 0.72
 const MAX_PER_TARGET := 5
 const OBSERVED := 0.72   # scale of a splash in someone else's fight
-## Fan offsets for hits landing close together on one target.
-const FAN := [Vector2(0, 0), Vector2(-30, -10), Vector2(30, -10), Vector2(0, -26)]
+const MIN_TEXT_PX := 14.0
+const MIN_OBSERVED_PX := 12.0
+const LANE_STEP := 3.0
+const GAP := 3.0         # clear space kept between two splashes
 const STYLES := {
 	"quick": {"fill": Color("f6c55f"), "edge": Color("3b2306"), "points": 9, "spike": 0.30, "size": 30.0},
 	"power": {"fill": Color("f07a45"), "edge": Color("3a0d03"), "points": 11, "spike": 0.42, "size": 40.0},
@@ -24,6 +31,8 @@ const STYLES := {
 var camera: Camera3D
 ## anchor.call(info) -> Vector3 world point, or null when the target is gone.
 var anchor: Callable
+## No pop, spin or lift: splashes appear in place and fade.
+var low_motion := false
 var _live: Array = []
 var _seen := {}   # "tick|index" already shown on this connection
 
@@ -41,8 +50,8 @@ func clear() -> void:
 	queue_redraw()
 
 
-func live_count(target_key: String = "") -> int:
-	return _live.filter(func(s: Dictionary) -> bool: return target_key == "" or s.key == target_key).size()
+func live_count(target: String = "") -> int:
+	return _live.filter(func(s: Dictionary) -> bool: return target == "" or s.key == target).size()
 
 
 ## Which body a contact lands on: the creature, or the villager it hit.
@@ -61,13 +70,10 @@ func add_impact(info: Dictionary) -> void:
 		_seen.erase(_seen.keys()[0])
 	var key := target_key(info)
 	var mine := _live.filter(func(s: Dictionary) -> bool: return s.key == key)
-	for s: Dictionary in mine:
-		s.lift += 20.0   # older hits on this target make room
 	if mine.size() >= MAX_PER_TARGET:
 		_live.erase(mine[0])
-	var fresh := mine.filter(func(s: Dictionary) -> bool: return s.age < 0.45).size()
 	var point: Variant = anchor.call(info) if anchor.is_valid() else null
-	_live.append({"info": info, "key": key, "age": 0.0, "slot": fresh % FAN.size(), "lift": 0.0, "point": point})
+	_live.append({"info": info, "key": key, "age": 0.0, "point": point, "shift": Vector2.ZERO})
 	queue_redraw()
 
 
@@ -80,20 +86,126 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-## Where a splash sits on screen at its age, or null when its target is
-## off screen or gone.
-func screen_point(s: Dictionary) -> Variant:
-	if camera == null or not anchor.is_valid():
+## Canvas units to real screen pixels (window stretch and UI scale).
+func screen_scale() -> float:
+	if not is_inside_tree():
+		return 1.0
+	return maxf(0.05, (get_viewport().get_final_transform() * get_global_transform_with_canvas()).get_scale().y)
+
+
+## The target's point on screen, or null when it is behind the camera.
+## A target that has left (a finishing blow) keeps its last point.
+func anchor_point(s: Dictionary) -> Variant:
+	if camera == null:
 		return null
-	var p: Variant = anchor.call(s.info)
+	var p: Variant = anchor.call(s.info) if anchor.is_valid() else null
 	if p == null:
-		p = s.get("point")   # the target left (finishing blow): stay where it was
+		p = s.get("point")
 	else:
 		s.point = p
 	if p == null or camera.is_position_behind(p):
 		return null
-	var rise := 34.0 * ease(clampf(s.age / LIFE, 0.0, 1.0), 0.5)
-	return camera.unproject_position(p) + FAN[s.slot] + Vector2(0, -rise - s.lift)
+	return camera.unproject_position(p)
+
+
+## Every visible splash this frame, oldest first: {s, anchor, center, rect,
+## geo}. rect is the measured bounds of shape, number and chips; no two
+## rects intersect. A later splash moves outward from the other targets
+## (or up, for its own target) in LANE_STEP increments until it is clear.
+func layout() -> Array:
+	var rows: Array = []
+	var anchors := {}
+	for s: Dictionary in _live:
+		var a: Variant = anchor_point(s)
+		if a != null:
+			rows.append({"s": s, "anchor": a})
+			if not anchors.has(s.key):
+				anchors[s.key] = a
+	var placed: Array[Rect2] = []
+	var k := screen_scale()
+	for row: Dictionary in rows:
+		var s: Dictionary = row.s
+		var geo := geometry(s.info, k)
+		row.geo = geo
+		var base: Vector2 = row.anchor + Vector2(0, -_rise(s.age))
+		var dir := _lane(s, row.anchor, anchors)
+		var want := Vector2.ZERO
+		var rect: Rect2 = geo.rect
+		for n: int in 200:
+			if not _touches(rect.position + base + want, rect.size, placed):
+				break
+			want += dir * LANE_STEP
+		# Snap outward at once; ease back inward only when room opens up.
+		if want.length() >= s.shift.length() - 0.5:
+			s.shift = want
+		else:
+			var eased: Vector2 = s.shift.lerp(want, 0.2)
+			s.shift = eased if not _touches(rect.position + base + eased, rect.size, placed) else s.shift
+			if _touches(rect.position + base + s.shift, rect.size, placed):
+				s.shift = want
+		row.center = base + s.shift
+		row.rect = Rect2(rect.position + row.center, rect.size)
+		placed.append(row.rect)
+	return rows
+
+
+func _touches(pos: Vector2, size_: Vector2, placed: Array[Rect2]) -> bool:
+	var r := Rect2(pos, size_).grow(GAP * 0.5)
+	for other: Rect2 in placed:
+		if r.intersects(other.grow(GAP * 0.5)):
+			return true
+	return false
+
+
+## Outward from the nearest other target on screen; if both targets share
+## a point, the creature's lane goes up-left and the villager's up-right.
+func _lane(s: Dictionary, a: Vector2, anchors: Dictionary) -> Vector2:
+	var nearest: Variant = null
+	for key: String in anchors:
+		if key != s.key and (nearest == null or a.distance_to(anchors[key]) < a.distance_to(nearest)):
+			nearest = anchors[key]
+	if nearest == null:
+		return Vector2.UP
+	var away: Vector2 = a - nearest
+	if away.length() > 6.0:
+		return (away.normalized() + Vector2.UP * 0.35).normalized()
+	return Vector2(-1.0, -0.45).normalized() if s.key.begins_with("creature") else Vector2(1.0, -0.45).normalized()
+
+
+func _rise(age: float) -> float:
+	if low_motion:
+		return 0.0
+	return 6.0 * clampf(age / HOLD, 0.0, 1.0) + 30.0 * ease(clampf((age - HOLD) / (LIFE - HOLD), 0.0, 1.0), 0.6)
+
+
+## Size and measured bounds of one splash around its centre, for screen
+## scale k: {fs, r, text, w, rect}. Shared by layout and drawing.
+static func geometry(i: Dictionary, k: float) -> Dictionary:
+	var font := ThemeDB.fallback_font
+	var own: bool = i.get("mine", false)
+	var size_k := 1.0 if own else OBSERVED
+	var is_final: bool = i.get("final", false)
+	var st: Dictionary = STYLES[i.kind]
+	var fs := int(round((22 if i.kind == "power" or is_final else 18) * size_k))
+	fs = maxi(fs, ceili((MIN_TEXT_PX if own else MIN_OBSERVED_PX) / k))
+	var text := label(i)
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var r: float = maxf(st.size * size_k * (1.15 if is_final else 1.0), fs * 1.05)
+	var shape: Rect2
+	match i.kind:
+		"hurt":
+			shape = Rect2(-1.08 * r, -0.93 * r, 2.16 * r, 2.0 * r + 16.0)   # the drip falls a little
+		"ward":
+			shape = Rect2(-0.58 * r, -0.61 * r, 1.16 * r, 1.38 * r)
+		_:
+			shape = Rect2(-r, -0.82 * r, 2.0 * r, 1.64 * r)
+	var bounds := shape.merge(Rect2(-w * 0.5, fs * 0.36 - font.get_ascent(fs), w, font.get_height(fs)))
+	var chip := maxi(14, ceili(12.0 / k))
+	if int(i.get("healed", 0)) > 0:
+		bounds = bounds.merge(Rect2(0.9 * r, -0.6 * r - font.get_ascent(chip), font.get_string_size("+%d" % int(i.healed), HORIZONTAL_ALIGNMENT_LEFT, -1, chip).x, font.get_height(chip)))
+	if i.kind == "hurt" and int(i.get("absorbed", 0)) > 0:
+		bounds = bounds.merge(Rect2(0.8 * r, 0.95 * r - font.get_ascent(chip), font.get_string_size("-%d" % int(i.absorbed), HORIZONTAL_ALIGNMENT_LEFT, -1, chip).x, font.get_height(chip)))
+	return {"fs": fs, "r": r, "text": text, "w": w, "rect": bounds, "chip": chip}
 
 
 ## The words on a splash: the confirmed HP lost, the blocked pulse for a
@@ -107,23 +219,25 @@ static func label(i: Dictionary) -> String:
 
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
-	for s: Dictionary in _live:
-		var at: Variant = screen_point(s)
-		if at == null:
-			continue
+	for row: Dictionary in layout():
+		var s: Dictionary = row.s
 		var i: Dictionary = s.info
+		var geo: Dictionary = row.geo
+		var at: Vector2 = row.center
 		var t: float = s.age
-		var grow := lerpf(0.55, 1.18, t / POP) if t < POP else lerpf(1.18, 1.0, clampf((t - POP) / 0.12, 0.0, 1.0))
+		var grow := 1.0
+		if not low_motion:
+			grow = lerpf(0.6, 1.0, t / OPEN) if t < OPEN else 1.0
 		var own: bool = i.get("mine", false)
-		var size_k := 1.0 if own else OBSERVED
-		var alpha := clampf((LIFE - t) / 0.35, 0.0, 1.0) * (1.0 if own else 0.75)
+		var alpha := clampf((LIFE - t) / (LIFE - HOLD), 0.0, 1.0) * (1.0 if own else 0.75)
 		var st: Dictionary = STYLES[i.kind]
-		var is_final: bool = i.get("final", false)
-		var r: float = st.size * grow * size_k * (1.15 if is_final else 1.0)
+		var r: float = geo.r * grow
 		var fill: Color = st.fill
 		var edge: Color = st.edge
 		fill.a = alpha
 		edge.a = alpha
+		if s.shift.length() > 6.0:
+			_leader(at, row.anchor, r, edge, fill)
 		match i.kind:
 			"hurt":
 				_blot(at, r, fill, edge, t)
@@ -133,33 +247,47 @@ func _draw() -> void:
 				var ring := shape.duplicate()
 				ring.append(shape[0])
 				draw_polyline(ring, edge, 2.5, true)
-				draw_arc(at, r * (0.9 + t * 0.9), 0, TAU, 32, Color(fill, alpha * 0.5 * (1.0 - t / LIFE)), 2.0, true)
+				if not low_motion:
+					draw_arc(at, r * (0.9 + t * 0.9), 0, TAU, 32, Color(fill, alpha * 0.5 * (1.0 - t / LIFE)), 2.0, true)
 			_:
-				_burst(at, r, st.points, st.spike, t, fill, edge)
-		if is_final:
-			draw_arc(at, r * (1.1 + t * 0.6), 0, TAU, 36, Color(1, 0.93, 0.7, alpha * 0.8), 3.0, true)
-		var text := label(i)
-		var fs := int(round((22 if i.kind == "power" or is_final else 18) * size_k))
-		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var pos: Vector2 = at + Vector2(-w * 0.5, fs * 0.36)
+				_burst(at, r, st.points, st.spike, 0.0 if low_motion else t, fill, edge)
+		if i.get("final", false):
+			draw_arc(at, r * (1.1 + (0.0 if low_motion else t * 0.6)), 0, TAU, 36, Color(1, 0.93, 0.7, alpha * 0.8), 3.0, true)
+		var fs: int = geo.fs
+		var pos: Vector2 = at + Vector2(-geo.w * 0.5, fs * 0.36)
 		var ink := Color("0b3530") if i.kind == "ward" else Color(1, 0.98, 0.92)
 		if i.kind != "ward":
-			draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0.05, 0.03, 0.02, alpha))
-		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(ink, alpha))
+			draw_string_outline(font, pos, geo.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0.05, 0.03, 0.02, alpha))
+		draw_string(font, pos, geo.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(ink, alpha))
 		if int(i.get("healed", 0)) > 0:
-			_chip(font, at + Vector2(r * 0.9, -r * 0.6), "+%d" % int(i.healed), Color(0.6, 1.0, 0.65, alpha), alpha)
+			_chip(font, at + Vector2(geo.r * 0.9, -geo.r * 0.6), "+%d" % int(i.healed), geo.chip, Color(0.6, 1.0, 0.65, alpha), alpha)
 		if i.kind == "hurt" and int(i.get("absorbed", 0)) > 0:
-			_chip(font, at + Vector2(r * 0.8, r * 0.95), "-%d" % int(i.absorbed), Color(0.78, 0.86, 0.84, alpha), alpha)
+			_chip(font, at + Vector2(geo.r * 0.8, geo.r * 0.95), "-%d" % int(i.absorbed), geo.chip, Color(0.78, 0.86, 0.84, alpha), alpha)
+
+
+## A tapered stroke from a displaced splash back to its own target, ending
+## in a small ring on the target.
+func _leader(at: Vector2, target: Vector2, r: float, edge: Color, fill: Color) -> void:
+	var dir := (target - at)
+	if dir.length() < r:
+		return
+	dir = dir.normalized()
+	var start := at + dir * r * 0.75
+	var side := Vector2(-dir.y, dir.x)
+	draw_colored_polygon(PackedVector2Array([start + side * 3.0, start - side * 3.0, target - dir * 3.0]), Color(edge, edge.a * 0.85))
+	draw_line(start, target - dir * 3.0, Color(fill, fill.a * 0.9), 1.5, true)
+	draw_arc(target, 3.5, 0, TAU, 16, Color(fill, fill.a), 1.5, true)
 
 
 ## A small outlined note beside a splash: health mended, or damage your
 ## protection took off before it landed.
-func _chip(font: Font, at: Vector2, text: String, ink: Color, alpha: float) -> void:
-	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0.02, 0.06, 0.05, alpha))
-	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, ink)
+func _chip(font: Font, at: Vector2, text: String, fs: int, ink: Color, alpha: float) -> void:
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0.02, 0.06, 0.05, alpha))
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
 
 
-## A star-like burst whose spikes swing a little as it settles.
+## A star-like burst whose spikes swing a little as it settles. Each kind
+## breaks its rim differently (spike count and depth), never hue alone.
 func _burst(at: Vector2, r: float, points: int, spike: float, t: float, fill: Color, edge: Color) -> void:
 	var pts := PackedVector2Array()
 	var turn := 0.25 * (1.0 - clampf(t / 0.3, 0.0, 1.0))
@@ -172,7 +300,8 @@ func _burst(at: Vector2, r: float, points: int, spike: float, t: float, fill: Co
 	draw_polyline(pts, edge, 2.5, true)
 
 
-## A rounded blot with a falling drip for damage a villager took.
+## A rounded blot with an inward-pointing notch and a falling drip for
+## damage a villager took.
 func _blot(at: Vector2, r: float, fill: Color, edge: Color, t: float) -> void:
 	var pts := PackedVector2Array()
 	for k: int in 20:
@@ -182,4 +311,4 @@ func _blot(at: Vector2, r: float, fill: Color, edge: Color, t: float) -> void:
 	draw_colored_polygon(pts, fill)
 	pts.append(pts[0])
 	draw_polyline(pts, edge, 2.5, true)
-	draw_circle(at + Vector2(r * 0.55, r * 0.7 + 18.0 * t), r * 0.16, fill)
+	draw_circle(at + Vector2(r * 0.55, r * 0.7 + 18.0 * minf(t, 0.8)), r * 0.16, fill)

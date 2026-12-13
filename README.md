@@ -378,6 +378,8 @@ in order, including the final hit, blocked damage and actual healing.
 Quick, Power and Spark use different full-body movements. Ward plants
 the feet and raises the arms. Each confirmed contact triggers a cue
 for the [combat sound generator](client/scripts/audio/combat_sfx.gd).
+When two hits land together, a line points each number back to its
+target. Move keys and icons grow on small screens.
 The images below predate these poses and the current controls.
 
 ![The Glimmer moth signals its pulse while Fern prepares a ward](docs/screenshots/bellwater-glimmer.png)
@@ -426,6 +428,11 @@ or raise the camera to see the tree, rock or fishing spot before clicking.
 
 *Only Fishing levels shorten the wait for a catch. An equipped badge helps
 with the reed sprite but has no effect on gathering.*
+
+The current cast leaves slack in the line until the float dips.
+Watch the line tighten before the character reels in. Chopping and
+mining now include a weight shift before contact and a brief rest
+between swings. The screenshots above predate those changes.
 
 At level 2, try [willow](docs/screenshots/bellwater-willow.png) and tin
 east of the bridge, perch upriver or sage on the far bank. Each earns
@@ -669,7 +676,10 @@ character, gathers a log, then signs back in to the same server save.*
 A [four-launch test](docs/account-pilot.md#four-separate-launches) restarts
 the server between Godot processes. Fern returned with the same quest,
 items, position and XP, even from a different client profile. Pip started
-with an empty satchel. Both profiles were on one PC.
+with an empty satchel. A [second test](docs/account-pilot.md#two-signed-in-players)
+signs them in together. Fern adds Pip as a friend, Pip gathers a log,
+and they watch each other move. They then switch profiles and sign
+back in after server restarts. Both profiles are on one PC.
 
 [Server tests](docs/account-pilot.md#saved-recovery-codes) also reset a
 test account with a single-use code and check its quest rewards after
@@ -747,7 +757,10 @@ poses and sound generation.
 ```sh
 godot --headless --path client --script res://tests/qa_battle.gd
 godot --headless --path client --script res://tests/combat_check.gd
+godot --headless --audio-driver Dummy --path client --script res://tests/combat_scene_check.gd
+godot --headless --audio-driver Dummy --path client --script res://tests/qa_camera.gd
 godot --headless --path client --script res://tests/motion_check.gd
+godot --headless --path client --script res://tests/gather_check.gd
 godot --headless --audio-driver Dummy --path client --script res://tests/combat_audio.gd
 ```
 
@@ -783,9 +796,11 @@ go test ./server -run 'TestGodotPeer|TestClientLoop' -count=1 -timeout 20m -v
 For a shorter check, keep the two environment variables above and run
 the playfield fights. The first starts two clients and compares every
 contact. The second takes on the Glimmer moth and Mireback in sequence.
+The observer test checks both views after closing the journal and
+reconnecting.
 
 ```powershell
-go test ./server -run 'TestClientLoop/field' -count=1 -timeout 8m -v
+go test ./server -run 'TestClientLoop/(field|observer)' -count=1 -timeout 8m -v
 ```
 
 For the original 15 skills, all four ferry deliveries, two event choices

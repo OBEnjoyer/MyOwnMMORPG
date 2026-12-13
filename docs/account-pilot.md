@@ -123,7 +123,7 @@ absolute PNG filename before the run. The result uses `-login.png`.
 
 ### Four separate launches
 
-The same command also runs four headless Godot processes on one PC.
+The same command first runs four headless Godot processes on one PC.
 Each starts with a fresh WSS server, temporary certificate and empty
 sign-in fields. The test clicks a choice before entering generated data.
 A private input pipe keeps those values out of the process arguments.
@@ -137,8 +137,29 @@ generated strings. The four launches do not take screenshots.
 | Register Pip | First | Start at (10,8) with no items or XP and the first story available. |
 | Sign in as Fern | Second | Restore Fern’s progress from the server and reject replay again. |
 
-The server closes its database between runs. The final process has
-a different settings directory on the same machine. A remote machine,
+The server closes its database between runs. The fourth process has
+a different settings directory on the same machine.
+
+### Two signed-in players
+
+Next, Fern and Pip launch together in separate Godot processes with
+separate profiles. Both use the same new loopback WSS server. Each
+client waits for the other player's movement before continuing.
+
+1. Fern adds Pip to her friends and crosses the bridge to (16,8).
+   Only Fern should see Pip on her friend list.
+2. Pip gathers a log and walks to (12,8). Fern sees Pip arrive and
+   takes one more step east. Pip checks that Fern has no friend tint.
+3. Pip exits. Fern sees Pip leave and exits too. The test restarts
+   the village for each account and swaps their client profiles.
+
+| Return | Position | Expected private state |
+| --- | --- | --- |
+| Fern | (17,8) | Pip on her list, one log and one ore, 20 Woodcutting, 20 Mining and 10 Crafting XP. First story complete. |
+| Pip | (12,8) | Empty friend list, one log and 10 Woodcutting XP. First story still available. |
+
+These four additional launches also check for leaked generated input
+and leave captures disabled. A remote machine,
 certificate renewal in service and a packaged account client still
 need separate verification.
 The ordinary game has no password prompt. No private data is required.

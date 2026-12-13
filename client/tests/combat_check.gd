@@ -52,9 +52,12 @@ func _run() -> void:
 	test_no_inference_without_impacts()
 	test_observer_and_reconnect()
 	await test_direct_controls()
+	test_reconnect_gate()
 	test_icons()
+	await test_keycaps()
 	test_splats()
 	await test_drawing()
+	await test_splash_lanes()
 	check(errors.count == 0, "no engine errors (%d)" % errors.count)
 	OS.remove_logger(errors)
 	print("%d checks, %d failed" % [checks, failures])
@@ -253,7 +256,7 @@ func test_icons() -> void:
 	panel.refresh(ws)
 	check(b.quick.bonus == "+6" and b.quick.tooltip_text.contains("+6") and b.quick.tooltip_text.contains("click the creature"), "a full chain marks Quick, hover help names the pointer")
 	for id: String in Encounter.MOVES:
-		check(b[id].text == "" and b[id].custom_minimum_size.x <= 64.0, "%s is a compact icon, not a text button" % id)
+		check(b[id].text == "" and b[id].custom_minimum_size.x <= 80.0, "%s is a compact icon, not a text button" % id)
 	panel.free()
 
 
@@ -269,8 +272,6 @@ func test_splats() -> void:
 		next.index = i + 1
 		layer.add_impact(next)
 	check(layer.live_count("creature:glimmer") == HitSplats.MAX_PER_TARGET, "rapid hits stay capped per target")
-	var slots: Array = layer._live.map(func(s: Dictionary) -> int: return s.slot)
-	check(slots.max() > 0 and layer._live[0].lift > layer._live[-1].lift, "they fan out and older ones rise")
 	var ward := base.duplicate()
 	ward.merge({"index": 20, "kind": "ward", "amount": 0, "absorbed": 3, "healed": 2}, true)
 	layer.add_impact(ward)
@@ -314,11 +315,105 @@ func test_drawing() -> void:
 			layer.add_impact({"tick": 200, "index": n, "monster_id": "glimmer", "player": "Fern", "kind": kind, "amount": 0 if kind == "ward" else 4,
 				"absorbed": 2, "healed": 2 if kind == "ward" else 0, "final": final, "mine": n % 2 == 0})
 			n += 1
-	check(layer.screen_point(layer._live[0]) != null, "a splash finds its anchor on screen")
+	check(layer.anchor_point(layer._live[0]) != null, "a splash finds its anchor on screen")
 	layer.anchor = func(_i: Dictionary) -> Variant: return null
-	check(layer.screen_point(layer._live[0]) != null, "a finishing splash stays where its target was")
+	check(layer.anchor_point(layer._live[0]) != null, "a finishing splash stays where its target was")
 	for frame: int in 20:
 		await process_frame
 	box.free()
 	layer.free()
 	cam.free()
+
+
+## QA repro 2: a move sent on tick 56, then a reconnect to a restarted server
+## that reaches tick 56 again. The first new move must go out at once, once.
+func test_reconnect_gate() -> void:
+	for how: String in ["first_state", "disconnect", "regression"]:
+		var made := _panel()
+		var panel: Control = made[0]
+		var sent: Array = []
+		panel.order.connect(func(kind: String, id: String) -> void: sent.append(id))
+		var ws := WorldState.new()
+		ws.apply(_state(56, _moth(12, 12, 8)))
+		panel.refresh(ws)
+		panel.strike(true, false)
+		ws.reset()
+		match how:
+			"first_state":
+				panel.reset_impacts()   # main does this on every first_state
+			"disconnect":
+				panel.refresh(ws)       # main refreshes once the state is gone
+		for tick: int in [54, 55]:
+			ws.apply(_state(tick, _moth(12, 12, 8, 0, false, "", "ready")))
+			panel.refresh(ws)
+		ws.apply(_state(56, _moth(12, 12, 8)))
+		panel.refresh(ws)
+		panel.strike(false, false)
+		panel.strike(false, false)
+		check(sent == ["power", "quick"], "after %s at a reused tick: one immediate Quick (%s)" % [how, sent])
+		panel.free()
+
+
+## QA repro 3: keycap digits stay at least 14 px on screen and the tile at
+## least 46 px, at the four QA window sizes, without leaving the tile.
+func test_keycaps() -> void:
+	var AbilityIcon := load("res://scripts/combat/ability_icon.gd")
+	var before := root.size
+	for res: Vector2i in [Vector2i(1024, 576), Vector2i(1024, 600), Vector2i(1280, 720), Vector2i(3440, 1440)]:
+		root.size = res
+		var icon: Button = AbilityIcon.new("quick", "1", "")
+		root.add_child(icon)
+		for frame: int in 3:
+			await process_frame
+		var k: float = icon.screen_scale()
+		check(icon.key_font_size() * k >= 14.0 - 0.01, "keycap digit %.1f px on screen at %s" % [icon.key_font_size() * k, res])
+		check(icon.size.y * k >= 46.0 - 0.5, "tile %.1f px on screen at %s" % [icon.size.y * k, res])
+		check(Rect2(Vector2.ZERO, icon.size).encloses(icon.key_badge()), "keycap inside its tile at %s" % res)
+		icon.free()
+	root.size = before
+
+
+## QA repro 1: Power on the creature and a hurt on the villager in the same
+## tick, with both targets projecting to (almost) one point. At the four QA
+## sizes and through the whole life of the pair, measured bounds never
+## intersect and each splash keeps its own target, with a leader once moved.
+func test_splash_lanes() -> void:
+	var before := root.size
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.make_current()
+	var points := {"creature:glimmer": Vector3(0, 1.1, -6), "player:Fern": Vector3(0.0005, 1.1, -6)}
+	for res: Vector2i in [Vector2i(1024, 576), Vector2i(1024, 600), Vector2i(1280, 720), Vector2i(3440, 1440)]:
+		root.size = res
+		var layer: Control = HitSplats.new()
+		root.add_child(layer)
+		layer.camera = cam
+		layer.anchor = func(i: Dictionary) -> Variant: return points[HitSplats.target_key(i)]
+		await process_frame
+		var hit := {"tick": 300, "monster_id": "glimmer", "player": "Fern", "absorbed": 0, "healed": 0, "final": false, "mine": true}
+		layer.add_impact(hit.merged({"index": 0, "kind": "power", "amount": 4}))
+		layer.add_impact(hit.merged({"index": 1, "kind": "hurt", "amount": 3, "absorbed": 1}))
+		for age: float in [0.0, 0.04, 0.3, 0.55, 0.7]:
+			for s: Dictionary in layer._live:
+				s.age = age
+			var rows: Array = layer.layout()
+			check(rows.size() == 2, "both splashes laid out at %s" % res)
+			if rows.size() != 2:
+				continue
+			check(not rows[0].rect.intersects(rows[1].rect), "bounds apart at %s age %.2f (%s / %s)" % [res, age, rows[0].rect, rows[1].rect])
+			for row: Dictionary in rows:
+				var own: Vector2 = cam.unproject_position(points[row.s.key])
+				check(row.anchor.distance_to(own) < 0.01, "%s points at its own target at %s" % [row.s.key, res])
+			var moved := rows.filter(func(r: Dictionary) -> bool: return r.s.shift.length() > 6.0)
+			check(moved.size() >= 1, "the later splash took its own lane at %s" % res)
+			check(rows[0].s.key == "creature:glimmer" and rows[1].s.info.kind == "hurt", "server order kept at %s" % res)
+		# A lone splash stays on its target.
+		layer.clear()
+		layer.add_impact(hit.merged({"tick": 301, "index": 0, "kind": "quick", "amount": 2}))
+		var lone: Array = layer.layout()
+		check(lone.size() == 1 and lone[0].s.shift == Vector2.ZERO, "a lone splash is not displaced at %s" % res)
+		var k: float = layer.screen_scale()
+		check(HitSplats.geometry(hit.merged({"kind": "quick", "amount": 2}), k).fs * k >= 14.0 - 0.01, "own digits at least 14 px at %s" % res)
+		layer.free()
+	cam.free()
+	root.size = before

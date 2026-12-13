@@ -154,7 +154,7 @@ func _initialize() -> void:
 
 
 func _process_check(phase: String) -> void:
-	if DisplayServer.get_name() != "headless" or phase not in ["register", "resume", "fresh", "different-profile"]:
+	if DisplayServer.get_name() != "headless" or phase not in ["register", "resume", "fresh", "different-profile", "visit-fern", "visit-pip", "return-fern", "return-pip"]:
 		_fail()
 		return
 	var world: Label = scene.account.find_child("World", true, false)
@@ -167,7 +167,9 @@ func _process_check(phase: String) -> void:
 	if secret.length() != 48 or not secret.is_valid_hex_number(false):
 		_fail()
 		return
-	var player := "Pip" if phase == "fresh" else "Fern"
+	var player := "Pip" if phase == "fresh" or phase.ends_with("-pip") else "Fern"
+	var together := phase.begins_with("visit-")
+	var restored := phase.begins_with("return-")
 	var creating := phase in ["register", "fresh"]
 	stage = 3
 	await _submit(secret, creating, player)
@@ -175,7 +177,7 @@ func _process_check(phase: String) -> void:
 	stage = 4
 	var state: WorldState = scene.state
 	await _wait(func(): return state.has_state and scene.account == null)
-	if state.you != player or scene.net.auto_reconnect or state.players.size() != 1:
+	if state.you != player or scene.net.auto_reconnect or (not together and state.players.size() != 1):
 		_fail()
 		return
 	if creating:
@@ -199,7 +201,9 @@ func _process_check(phase: String) -> void:
 		await _wait(func(): return state.quest("frame").status == "complete")
 		scene._request_move(Vector2i(14, 8))
 		await _wait(func(): return state.local_player().x == 14 and state.local_player().y == 8)
-	if not creating:
+	if together:
+		await _crossing(state, player)
+	if not creating and player == "Fern" and not together:
 		stage = 7
 		scene.net.server_error.connect(func(code: String, _message: String): denial = code == "invalid")
 		if not scene.net.send_intent("complete", "frame"):
@@ -212,10 +216,21 @@ func _process_check(phase: String) -> void:
 		_fail()
 		return
 	if player == "Fern":
-		if state.quest("frame").status != "complete" or state.local_player().x != 14 or state.local_player().y != 8:
+		var expected_x := 17 if restored or together else 14
+		if state.quest("frame").status != "complete" or state.local_player().x != expected_x or state.local_player().y != 8:
 			_fail()
 			return
 		if state.xp.woodcutting != 20 or state.xp.mining != 20 or state.xp.crafting != 10 or state.inventory.wood != 1 or state.inventory.ore != 1:
+			_fail()
+			return
+		if (restored or together) and state.friends != PackedStringArray(["Pip"]):
+			_fail()
+			return
+	elif together or restored:
+		if state.quest("frame").status != "available" or state.local_player().x != 12 or state.local_player().y != 8 or not state.friends.is_empty():
+			_fail()
+			return
+		if state.inventory.wood != 1 or state.inventory.ore != 0 or state.xp.woodcutting != 10 or state.xp.mining != 0 or state.xp.crafting != 0:
 			_fail()
 			return
 	scene.queue_free()
@@ -226,3 +241,35 @@ func _process_check(phase: String) -> void:
 		return
 	print("PASS account launch")
 	quit(0)
+
+
+## Each move acknowledges a peer state. Neither process reads the
+## other profile or the server database to synchronize the trip.
+func _crossing(state: WorldState, player: String) -> void:
+	stage = 5
+	var other := "Pip" if player == "Fern" else "Fern"
+	await _wait(func(): return state.players.size() == 2 and scene.characters.has(other))
+	if not state.friends.is_empty():
+		_fail()
+		return
+	if player == "Fern":
+		if not scene.net.send_friend(true, "Pip"):
+			_fail()
+			return
+		await _wait(func(): return "Pip" in state.friends and "Pip" in scene.hud.minimap.friends)
+		stage = 6
+		scene._request_move(Vector2i(16, 8))
+		await _wait(func(): return state.players.Pip.x == 12 and state.players.Pip.y == 8)
+		scene._request_move(Vector2i(17, 8))
+		stage = 7
+		await _wait(func(): return state.local_player().x == 17 and not state.players.has("Pip"))
+	else:
+		await _wait(func(): return state.players.Fern.x == 16 and state.players.Fern.y == 8)
+		stage = 6
+		scene._request_gather(scene.node_views.t2)
+		await _wait(func(): return state.inventory.wood == 1)
+		scene._request_move(Vector2i(12, 8))
+		stage = 7
+		await _wait(func(): return state.players.Fern.x == 17)
+		if scene._name_label(scene.characters.Fern).modulate == Minimap.FRIEND:
+			_fail()

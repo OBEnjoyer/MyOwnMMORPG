@@ -1,7 +1,8 @@
 extends SceneTree
-## godot --headless --path client --script res://tests/qa_battle.gd
-## PROBE lines describe features in development. A client exposing impact_cue
-## must deliver the exact confirmed sequence. Legacy clients still check rewards.
+## godot --headless --audio-driver Dummy --path client --script res://tests/qa_battle.gd
+## A client with the combat layer must support the full field controls,
+## keycap sizing and first move on reconnect. Legacy builds still check
+## hotkeys and rewards. On combat builds run after the splash layout update.
 ## Exercise the real viewport, HUD, picking and wire encoder on a private loopback peer.
 const Peer := preload("res://tests/mock_ws_server.gd")
 const MOTH := {
@@ -103,6 +104,7 @@ func _layout() -> void:
 	var bounds := strip.get_global_rect()
 	_check(strip.is_visible_in_tree() and root.get_visible_rect().encloses(bounds), "duel strip outside viewport")
 	var areas: Array[Rect2] = []
+	var scale := root.get_screen_transform().get_scale().y
 	for id in ["quick", "power", "ward", "spark"]:
 		var b: Button = main.combat.buttons[id]
 		var rect := b.get_global_rect()
@@ -115,9 +117,16 @@ func _layout() -> void:
 			_check(b.get("key_text") == str(areas.size() + 1), id + " has wrong key")
 		else:
 			_check(b.text.contains(id.capitalize()) or b.icon != null, id + " has no visible cue")
+		if splats != null:
+			var pixels: float = scale * b.get_global_transform_with_canvas().get_scale().y
+			_check(minf(b.size.x, b.size.y) * pixels >= 45.99, id + " target below 46 px")
+			if b.has_method("key_font_size") and b.has_method("key_badge"):
+				_check(b.call("key_font_size") * pixels >= 13.99, id + " key below 14 px")
+				_check(Rect2(Vector2.ZERO, b.size).encloses(b.call("key_badge")), id + " key outside button")
+			else:
+				_check(false, id + " missing scalable keycap")
 		areas.append(rect)
 	var quick: Button = main.combat.buttons.quick
-	var scale := root.get_screen_transform().get_scale().y
 	print("HUD ", root.size, " Quick height px ", snappedf(quick.size.y * scale, 0.1),
 		" canvas scale ", snappedf(scale, 0.001))
 
@@ -141,14 +150,15 @@ func _splashes(tick: int, expected: Dictionary) -> void:
 			continue
 		_check(not actual.has(mark.key), "duplicate contact for " + mark.key)
 		actual[mark.key] = splats.get_script().label(mark.info)
-		var point: Variant = splats.screen_point(mark)
-		_check(point is Vector2 and root.get_visible_rect().has_point(point), "missing anchor " + mark.key)
+		var anchor: Variant = splats.anchor_point(mark) if splats.has_method("layout") else splats.screen_point(mark)
+		_check(anchor is Vector2 and root.get_visible_rect().has_point(anchor), "missing anchor " + mark.key)
 	_check(actual == expected, "wrong splash targets or labels " + str(actual))
 
 
 func _separation() -> void:
-	if splats == null or splats.live_count() != 2:
+	if splats == null:
 		return
+	_check(splats.live_count() == 2, "expected one live splash per contact")
 	# Looking along the line between the two characters puts both numbers
 	# near the same screen position. Test the legal far orbit and restore it.
 	var rig: CameraRig = main.rig
@@ -158,17 +168,55 @@ func _separation() -> void:
 	rig._apply(1.0)
 	rig.focus = rig.target.global_position + Vector3.UP * rig.focus_height()
 	rig._apply(1.0)
-	var first: Variant = splats.screen_point(splats._live[0])
-	var second: Variant = splats.screen_point(splats._live[1])
-	if first is Vector2 and second is Vector2:
-		var scale := root.get_screen_transform().get_scale().y
-		print("PROBE ", root.size, " simultaneous splash separation px ",
-			snappedf(first.distance_to(second) * scale, 0.01), " at yaw 90, pitch 43, distance ",
-			snappedf(rig.camera.global_position.distance_to(rig.focus), 0.1))
+	if splats.has_method("layout"):
+		var rows: Array = splats.layout()
+		_check(rows.size() == 2, "both splash labels must remain visible")
+		if rows.size() == 2:
+			var scale := root.get_screen_transform().get_scale().y
+			_check(rows[0].anchor.distance_to(rows[1].anchor) * scale < 1.0, "overlap setup drifted")
+			_check(not rows[0].rect.intersects(rows[1].rect), "simultaneous labels still overlap")
+			for row: Dictionary in rows:
+				_check(root.get_visible_rect().encloses(row.rect), "displaced label off screen")
+				_check(row.geo.fs * scale >= 13.99, "small splash text")
+			print("PASS separated hit centers px ", snappedf(rows[0].center.distance_to(rows[1].center) * scale, 0.1))
+		_edge_labels(rig)
+	else:
+		_check(false, "missing collision-aware splash layout")
 	rig.reset_view()
 	rig._apply(1.0)
 	rig.focus = rig.target.global_position + Vector3.UP * rig.focus_height()
 	rig._apply(1.0)
+
+
+# A close orbit can put a visible anchor near an edge. Count any digits
+# that could be cut off, independently of the decorative burst.
+func _edge_labels(rig: CameraRig) -> void:
+	var clipped := 0
+	var visible := 0
+	var screen := root.get_visible_rect()
+	rig._dist_goal = CameraRig.MIN_DIST
+	rig._apply(1.0)
+	rig.focus = rig.target.global_position + Vector3.UP * rig.focus_height()
+	for yaw in range(0, 360, 30):
+		for pitch in [6, 42, 78]:
+			rig._yaw_goal = yaw
+			rig._pitch_goal = pitch
+			rig._apply(1.0)
+			for row: Dictionary in splats.layout():
+				if not screen.has_point(row.anchor):
+					continue
+				visible += 1
+				var font := ThemeDB.fallback_font
+				var size: int = row.geo.fs
+				var top := Vector2(-row.geo.w * 0.5, size * 0.36 - font.get_ascent(size))
+				var rect := Rect2(row.center + top, Vector2(row.geo.w, font.get_height(size)))
+				if not screen.encloses(rect):
+					if clipped == 0:
+						print("Clipped edge ", yaw, " / ", pitch, " ", row.s.key, " ", rect)
+					clipped += 1
+	_check(visible > 0, "no visible anchors during orbit")
+	_check(clipped == 0, "cropped splash text at sampled orbit angles")
+	print("Splash text boxes in view ", visible - clipped, "/", visible)
 
 
 func _impacts(s: Dictionary) -> void:
@@ -182,7 +230,6 @@ func _impacts(s: Dictionary) -> void:
 	var decoded := Protocol.parse(JSON.stringify(s))
 	_check(decoded.ok, "state with impacts rejected")
 	var count: int = decoded.get("state", {}).get("impacts", []).size()
-	print("PROBE ", root.size, " parsed contacts ", count, "/2, impact_cue available ", supported)
 	if supported or decoded.get("state", {}).has("impacts"):
 		_check(count == 2, "simultaneous contacts dropped")
 		var motion := {"type": "motion", "v": 1, "base": s.tick, "tick": s.tick + 1,
@@ -256,7 +303,6 @@ func _journal(s: Dictionary) -> void:
 	var start := peer.received.size()
 	_key(KEY_1)
 	await _pump(10)
-	print("PROBE ", root.size, " 1 with journal open -> ", peer.received.slice(start))
 	if main.hud.has_method("blocks_gameplay_input"):
 		_check(peer.received.size() == start, "Quick passed through modal journal")
 	_key(KEY_J)
@@ -381,8 +427,8 @@ func _exercise(tick: int) -> void:
 	_click_moth()
 	await _pump(12)
 	var orders := peer.received.slice(start)
-	print("PROBE ", root.size, " ready engage then in-duel target click -> ", orders)
-	if not orders.is_empty() or splats != null:
+	if main.combat.has_signal("impact_cue"):
+		_check(splats != null, "missing scene impact layer")
 		_check(orders == [{"type": "technique", "id": "quick"}], "unexpected target order")
 		await _field_moves(s)
 
@@ -410,15 +456,13 @@ func _restart_turn(s: Dictionary) -> void:
 	var start := peer.received.size()
 	_key(KEY_1)
 	await _pump(10)
-	print("PROBE ", root.size, " first Quick on reused tick ", s.tick, " -> ", peer.received.slice(start))
-	if peer.received.size() == start:
-		s.tick += 1
-		s.monsters[0].pulse_in = 9
-		if not await _send(s):
-			return
+	# Repeat on the same new tick. The first press must be sent immediately
+	# even though the previous connection used this number. The second is held.
+	if splats != null:
+		_check(peer.received.slice(start) == [{"type": "technique", "id": "quick"}], "first Quick lost on reconnect")
 		_key(KEY_1)
-		await _pump(10)
-	_check(peer.received.slice(start) == [{"type": "technique", "id": "quick"}], "Quick lost beyond reused tick")
+		await _pump(6)
+		_check(peer.received.size() == start + 1, "second Quick leaked on reconnect")
 	s.tick += 4
 	s.players[0].technique = "quick"
 	s.monsters[0].merge({"hp": 10, "pulse_in": 5}, true)
@@ -448,9 +492,11 @@ func _run() -> void:
 		await _exercise(tick)
 		tick += 100
 	_check(main.net.dropped_messages == 0, "fixture sent invalid packets")
-	main.queue_free()
-	await process_frame
+	main.net.shutdown()
 	peer.stop()
+	main.sfx.stop_all()
+	main.queue_free()
+	await create_timer(0.25).timeout
 	if not failed:
 		print("PASS battle input, HUD, speech and reconnect. Confirmed cue checks ",
 			"passed" if has_cues else "unavailable on this client")

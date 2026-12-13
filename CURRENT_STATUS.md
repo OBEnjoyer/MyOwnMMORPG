@@ -62,7 +62,11 @@ checked the blank selector after every restart. Fern finished the first
 story and returned to (14,8) with one log, one ore and 20 Woodcutting,
 20 Mining and 10 Crafting XP. A fresh account started empty in the
 same profile. A second client profile restored Fern from the same local
-server database. Neither profile contained the generated test passwords.
+server database. [Four further launches](docs/account-pilot.md#two-signed-in-players)
+checked two players online at once and then returning on swapped profiles
+after restarts. Fern kept Pip on her list at (17,8). Pip returned at
+(12,8) with 10 Woodcutting XP, one log, an empty list and an available
+first story. Neither profile contained either generated test password.
 This remains editor QA on one computer.
 [Recovery tests](server/recovery_test.go) exercised optional saved codes
 on encrypted loopback. Two concurrent uses produced one reset. A failed
@@ -303,6 +307,28 @@ Bag updates preserve the focused item and scroll position.
 
 ## Verification
 
+- Twelve live headless routes passed together. They covered both
+  playfield fights, [spectator reconnect](client/tests/qa_observer.gd),
+  Rainchord, Lowmere harvests, the Hollow counter, combined bonuses,
+  motion updates, Veilfin, the village scene, gathering and the four
+  combat techniques. The duel tests set the headless viewport after
+  startup so a 64×64 dummy window cannot distort pointer targeting.
+
+- [Interaction checks](client/tests/combat_check.gd) passed 232 cases.
+  At four window sizes, the [two labels](client/tests/combat_scene_check.gd)
+  stayed apart even with their targets projected within a pixel.
+  The first move after reconnect worked on a reused tick. Duplicate
+  input on that same tick stayed blocked. The smallest move tiles
+  measure at least 46 pixels with a 14-pixel minimum key font.
+  The [camera test](client/tests/qa_camera.gd) measured terrain
+  clearance and 250 skinned sole vertices. At minimum distance and
+  low pitch, Power can still lift a wrist outside the view.
+
+- [Gathering motion](client/tests/gather_check.gd) passed 79 checks
+  covering chop, mine, fish, line tension, observers and interruption.
+  Swing spacing follows the server window. The new poses add no
+  speed bonus. Live sound and rendered review are separate checks.
+
 - [Market rules](server/game/tamsin_test.go) cover a canceled walk,
   a disconnect, switching counters, a failed write and duplicate
   commands. [Two players](server/tamsin_test.go) saw different offers.
@@ -347,9 +373,7 @@ Bag updates preserve the focused item and scroll position.
   and shutdown in isolation. The live test checked the connection
   with a silent audio driver. Pressing **1** over the open journal
   leaves the moth unharmed. Held movement and clicks outside the
-  journal still need a guard. At distant camera angles two simultaneous
-  labels can overlap. Rejoining at the same tick as the last move
-  can suppress the first input.
+  journal still need a guard.
   The [design bible](docs/design-bible.md) sets the playtest goals.
 
 - DEV-039 added [ordered combat impacts](TECHNICAL_ARCHITECTURE.md#confirmed-impacts).
@@ -719,7 +743,7 @@ Bag updates preserve the focused item and scroll position.
 ## Next integration
 
 Check the four optional rare materials at the gear bench.
-Retest overlapping labels and input across reconnects.
+Check held movement outside the journal and poses on the finishing hit.
 Recovery UI, notifications, independent protection for checkpoints
 and further equipment animations are pending.
 No public access or deployment.

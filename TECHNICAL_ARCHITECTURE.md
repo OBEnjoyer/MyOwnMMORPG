@@ -403,10 +403,13 @@ connection. The panel requires an explicit choice and clears secrets
 after submission. On success the ordinary game client adopts the same
 socket. Automatic name-based reconnection stays off. Generic screenshots,
 reports and automatic commands are disabled during the pilot.
-The [launch test](server/account_client_test.go) closes the WSS server
-and database between editor processes. The next process uses a fresh
-socket and public test root. A private pipe supplies generated input.
-The harness checks the temporary profiles for that input after exit.
+The [launch test](server/account_client_test.go) restarts the WSS server
+and database between visits. The [shared visit](docs/account-pilot.md#two-signed-in-players)
+starts two editor processes before waiting for either one to exit.
+Each uses its own profile, verified socket and private input pipe.
+The only shared progress signals come from the village. After exit the
+harness scans both profiles for either generated input. Separate
+return visits swap the profiles and check each server-bound identity.
 
 ## Confirmed impacts
 
