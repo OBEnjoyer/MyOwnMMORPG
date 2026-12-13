@@ -1,0 +1,249 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"sync"
+	"time"
+
+	"github.com/OBEnjoyer/MyOwnMMORPG/server/game"
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
+)
+
+const maxClients = 16
+
+// Each client has one bounded sender. Socket writes never hold the world lock.
+type peer struct {
+	out    chan any
+	cancel context.CancelFunc
+}
+
+func (p peer) send(packet any) {
+	select {
+	case p.out <- packet:
+	default:
+		p.cancel()
+	}
+}
+
+type hub struct {
+	mu        sync.Mutex
+	world     *game.World
+	online    map[string]peer
+	slots     chan struct{}
+	heartbeat time.Duration
+}
+
+func newHub(w *game.World) *hub {
+	return &hub{world: w, online: map[string]peer{}, slots: make(chan struct{}, maxClients), heartbeat: 5 * time.Second}
+}
+
+func (h *hub) advance(now time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	notices, err := h.world.Advance(now)
+	if err != nil {
+		log.Printf("advance: %v", err)
+		for _, p := range h.online {
+			p.send(problem{"error", "storage", "Save failed. Action canceled."})
+		}
+	} else {
+		for _, n := range notices {
+			h.online[n.Key].send(problem{"error", "busy", n.Message})
+		}
+	}
+	for k, p := range h.online {
+		p.send(h.world.Snapshot(k, now))
+	}
+}
+
+func (h *hub) run(ctx context.Context) {
+	clock := time.NewTicker(game.Step)
+	defer clock.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-clock.C:
+			h.advance(time.Now())
+		}
+	}
+}
+
+func (h *hub) join(name string, p peer) (string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	k, err := h.world.Join(name)
+	if err != nil {
+		return "", err
+	}
+	h.online[k] = p
+	p.send(h.world.Snapshot(k, time.Now()))
+	return k, nil
+}
+
+func (h *hub) leave(k string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.online, k)
+	h.world.Leave(k)
+}
+
+func write(ctx context.Context, c *websocket.Conn, msg any) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	return wsjson.Write(ctx, c, msg)
+}
+
+func sendLoop(ctx context.Context, c *websocket.Conn, p peer, interval time.Duration) {
+	defer p.cancel()
+	clock := time.NewTicker(interval)
+	defer clock.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-clock.C:
+			// Read runs concurrently and processes control frames. Cancel the
+			// session if the client vanishes without closing its connection.
+			pingCtx, done := context.WithTimeout(ctx, min(interval, 1500*time.Millisecond))
+			err := c.Ping(pingCtx)
+			done()
+			if err != nil {
+				return
+			}
+		case msg := <-p.out:
+			if err := write(ctx, c, msg); err != nil {
+				return
+			}
+		}
+	}
+}
+
+func read(ctx context.Context, c *websocket.Conn) (game.Command, error) {
+	typ, data, err := c.Read(ctx)
+	if err != nil {
+		return game.Command{}, err
+	}
+	if typ != websocket.MessageText {
+		return game.Command{}, invalid
+	}
+	return decode(data)
+}
+
+func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	host, _, err := net.SplitHostPort(r.Host)
+	if r.URL.Path != "/ws" {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil || host != "127.0.0.1" || len(r.Header.Values("Origin")) != 0 {
+		http.Error(w, "local desktop clients only", http.StatusForbidden)
+		return
+	}
+	select {
+	case h.slots <- struct{}{}:
+		defer func() { <-h.slots }()
+	default:
+		http.Error(w, "village full", http.StatusServiceUnavailable)
+		return
+	}
+	c, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer c.CloseNow()
+	c.SetReadLimit(512)
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	helloCtx, done := context.WithTimeout(ctx, 5*time.Second)
+	first, err := read(helloCtx, c)
+	done()
+	if err != nil || first.Type != "hello" {
+		write(ctx, c, problem{"error", "hello", "Send your character name first."})
+		return
+	}
+	p := peer{make(chan any, 8), cancel}
+	k, err := h.join(first.ID, p)
+	if err != nil {
+		msg := problem{"error", "hello", err.Error()}
+		if errors.Is(err, game.ErrStorage) {
+			log.Printf("join: %v", err)
+			msg = problem{"error", "storage", "Cannot save character."}
+		}
+		write(ctx, c, msg)
+		return
+	}
+	defer h.leave(k)
+	go sendLoop(ctx, c, p, h.heartbeat)
+	window := time.Now()
+	count := 0
+	for {
+		cmd, err := read(ctx, c)
+		if err != nil && !errors.Is(err, invalid) {
+			return
+		}
+		now := time.Now()
+		if now.Sub(window) >= time.Second {
+			window = now
+			count = 0
+		}
+		count++
+		if count > 20 {
+			write(ctx, c, problem{"error", "rate", "Too many commands. Reconnect and try again."})
+			return
+		}
+		if err == nil {
+			h.mu.Lock()
+			err = h.world.Order(k, cmd, time.Now())
+			h.mu.Unlock()
+		}
+		if err != nil {
+			p.send(problem{"error", "invalid", err.Error()})
+		}
+	}
+}
+
+func serve(ctx context.Context, port int, path string) error {
+	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	db, world, err := openVillage(path)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	h := newHub(world)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	server := &http.Server{Handler: h, ReadHeaderTimeout: 4 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 8192,
+		BaseContext: func(net.Listener) context.Context { return ctx }}
+	go func() { <-ctx.Done(); server.Close() }()
+	go h.run(ctx)
+	log.Printf("Bellwater listening on ws://%s/ws", listener.Addr())
+	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+func main() {
+	port := flag.Int("port", 8787, "loopback TCP port")
+	save := flag.String("save", "data/bellwater.db", "local village save")
+	flag.Parse()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if err := serve(ctx, *port, *save); err != nil {
+		log.Fatal(err)
+	}
+}

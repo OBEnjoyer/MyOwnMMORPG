@@ -1,0 +1,91 @@
+// Package game owns the rules and durable state of a single Bellwater village.
+// The caller serializes access. No socket or wall clock is needed to simulate it.
+package game
+
+import "slices"
+
+const Width, Height = 21, 17
+
+type Tile struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+}
+
+type Resource struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+	Tile
+}
+
+func resource(id string) (Resource, bool) {
+	for _, r := range resources {
+		if r.ID == id {
+			return r, true
+		}
+	}
+	return Resource{}, false
+}
+
+func (p Tile) ground() bool {
+	if p.X < 0 || p.Y < 0 || p.X >= Width || p.Y >= Height {
+		return false
+	}
+	if p.X == 15 && p.Y != 8 {
+		return false
+	}
+	if p.Y >= 3 && p.Y <= 5 && ((p.X >= 3 && p.X <= 5) || (p.X >= 9 && p.X <= 11)) {
+		return false
+	}
+	return true
+}
+
+func (p Tile) open() bool {
+	if !p.ground() {
+		return false
+	}
+	for _, r := range resources {
+		if p == r.Tile {
+			return false
+		}
+	}
+	return true
+}
+
+func (p Tile) neighbors() [4]Tile {
+	return [4]Tile{{p.X + 1, p.Y}, {p.X - 1, p.Y}, {p.X, p.Y + 1}, {p.X, p.Y - 1}}
+}
+
+func (p Tile) adjacent(other Tile) bool {
+	for _, n := range p.neighbors() {
+		if other == n {
+			return true
+		}
+	}
+	return false
+}
+
+// route finds a shortest path, excluding the start. The goal may be a set
+// of tiles, e.g. all reachable neighbors of a tree.
+func route(start Tile, goal func(Tile) bool) ([]Tile, bool) {
+	queue := []Tile{start}
+	previous := map[Tile]Tile{start: start}
+	for head := 0; head < len(queue); head++ {
+		p := queue[head]
+		if goal(p) {
+			var path []Tile
+			for p != start {
+				path = append(path, p)
+				p = previous[p]
+			}
+			slices.Reverse(path)
+			return path, true
+		}
+		for _, n := range p.neighbors() {
+			if _, seen := previous[n]; !seen && n.open() {
+				previous[n] = p
+				queue = append(queue, n)
+			}
+		}
+	}
+	return nil, false
+}

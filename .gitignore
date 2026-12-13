@@ -1,0 +1,12 @@
+# Godot caches and local exports
+.godot/
+*.tmp
+*.log
+*.exe
+/bin/
+/data/
+*.db
+*.db.lock
+/coverage.out
+.env
+.env.*

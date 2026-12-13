@@ -1,36 +1,65 @@
-# MyOwnMMORPG
+# Bellwater • development status
 
-**Paused · Awaiting the owner's start instruction**
+**Foundation in progress.** The owner authorized continuous development across
+checkpoints. An owner stop or failed session check takes priority. Outside an
+explicit assignment the default is paused. This file cannot start a session.
 
-The Orca workspace is ready. Game development has not started.
-There is no playable client, server or gameplay screenshot yet.
+## Kickoff from e839de6
 
-## Workspace
+- Codex owns DEV-001 on main. Claude owns DEV-002 under `client/` on a separate
+  branch. Only Codex publishes integrated checkpoints.
+- The checkout was clean and matched origin/main. Git 2.56.1, Go 1.27.5 and
+  Godot 4.8 stable responded locally. PostgreSQL, Docker, Blender and a C
+  compiler were absent from PATH. None is required for the first loop.
+- Updated the working agreement and README. Added the [roadmap](DEVELOPMENT_ROADMAP.md),
+  [research notes](RESEARCH_AND_ANALYSIS.md), [technical plan](TECHNICAL_ARCHITECTURE.md)
+  and [threat model](SECURITY_THREAT_MODEL.md).
+- The setup image predates this work.
 
-| Orca pane | Responsibility |
-| --- | --- |
-| Codex · Integration | Coordinate tasks, integrate changes and publish verified checkpoints |
-| Claude · Client & QA | Implement assigned client work and independently test changes |
+## DEV-001 • local server
 
-Both panes share the main checkout. Only one agent writes here at a time.
-Parallel changes use separate worktrees with agreed file ownership.
+Added the Go module, ignore rules, `server/game` simulation, WebSocket hub,
+bbolt persistence and tests under `server/`. Run `go run ./server` from
+the root. See [README](README.md) for the optional Godot check.
 
-## Setup checks
+- Go build, `go mod verify` and `go vet ./...` passed. With GODOT_BIN set,
+  `go test -cover -count=3 ./...` passed. Coverage was 70.2% in server and
+  92.4% in game. The four-second decoder fuzz run passed 5,941 executions.
+- Two Godot peers saw each other, gathered different materials and received
+  10 XP each. Go socket tests verified movement across the bridge, duplicate
+  login rejection, private rewards, disconnect, relog and database restart.
+  Simulation tests covered competing claims and rollback on write failure.
+- Race testing is outstanding. The installed Go environment has cgo disabled
+  and no C compiler on PATH. No external exposure, accounts or trade.
 
-- Both Orca chats loaded their roles. Codex sent Claude a setup message,
-  read the reply and confirmed that both agents would wait for the owner.
-- `./tools/Session.ps1` reported `PAUSED` in the project. In a temporary Git
-  repository, the script rejected duplicate starts, stale IDs and a damaged
-  state file. Pausing twice was safe.
-- No game tests have run. The only screenshot shows the Orca workspace.
+## Independent review and workshop server
 
-## Next handoff
+Claude independently ran vet and both Go packages at 4629c81. Review
+identified a stalled socket that could hold a character name. Added a
+heartbeat and tests for eviction, a healthy connection and the command
+budget. Aligned route tie-breaking and documented the address and errors.
 
-After explicit authorization, confirm the scope and inspect the available tools.
-Use the private brief to identify the first task and its acceptance criteria.
-No work is queued to start automatically.
+Codex verified 18/18 client tests from a clean export of the protocol layer.
+Two instances of its real networking and model code crossed the bridge,
+observed shared regrowth timers, earned private XP and rejoined the running
+server. That layer alone lacks the main scene. It stays on the client branch
+until the graphical client is ready.
 
-At the next checkpoint, record task owners, changed files, test commands and
-results, build instructions, blockers and the exact next step here.
+DEV-004 adds the [village catalog](server/game/content/bellwater.json),
+crafting and equipment in `server/game`, wire commands, save migration and
+regression tests. With GODOT_BIN set, `go test -cover -count=5 ./...`
+passed on Windows at 74.8% server and 93.4% game coverage. Vet and build
+passed. Tests cover cancellation, duplicate commands, storage faults,
+equipping, the speed bonus and database restart. The badge has no UI yet.
 
-See [the working agreement](AGENTS.md) for pause controls and publication checks.
+## DEV-005 • reed sprite server
+
+With the workshop server verified at 66f11da, added catalog-driven encounter
+rules, challenge and guard commands, exclusive engagement, safe return,
+rewards and a persistent rest timer. [Combat notes](COMBAT_DESIGN.md)
+include the protocol and exact tests. The graphical encounter is pending.
+With GODOT_BIN set, `go test -cover -count=3 ./...` passed with 74.8% server
+and 93.2% game coverage. Server build and vet passed too.
+
+Next, integrate the reviewed DEV-002 scene. Verify two visible characters,
+click controls, progression and reconnect before publishing a gameplay image.

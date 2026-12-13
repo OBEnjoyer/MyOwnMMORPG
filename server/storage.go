@@ -1,0 +1,93 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/OBEnjoyer/MyOwnMMORPG/server/game"
+	bolt "go.etcd.io/bbolt"
+)
+
+var bucket = []byte("bellwater")
+var key = []byte("village")
+
+type store struct{ *bolt.DB }
+
+func openVillage(path string) (*store, *game.World, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return nil, nil, err
+	}
+	file, err := os.Stat(path)
+	fresh := errors.Is(err, os.ErrNotExist)
+	if !fresh && err != nil {
+		return nil, nil, err
+	}
+	if !fresh && file.Size() == 0 {
+		return nil, nil, errors.New("refusing to overwrite an empty save file")
+	}
+	db, err := bolt.Open(path, 0600, &bolt.Options{Timeout: time.Second})
+	if err != nil {
+		return nil, nil, err
+	}
+	s := &store{db}
+	var saved game.Save
+	err = db.Update(func(tx *bolt.Tx) error {
+		b := tx.Bucket(bucket)
+		if b == nil {
+			if !fresh {
+				return errors.New("missing village bucket")
+			}
+			b, e := tx.CreateBucket(bucket)
+			if e != nil {
+				return e
+			}
+			saved = game.NewSave()
+			return put(b, saved)
+		}
+		decoder := json.NewDecoder(bytes.NewReader(b.Get(key)))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&saved); err != nil {
+			return err
+		}
+		if _, err := decoder.Token(); err != io.EOF {
+			return errors.New("unexpected content after village")
+		}
+		if saved.Version == 1 || saved.Version == 2 {
+			// New counters, equipment and timers start at their zero values.
+			// Validate and upgrade the record in this transaction.
+			saved.Version = game.SaveVersion
+			return put(b, saved)
+		}
+		return saved.Validate()
+	})
+	if err != nil {
+		db.Close()
+		return nil, nil, err
+	}
+	w, err := game.New(saved, s.commit)
+	if err != nil {
+		db.Close()
+		return nil, nil, err
+	}
+	return s, w, nil
+}
+
+func put(b *bolt.Bucket, s game.Save) error {
+	if err := s.Validate(); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	return b.Put(key, raw)
+}
+
+func (s *store) commit(save game.Save) error {
+	return s.Update(func(tx *bolt.Tx) error { return put(tx.Bucket(bucket), save) })
+}
