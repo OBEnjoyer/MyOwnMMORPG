@@ -162,6 +162,11 @@ func TestRareCapePulseFloor(t *testing.T) {
 	}
 	engage(t, w, fern, "mire")
 	for _, want := range []struct{ hp, lost, absorbed int }{{11, 1, 4}, {9, 2, 3}} {
+		for _, viewer := range []string{fern, pip} {
+			if preview := w.Snapshot(viewer, epoch).Monsters[1]; preview.PulseDamage != want.lost {
+				t.Fatal("wrong damage preview", viewer, preview)
+			}
+		}
 		steps(t, w, 8)
 		for _, key := range []string{fern, pip} {
 			s := w.Snapshot(key, epoch)

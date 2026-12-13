@@ -62,6 +62,13 @@ Two impacts on the same tick keep their original order. Sound signals
 still fire on receipt. The previous turn's notes, charge and chain
 can add a small mark to a hit. The server supplies the actual amount.
 
+The fighter recoils or braces when the corresponding number appears.
+If the fighter leaves before that moment, the client discards the
+delayed reaction. A new character view with the same name does not
+inherit the hit. On victory the fighter holds the final strike, lowers
+their arms and looks towards the fallen creature. Walking away cuts
+that movement short.
+
 ### Playfield and sound checks
 
 The [motion tracks](client/scripts/world/combat_motion.gd) give Quick
@@ -88,11 +95,20 @@ the next Shift-click reaches the moth once.
 The [two-client test](tools/tests/field_loop.gd) uses real pointer
 events. Fern takes one pulse and blocks the next. Both scenes check
 the same six contacts against server damage and the sound signal.
+Both clients check the order of Fern’s recoil, block and finishing
+pose. Milo must stay clear of those reactions.
 Quick takes 2 HP, the first pulse takes 3 from Fern, Spark takes 3
 from the moth and Ward absorbs 3. Power takes 4, then only the
 remaining 3. The mixer reserves one channel for the local player's
 guard and damage responses. Only Fern receives dust and
 practice XP. Milo sees the same fight with an unchanged inventory.
+
+The [pulse forecast](server/game/pulse_test.go) uses the same damage
+calculation as the hit. Against Mireback, a Bracken guard reduces
+the first missed block from five to three. A successful Ward saves
+that protection for later. With four HP left, the next five-point
+pulse would defeat the fighter. The resulting hit reports four HP
+lost. A visual warning for this case is planned.
 
 The [defeat check](client/tests/qa_observer.gd) lets the moth
 answer Quick with four pulses. The spectator disconnects after

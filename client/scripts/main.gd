@@ -132,6 +132,7 @@ func _ready() -> void:
 	hud.journal.get_parent().add_child(combat)
 	combat.order.connect(_order)
 	combat.impact.connect(splats.add_impact)
+	combat.impact.connect(_react_to_impact)   # after the splash, so its wait is known
 	hud.journal.visibility_changed.connect(func() -> void:
 		if hud.journal.visible:
 			workshop.close()
@@ -1638,6 +1639,31 @@ func _request_run(on: bool) -> void:
 	if not me.has("running") or not net.send_run(on):
 		hud.set_running(me.get("running", false))
 		hud.log_event("Run is unavailable on this server.", "warn")
+
+
+## MOTION-03: the villager a confirmed contact names reacts to it. A strike
+## goes at once (the motion keeps its own contact timing); a hurt or Ward
+## waits for its splash so the body and the number land together. Skipped
+## on a character view without react_to_impact.
+func _react_to_impact(info: Dictionary) -> void:
+	var view: Variant = characters.get(info.get("player", ""))
+	if not is_instance_valid(view) or not view.has_method("react_to_impact"):
+		return
+	var wait: float = 0.0 if ["quick", "power", "spark"].has(info.get("kind")) else splats.delay_of(info)
+	if wait <= 0.0:
+		view.react_to_impact(info)
+		return
+	# Bind plain values to a method: the view (or this scene) may be freed
+	# before the timer fires, and Godot drops a freed object's connections.
+	get_tree().create_timer(wait).timeout.connect(_late_reaction.bind(str(info.get("player", "")), view.get_instance_id(), info))
+
+
+## A held reaction lands only on the same villager view that was hit; a
+## view replaced or freed in the meantime (rejoin, leave) gets nothing.
+func _late_reaction(who: String, id: int, info: Dictionary) -> void:
+	var now: Variant = characters.get(who)
+	if is_instance_valid(now) and now.get_instance_id() == id:
+		now.react_to_impact(info)
 
 
 ## DEV-039: where a confirmed contact's splash belongs. A creature's aim

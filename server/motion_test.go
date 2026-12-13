@@ -145,7 +145,7 @@ func TestMotionFramesReconstructFullState(t *testing.T) {
 		want := w.Snapshot(a, now)
 		msg := stream.packet(want)
 		if want.Inventory.Wood != was {
-			if _, ok := msg.(game.State); !ok || want.Quests[0].Objectives[0].Current != 1 {
+			if _, ok := msg.(game.State); !ok || want.Quests[0].Objectives[0].Current != 1 || want.Players[0].HarvestID != "t1" {
 				t.Fatal("harvest reward omitted")
 			}
 			got = want
@@ -159,6 +159,10 @@ func TestMotionFramesReconstructFullState(t *testing.T) {
 	}
 	if got.Inventory.Wood != 1 {
 		t.Fatal("harvest timeout")
+	}
+	compare(false)
+	if got.Players[0].HarvestID != "" {
+		t.Fatal("compact frame retained last harvest")
 	}
 	now = now.Add(game.Regrowth)
 	compare(true)

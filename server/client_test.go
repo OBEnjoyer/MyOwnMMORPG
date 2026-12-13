@@ -275,6 +275,19 @@ func _initialize() -> void:
 	t.Run("defeat", func(t *testing.T) {
 		run(t, "Quick and four pulses, Down at (4,12)", "--headless", "--audio-driver", "Dummy", "--script", "res://tests/qa_observer.gd", "--", "--url="+realtimeVillage(t), "--defeat")
 	})
+	t.Run("poses", func(t *testing.T) {
+		for _, test := range []struct{ script, want string }{
+			{"motion", "combat motion"}, {"reaction", "reactions"},
+			{"engage", "engage"}, {"victory", "victory"}, {"alert", "alert"},
+			{"stride", "locomotion"}, {"ground", "ground"}, {"idle", "idle stance"},
+			{"transition", "transitions"}, {"gather", "gathering motion"},
+			{"work", "work motion"}, {"bench", "bench"}, {"exchange", "exchange"},
+		} {
+			t.Run(test.script, func(t *testing.T) {
+				run(t, "PASS "+test.want+":", "--headless", "--audio-driver", "Dummy", "--script", "res://tests/"+test.script+"_check.gd")
+			})
+		}
+	})
 	t.Run("streets", func(t *testing.T) {
 		run(t, "PASS street clearance", "--headless", "--audio-driver", "Dummy", "--script", "res://tests/qa_streets.gd")
 	})

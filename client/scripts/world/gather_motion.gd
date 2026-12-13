@@ -128,7 +128,24 @@ const CRAFT_FEET := {
 	"chart": {"foot_l": 0.06, "foot_r": -0.05, "sink": 0.0},
 	"bellwork": {"foot_l": 0.16, "foot_r": -0.10, "sink": 0.0, "shift_z": 0.03},
 	"contribute": {"foot_l": 0.16, "foot_r": -0.10, "sink": 0.0, "shift_z": 0.03},
+	"stitch": {"foot_l": 0.09, "foot_r": -0.07, "sink": 0.02},
 }
+## MOTION-12: a gear pattern arrives as its own id; it works like its
+## skill's material (weaving at the loom, smithing at the anvil, engraving,
+## carpentry, and crafting stitches leather and cloth). Unknown ids keep the
+## general bench beat.
+const CRAFT_FAMILY := {
+	"reed_coat": "cloth", "wake_cape": "cloth", "chime_mantle": "cloth", "star_cape": "cloth",
+	"tidebrand": "rivets",
+	"toll_amulet": "plate", "dusk_circlet": "plate", "moon_pendant": "plate",
+	"bracken_guard": "board", "briar_boots": "board",
+	"fen_boots": "stitch", "kiln_gloves": "stitch", "pearl_gloves": "stitch",
+}
+
+
+## The motion family for a craft id.
+static func craft_family(recipe: String) -> String:
+	return CRAFT_FAMILY.get(recipe, recipe)
 
 
 static func forage(t: float) -> Dictionary:
@@ -225,3 +242,33 @@ static func finish(kind: String, since: float, work: Dictionary) -> Dictionary:
 	# One settling breath out as it ends.
 	out.sink = out.get("sink", 0.0) + 0.012 * sin(clamp(since / FINISH, 0.0, 1.0) * PI)
 	return out
+
+
+## MOTION-11: an exchange at a merchant's counter. The free hand reaches
+## across palm up, holds while the goods change hands with a nod of thanks,
+## then draws back to stow what came back at the hip, and the body settles.
+## Tracks are written for the right arm; CharacterView mirrors them to the
+## left when the right hand holds gear.
+const EXCHANGE := 1.4
+const EXCHANGE_KEYS := {
+	"arm": [0.0, 0.06, 0.3, -0.95, 0.6, -0.9, 0.85, 0.12, 1.15, 0.06],
+	"bend": [0.0, -0.18, 0.3, -0.45, 0.6, -0.5, 0.85, -1.0, 1.15, -0.18],
+	"wrist": [0.0, 0.07, 0.3, -0.35, 0.6, -0.3, 0.85, 0.3, 1.15, 0.07],
+	"roll": [0.0, 0.0, 0.3, 0.1, 0.6, 0.1, 0.85, -0.12, 1.15, 0.0],
+	"lean": [0.0, 0.018, 0.3, 0.12, 0.6, 0.1, 0.85, 0.06, 1.15, 0.018],
+	"nod": [0.0, 0.0, 0.25, 0.14, 0.45, 0.22, 0.58, 0.04, 0.85, 0.2, 1.15, 0.0],
+	"twist": [0.0, 0.0, 0.3, 0.06, 0.6, 0.04, 0.85, -0.1, 1.15, 0.0],
+	"shift_z": [0.0, 0.0, 0.3, 0.025, 0.6, 0.02, 0.9, 0.0],
+}
+
+
+static func exchange(t: float) -> Dictionary:
+	var out := {}
+	for ch: String in EXCHANGE_KEYS:
+		out[ch] = CombatMotion.sample(EXCHANGE_KEYS[ch], t)
+	return out
+
+
+## 0..1: how much the exchange owns the arm and chest.
+static func exchange_weight(t: float) -> float:
+	return smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(1.15, EXCHANGE, t))

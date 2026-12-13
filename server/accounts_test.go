@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -72,6 +73,41 @@ func (c client) authenticate(op, name, secret string) response {
 	return c.until(func(r response) bool { return r.Type == "state" || r.Code == "auth" })
 }
 
+// Keep the original player reading during expensive password checks. At the
+// accelerated test tick an unread stream can hit the slow-reader limit before
+// the second handshake, leaving no active login for that attempt to race.
+func (c client) whileOnline(name string, attempts func()) {
+	c.t.Helper()
+	ctx, cancel := context.WithTimeout(c.t.Context(), 6*time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	result := make(chan error, 1)
+	go func() {
+		for {
+			var frame response
+			if err := wsjson.Read(ctx, c.conn, &frame); err != nil {
+				result <- err
+				return
+			}
+			if frame.Type != "state" || frame.You != name {
+				result <- errors.New("original character stream changed during login")
+				return
+			}
+			select {
+			case <-done:
+				result <- nil
+				return
+			default:
+			}
+		}
+	}()
+	attempts()
+	close(done)
+	if err := <-result; err != nil {
+		c.t.Fatalf("original login dropped: %v", err)
+	}
+}
+
 func TestAccountProgressIsBoundAcrossRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "private.db")
 	connect, shutdown := secureVillage(t, path)
@@ -85,12 +121,15 @@ func TestAccountProgressIsBoundAcrossRestart(t *testing.T) {
 	if fresh.You != "Fern" || fresh.XP != (game.XP{}) || fresh.Inventory != (game.Inventory{}) {
 		t.Fatal("new character was not fresh")
 	}
-	duplicate := connect().authenticate("register", "fern", rand.Text())
+	var duplicate, attempt response
+	a.whileOnline("Fern", func() {
+		duplicate = connect().authenticate("register", "fern", rand.Text())
+		attempt = connect().authenticate("login", "Fern", secret)
+	})
 	if duplicate.Code != "auth" || duplicate.You != "" {
 		t.Fatal("duplicate registration")
 	}
-	a.until(func(r response) bool { return r.Type == "state" })
-	if attempt := connect().authenticate("login", "Fern", secret); attempt.Code != "auth" || attempt.Message != duplicate.Message {
+	if attempt.Code != "auth" || attempt.Message != duplicate.Message || attempt.You != "" {
 		t.Fatal("concurrent login accepted or disclosed account state")
 	}
 	a.send(`{"type":"accept","id":"frame"}`)

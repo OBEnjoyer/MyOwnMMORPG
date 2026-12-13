@@ -313,7 +313,7 @@ strongbox. No story needs a rare drop.
 ## Verification
 
 - The [crowded frame check](docs/performance.md#large-village-snapshots)
-  measured 32,042 bytes for a character with 50 private friends
+  measured 32,110 bytes for a character with 50 private friends
   in a village with four fights and twelve harvests. Godot parsed
   the full frame and accepted a padded version of exactly 65,536
   bytes. One byte more failed the size check.
@@ -371,7 +371,7 @@ strongbox. No story needs a rare drop.
   server restarts in local and test account modes. [Rule tests](server/game/rare_gear_test.go)
   checked both roll boundaries, a low skill, cancellation on the final
   tick, failed writes and combat effects. The 16-player test with
-  eight simultaneous impacts now peaks at 28,046 bytes.
+  eight simultaneous impacts now peaks at 28,114 bytes.
   Ten live headless routes passed together after waiting for the gear
   page to finish laying out before clicking. They included both field
   routes, the coat, ridge pieces, mantle, rare pieces, Rainchord,
@@ -386,7 +386,7 @@ strongbox. No story needs a rare drop.
   combat techniques. The duel tests set the headless viewport after
   startup so a 64×64 dummy window cannot distort pointer targeting.
 
-- [Interaction checks](client/tests/combat_check.gd) passed 321 cases.
+- [Interaction checks](client/tests/combat_check.gd) passed 339 cases.
   At four window sizes, the [two labels](client/tests/combat_scene_check.gd)
   stayed apart even with their targets projected within a pixel.
   The first move after reconnect worked on a reused tick. Duplicate
@@ -396,7 +396,14 @@ strongbox. No story needs a rare drop.
   clearance and 250 skinned sole vertices. At minimum distance and
   low pitch, Power can still lift a wrist outside the view.
 
-- [Gathering motion](client/tests/gather_check.gd) passed 79 checks
+- The [ground checks](client/tests/ground_check.gd) sample idle,
+  equipped and working poses and both bridge decks. The deepest
+  measured running step went from 172 mm below the planks to 1 mm.
+  A last-tick stop left zero frames of the finishing pose. The server
+  identifies the successful player when two people target one tree.
+  The client still needs to use that signal for a successful finish.
+
+- [Gathering motion](client/tests/gather_check.gd) passed 83 checks
   covering chop, mine, fish, line tension, observers and interruption.
   Swing spacing follows the server window. The new poses add no
   speed bonus. Live sound and rendered review are separate checks.
@@ -416,6 +423,10 @@ strongbox. No story needs a rare drop.
   won with clicks, Shift, Ctrl and Space. Fern and Milo saw the same
   six contacts in order, including a missed block, a successful Ward
   and the finishing hit. The sound signal fired once per contact.
+  Both clients also tracked Fern's recoil, block and final Power
+  pose. Milo showed none of these reactions. The [server forecast](server/game/pulse_test.go)
+  gives the next unwarded damage to both players. A visual knockout
+  warning still needs client work.
   Fern gained one dust and 10 XP each in Attack, Strength, Defence and
   Magic. Milo gained neither loot nor XP. A second route beat the
   moth and Mireback without using the move buttons.
@@ -815,12 +826,12 @@ strongbox. No story needs a rare drop.
 
 ## Next integration
 
-Check the finishing pose in play and the timing of peer reactions.
+Check the finishing pose and peer reaction timing in a rendered fight.
 The [camera test](client/tests/qa_camera.gd) found the close camera
 below ground in 12 of 264 views in the Hollow, by up to 2.095 m.
-After a pause, a two-tile run dipped a shoe up to 172 mm below
-the planks for four frames. A late harvest interruption can still
-play the finishing pose even though the server grants no reward.
+Connect the [harvest result](TECHNICAL_ARCHITECTURE.md#timed-gathering)
+to the worker's follow-through. The trade pose and pre-pulse stance
+also have isolated tests and still need live connections.
 Rendered review and new captures remain pending.
 Recovery UI, notifications, independent protection for checkpoints
 and further equipment animations are pending.

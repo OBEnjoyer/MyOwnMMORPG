@@ -267,7 +267,8 @@ different creatures and twelve gather wood. The server resolves
 eight impacts on the same tick. One character has 50 offline friends.
 The other 15 frames must omit their names.
 
-The largest JSON message including the newline was **32,042 bytes**.
+The largest JSON message including the newline was **32,110 bytes**.
+This includes the next unwarded pulse damage for each fight.
 This is one measured case. The [Godot decoder](../tools/tests/crowded_check.gd)
 checked that the player list, work in progress, contacts, quests,
 skills and friends all survived decoding. Padding the message with

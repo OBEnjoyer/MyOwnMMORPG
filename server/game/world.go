@@ -205,6 +205,7 @@ func (p plan) action() string {
 type World struct {
 	impacts     []Impact
 	sales       map[string]MerchantReceipt
+	harvests    map[string]string
 	joinedAt    map[string]uint64
 	exchanges   map[string]*exchange
 	inviteAfter map[string]uint64
@@ -292,6 +293,7 @@ func (w *World) Leave(key string) {
 	w.cancelExchange(key)
 	delete(w.receipts, key)
 	delete(w.removed, key)
+	delete(w.harvests, key)
 	delete(w.active, key)
 	delete(w.joinedAt, key)
 	delete(w.running, key)
@@ -512,8 +514,10 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 	// Already queued frames own their original slice. Never reuse it.
 	w.impacts = nil
 	w.sales = nil
+	w.harvests = nil
 	var hits []Impact
 	var sales map[string]MerchantReceipt
+	var harvests map[string]string
 	for key, removal := range w.removed {
 		if !removal.recent(now) {
 			delete(w.removed, key)
@@ -663,6 +667,12 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 				}
 				// Everyone harvesting in this step uses the same prior bell state.
 				next.ReadyAt[r.ID] = now.Add(w.save.regrowth()).UnixMilli()
+				// Depletion alone cannot tell spectators which worker
+				// finished. Publish the winner only after the save succeeds.
+				if harvests == nil {
+					harvests = make(map[string]string)
+				}
+				harvests[k] = r.ID
 				p = plan{}
 				changed = true
 			}
@@ -683,6 +693,7 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 	}
 	w.impacts = hits
 	w.sales = sales
+	w.harvests = harvests
 	return notices, nil
 }
 
@@ -695,6 +706,7 @@ type Player struct {
 	Equipped  string          `json:"equipped"`
 	Gear      Gear            `json:"gear"`
 	Gather    *GatherProgress `json:"gather,omitempty"`
+	HarvestID string          `json:"harvest_id,omitempty"`
 	CraftID   string          `json:"craft_id,omitempty"`
 	MonsterID string          `json:"monster_id,omitempty"`
 	Technique string          `json:"technique,omitempty"`
@@ -766,6 +778,7 @@ func (w *World) visiblePlayers() []Player {
 	for i, k := range keys {
 		c := w.save.Slots[k]
 		players[i] = w.active[k].player(c)
+		players[i].HarvestID = w.harvests[k]
 		players[i].Running = w.running[k]
 		players[i].Dye = c.dyeID()
 	}

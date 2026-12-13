@@ -86,7 +86,7 @@ func TestGatherTierProgressAndCancel(t *testing.T) {
 					issue(t, w, k, tc.kind, tc.id)
 				}
 				p := w.Snapshot(observer, epoch).Players[0]
-				if !p.Tile.adjacent(r.Tile) || p.Action != "gather" || p.Gather == nil || *p.Gather != (GatherProgress{tc.id, tc.skill, tick, tc.ticks}) {
+				if !p.Tile.adjacent(r.Tile) || p.Action != "gather" || p.HarvestID != "" || p.Gather == nil || *p.Gather != (GatherProgress{tc.id, tc.skill, tick, tc.ticks}) {
 					t.Fatal(tick, p, p.Gather)
 				}
 				if w.save.Slots[k].Inventory != (Inventory{}) {
@@ -98,7 +98,7 @@ func TestGatherTierProgressAndCancel(t *testing.T) {
 			}
 			issue(t, w, k, "stop", "")
 			steps(t, w, 1)
-			if w.Snapshot(k, epoch).Players[0].Gather != nil || w.save.Slots[k].XP != c.XP || len(w.save.ReadyAt) != 0 {
+			if p := w.Snapshot(k, epoch).Players[0]; p.Gather != nil || p.HarvestID != "" || w.save.Slots[k].XP != c.XP || len(w.save.ReadyAt) != 0 {
 				t.Fatal("interruption leaked progress")
 			}
 			issue(t, w, k, tc.kind, tc.id)
@@ -107,13 +107,16 @@ func TestGatherTierProgressAndCancel(t *testing.T) {
 			if _, err := w.Advance(epoch); !errors.Is(err, ErrStorage) {
 				t.Fatal(err)
 			}
-			if w.save.Slots[k].Inventory != (Inventory{}) || w.save.Slots[k].XP != c.XP || len(w.save.ReadyAt) != 0 {
+			if w.Snapshot(observer, epoch).Players[0].HarvestID != "" || w.save.Slots[k].Inventory != (Inventory{}) || w.save.Slots[k].XP != c.XP || len(w.save.ReadyAt) != 0 {
 				t.Fatal("failed write rewarded work")
 			}
 			w.commit = func(s Save) error { return s.Validate() }
 			issue(t, w, k, tc.kind, tc.id)
 			steps(t, w, tc.ticks)
 			result := w.Snapshot(k, epoch)
+			if result.Players[0].HarvestID != tc.id || w.Snapshot(observer, epoch).Players[0].HarvestID != tc.id {
+				t.Fatal("missing shared harvest")
+			}
 			if *result.Inventory.stack(tc.item) != 1 || *result.XP.counter(tc.skill) != threshold(tc.level)+tc.xp || result.Players[0].Gather != nil || w.save.Slots[observer].Inventory != (Inventory{}) {
 				t.Fatal(result.Inventory, result.XP)
 			}
@@ -123,6 +126,62 @@ func TestGatherTierProgressAndCancel(t *testing.T) {
 			steps(t, w, 40)
 			reject(t, w, k, tc.kind, tc.id)
 		})
+	}
+}
+
+func TestGatherOnlyWinnerFinishes(t *testing.T) {
+	for _, stop := range []bool{false, true} {
+		w := memory(t)
+		a, b := enter(t, w, "Fern"), enter(t, w, "Pip")
+		for _, key := range []string{a, b} {
+			c := w.save.Slots[key]
+			c.Tile = Tile{7, 8}
+			w.save.Slots[key] = c
+			issue(t, w, key, "gather", "t1")
+		}
+		steps(t, w, 11)
+		if stop {
+			issue(t, w, a, "stop", "")
+		}
+		steps(t, w, 1)
+		winner := a
+		if w.save.Slots[b].Inventory.Wood == 1 {
+			winner = b
+		}
+		if stop && winner != b {
+			t.Fatal("canceled worker won")
+		}
+		frames := 0
+		w.Broadcast(epoch, func(k string, s State) {
+			frames++
+			if s.Nodes[0].Ready || (s.Inventory.Wood == 1) != (k == winner) || (s.XP.Woodcutting == HarvestXP) != (k == winner) {
+				t.Fatal("contested reward", k, s.Inventory.Wood)
+			}
+			for _, p := range s.Players {
+				want := ""
+				if p.Name == w.save.Slots[winner].Name {
+					want = "t1"
+				}
+				if p.HarvestID != want || p.Gather != nil {
+					t.Fatal("wrong finisher", k, p.Name, p.HarvestID)
+				}
+			}
+		})
+		if frames != 2 {
+			t.Fatal("missing spectator")
+		}
+		if stop {
+			name := w.save.Slots[winner].Name
+			w.Leave(winner)
+			enter(t, w, name)
+		} else {
+			steps(t, w, 1)
+		}
+		for _, p := range w.Snapshot(a, epoch).Players {
+			if p.HarvestID != "" {
+				t.Fatal("stale completion")
+			}
+		}
 	}
 }
 

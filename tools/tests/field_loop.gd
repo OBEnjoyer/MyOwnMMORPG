@@ -8,6 +8,7 @@ var observer := false
 var prefix := ""
 var hits: Array[Dictionary] = []
 var sounds: Array = []
+var poses: Array[String] = []
 var deadline := 0
 
 
@@ -67,6 +68,22 @@ func _shown(hit: Dictionary) -> bool:
 		if info.tick == hit.tick and info.index == hit.index and row.s.age >= 0.07:
 			return root.get_visible_rect().encloses(row.rect)
 	return false
+
+
+# Poll the real bodies after the splash delays. Both clients must see the
+# fighter recoil, Ward and finish while the spectator stays out of the fight.
+func _observe_poses() -> void:
+	var fighter = scene.characters.get("Fern")
+	var witness = scene.characters.get("Milo")
+	if is_instance_valid(witness) and (witness._react_kind != "" or witness._final_hold or witness._won):
+		_fail("spectator reacted to someone else's contact")
+		return
+	if not is_instance_valid(fighter):
+		return
+	if fighter._react_time < 0.5 and not poses.has(fighter._react_kind):
+		poses.append(fighter._react_kind)
+	if fighter._won and fighter._final_hold and fighter._technique == "power" and not poses.has("finish"):
+		poses.append("finish")
 
 
 func _check_warning(phase: String) -> bool:
@@ -175,6 +192,7 @@ func _initialize() -> void:
 	scene.rig._pitch_goal = 21.0
 	scene.rig._yaw_goal = 16.0
 	await create_timer(1.25).timeout
+	process_frame.connect(_observe_poses)
 	if not observer:
 		await _fight()
 	await _until(func(): return state.monsters.glimmer.phase == "rest" and hits.size() >= 6, "victory")
@@ -182,6 +200,10 @@ func _initialize() -> void:
 		_fail("missing finishing splash")
 		return
 	await create_timer(0.6).timeout
+	process_frame.disconnect(_observe_poses)
+	if poses != ["hurt", "block", "finish"]:
+		_fail("wrong reactions " + str(poses))
+		return
 	var expected := [["quick", 2, false], ["hurt", 3, not observer], ["spark", 3, false], ["ward", 0, not observer], ["power", 4, false], ["power", 3, false]]
 	if sounds != expected or hits.size() != expected.size():
 		_fail("unexpected cues " + str(sounds))

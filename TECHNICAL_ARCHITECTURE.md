@@ -245,6 +245,15 @@ orders keep the timer. Stopping, walking away or disconnecting discards
 uncommitted work. A first-tier quest objective still requires its named
 resource. [Timing and tiers](SKILL_PROGRESSION.md#gathering-times).
 
+On the commit tick, the successful worker's public player row carries
+`harvest_id`, the resource ID from the finished job. A client can match
+it to that player's previous `gather.id`. The row loses the field on the
+next tick or when the worker leaves. A stop, lost race or failed save
+produces no marker for that player. Two villagers may work the same tree,
+so the stump alone cannot identify who earned the wood. Inventory and XP
+remain private. [Simultaneous harvest tests](server/game/gathering_test.go)
+cover the contested finish and a cancellation on the last turn.
+
 ## Active encounters
 
 `state.monsters` contains the creature ID, name, tile, maximum health,
@@ -253,6 +262,15 @@ damage, pulse interval, guard window, XP, common item, rare item and
 `opponent`, `hp`, `player_hp`, `player_max_hp`, `pulse_in`, `guard_steps`,
 `guarding`, `recovery` and `rest_ms`. During a creature duel the player
 entry includes `monster_id` and the last resolved `technique` if any.
+
+During `duel`, optional `pulse_damage` gives the next pulse's unwarded
+damage after the fighter's Defence and equipment. It has a floor of 1.
+Both sides see the same value. It can exceed `player_hp`. The resolved
+impact records only the HP actually lost. A warning about defeat applies
+when the field is present, `pulse_damage >= player_hp` and `guarding`
+is false. A successful Ward preserves unused Bracken guard protection.
+The [forecast test](server/game/pulse_test.go) follows both players
+through Ward, two hits and defeat.
 
 `locked` reports whether this character can challenge the creature.
 The Veilfin requires `lantern`. Its `requires` and `rhythm` fields are

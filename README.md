@@ -380,8 +380,13 @@ in order, including the final hit, blocked damage and actual healing.
 Quick, Power and Spark use different full-body movements. Ward plants
 the feet and raises the arms. Each confirmed contact triggers a cue
 for the [combat sound generator](client/scripts/audio/combat_sfx.gd).
+Watch the fighter recoil on a hit, brace on a block and hold the
+finishing strike. Nearby players see the same reactions. The server
+also calculates how hard the next pulse would hit. A warning for a
+potential knockout still needs a client display.
 When two hits land together, a line points each number back to its
-target. Move keys and icons grow on small screens.
+target. The numbers move around names and speech when space allows.
+Move keys and icons grow on small screens.
 You can recognize the moth by the closing wing shapes, Mireback by
 a sinking band and Veilfin by its wave and rush symbols. In the
 Hollow, three markers track the Cairnweaver’s rhythm.
@@ -437,7 +442,10 @@ with the reed sprite but has no effect on gathering.*
 The current cast leaves slack in the line until the float dips.
 Watch the line tighten before the character reels in. Chopping and
 mining now include a weight shift before contact and a brief rest
-between swings. The screenshots above predate those changes.
+between swings. Stopping just before the last swing puts the tool away.
+If two villagers finish at once, only one gets the resource. The server
+now identifies the winner for a future follow-through pose. The screenshots
+above predate these changes.
 
 At level 2, try [willow](docs/screenshots/bellwater-willow.png) and tin
 east of the bridge, perch upriver or sage on the far bank. Each earns
@@ -812,6 +820,9 @@ godot --headless --path client --script res://tests/gather_check.gd
 godot --headless --path client --script res://tests/work_check.gd
 godot --headless --path client --script res://tests/stride_check.gd
 godot --headless --path client --script res://tests/reaction_check.gd
+godot --headless --path client --script res://tests/ground_check.gd
+godot --headless --path client --script res://tests/victory_check.gd
+godot --headless --path client --script res://tests/transition_check.gd
 godot --headless --audio-driver Dummy --path client --script res://tests/combat_audio.gd
 ```
 
@@ -853,6 +864,8 @@ and checks that the final hit stays where the fight ended.
 
 The full run includes `TestClientLoop/checks` for the standalone
 client suite, gathering, keyboard input and the local selector.
+`TestClientLoop/poses` runs 13 checks of the animated skeleton,
+including bridge crossings and stops just before a harvest.
 Targeted runs import the client and verify its collision map first.
 The [crowded village check](docs/performance.md#large-village-snapshots)
 also runs the client decoder on a large server frame when these

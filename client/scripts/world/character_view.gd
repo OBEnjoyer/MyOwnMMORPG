@@ -23,11 +23,28 @@ var gather_target := Vector3.ZERO
 var gather_kind := "tree"
 
 var guarding := false
+## MOTION-07: true while this villager's creature shows its pulse warning (the
+## Ward window), set from the snapshot like guarding. Only moves the body.
+var threat := false
+var _alert := 0.0
 var running := false
 var shield := false   # a guard on the left forearm (GearView), for its carry pose
 var carry := ""   # hand item shown by GearView (tidebrand, reed_staff, rain_staff) for carry poses
 var dye := "home"
 var _body: MeshInstance3D
+var _model: Node3D
+## MOTION-14: a harvest that may have finished, waiting for the server's word.
+const HARVEST_CONFIRM := 0.1   # seconds: main confirms in the same snapshot
+var _harvest_node := ""
+var _harvest_wait := 9.0
+## Eased leg inputs, in order: foot_r, foot_l, lift_r, lift_l, toe_r, toe_l,
+## sink, shift_x, shift_z, crouch, bob.
+const LEG_SINK := 6
+const LEG_SHIFT_X := 7
+const LEG_SHIFT_Z := 8
+const LEG_CROUCH := 9
+const LEG_BOB := 10
+var _leg_in := PackedFloat32Array()   # eased leg and pelvis inputs, solved exactly each frame
 var _seed := 0
 var _technique := ""
 var _technique_time := 9.0   # seconds since the latest confirmed move (CombatMotion)
@@ -51,6 +68,12 @@ var _react_time := 9.0
 var _react_power := 0.0
 var _mend_time := 9.0
 var _final_hold := false
+var _won := false            # MOTION-08: this villager landed the finishing blow
+var _victory_time := 9.0     # seconds of settle since that strike played out
+var _engage_time := 9.0      # MOTION-09: seconds since the fight began
+var _work_exit := 9.0        # MOTION-10: seconds since leaving a fight, gathering or bench work
+const WORK_ACTIONS := ["craft", "inlay", "trade"]
+var _exchange_time := 9.0    # MOTION-11: seconds into a counter exchange
 var exertion := 0.0          # 0 rested .. 1 winded
 var _breath_phase := 0.0
 ## MOTION-04: locomotion that leans into turns, shifts weight on starting and
@@ -90,6 +113,11 @@ var idle_gesture := ""
 var _gesture_time := 0.0
 var _gesture_wait := 0.0
 var _gesture_rng := RandomNumberGenerator.new()
+const GESTURE_CUT := 0.45   # seconds a cut gesture takes to ease out
+var _cut_id := ""
+var _cut_time := 0.0
+var _cut_weight := 0.0
+var _cut_fade := 0.0
 
 
 func setup(p_name: String, p_local: bool, p_tile: Vector2i) -> void:
@@ -102,6 +130,7 @@ func setup(p_name: String, p_local: bool, p_tile: Vector2i) -> void:
 	_clock = float(seed_value % 200) * 0.09
 	var model := VILLAGER.instantiate()
 	add_child(model)
+	_model = model
 	_rig = model.find_children("*", "Skeleton3D", true, false)[0]
 	for index in _rig.get_bone_count():
 		_joints[_rig.get_bone_name(index)] = index
@@ -125,12 +154,28 @@ func set_server_state(p_tile: Vector2i, p_action: String) -> void:
 	if action != p_action:
 		# Ending the work near its end (not walking off early) is a finished harvest.
 		var done := action == "gather" and p_action == "idle" and _duration > 0.0 and _progress() >= 0.88
-		_finish_time = 0.0 if done and GatherMotion.FEET.has(gather_kind) and not _last_work.is_empty() else 9.0
+		# MOTION-13: with a staff or blade, GearView puts it back in the hand at
+		# once, so the tool is stowed with it rather than held in the same grip.
+		# MOTION-14: a stop one tick early also reports idle, so the settle
+		# waits for confirm_harvest (the node went unready, as a real harvest
+		# does); without it this is a cancel and the tool goes at once.
+		_finish_time = 9.0
+		var settles := done and GatherMotion.FEET.has(gather_kind) and not _last_work.is_empty() and carry == ""
+		_harvest_node = _work_id if settles else ""
+		_harvest_wait = 0.0
 		_finish_kind = gather_kind
 		_activity_time = 0.0
 		_impact_index = -1
 		_impact = false
 		guarding = false
+		threat = false
+		if p_action != "idle":
+			_won = false   # only a fight ending where the villager stands settles
+		_engage_time = 0.0 if p_action == "duel" else 9.0
+		if action == "gather" or action == "duel" or action in WORK_ACTIONS:
+			_work_exit = 0.0
+		if p_action == "trade":
+			play_exchange()
 	action = p_action
 
 
@@ -423,6 +468,9 @@ func react_to_impact(info: Dictionary) -> void:
 			if not (_technique == kind and is_striking() and _technique_time < CombatMotion.CONTACT[kind] + 0.2):
 				_begin(kind)
 			_final_hold = final
+			if final:
+				_won = true
+				_victory_time = 0.0
 		"hurt":
 			_react_kind = "down" if final else "hurt"
 			_react_time = 0.0
@@ -444,6 +492,10 @@ func is_striking() -> bool:
 	return _technique_time < CombatMotion.LENGTH.get(_technique, 0.0)
 
 
+func _squaring_up() -> bool:
+	return action == "duel" and _engage_time < CombatMotion.ENGAGE and not is_striking() and _guard_time < 0.0 and not guarding
+
+
 func _track_guard(delta: float) -> void:
 	if guarding:
 		_guard_time = maxf(_guard_time, 0.0) + delta
@@ -462,10 +514,14 @@ func _process(delta: float) -> void:
 	var held := _final_hold and _technique_time > contact and _technique_time < contact + CombatMotion.FINAL_HOLD
 	_technique_time += delta * (CombatMotion.FINAL_RATE if held else 1.0)
 	_react_time += delta
+	_alert = move_toward(_alert, 1.0 if threat and action == "duel" and not guarding else 0.0, delta / CombatMotion.ALERT_IN)
 	_mend_time += delta
 	_prev_time += delta
 	_track_guard(delta)
 	_finish_time += delta
+	_engage_time += delta
+	_work_exit += delta
+	_exchange_time += delta
 	var target := Grid.tile_to_world(tile)
 	var offset := target - position
 	var flat := Vector2(offset.x, offset.z)
@@ -474,14 +530,37 @@ func _process(delta: float) -> void:
 		flat = Vector2.ZERO
 	var travel := flat.limit_length(delta * (2.3 if running else 1.15) / STEP_SECONDS)
 	position += Vector3(travel.x, 0, travel.y)
-	position.y = lerpf(position.y, target.y, 1.0 - exp(-delta * 10.0))
+	# MOTION-14: the body always stands on the surface under it, even when a
+	# run skips the bridge tile. The root follows that surface while moving and
+	# settles on the server tile's height at rest; the body offset makes up
+	# the difference, so the feet never see it.
+	var surface := ground_height(position)
+	if travel.length() > 0.001:
+		position.y = surface
+	else:
+		position.y = lerpf(position.y, target.y, 1.0 - exp(-delta * 10.0))
+	var lift := surface - position.y
+	if absf(_model.position.y - lift) > 0.0001:   # only when it changes: each write re-dirties the skeleton
+		_model.position.y = lift
+	_harvest_wait += delta
+	if _harvest_wait > HARVEST_CONFIRM:
+		_harvest_node = ""
 	_speed = move_toward(_speed, 1.0 if travel.length() > 0.001 else 0.0, delta * 7.0)
 	var gathering := action == "gather" and _speed < 0.3
 	# A move still finishes after the fight ends on it (standing still);
 	# walking away cuts it and blends straight into the stride.
 	var fighting := action == "duel" or (action == "idle" and _speed < 0.05 and is_striking())
 	var finishing := action == "idle" and _speed < 0.05 and not fighting and _finish_time < GatherMotion.FINISH
-	if gathering or fighting or finishing:
+	# MOTION-08: once the finishing strike has played out, a won fight
+	# settles; walking off cuts it.
+	if _won and action == "idle" and not fighting:
+		if _speed > 0.05:
+			_won = false
+		else:
+			_victory_time += delta
+			_won = _victory_time < CombatMotion.VICTORY
+	var settling := _won and action == "idle" and not fighting
+	if gathering or fighting or finishing or settling:
 		var facing := gather_target - position
 		flat = Vector2(facing.x, facing.z)
 	if flat.length() > 0.001:
@@ -500,23 +579,74 @@ func _process(delta: float) -> void:
 	_stride = fmod(_stride + travel.length() * TAU / (3.38 if running else 2.45), TAU)
 	# Fighting blends faster so a strike keeps its snap.
 	var rate := 30.0 if fighting else 19.0
-	if gathering:
+	if _squaring_up():
+		rate = 14.0   # arriving mid-stride, the step absorbs the difference
+	if gathering or (action in WORK_ACTIONS and _speed < 0.3):
 		rate = lerpf(5.0, 19.0, smoothstep(0.0, 0.45, _activity_time))   # ease into the work
+	elif _work_exit < 0.45 and (not fighting or _squaring_up()):
+		# MOTION-10: rise out of it; walking off answers the player faster.
+		rate = minf(rate, lerpf(12.0 if _speed > 0.05 else 6.0, 19.0, smoothstep(0.0, 0.45, _work_exit)))
 	_weight = 1.0 - exp(-delta * rate)
 	# Effort winds the villager; rest brings the breath back down.
 	if running and travel.length() > 0.001:
 		exertion = minf(1.0, exertion + delta * 0.05)
 	exertion = maxf(0.0, exertion - delta * (0.015 if fighting or gathering else 0.08))
 	_breath_phase += delta * (2.35 + 1.5 * exertion)
-	_update_gesture(delta, not gathering and not fighting and not finishing and action == "idle" and _speed < 0.05)
-	_pose(gathering, fighting, finishing)
+	if _speed > 0.6:
+		_exchange_time = maxf(_exchange_time, GatherMotion.EXCHANGE)   # walked off: the exchange is over
+	var exchanging := _exchange_time < GatherMotion.EXCHANGE
+	_update_gesture(delta, not gathering and not fighting and not finishing and not settling and not exchanging and action == "idle" and _speed < 0.05)
+	_pose(gathering, fighting, finishing, settling)
 	_fishing_line(gathering and gather_kind == "fish")
 
 
 ## Starts a gesture now (tests and scripted moments); "" stops one.
+## MOTION-14: the node a harvest may just have finished on, while it can
+## still be confirmed ("" otherwise). main reads it in the same snapshot.
+func harvest_node() -> String:
+	return _harvest_node
+
+
+## done: the node is no longer ready, as only a completed harvest leaves it.
+## A stop or disconnect leaves it ready and the tool simply goes away.
+func confirm_harvest(done: bool) -> void:
+	if _harvest_node != "" and done:
+		_finish_time = 0.0
+	_harvest_node = ""
+
+
+## MOTION-14: walking surface height under a world point: the ground, the
+## arched oak decks of both bridges and their abutment caps (as built by
+## Buildings.bridge: span 2.9 m, 0.12 m arch, 1.4 m deck, caps 3 cm proud).
+static func ground_height(p: Vector3) -> float:
+	if absf(p.x - Grid.BRIDGE.x) >= 2.2 and absf(p.x - Grid.SOUTH_BRIDGE.x) >= 2.2:
+		return 0.0   # far from both bridges: plain ground
+	var h := 0.0
+	for b: Vector2i in [Grid.BRIDGE, Grid.SOUTH_BRIDGE]:
+		var dx := absf(p.x - b.x)
+		var dz := absf(p.z - b.y)
+		if dz <= 0.78:
+			if dx >= 1.05 and dx <= 2.05:
+				h = maxf(h, 0.03)
+			elif dx > 2.05 and dx < 2.2:
+				h = maxf(h, 0.03 * (2.2 - dx) / 0.15)   # ease off the cap edge
+		if dz <= 0.7 and dx <= 1.45:
+			h = maxf(h, Grid.BRIDGE_HEIGHT - 0.12 * pow(dx / 1.45, 2.0))
+	return h
+
+
+## MOTION-11: hand goods or coin across a merchant's counter. Plays when a
+## trade action is seen; main can also call it when its sale is confirmed,
+## since the server settles a trade within one tick.
+func play_exchange() -> void:
+	if _exchange_time > 0.5:
+		_exchange_time = 0.0
+
+
 func play_gesture(id: String) -> void:
 	idle_gesture = id if GESTURES.has(id) else ""
 	_gesture_time = 0.0
+	_cut_fade = 0.0
 
 
 ## How far the current gesture is blended in, 0..1.
@@ -527,13 +657,26 @@ func gesture_weight() -> float:
 	return smoothstep(0.0, 0.55, _gesture_time) * (1.0 - smoothstep(span - 0.65, span, _gesture_time))
 
 
+## MOTION-10: a cut gesture ends at once (idle_gesture clears) but its pose
+## eases out over GESTURE_CUT, so raised arms come down instead of popping.
+func _cut_gesture() -> void:
+	if idle_gesture != "":
+		_cut_id = idle_gesture
+		_cut_time = _gesture_time
+		_cut_weight = gesture_weight()
+		_cut_fade = 1.0
+	idle_gesture = ""
+
+
 func _update_gesture(delta: float, calm: bool) -> void:
+	_cut_fade = maxf(0.0, _cut_fade - delta / GESTURE_CUT)
+	_cut_time += delta
 	if not calm:
-		idle_gesture = ""   # walking, working or fighting: the pose takes over at once
+		_cut_gesture()   # walking, working or fighting: the pose takes over
 		_gesture_wait = maxf(_gesture_wait, 2.5)
 		return
 	if idle_gesture != "" and (carry != "" or shield) and not CARRY_GESTURES.has(idle_gesture):
-		idle_gesture = ""   # a staff, blade or guard taken up mid-stretch ends it
+		_cut_gesture()   # a staff, blade or guard taken up mid-stretch ends it
 		_gesture_wait = maxf(_gesture_wait, 2.5)
 		return
 	if idle_gesture != "":
@@ -548,13 +691,13 @@ func _update_gesture(delta: float, calm: bool) -> void:
 		play_gesture(pool[_gesture_rng.randi() % pool.size()])
 
 
-func _rotate(joint: String, pitch: float, yaw := 0.0, roll := 0.0) -> void:
+func _rotate(joint: String, pitch: float, yaw := 0.0, roll := 0.0, blend := -1.0) -> void:
 	var index: int = _joints[joint]
 	var goal := Quaternion.from_euler(Vector3(pitch, yaw, roll))
-	_rig.set_bone_pose_rotation(index, _rig.get_bone_pose_rotation(index).slerp(goal, _weight))
+	_rig.set_bone_pose_rotation(index, _rig.get_bone_pose_rotation(index).slerp(goal, _weight if blend < 0.0 else blend))
 
 
-func _pose(gathering: bool, fighting := false, finishing := false) -> void:
+func _pose(gathering: bool, fighting := false, finishing := false, settling := false) -> void:
 	var breath := sin(_breath_phase)
 	var heave := 1.0 + 2.2 * exertion   # a winded chest moves more
 	var stride := sin(_stride) * _speed
@@ -604,6 +747,11 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 		if _prev_technique != "" and _technique_time < CombatMotion.BLEND:
 			var was := CombatMotion.pose(_prev_technique, _prev_time, _guard_time, _release_time, carry, shield, _clock)
 			m = CombatMotion.mix(was, m, smoothstep(0.0, CombatMotion.BLEND, _technique_time))
+		if _squaring_up():
+			# MOTION-09: step into the stance; a move or Ward cuts straight in.
+			m = CombatMotion.engage(m, carry, shield, _engage_time)
+		if _alert > 0.0:   # reading the creature's warning, less so mid-strike
+			m = CombatMotion.alert(m, _alert * (0.4 if is_striking() else 1.0), _clock)
 		# A staff is aimed: the wrist takes whatever keeps the shaft at the
 		# authored angle, so it reads the same whatever the arm is doing.
 		if CombatMotion.variant(carry) == "staff":
@@ -611,7 +759,12 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 	elif finishing:
 		# MOTION-02: the harvest is done; the tool rests and the body straightens.
 		m = GatherMotion.finish(_finish_kind, _finish_time, _last_work)
-	elif action in ["craft", "inlay", "trade"]:
+	elif settling:
+		# MOTION-08: the fight is won; breathe out, lower the guard, straighten.
+		m = CombatMotion.settle(carry, shield, _victory_time)
+		if CombatMotion.variant(carry) == "staff":
+			m.wrist = clampf(m.aim - (m.lean + m.right + m.bend_r), -1.4, 1.4)
+	elif action in ["craft", "inlay"]:   # trade is an exchange (MOTION-11), not bench work
 		var sweep := cos(_activity_time * 5.1)
 		lean = 0.31
 		right = -0.69
@@ -620,7 +773,8 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 		bend_l = -0.82
 		nod = 0.29
 		reach = 0.21
-		match _recipe:
+		var family := GatherMotion.craft_family(_recipe)   # MOTION-12: gear works like its material
+		match family:
 			"stew":  # Stir in a circle with a steadying left hand.
 				twist = sweep * 0.18
 				bend_r = -0.72 + beat * 0.22
@@ -672,9 +826,25 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 				bend_l = -0.62
 				lean = 0.17
 				nod = 0.05
+			"stitch":  # Boots and gloves: the left hand holds the piece low,
+				# the right pushes the awl in beside it, then draws the thread
+				# up and out to the side until it pulls tight.
+				var pull := smoothstep(-0.2, 0.9, beat)
+				left = -0.72
+				bend_l = -1.3
+				roll_l = -0.12
+				wrist_l = 0.25
+				right = lerpf(-0.78, -1.3, pull)
+				bend_r = lerpf(-1.4, -0.9, pull)
+				roll_r = -0.28 * pull
+				wrist = 0.22 - 0.42 * pull
+				lean = 0.36
+				nod = 0.36 - 0.08 * pull
+				twist = -0.03 * pull
+				reach = 0.17
 		# MOTION-05: the feet are planted and the weight moves with the work.
-		_stance = GatherMotion.craft_stance(_recipe, beat, sweep)
-		if _recipe == "flax":
+		_stance = GatherMotion.craft_stance(family, beat, sweep)
+		if family == "flax":
 			crouch = 0.0   # the kneel stance lowers the body instead
 	elif carry == "reed_staff":
 		# A walking staff: forearm forward, the shaft kept upright and planted
@@ -723,9 +893,25 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 		_stance = m
 	var hip := 0.0
 	var g := gesture_weight()
+	var gid := idle_gesture
+	var gt := _gesture_time
+	if gid == "" and _cut_fade > 0.0:
+		gid = _cut_id   # MOTION-10: a cut gesture easing out
+		gt = _cut_time
+		g = _cut_weight * smoothstep(0.0, 1.0, _cut_fade)
+	# MOTION-06: standing at rest, the weight sits on the right leg; the left
+	# knee eases forward with the heel just lifted, the hip on that side drops
+	# and the chest tilts back against it. The "weight" gesture swaps sides.
+	var hip_roll := 0.0
+	var chest_roll := 0.0
+	if m.is_empty() and action in ["idle", "trade"] and not gathering:
+		var poise := clampf(1.0 - _speed * 2.0, 0.0, 1.0) * (1.0 - (g if gid == "weight" else 0.0))
+		if poise > 0.0:
+			_stance = {"shift_x": -0.03 * poise, "foot_l": 0.07 * poise, "lift_l": 0.04 * poise, "toe_l": 0.2 * poise}
+			hip_roll = -0.05 * poise
+			chest_roll = 0.035 * poise
 	if g > 0.0:
-		var gt := _gesture_time
-		match idle_gesture:
+		match gid:
 			"look":   # turn the head one way, then the other, the chest following a little
 				var side := sin(gt * 1.9)
 				gaze = lerpf(gaze, 0.66 * side, g)
@@ -760,11 +946,32 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 				wrist = lerpf(wrist, 0.3 + 0.16 * sin(gt * 13.0), g)
 				nod = lerpf(nod, 0.12, g)
 				gaze = lerpf(gaze, -0.18, g)
-	if shield and not gathering and not fighting and not finishing and action != "duel" and not action in ["craft", "inlay", "trade"]:
+	if shield and not gathering and not fighting and not finishing and not settling and action != "duel" and not action in ["craft", "inlay", "trade"]:
 		# A buckler rides the left forearm, carried a little forward and
 		# across the body; that arm swings far less than a free one.
 		left = -0.2 + 0.12 * stride * (1.0 - 0.35 * _run_blend)
 		bend_l = -1.02 + 0.04 * breath - 0.2 * _run_blend   # tucked in at a run
+	# MOTION-11: an exchange at a counter; the free hand does it, and moving off ends it.
+	var xw := GatherMotion.exchange_weight(_exchange_time) * clampf(1.0 - 1.5 * _speed, 0.0, 1.0)
+	if xw > 0.0 and not gathering and not fighting and not finishing and not settling:
+		var x := GatherMotion.exchange(_exchange_time)
+		var side := 1.0 if carry == "" else -1.0
+		if side > 0.0:
+			right = lerpf(right, x.arm, xw)
+			bend_r = lerpf(bend_r, x.bend, xw)
+			wrist = lerpf(wrist, x.wrist, xw)
+			roll_r = lerpf(roll_r, x.roll, xw)
+		else:
+			left = lerpf(left, x.arm, xw)
+			bend_l = lerpf(bend_l, x.bend, xw)
+			wrist_l = lerpf(wrist_l, x.wrist, xw)
+			roll_l = lerpf(roll_l, -x.roll, xw)
+		lean = lerpf(lean, x.lean, xw)
+		nod = lerpf(nod, x.nod, xw)
+		twist = lerpf(twist, side * x.twist, xw)
+		gaze = lerpf(gaze, 0.0, xw)
+		_stance = _stance.duplicate()
+		_stance["shift_z"] = _stance.get("shift_z", 0.0) + x.shift_z * xw
 	# Walking and running: lean into a turn and let the weight lead a start
 	# and rock back on a stop.
 	var bank := 0.0
@@ -789,13 +996,26 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 
 	var pelvis: int = _joints["Pelvis"]
 	var rest := _rig.get_bone_rest(pelvis).origin
-	var bob := (-0.061 + 0.027 * cos(2.0 * _stride)) * _speed
-	var sink: float = _stance.get("sink", 0.0) + rx.get("sink", 0.0)
-	var drive: float = _stance.get("shift_z", 0.0) + rx.get("shift_z", 0.0)
-	var shift := Vector3(0.026 * stride + hip + _stance.get("shift_x", 0.0), bob - sink + 0.004 * breath - 0.84 * (1.0 - cos(crouch * 0.5)), -0.08 * crouch + drive)
-	_rig.set_bone_pose_position(pelvis, _rig.get_bone_pose_position(pelvis).lerp(rest + shift, _weight))
-	_rotate("Pelvis", 0.0, -stride * 0.085 + hip_yaw, stride * 0.035 + 0.4 * bank)
-	_rotate("Chest", lean, twist, 0.022 * sway + 0.6 * bank)
+	var bob := (-0.061 + 0.027 * cos(2.0 * _stride)) * _speed   # eased below, as the old blend softened it
+	# MOTION-14: ease what the legs are asked for and solve them exactly each
+	# frame. Blending the solved angles instead let a deep kneel or crouch drop
+	# the pelvis faster than the knees folded, pushing the soles underground.
+	var goals := PackedFloat32Array([
+		_stance.get("foot_r", 0.0), _stance.get("foot_l", 0.0), _stance.get("lift_r", 0.0), _stance.get("lift_l", 0.0),
+		_stance.get("toe_r", 0.0), _stance.get("toe_l", 0.0), _stance.get("sink", 0.0), _stance.get("shift_x", 0.0),
+		_stance.get("shift_z", 0.0), crouch, bob])
+	if _leg_in.size() != goals.size():
+		_leg_in = goals.duplicate()
+	for i in goals.size():
+		_leg_in[i] = lerpf(_leg_in[i], goals[i], _weight)
+	var bend: float = _leg_in[LEG_CROUCH]
+	bob = _leg_in[LEG_BOB]
+	var sink: float = _leg_in[LEG_SINK] + rx.get("sink", 0.0)
+	var drive: float = _leg_in[LEG_SHIFT_Z] + rx.get("shift_z", 0.0)
+	var shift := Vector3(0.026 * stride + hip + _leg_in[LEG_SHIFT_X], bob - sink + 0.004 * breath - 0.84 * (1.0 - cos(bend * 0.5)), -0.08 * bend + drive)
+	_rig.set_bone_pose_position(pelvis, rest + shift)
+	_rotate("Pelvis", 0.0, -stride * 0.085 + hip_yaw, stride * 0.035 + 0.4 * bank + hip_roll)
+	_rotate("Chest", lean, twist, 0.022 * sway + 0.6 * bank + chest_roll)
 	_rotate("Head", nod - 0.62 * lean, gaze - 0.65 * twist, -0.025 * sway)
 	# The mantle trails the chest, so a fast turn or lunge leaves it settling.
 	var trail := 1.0 - exp(-_frame * 9.0)
@@ -811,16 +1031,16 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 	_rotate("WristL", wrist_l, 0.0, -0.04 * beat)
 	# Planted feet keep their ground spot while the pelvis drives over them.
 	# In a fight the crouch is solved with the feet, so bent legs stay grounded.
-	var leg_crouch := crouch
+	var leg_crouch := bend
 	var leg_bob := bob - sink
 	if not _stance.is_empty():
-		leg_bob -= 0.84 * (1.0 - cos(crouch * 0.5))
+		leg_bob -= 0.84 * (1.0 - cos(bend * 0.5))
 		leg_crouch = 0.0
-	_leg("R", _stride, leg_crouch, leg_bob, _stance.get("foot_r", 0.0) - drive, _stance.get("lift_r", 0.0))
-	_leg("L", _stride + PI, leg_crouch, leg_bob, _stance.get("foot_l", 0.0) - drive, _stance.get("lift_l", 0.0))
+	_leg("R", _stride, leg_crouch, leg_bob, _leg_in[0] - drive, _leg_in[2], _leg_in[4])   # foot, lift, toe
+	_leg("L", _stride + PI, leg_crouch, leg_bob, _leg_in[1] - drive, _leg_in[3], _leg_in[5])
 
 
-func _leg(side: String, phase: float, crouch: float, bob: float, plant := 0.0, raise := 0.0) -> void:
+func _leg(side: String, phase: float, crouch: float, bob: float, plant := 0.0, raise := 0.0, toe := 0.0) -> void:
 	# Solve the thigh and shin angles from ankle travel and pelvis height.
 	# Rest pose already has a small knee bend. Lift only the returning foot.
 	# plant and raise place a fighting foot ahead of (or behind) the hip.
@@ -831,6 +1051,6 @@ func _leg(side: String, phase: float, crouch: float, bob: float, plant := 0.0, r
 	var length_ratio := clampf(Vector2(reach, drop).length() / LEG, 0.0, 1.0)
 	var knee := maxf(0.0, 2.0 * acos(length_ratio) - 0.11) + crouch
 	var thigh := -atan2(reach, drop) - 0.5 * knee
-	_rotate("Hip" + side, thigh)
-	_rotate("Knee" + side, knee)
-	_rotate("Ankle" + side, -thigh - knee + (0.32 * lift - 0.12 * sin(phase)) * _speed)
+	_rotate("Hip" + side, thigh, 0.0, 0.0, 1.0)   # solved exactly from eased inputs
+	_rotate("Knee" + side, knee, 0.0, 0.0, 1.0)
+	_rotate("Ankle" + side, -thigh - knee + (0.32 * lift - 0.12 * sin(phase)) * _speed + toe, 0.0, 0.0, 1.0)   # toe > 0 lifts the heel

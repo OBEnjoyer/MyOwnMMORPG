@@ -212,7 +212,7 @@ func TestMonsterGearAndLevelEffects(t *testing.T) {
 		issue(t, w, k, "technique", "spark")
 		steps(t, w, 10)
 		state := w.Snapshot(k, time.Now()).Monsters[0]
-		if state.HP != tc.hp || state.PlayerHP != tc.player {
+		if state.HP != tc.hp || state.PlayerHP != tc.player || state.PulseDamage != 12-tc.player {
 			t.Fatal(state)
 		}
 	}

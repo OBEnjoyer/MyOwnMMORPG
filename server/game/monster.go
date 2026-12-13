@@ -47,21 +47,22 @@ type Impact struct {
 
 type MonsterState struct {
 	Monster
-	Requires   string `json:"requires,omitempty"`
-	Locked     bool   `json:"locked"`
-	Rhythm     string `json:"rhythm,omitempty"`
-	WardChain  int    `json:"ward_chain,omitempty"`
-	RainNotes  int    `json:"rain_notes,omitempty"`
-	Charged    bool   `json:"charged"`
-	GuardReady bool   `json:"guard_ready"`
-	Phase      string `json:"phase"`
-	Opponent   string `json:"opponent"`
-	HP         int    `json:"hp"`
-	PlayerHP   int    `json:"player_hp"`
-	PulseIn    int    `json:"pulse_in"`
-	Guarding   bool   `json:"guarding"`
-	Recovery   int    `json:"recovery"`
-	RestMS     int64  `json:"rest_ms"`
+	Requires    string `json:"requires,omitempty"`
+	Locked      bool   `json:"locked"`
+	Rhythm      string `json:"rhythm,omitempty"`
+	WardChain   int    `json:"ward_chain,omitempty"`
+	RainNotes   int    `json:"rain_notes,omitempty"`
+	Charged     bool   `json:"charged"`
+	GuardReady  bool   `json:"guard_ready"`
+	Phase       string `json:"phase"`
+	Opponent    string `json:"opponent"`
+	HP          int    `json:"hp"`
+	PlayerHP    int    `json:"player_hp"`
+	PulseIn     int    `json:"pulse_in"`
+	PulseDamage int    `json:"pulse_damage,omitempty"`
+	Guarding    bool   `json:"guarding"`
+	Recovery    int    `json:"recovery"`
+	RestMS      int64  `json:"rest_ms"`
 }
 
 type battle struct {
@@ -109,6 +110,25 @@ func (m Monster) facing(c Character) Monster {
 	return m
 }
 
+// Unwarded damage before clipping to remaining HP. Previewing the next
+// pulse must never consume the guard's one-use protection.
+func (m Monster) pulseDamage(c Character, guardReady bool) int {
+	protection := min(2, skillLevel(c.XP.Defence)/2)
+	if c.Equipped == "badge" {
+		protection++
+	}
+	if c.Body == "reed_coat" {
+		protection++
+	}
+	if c.Cape == "star_cape" {
+		protection++
+	}
+	if guardReady {
+		protection += 2
+	}
+	return max(1, m.Damage-protection)
+}
+
 // The server resolves the same beat the player and spectators see.
 func (m Monster) rhythm(beat int) (string, int) {
 	switch m.ID {
@@ -147,12 +167,14 @@ func (w *World) opponents(now time.Time, journal Journal) []MonsterState {
 			view.HP = 0
 		} else if k := w.fighter(m.ID); k != "" {
 			b := w.active[k].battle
-			view.Monster = m.facing(w.save.Slots[k])
+			fighter := w.save.Slots[k]
+			view.Monster = m.facing(fighter)
+			view.PulseDamage = m.pulseDamage(fighter, b.guardReady)
 			view.Rhythm, view.PulseSteps = m.rhythm(b.beat)
 			view.WardChain = b.wardChain
 			view.RainNotes = b.rainNotes
 			view.Phase = "duel"
-			view.Opponent = w.save.Slots[k].Name
+			view.Opponent = fighter.Name
 			view.HP = b.hp
 			view.PlayerHP = b.playerHP
 			view.PulseIn = b.pulseIn
@@ -356,21 +378,8 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 			}
 		} else {
 			b.wardChain = 0
-			protection := min(2, skillLevel(c.XP.Defence)/2)
-			if c.Equipped == "badge" {
-				protection++
-			}
-			if c.Body == "reed_coat" {
-				protection++
-			}
-			if c.Cape == "star_cape" {
-				protection++
-			}
-			if b.guardReady {
-				protection += 2
-				b.guardReady = false
-			}
-			damage := max(1, m.Damage-protection)
+			damage := m.pulseDamage(*c, b.guardReady)
+			b.guardReady = false
 			b.playerHP -= damage
 			contact.Kind = "hurt"
 			contact.Amount = min(before, damage)
