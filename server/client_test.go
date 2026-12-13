@@ -95,6 +95,7 @@ func TestClientLoop(t *testing.T) {
 			"-rain-shop", "-rain-staff", "-rain-walk", "-rain-notes", "-rain-win",
 			"-ensemble", "-ensemble-cast",
 			"-east-road", "-larkcross", "-belfry", "-market-street", "-town", "-town-low",
+			"-measure", "-measure-tower", "-measure-done",
 		} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
@@ -269,6 +270,9 @@ func TestClientLoop(t *testing.T) {
 	})
 	t.Run("larkcross", func(t *testing.T) {
 		scene(t, realtimeVillage(t), filepath.Join(testDir, "lowmere_loop.gd"), "PASS Larkcross road, tower, reconnect and return", "--town")
+	})
+	t.Run("measure", func(t *testing.T) {
+		scene(t, realtimeVillage(t, earnMeasureSupplies), filepath.Join(testDir, "soundings_loop.gd"), "PASS workshop, bridge stride, tower and one claim", "--measure")
 	})
 	t.Run("hollow", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnHollow), filepath.Join(testDir, "hollow_loop.gd"), "PASS Bellglass Hollow, three beats, counter, reconnect and return")

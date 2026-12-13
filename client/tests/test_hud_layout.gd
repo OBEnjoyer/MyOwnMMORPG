@@ -195,3 +195,103 @@ func test_compact_identity_and_run_state() -> void:
 	t.check(rb.encloses(state.get_global_rect()), "the words sit inside the button (%s in %s)" % [state.get_global_rect(), rb])
 	hud.free()
 	t.root.size = Vector2i(1600, 900)
+
+
+func test_journal_reads_clearly_with_ten_stories() -> void:
+	for res: Vector2i in [Vector2i(1024, 600), Vector2i(1600, 900), Vector2i(2560, 1080)]:
+		t.root.size = res
+		var hud := Hud.new()
+		t.root.add_child(hud)
+		await _frames()
+		var quests := _quests(10)
+		quests[1].objectives = [{"label": "Cut alder", "current": 2, "required": 5}, {"label": "Mine ore", "current": 3, "required": 3}]
+		quests[1].rewards = {"woodcutting": 20, "mining": 15}
+		quests[2].objectives = [{"label": "Visit the tower", "current": 0, "required": 1}]
+		hud.set_quests(quests, [{"id": "woodcutting", "name": "Woodcutting"}, {"id": "mining", "name": "Mining"}])
+		hud.journal.select("q1")
+		hud.toggle_journal()
+		await _frames(4)
+		var screen := Rect2(Vector2.ZERO, hud._root.size)
+		t.check(screen.encloses(hud.journal.get_global_rect()), "journal on screen at %s (%s)" % [res, hud.journal.get_global_rect()])
+		var list: ScrollContainer = hud.journal.find_child("ListScroll", true, false)
+		var tenth: Button = hud.journal.find_child("Quest_q9", true, false)
+		t.check(tenth != null and tenth.focus_mode == Control.FOCUS_ALL, "the tenth story has a focusable row at %s" % res)
+		list.ensure_control_visible(tenth)
+		await _frames(2)
+		t.check(list.get_global_rect().encloses(tenth.get_global_rect()), "the tenth story scrolls into view at %s" % res)
+		var rows := hud.journal.find_children("Objective*", "VBoxContainer", true, false)
+		t.eq(rows.size(), 2, "one row per objective")
+		var first_bar: ProgressBar = rows[0].get_node("Bar")
+		t.check(is_equal_approx(first_bar.value, 2.0) and is_equal_approx(first_bar.max_value, 5.0), "a bar shows 2 of 5")
+		t.eq((rows[0].find_child("Count", true, false) as Label).text, "2 / 5", "and the count says so")
+		t.check((rows[1].find_child("Text", true, false) as Label).text.begins_with("\u2713"), "a met objective is ticked")
+		var rewards: Label = hud.journal.find_child("Rewards", true, false)
+		t.eq(rewards.text, "+20 Woodcutting XP\n+15 Mining XP", "one reward per line")
+		hud.journal.select("q2")
+		await _frames(2)
+		var avail_bar: ProgressBar = hud.journal.find_children("Objective*", "VBoxContainer", true, false)[0].get_node("Bar")
+		t.check(avail_bar.modulate.a < 1.0, "a story not yet accepted is dimmed")
+		var action := hud.journal.action_button()
+		t.check(action != null and action.text == "Accept quest" and not action.disabled, "accept offered for an available story")
+		var detail: ScrollContainer = hud.journal.find_child("DetailScroll", true, false)
+		detail.ensure_control_visible(action)
+		await _frames(2)
+		t.check(detail.get_global_rect().encloses(action.get_global_rect()), "accept reachable at %s" % res)
+		hud.free()
+	t.root.size = Vector2i(1600, 900)
+
+
+func _click(control: Control) -> void:
+	var at := control.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	t.root.push_input(motion, true)
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.position = at
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		t.root.push_input(e, true)
+	await _frames(2)
+
+
+func test_item_tooltips_counts_and_keyboard() -> void:
+	t.root.size = Vector2i(1600, 900)
+	var hud := Hud.new()
+	t.root.add_child(hud)
+	await _frames()
+	hud.set_gear_catalog([{"id": "tidebrand", "effect": "+2 Power"}])
+	hud.set_counts({"wood": 3, "ore": 1, "tidebrand": 1, "marks": 123456}, {})
+	await _frames(2)
+	t.eq(hud._items_box.get_node("Item_wood").tooltip_text, "Alder logs  \u00d73", "a stack names its exact count")
+	t.eq(hud._items_box.get_node("Item_ore").tooltip_text, "Russet ore", "a single item is just its name")
+	t.eq(hud._items_box.get_node("Item_tidebrand").tooltip_text, "Tidebrand\n+2 Power\nWorn: Weapon\nClick to equip", "a wearable: name, effect, slot, action")
+	t.eq((hud._counts["marks"] as Label).text, "123k", "big counts stay legible in the corner")
+	t.eq(hud._items_box.get_node("Item_marks").tooltip_text, "Marks  \u00d7123456", "the exact amount is on hover")
+	t.eq([Hud.short_count(9999), Hud.short_count(12500), Hud.short_count(10000), Hud.short_count(2500000)], ["9999", "12.5k", "10k", "2.5M"], "short counts")
+	hud.set_counts({"wood": 4, "ore": 1, "tidebrand": 1, "marks": 123456}, {})
+	t.eq(hud._items_box.get_node("Item_wood").tooltip_text, "Alder logs  \u00d74", "the tooltip follows the count")
+	var wears: Array = []
+	hud.equip_requested.connect(func(id: String) -> void: wears.append(["equip", id]))
+	hud.unequip_requested.connect(func(id: String) -> void: wears.append(["unequip", id]))
+	var cell: Control = hud._items_box.get_node("Item_tidebrand")
+	t.check(cell.focus_mode == Control.FOCUS_ALL, "a wearable can be reached with Tab")
+	cell.grab_focus()
+	var enter := InputEventAction.new()
+	enter.action = "ui_accept"
+	enter.pressed = true
+	cell.gui_input.emit(enter)
+	t.eq(wears, [["equip", "tidebrand"]], "Enter on a focused wearable equips it")
+	hud.set_equipment({"weapon": "tidebrand"})
+	var slot: Control = hud._gear_box.get_node("Weapon")
+	t.eq(slot.tooltip_text, "Tidebrand\n+2 Power\nWorn: Weapon\nClick to remove", "a worn slot uses the same shape")
+	slot.gui_input.emit(enter)
+	t.eq(wears[-1], ["unequip", "tidebrand"], "Enter on a worn slot removes it")
+	hud.get_viewport().gui_release_focus()
+	# A mouse click on a tab works but leaves no focus behind, so Space and
+	# Enter keep reaching the game.
+	await _click(hud.side_panel.tab("skills"))
+	t.eq(hud.side_panel.current, "skills", "a real click opens the tab")
+	await _frames(2)
+	t.check(hud.get_viewport().gui_get_focus_owner() == null, "and leaves no control focused")
+	hud.free()

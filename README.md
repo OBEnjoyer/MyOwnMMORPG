@@ -90,7 +90,9 @@ for chopping, mining, fishing, foraging, trades, crafting and leveling.
 If you gather while viewing another page, a **+** on Bag signals new
 items. Check Skills to see each activity's level and XP. The number on
 Quests counts available stories and those ready to finish. A star marks
-a story ready to claim. You can leave the panel folded while you travel.
+a story ready to claim. The journal shows each objective's progress and
+lists the skill rewards. Hover over a stack for its exact count.
+You can leave the panel folded while you travel.
 
 Leave your character still for a few seconds. Villagers look around,
 shift their weight, stretch, rub their hands or scratch their heads.
@@ -124,7 +126,7 @@ The server saves completion and all quest XP in one transaction.*
 Press **J** to return to your selected story. The journal scrolls to
 its title when it opens. Activities can be repeated. **Every quest is
 once per character.**
-You can play [nine stories and train 19 independent skills](SKILL_PROGRESSION.md).
+You can play [ten stories and train 19 independent skills](SKILL_PROGRESSION.md).
 If saving a claim fails, the story stays active. You can try again
 without losing your progress. The [claim test](server/game/claim_test.go)
 checks each story before and after a reload.
@@ -313,6 +315,22 @@ At the crossing (44,8), turn south and look west for the bell tower.
 The steps are at (41,11). Follow Market Street east to (55,8), or
 head west for the bridge back to Bellwater. The town has no quest
 requirement. The ridge wall keeps the Starwell gate intact.
+
+### The Long Measure
+
+Finish **A Frame for the Bell** to unlock Linn’s survey. Open **F4**,
+scroll to **The Long Measure** and accept it in the journal. The four
+objectives count in any order after you accept.
+
+1. Bring one alder log and one copper ore to the workshop. In **B**,
+   plane a board and forge rivets. If you used your first supplies,
+   gather another pair. Keep both finished pieces.
+2. Cross the village bridge at (15,8). Running across counts even
+   if you finish a stride on the far bank.
+3. Follow the east road to [Larkcross](#larkcross) and stand at the
+   tower steps at (41,11).
+4. Open **J** and complete the story once for **25 Carpentry, 25 Smithing
+   and 20 Navigation XP**. Each workshop task also grants 15 practice XP.
 
 ### Creatures of the crossing
 
@@ -597,8 +615,8 @@ come from running the game.
 
 The [roadmap](DEVELOPMENT_ROADMAP.md) covers gear-specific animation, more shops,
 connected regions and quest-gated dungeons. Larkcross is open for
-exploration. A story at the bell tower and a buyer for workshop
-goods are in development.
+exploration and [Linn’s survey](#the-long-measure). A buyer for workshop
+goods is in development.
 See the [world playtest checklist](docs/world-experience.md) for the
 planned sign-in, exploration and progression tests.
 
@@ -762,6 +780,8 @@ and `-hills.png`. Harvesting in Lowmere adds `-yew.png`, `-shale.png`,
 `-coldlight.png`, `-coldlight-done.png` and `-hollow-sealed.png`.
 The [town route](tools/tests/lowmere_loop.gd) saves `-east-road.png`,
 `-larkcross.png`, `-belfry.png` and `-market-street.png`.
+The [tower story](tools/tests/soundings_loop.gd) uses `-measure-tower.png`,
+`-measure.png` and `-measure-done.png`.
 The [Hollow test](tools/tests/hollow_loop.gd) saves `-hollow-gate.png`,
 `-hollow-fade.png`, `-hollow-wall.png`, `-hollow-pillar.png`, `-hollow.png`,
 `-toll.png`, `-echo.png`, `-aftertone.png`, `-counter.png` and `-weaver-loot.png`.
@@ -801,7 +821,7 @@ While Fern finishes the first story, Pip walks to the Larkcross tower.
 After recovery, Pip must return at the tower with no rewards or open gates.
 After the restore it checks all three gates and attempts to enter Lowmere
 without the required story. The village must refuse that move.
-The restored server must still offer local mode, nine journal entries,
+The restored server must still offer local mode, ten journal entries,
 19 skills and the expected dye locks. The test switches to compact
 updates and back to full snapshots with the same XP and items. Test the
 launcher and graphics separately using the [play guide](docs/windows.md).

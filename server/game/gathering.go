@@ -169,6 +169,9 @@ func (s *Save) MigrateOccupancy() error {
 		}
 	}
 	for k, c := range s.Slots {
+		if _, present := c.Quests["measure"]; s.Version < 27 && present {
+			return errors.New("unexpected early tower progress")
+		}
 		if s.Version < 26 && c.Tile.larkcross() {
 			return errors.New("Larkcross position before expansion")
 		}

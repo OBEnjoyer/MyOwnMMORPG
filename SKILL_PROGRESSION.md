@@ -163,8 +163,10 @@ changing clothes nor earning equipment opens a completed quest.
 | Beneath the Ferry Wake (`soundings`) | Cook stew, build a skiff, chart the eastern shoals and defeat Mireback | 20 Cooking, 35 Boatbuilding and 40 Navigation XP plus personal access to Lowmere |
 | The Cold Light Below (`coldlight`) | Cut bog yew, pick bog myrtle, catch a lantern eel and mine blue shale | 70 XP each in Woodcutting, Foraging, Fishing and Mining plus personal access to Bellglass Hollow |
 | The Ferryman’s Chord (`overtone`) | Win after spending a three-Ward counter against the Cairnweaver and restore a bell fitting | 40 Attack, 40 Defence and 55 Restoration XP |
+| The Long Measure (`measure`) | Plane a board, forge rivets, step on the village bridge and visit the Larkcross tower steps | 25 Carpentry, 25 Smithing and 20 Navigation XP |
 
-The first five stories follow one another. Finishing the survey also
+The first five stories follow one another. Completing the frame also
+opens [The Long Measure](README.md#the-long-measure). Finishing the river survey
 opens [the clothier's side story](README.md#a-colour-for-the-crossing)
 and [the skiff journey](README.md#beneath-the-ferry-wake).
 Finishing that journey unlocks [The Cold Light Below](README.md#the-cold-light-below).
@@ -182,7 +184,7 @@ then open **B** to challenge the [reed sprite](COMBAT_DESIGN.md). Guard with
 **Space** or the button when it glows gold. A victory and the story award
 give 55 Harmony XP together. Later wins give 25 XP each.
 
-Run `go test ./... -run 'Quest|Journal|Skill|Trade|Lantern|Starwell|Bracken|Veilfin|Lowmere|Soundings|ColdLight|Marsh|Hollow|Cairnweaver|Overtone|EveryStory'` to check the rules.
+Run `go test ./... -run 'Quest|Journal|Skill|Trade|Lantern|Starwell|Bracken|Veilfin|Lowmere|Soundings|ColdLight|Marsh|Hollow|Cairnweaver|Overtone|Measure|EveryStory'` to check the rules.
 The [client checks](README.md#art-and-verification) include a separate
 workshop run through the first three stories. The ridge test starts
 from earned objectives and uses the journal to open the gate.

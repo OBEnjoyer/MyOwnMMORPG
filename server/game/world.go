@@ -15,7 +15,7 @@ const (
 	Regrowth    = 8 * time.Second
 	HarvestXP   = 10
 	MaxSlots    = 256
-	SaveVersion = 26
+	SaveVersion = 27
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
@@ -555,6 +555,11 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 				w.active[k] = plan{}
 				notices = append(notices, Notice{k, "The route is blocked."})
 				continue
+			}
+			// A runner can cross a landmark without ending a tick on it.
+			// Only credit steps after checking the whole stride.
+			for _, cell := range p.path[:stride] {
+				c.visit(cell)
 			}
 			c.Tile = p.path[stride-1]
 			p.path = p.path[stride:]

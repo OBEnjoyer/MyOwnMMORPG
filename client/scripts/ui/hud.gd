@@ -680,6 +680,7 @@ func _build_satchel() -> void:
 	_craft_gear_button.text = "Gear crafting (G)"
 	_craft_gear_button.tooltip_text = "Patterns, tiers and materials for wearable gear"
 	UiStyle.style_button(_craft_gear_button)
+	UiStyle.click_releases_focus(_craft_gear_button)
 	_craft_gear_button.pressed.connect(func() -> void: gear_panel.toggle())
 	gear.add_child(_craft_gear_button)
 	side_panel.add_page("gear", "Gear", "gear", "F2", gear_scroll)
@@ -708,6 +709,7 @@ func _build_satchel() -> void:
 	jb.text = "Open journal (J)"
 	jb.tooltip_text = "Open the quest journal"
 	UiStyle.style_button(jb)
+	UiStyle.click_releases_focus(jb)
 	jb.pressed.connect(toggle_journal)
 	quests.add_child(jb)
 	side_panel.add_page("quests", "Quests", "quests", "F4", quests)
@@ -747,7 +749,7 @@ func set_equipment(slots: Dictionary) -> void:
 		caption.text = ITEM_NAMES.get(item, slot.capitalize()) if item != "" else slot.capitalize()
 		caption.add_theme_color_override("font_color", INK if item != "" else INK_DIM)
 		var effect := str(_gear_effects.get(item, ""))
-		var worn_text := "%s: %s%s\nClick to remove" % [slot.capitalize(), ITEM_NAMES.get(item, item), ("\n" + effect) if effect != "" else ""]
+		var worn_text := "%s%s\nWorn: %s\nClick to remove" % [ITEM_NAMES.get(item, item), ("\n" + effect) if effect != "" else "", slot.capitalize()]
 		cell.tooltip_text = worn_text if item != "" else "%s: empty" % slot.capitalize()
 		cell.set_meta("item", item)
 		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if item != "" else Control.CURSOR_ARROW
@@ -771,11 +773,15 @@ func _gear_slot(slot: String) -> PanelContainer:
 	cell.add_theme_stylebox_override("panel", _slot_style(false))
 	cell.tooltip_text = "%s: empty" % slot.capitalize()
 	cell.set_meta("item", "")
+	cell.focus_mode = Control.FOCUS_ALL   # Enter or Space removes the worn piece
 	cell.gui_input.connect(func(e: InputEvent) -> void:
 		var worn := str(cell.get_meta("item", ""))
-		if worn != "" and e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		if worn != "" and ((e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or e.is_action_pressed("ui_accept")):
 			unequip_requested.emit(worn)
+			cell.accept_event()
 	)
+	_hover_slot(cell)
+	UiStyle.click_releases_focus(cell)
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -799,17 +805,18 @@ func _count_row(key: String, glyph: String, title: String, value: String) -> Con
 	cell.name = "Item_" + key
 	cell.custom_minimum_size = Vector2(SLOT, SLOT)
 	cell.mouse_filter = Control.MOUSE_FILTER_PASS
-	cell.tooltip_text = title
+	cell.tooltip_text = item_tooltip(key, int(value))
 	if EQUIPPABLE.has(key):
-		if _gear_effects.has(key):
-			cell.tooltip_text += "\n" + str(_gear_effects[key])
-		cell.tooltip_text += "\nClick to equip"
 		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		cell.focus_mode = Control.FOCUS_ALL   # Tab to a wearable, Enter or Space to equip
 		cell.gui_input.connect(func(e: InputEvent) -> void:
-			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			if (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or e.is_action_pressed("ui_accept"):
 				equip_requested.emit(key)
+				cell.accept_event()
 		)
 	cell.add_theme_stylebox_override("panel", _slot_style(true))
+	_hover_slot(cell)
+	UiStyle.click_releases_focus(cell)
 	var icon := Glyph.new(glyph, SLOT - 18.0)
 	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -828,7 +835,49 @@ func _count_row(key: String, glyph: String, title: String, value: String) -> Con
 
 func _set_count(key: String, text: String) -> void:
 	if _counts.has(key):
-		(_counts[key] as Label).text = text
+		var l: Label = _counts[key]
+		l.text = short_count(int(text)) if text.is_valid_int() else text
+		var cell := l.get_parent() as Control
+		if cell != null and text.is_valid_int():
+			cell.tooltip_text = item_tooltip(key, int(text))
+
+
+## A stack size that always fits its slot corner: 9999, 12.5k, 1.2M. The
+## exact number is in the tooltip.
+static func short_count(n: int) -> String:
+	if n < 10000:
+		return str(n)
+	if n < 1000000:
+		return ("%.1fk" % (n / 1000.0)).replace(".0k", "k") if n < 100000 else "%dk" % (n / 1000)
+	return ("%.1fM" % (n / 1000000.0)).replace(".0M", "M")
+
+
+## One tooltip shape for every bag item: name and exact count, what it does
+## when worn, then what a click does.
+func item_tooltip(key: String, count: int) -> String:
+	var lines := PackedStringArray()
+	lines.append("%s  \u00d7%d" % [ITEM_NAMES.get(key, key.capitalize()), count] if count > 1 else str(ITEM_NAMES.get(key, key.capitalize())))
+	if EQUIPPABLE.has(key):
+		if _gear_effects.has(key):
+			lines.append(str(_gear_effects[key]))
+		lines.append("Worn: %s" % str(EQUIPPABLE[key]).capitalize())
+		lines.append("Click to equip")
+	return "\n".join(lines)
+
+
+## Slots brighten under the pointer and show a light ring with keyboard focus.
+func _hover_slot(cell: PanelContainer) -> void:
+	var normal: StyleBox = cell.get_theme_stylebox("panel")
+	var hot := _slot_style(true)
+	hot.bg_color = Color(0.29, 0.22, 0.14, 0.96)
+	hot.border_color = GOLD
+	var ring := hot.duplicate() as StyleBoxFlat
+	ring.border_color = UiStyle.FOCUS
+	ring.set_border_width_all(2)
+	cell.mouse_entered.connect(func() -> void: cell.add_theme_stylebox_override("panel", ring if cell.has_focus() else hot))
+	cell.mouse_exited.connect(func() -> void: cell.add_theme_stylebox_override("panel", ring if cell.has_focus() else normal))
+	cell.focus_entered.connect(func() -> void: cell.add_theme_stylebox_override("panel", ring))
+	cell.focus_exited.connect(func() -> void: cell.add_theme_stylebox_override("panel", normal))
 
 
 func _build_action_bar() -> void:
@@ -973,7 +1022,7 @@ func set_gear_catalog(recipes: Array) -> void:
 	for k in _item_keys:   # refresh satchel tooltips already built
 		var cell: Control = _items_box.get_node_or_null("Item_" + k)
 		if cell != null and EQUIPPABLE.has(k):
-			cell.tooltip_text = str(ITEM_NAMES.get(k, k.capitalize())) + (("\n" + str(effects[k])) if effects.has(k) else "") + "\nClick to equip"
+			cell.tooltip_text = item_tooltip(k, int(_seen_inventory.get(k, 0)) if _seen_inventory != null else 0)
 
 
 ## HUD slot an item is worn in, or "" when it is not wearable.

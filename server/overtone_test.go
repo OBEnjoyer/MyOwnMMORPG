@@ -125,7 +125,7 @@ func TestOvertoneV22AndRestart(t *testing.T) {
 		join, stop := launch()
 		fern, initial := join("Fern")
 		pip, other := join("Pip")
-		if len(initial.Quests) != 9 || initial.Quests[8].ID != "overtone" || initial.Quests[8].Requires != "coldlight" || initial.Quests[8].Status != "available" || other.Quests[8].Status != "locked" {
+		if len(initial.Quests) != 10 || initial.Quests[8].ID != "overtone" || initial.Quests[8].Requires != "coldlight" || initial.Quests[8].Status != "available" || other.Quests[8].Status != "locked" {
 			t.Fatal("eligibility")
 		}
 		pip.send(`{"type":"accept","id":"overtone"}`)

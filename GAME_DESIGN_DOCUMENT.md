@@ -156,6 +156,11 @@ a story. The tower faces the east road. The two main streets stay open
 to runners. The ridge wall still protects the northern secret and
 the road offers no shortcut to the Hollow.
 
+[The Long Measure](README.md#the-long-measure) starts after the bell
+frame. Linn needs a board and rivets for a survey of the road between
+the bridge and the tower. The traveller keeps both pieces. The survey
+rewards three skills once and leaves the river stories available.
+
 Connect biomes and cities with roads, NPC shops and places to change
 clothes. Permanent quest completions can open dungeons and secret areas.
 Keep early training available regardless of other players’ progress.
