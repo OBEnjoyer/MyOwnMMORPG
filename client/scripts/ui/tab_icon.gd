@@ -5,7 +5,7 @@ extends Control
 ## distinct silhouette so the tab reads without colour, and every icon is
 ## drawn in code at any size (no bitmap assets, nothing borrowed).
 
-const KINDS := ["bag", "gear", "skills", "quests", "chevron_up", "chevron_down"]
+const KINDS := ["bag", "gear", "skills", "quests", "chevron_up", "chevron_down", "warning"]
 
 const LEATHER := Color("8a5a34")
 const LEATHER_DARK := Color("5a3a22")
@@ -15,6 +15,8 @@ const STEEL_DARK := Color("6d7880")
 const PARCHMENT := Color("eedcb0")
 const PARCHMENT_DARK := Color("b89a66")
 const SEAL := Color("b8453a")
+## The kingfisher blue of the repaired bell pull and the dyer's linen.
+const KINGFISHER := Color("2f8fc4")
 const OUTLINE := Color(0.06, 0.04, 0.03, 0.9)
 
 var kind := "bag":
@@ -46,6 +48,13 @@ func _draw() -> void:
 			_skills(c, s)
 		"quests":
 			_quests(c, s)
+		"warning":
+			# a pale triangle with a dark bar and dot: a shape, not just a colour
+			var tri := PackedVector2Array([c + Vector2(0, -s * 0.4), c + Vector2(s * 0.42, s * 0.34), c + Vector2(-s * 0.42, s * 0.34)])
+			draw_colored_polygon(tri, _tint(Color("f6d48a")))
+			draw_polyline(tri + PackedVector2Array([tri[0]]), _tint(OUTLINE), maxf(1.4, s * 0.06), true)
+			draw_line(c + Vector2(0, -s * 0.16), c + Vector2(0, s * 0.1), _tint(OUTLINE), maxf(2.0, s * 0.11), true)
+			draw_circle(c + Vector2(0, s * 0.22), maxf(1.2, s * 0.06), _tint(OUTLINE), true, -1.0, true)
 		"chevron_up", "chevron_down":
 			var d := -1.0 if kind == "chevron_up" else 1.0
 			var pts := PackedVector2Array([c + Vector2(-s * 0.28, -s * 0.12 * d), c + Vector2(0, s * 0.14 * d), c + Vector2(s * 0.28, -s * 0.12 * d)])
@@ -80,6 +89,8 @@ func _bag(c: Vector2, s: float) -> void:
 		body.append(Vector2(c.x + cos(a) * w, bottom - s * 0.1 + sin(a) * s * 0.1))
 	_poly(body, LEATHER, OUTLINE, maxf(1.2, s * 0.05))
 	draw_arc(c + Vector2(0, -s * 0.18), s * 0.2, PI, TAU, 14, _tint(LEATHER_DARK), maxf(1.6, s * 0.07), true)
+	# worn, lighter leather where the satchel rubs the hip
+	draw_arc(Vector2(c.x, bottom - s * 0.1), w * 0.92, deg_to_rad(30), deg_to_rad(80), 8, _tint(Color(0.78, 0.55, 0.35, 0.7)), maxf(1.0, s * 0.04), true)
 	var flap := PackedVector2Array([Vector2(c.x - w - s * 0.02, top), Vector2(c.x + w + s * 0.02, top), Vector2(c.x + w * 0.7, c.y + s * 0.12), Vector2(c.x, c.y + s * 0.18), Vector2(c.x - w * 0.7, c.y + s * 0.12)])
 	_poly(flap, LEATHER.lightened(0.12), OUTLINE, maxf(1.2, s * 0.05))
 	for i in 5:
@@ -102,6 +113,11 @@ func _gear(c: Vector2, s: float) -> void:
 	draw_line(c + Vector2(0, -s * 0.2), c + Vector2(0, s * 0.3), _tint(STEEL_DARK), maxf(1.4, s * 0.05), true)
 	draw_rect(Rect2(c + Vector2(-s * 0.27, s * 0.1), Vector2(s * 0.54, s * 0.08)), _tint(LEATHER_DARK))
 	draw_rect(Rect2(c + Vector2(-s * 0.05, s * 0.09), Vector2(s * 0.1, s * 0.1)), _tint(BRASS))
+	# hammered brass rivets at the shoulders and a bright scuff where a strap rubs
+	for side in [-1.0, 1.0]:
+		draw_circle(c + Vector2(side * s * 0.33, -s * 0.2), maxf(1.0, s * 0.035), _tint(BRASS), true, -1.0, true)
+		draw_circle(c + Vector2(side * s * 0.2, s * 0.24), maxf(1.0, s * 0.03), _tint(BRASS), true, -1.0, true)
+	draw_line(c + Vector2(-s * 0.2, -s * 0.12), c + Vector2(-s * 0.08, -s * 0.02), _tint(Color(1, 1, 1, 0.55)), maxf(1.0, s * 0.03), true)
 
 
 ## Three rising bars under a four-point spark: steady, independent progress.
@@ -121,17 +137,25 @@ func _skills(c: Vector2, s: float) -> void:
 	draw_colored_polygon(star, _tint(Color("fff1c4")))
 
 
-## A parchment sheet curled at both ends with a wax seal and written lines.
+## A parchment sheet curled at both ends, a water stain from the landing,
+## written lines and a blue cord tied round it like the repaired bell pull.
 func _quests(c: Vector2, s: float) -> void:
 	var sheet := Rect2(c + Vector2(-s * 0.26, -s * 0.3), Vector2(s * 0.52, s * 0.6))
 	draw_rect(sheet, _tint(PARCHMENT))
+	draw_circle(c + Vector2(-s * 0.12, s * 0.12), s * 0.11, _tint(Color(0.72, 0.6, 0.38, 0.35)), true, -1.0, true)
 	draw_rect(sheet, _tint(OUTLINE), false, maxf(1.2, s * 0.05))
 	for y in [-0.3, 0.3]:
 		var roll := Rect2(c + Vector2(-s * 0.34, s * y - s * 0.07), Vector2(s * 0.68, s * 0.14))
 		draw_rect(roll, _tint(PARCHMENT_DARK))
 		draw_rect(roll, _tint(OUTLINE), false, maxf(1.0, s * 0.04))
 	for i in 3:
-		var y := c.y - s * 0.12 + i * s * 0.1
+		var y := c.y - s * 0.14 + i * s * 0.09
 		draw_line(Vector2(c.x - s * 0.17, y), Vector2(c.x + (0.17 if i < 2 else 0.02) * s, y), _tint(Color("7a6040")), maxf(1.0, s * 0.035))
-	draw_circle(c + Vector2(s * 0.14, s * 0.16), s * 0.09, _tint(SEAL), true, -1.0, true)
-	draw_circle(c + Vector2(s * 0.14, s * 0.16), s * 0.09, _tint(OUTLINE), false, maxf(1.0, s * 0.03), true)
+	# the cord: across the sheet, then a short knot and two loose ends
+	var cord := _tint(KINGFISHER)
+	var w := maxf(1.6, s * 0.06)
+	draw_line(c + Vector2(-s * 0.26, s * 0.14), c + Vector2(s * 0.26, s * 0.14), cord, w, true)
+	draw_circle(c + Vector2(s * 0.1, s * 0.14), s * 0.06, cord, true, -1.0, true)
+	draw_line(c + Vector2(s * 0.1, s * 0.16), c + Vector2(s * 0.04, s * 0.3), cord, w * 0.8, true)
+	draw_line(c + Vector2(s * 0.1, s * 0.16), c + Vector2(s * 0.18, s * 0.29), cord, w * 0.8, true)
+	draw_circle(c + Vector2(s * 0.1, s * 0.14), s * 0.06, _tint(OUTLINE), false, maxf(1.0, s * 0.025), true)

@@ -113,6 +113,14 @@ func _rebuild(offers: Array) -> void:
 	builds += 1
 	for c in _rows.get_children():
 		c.free()
+	if offers.is_empty():
+		var empty := Label.new()
+		empty.name = "EmptyStock"
+		empty.text = "Nothing on the counter just now."
+		empty.add_theme_font_size_override("font_size", 14)
+		empty.add_theme_color_override("font_color", INK_DIM)
+		_rows.add_child(empty)
+		return
 	for side: String in ["sell", "buy"]:
 		var mine: Array = offers.filter(func(o: Dictionary) -> bool: return o.side == side)
 		if mine.is_empty():

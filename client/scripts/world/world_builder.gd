@@ -1180,9 +1180,14 @@ const TOWN_HOUSES := [
 	[Rect2i(46, 1, 5, 5), 0.0, {"name": "LarkInn", "storeys": 2, "pitch": 44.0, "cupola": true, "plaster": Color("f2ead8"), "roof": Color("b58f7a"), "shutter": Color("7a2f2a"), "lit": true}],
 	[Rect2i(52, 2, 3, 4), 0.0, {"name": "Cooperage", "storeys": 2, "pitch": 40.0, "chimney": false, "plaster": Color("c9d1b8"), "roof": Color("b8b09a"), "shutter": Color("6b4a2f")}],
 	[Rect2i(35, 11, 4, 4), 180.0, {"name": "Weavehouse", "storeys": 2, "plaster": Color("c5cfd8"), "roof": Color("9aa3ad"), "shutter": Color("8a5a2b"), "lit": true}],
-	[Rect2i(46, 11, 4, 4), 180.0, {"name": "Counting", "storeys": 3, "pitch": 50.0, "plaster": Color("f4f1ea"), "roof": Color("8f9aa6"), "shutter": Color("2f5a3f")}],
+	[Rect2i(46, 11, 4, 4), 180.0, {"name": "Counting", "shop": true, "storeys": 3, "pitch": 50.0, "plaster": Color("f4f1ea"), "roof": Color("8f9aa6"), "shutter": Color("2f5a3f")}],
 	[Rect2i(51, 11, 4, 4), 180.0, {"name": "Smithy", "storeys": 1, "pitch": 52.0, "plaster": Color("b9a48a"), "roof": Color("6f7378"), "shutter": Color("3b3b3b"), "lit": true}],
 ]
+## DEV-037: Tamsin Rill serves from the Counting house at (47, 11), facing the
+## open service tile (47, 10). The house stands SHOP_DEPTH back inside its
+## block, so a shop porch with a counter opens on the square.
+const TOWN_SHOP := Vector2i(47, 11)
+const SHOP_DEPTH := 0.7
 ## The Larkcross belfry and its bell (DEV-035).
 var town_belfry: Node3D
 var town_bell: Node3D
@@ -1201,12 +1206,19 @@ func _build_larkcross() -> void:
 		var yaw: float = h[1]
 		var c := Vector2(block.position) + Vector2(block.size - Vector2i.ONE) * 0.5
 		var o: Dictionary = (h[2] as Dictionary).duplicate()
-		o["w"] = float(block.size.x)
-		o["d"] = block.size.y - 0.2
-		o["clutter"] = false   # yard clutter would stand in the street
-		_house(Vector3(c.x, 0.0, c.y), yaw, o)
+		var shop: bool = o.get("shop", false)
+		o.erase("shop")
 		var front := 1.0 if yaw == 0.0 else -1.0
-		_wall_lantern(b, mats, Vector3(c.x + front * 0.64, 2.25, c.y + front * o.d * 0.5), Vector3(0, 0, front))
+		o["w"] = float(block.size.x)
+		o["d"] = block.size.y - 0.2 - (SHOP_DEPTH if shop else 0.0)
+		o["clutter"] = false   # yard clutter would stand in the street
+		var cz := c.y - (front * SHOP_DEPTH * 0.5 if shop else 0.0)
+		_house(Vector3(c.x, 0.0, cz), yaw, o)
+		if shop:
+			footprints.append(Rect2(Vector2(block.position) - Vector2(0.4, 0.4), Vector2(block.size) - Vector2(0.2, 0.2)).grow(0.75))   # the porch is solid too
+			_shop_porch(b, mats, block, cz + front * o.d * 0.5, front)
+		else:
+			_wall_lantern(b, mats, Vector3(c.x + front * 0.64, 2.25, cz + front * o.d * 0.5), Vector3(0, 0, front))
 	# the inn's sign hangs over its doorstep, well above head height
 	var inn := Vector3(48.0 - 1.55, 0.0, 3.0 + 2.4)
 	b.box(Vector3(0.06, 0.06, 0.8), inn + Vector3(0, 2.95, 0.38), mats.iron)
@@ -1237,6 +1249,29 @@ func _build_larkcross() -> void:
 	for i in 4:
 		b.box(Vector3(0.1, 0.018, 0.86), rose + Vector3(sin(i * PI * 0.5), 0, cos(i * PI * 0.5)) * 0.43, dark, Vector3(0, i * 90.0, 0))
 	b.commit(self, "Larkcross")
+
+
+## DEV-037: the shop porch between a house wall (at z = wall) and the edge of
+## its block: oak posts under a slate pentice, and a panelled counter along
+## the front. It stays inside the block; the service tile in front is clear.
+func _shop_porch(b: Pbr.Batch, mats: Dictionary, block: Rect2i, wall: float, front: float) -> void:
+	var x0 := block.position.x - 0.5
+	var x1 := block.end.x - 0.5
+	var edge := (block.position.y - 0.5 + 0.12) if front < 0.0 else (block.end.y - 0.5 - 0.12)
+	var out := Vector3(0, 0, front)
+	var slate := Pbr.material("slate", Color(0.62, 0.64, 0.68))
+	var posts := [x0 + 0.12, (x0 + x1) * 0.5 + 0.65, x1 - 0.12]
+	for x: float in posts:
+		b.box(Vector3(0.14, 2.56, 0.14), Vector3(x, 1.28, edge - front * 0.08), mats.oak)
+	b.box(Vector3(x1 - x0 - 0.1, 0.16, 0.16), Vector3((x0 + x1) * 0.5, 2.56, edge - front * 0.08), mats.timber)   # plate on the posts
+	var mid := (x0 + x1) * 0.5
+	b.beam(Vector3(mid, 2.98, wall + front * 0.22), Vector3(mid, 2.5, edge + front * 0.02), x1 - x0 + 0.24, slate, 0.06, Vector3.RIGHT)   # pentice under the jetty
+	# counter: a top board on a panelled front, the full width of the porch
+	b.box(Vector3(x1 - x0 - 0.28, 0.05, 0.36), Vector3(mid, 0.95, edge - front * 0.2), mats.oak)
+	b.box(Vector3(x1 - x0 - 0.28, 0.88, 0.04), Vector3(mid, 0.49, edge - front * 0.04), mats.timber)
+	for k in 5:
+		b.box(Vector3(0.06, 0.88, 0.05), Vector3(lerpf(x0 + 0.2, x1 - 0.2, k / 4.0), 0.49, edge - front * 0.02), mats.oak)
+	_wall_lantern(b, mats, Vector3(posts[1], 2.2, edge - front * 0.01), out)
 
 
 ## An iron bracket lantern on a wall facing `out`, lit at dusk with the lamps.

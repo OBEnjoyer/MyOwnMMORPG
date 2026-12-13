@@ -211,7 +211,7 @@ func TestBrackenGatesAndSales(t *testing.T) {
 		}
 		issue(t, w, k, "sell", info.Item)
 		steps(t, w, 60)
-		offer, _ := listing("sell", info.Item)
+		offer, _ := nella.listing("sell", info.Item)
 		if w.save.Slots[k].Inventory != (Inventory{Marks: offer.Price}) || offer.Price < 4 {
 			t.Fatal("wrong market price", info)
 		}

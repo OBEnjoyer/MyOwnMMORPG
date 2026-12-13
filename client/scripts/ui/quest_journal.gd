@@ -100,6 +100,18 @@ func toggle() -> void:
 	visible = not visible
 	if visible:
 		_reveal_selected.call_deferred()
+		_focus_selected.call_deferred()
+
+
+## Opening the journal puts keyboard focus on the shown story, so Up and Down
+## walk the list and Enter or Space opens a story without the mouse. The HUD
+## hands focus back when the journal closes.
+func _focus_selected() -> void:
+	if _list == null or not is_visible_in_tree():
+		return
+	var row := _list.get_node_or_null("Quest_" + selected) as Button
+	if row != null:
+		row.grab_focus()
 
 
 func update_quests(quests: Array, skill_names: Dictionary) -> void:

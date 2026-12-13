@@ -295,7 +295,24 @@ DEV-036 adds [The Long Measure](README.md#the-long-measure) after the
 frame. Workshop practice and survey rewards stay separate. Completing
 the story leaves the board and rivets in the bag.
 
+DEV-037 adds [Tamsin Rill](README.md#tamsins-window). She buys three
+workshop goods from anyone. A character who has completed the survey
+can also sell crest plates, reed chimes and restored bell fittings.
+The journal now supports keyboard selection with Up, Down and Enter.
+Bag updates preserve the focused item and scroll position.
+
 ## Verification
+
+- [Market rules](server/game/tamsin_test.go) cover a canceled walk,
+  a disconnect, switching counters, a failed write and duplicate
+  commands. [Two players](server/tamsin_test.go) saw different offers.
+  Only the seller received eight marks. Her stock, XP and position
+  survived a server restart in both local and test account modes.
+  The [live route](tools/tests/market_loop.gd) sold a board at the
+  counting house, claimed the tower reward, sold a crest plate and
+  rejoined with eight marks. Nella offered the correct stock on return.
+  The shop, tower, town, village market, strongbox, social, scene
+  and both playfield routes passed in the same headless build.
 
 - In the [two-client playfield test](tools/tests/field_loop.gd) Fern
   won with clicks, Shift, Ctrl and Space. Fern and Milo saw the same
@@ -701,7 +718,7 @@ the story leaves the board and rivets in the bag.
 
 ## Next integration
 
-Check the market window and the offers The Long Measure opens.
+Check the four optional rare materials at the gear bench.
 Retest overlapping labels and input across reconnects.
 Recovery UI, notifications, independent protection for checkpoints
 and further equipment animations are pending.

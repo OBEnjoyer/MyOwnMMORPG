@@ -519,6 +519,24 @@ stock, ownership and purse capacity, then commits one exchange. A new
 request after settlement is a new trade. No XP or quest credit is given.
 `inventory.marks` is private and capped at 9,999.
 
+### Market Street
+
+The first trader remains in `state.merchant`. The optional
+`state.other_merchants` array carries additional traders in the same
+format. The client replaces the list when present and clears it on
+disconnect. Keep the selected trader by ID through stock changes.
+
+Tamsin serves from the north side of the counting house at (47,11).
+The building already blocks that tile. The route ends at (47,10).
+`{"type":"sell","id":"board"}` sells one board there. Each combination
+of side and item belongs to one counter. The server resolves the trader
+and price both when routing and at settlement. It rejects extra fields.
+Only a completed `measure` entry adds plate, chime and bellwork to
+that player's catalog. [Settlement tests](server/tamsin_test.go) check
+both save modes. The offers are derived, so format 27 stays unchanged.
+
+## Equipped items
+
 `equip` and `unequip` take an item `id` such as `badge` or `reed_staff`. A character
 can own one of each. Moving one into `players[].gear` removes it from
 inventory and vice versa. `gear.hand` holds a staff or Tidebrand and `gear.trinket`

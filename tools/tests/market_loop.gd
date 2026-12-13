@@ -83,6 +83,8 @@ func _return_to_square() -> void:
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
+	var tamsin := args.has("--tamsin")
+	args.erase("--tamsin")
 	var gear := args.has("--gear")
 	var mantle := args.has("--mantle")
 	args.erase("--mantle")
@@ -105,6 +107,9 @@ func _initialize() -> void:
 	root.add_child(scene)
 	current_scene = scene
 	await _wait_for(func(): return scene.state.has_state and scene.merchant_view != null, "merchant")
+	if tamsin:
+		await _tamsin_route()
+		return
 	if rain:
 		await _rain_route()
 		return
@@ -279,6 +284,73 @@ func _gear_route() -> void:
 	scene.queue_free()
 	await create_timer(0.15).timeout
 	print("PASS mint to flax, cloth, coat, wear and removal")
+	quit(0)
+
+
+func _open_window() -> void:
+	scene._request_move(Vector2i(47, 8))
+	await _wait_for(func(): return scene.state.local_player().x == 47 and scene.state.local_player().y == 8, "Market Street")
+	scene.rig._yaw_goal = 156.0
+	scene.rig._pitch_goal = 13.0
+	scene.rig._dist_goal = 4.4
+	await create_timer(1.8).timeout
+	var point := Grid.tile_to_world(Vector2i(47, 11)) + Vector3(0, 1.1, -0.45)
+	await _click(scene.rig.camera.unproject_position(point))
+	await _wait_for(func(): return scene.hud.trader.visible and scene.hud.trader.merchant_id == "tamsin", "shop window")
+
+
+func _tamsin_route() -> void:
+	var state: WorldState = scene.state
+	var trader = scene.hud.trader
+	if state.region() != "larkcross" or state.quest("measure").status != "active" or state.inventory.plate != 1:
+		_fail("tower goods")
+		return
+	await _open_window()
+	await create_timer(0.45).timeout
+	if trader.find_child("sell_plate", true, false) != null or trader.find_child("buy_reed_staff", true, false) != null:
+		_fail("locked or cross-shop offers")
+		return
+	await _shot("town-sales")
+	await _trade("sell", "board", 3)
+	if state.local_player().x != 47 or state.local_player().y != 10 or state.inventory.board != 0 or state.xp.carpentry != 15:
+		_fail("service tile or debit")
+		return
+	await _click(trader.find_child("Close", true, false).get_global_rect().get_center())
+	scene._send_quest("complete", "measure")
+	await _wait_for(func(): return state.quest("measure").status == "complete", "tower reward")
+	var xp: Dictionary = state.xp.duplicate()
+	await _open_window()
+	await create_timer(0.5).timeout
+	if trader.find_child("sell_bellwork", true, false) == null:
+		_fail("missing extra offers")
+		return
+	await _shot("tower-orders")
+	await _trade("sell", "plate", 8)
+	await _click(trader.find_child("Close", true, false).get_global_rect().get_center())
+	await create_timer(0.5).timeout
+	await _shot("tamsin")
+	scene.net._ws.close(1000, "Check market sale")
+	await _wait_for(func(): return not state.has_state, "drop")
+	await _wait_for(func(): return state.has_state, "return")
+	if state.inventory.marks != 8 or state.inventory.plate != 0 or state.inventory.rivets != 1 or state.xp != xp:
+		_fail("sale persistence")
+		return
+	scene.hud._run_button.button_pressed = true
+	await _wait_for(func(): return state.local_player().running, "run home")
+	scene._request_move(Vector2i(8, 6))
+	scene.rig._yaw_goal = 0.0
+	scene.rig._pitch_goal = 34.0
+	scene.rig._dist_goal = 6.2
+	await _wait_for(func(): return state.local_player().x == 8 and state.local_player().y == 6, "village")
+	await create_timer(1.5).timeout
+	await _click(scene.rig.camera.unproject_position(scene.merchant_view.aim_point()))
+	await _wait_for(func(): return trader.visible and trader.merchant_id == "nella", "back at Nella")
+	if trader.find_child("sell_plate", true, false) != null or trader.find_child("buy_rain_staff", true, false) == null:
+		_fail("stale town offers")
+		return
+	scene.queue_free()
+	await create_timer(0.35).timeout
+	print("PASS Tamsin, workshop sales and return to Nella")
 	quit(0)
 
 
