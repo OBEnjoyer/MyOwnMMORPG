@@ -15,6 +15,9 @@ const MARSH_POOL := Vector2(-4.6, 23.0)   # DEV-029: a reedy pool in the marsh w
 const MARSH_POOLS := [MARSH_POOL, Vector2(4.0, 33.6), Vector2(-2.6, 32.2)]
 ## A cairn on a knoll at the end of the Lowmere track, beyond the east fence.
 const HILL_CAIRN := Vector2(37.0, 23.5)
+## Lowmere tiles proposed for resources (DEV-030): bog yew, blue shale and bog
+## myrtle. Reeds and bedded stones leave them and their corners clear.
+const LOWMERE_SITES: Array[Vector2i] = [Vector2i(5, 20), Vector2i(26, 20), Vector2i(6, 26)]
 const TERRAIN_MIN := Vector2(-16.0, -14.0)
 const TERRAIN_MAX := Vector2(48.0, 44.0)
 const CELL := 0.5
@@ -780,7 +783,7 @@ func _build_lowmere() -> void:
 			# reeds stand at tile corners, clear of every tile centre a player walks to
 			var corner := Vector2(x + 0.5, y + 0.5)
 			var lane := lane_weight(corner.x, corner.y)
-			if lane < 0.02 and _lowmere_ground(corner.x, corner.y, lane).x > 0.18 and r.randf() < 0.7:
+			if lane < 0.02 and _lowmere_ground(corner.x, corner.y, lane).x > 0.18 and r.randf() < 0.7 and _site_clear(corner, 0.9):
 				for i in r.randi_range(6, 11):
 					var p := corner + Vector2(r.randf_range(-0.2, 0.2), r.randf_range(-0.2, 0.2))
 					var tall := r.randf_range(0.45, 1.05)
@@ -793,7 +796,7 @@ func _build_lowmere() -> void:
 			for k in 8:   # the whole stone, not just its centre, stays off the lane
 				var e := spot + Vector2.from_angle(k * TAU / 8.0) * s * 1.5
 				near = maxf(near, lane_weight(e.x, e.y))
-			if near < 0.02 and _lowmere_ground(spot.x, spot.y, near).z > 0.3 and r.randf() < 0.55:
+			if near < 0.02 and _lowmere_ground(spot.x, spot.y, near).z > 0.3 and r.randf() < 0.55 and _site_clear(spot, 0.9 + s * 1.5):
 				_stone(b, Vector3(spot.x, height_at(spot.x, spot.y) - 0.01, spot.y), Basis(Vector3.UP, r.randf() * TAU), Vector3(s * 1.4, 0.035, s), tints[r.randi() % tints.size()])
 	# a waymark cairn on the knoll where the track gives out
 	var base := Vector3(HILL_CAIRN.x, height_at(HILL_CAIRN.x, HILL_CAIRN.y) - 0.05, HILL_CAIRN.y)
@@ -807,6 +810,14 @@ func _build_lowmere() -> void:
 	b.commit(self, "Lowmere")
 	_build_marsh_mist()
 
+
+
+## Whether a point keeps at least clearance from every proposed resource tile.
+func _site_clear(p: Vector2, clearance: float) -> bool:
+	for s: Vector2i in LOWMERE_SITES:
+		if p.distance_to(Vector2(s)) < clearance:
+			return false
+	return true
 
 ## A few soft, low cards of mist over the marsh, lit like the ground so they
 ## darken at night. Cheap at every quality level: no volumetric fog needed.

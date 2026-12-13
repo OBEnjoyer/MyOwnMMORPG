@@ -130,6 +130,7 @@ func test_lowmere_marsh_rocks_and_mist() -> void:
 	t.check(pool != null and pool.position.x + 3.0 < -0.5, "the marsh pool lies west of the grid")
 	t.check(world.height_at(WorldBuilder.MARSH_POOL.x, WorldBuilder.MARSH_POOL.y) < -0.2, "the pool sits in a hollow under its water")
 	var on_lane := 0
+	var on_site := 0
 	var at_centre := 0
 	var blades := 0
 	for mi: MeshInstance3D in world.find_children("Lowmere*", "MeshInstance3D", false, false):
@@ -138,6 +139,9 @@ func test_lowmere_marsh_rocks_and_mist() -> void:
 			var p := mi.global_transform * v
 			if world.lane_weight(p.x, p.z, false) > 0.05:
 				on_lane += 1
+			for site: Vector2i in WorldBuilder.LOWMERE_SITES:
+				if Vector2(p.x, p.z).distance_to(Vector2(site)) < 0.85:
+					on_site += 1
 			var tile := Vector2i(roundi(p.x), roundi(p.z))
 			if p.y > 0.1 and Grid.in_bounds(tile) and Grid.is_walkable(tile):
 				blades += 1
@@ -145,6 +149,7 @@ func test_lowmere_marsh_rocks_and_mist() -> void:
 					at_centre += 1
 	t.check(blades > 500, "reed clumps stand in the marsh (%d blade vertices)" % blades)
 	t.eq(on_lane, 0, "no reed or stone lies on a Lowmere lane")
+	t.eq(on_site, 0, "proposed resource tiles stay clear of reeds and stones")
 	t.eq(at_centre, 0, "reeds keep to tile corners, clear of every tile centre")
 	for ob: Vector3 in world.obstacles:
 		t.check(ob.y < Grid.ESCARPMENT_Y + 0.6, "Lowmere adds no obstacles (%s)" % ob)
