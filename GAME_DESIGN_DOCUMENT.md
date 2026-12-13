@@ -176,6 +176,16 @@ Keep early training available regardless of other players’ progress.
 Measure frame times and memory before expanding the landscape, and offer
 scalable visual settings for less powerful PCs.
 
+## Optional discoveries under review
+
+[Where the Rain Stands](docs/stories/keeping/README.md) starts with a
+change in the grass near the well. A visitor can also find it in dry
+weather. [A Knock in the Millrace](docs/stories/millrace/README.md)
+follows Iven’s colour story. The player can investigate the wheel
+at night or catch a perch by day. The two prototypes explore clues
+in the landscape and permanent personal changes. They remain outside
+the playable journal.
+
 ## Scope
 
 ### Opening the game

@@ -765,3 +765,12 @@ Check held movement outside the journal and poses on the finishing hit.
 Recovery UI, notifications, independent protection for checkpoints
 and further equipment animations are pending.
 No public access or deployment.
+
+## Standalone story tests
+
+The [two story prototypes](docs/stories/README.md) live outside the
+game module. Each passed three runs and `go vet`. From each story
+directory, run `go test -cover -count=3 ./...`. The keeping fixture
+covered 93.6% of its statements and millrace covered 90.5%. Their
+sample characters and combat rules have no effect on village saves.
+Neither story appears in the current client.

@@ -685,6 +685,15 @@ exploration, [Linn’s survey](#the-long-measure) and
 See the [world playtest checklist](docs/world-experience.md) for the
 planned sign-in, exploration and progression tests.
 
+### Story prototypes
+
+In [Where the Rain Stands](docs/stories/keeping/README.md), a square
+of wet grass marks the floor of a vanished byre. In
+[A Knock in the Millrace](docs/stories/millrace/README.md), a loose
+blue thread leads upstream to a creature that taps the waterwheel.
+Both are standalone design tests. The running game still has ten
+stories and four monster encounters.
+
 ### Account preview
 
 ![The empty Bellwater 1 test selector after encrypted connection verification](docs/screenshots/bellwater-login.png)
