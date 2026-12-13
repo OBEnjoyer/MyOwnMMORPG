@@ -129,8 +129,15 @@ func _slow_start() -> void:
 
 
 func _sky(score: Score, region: String, weather: String, minute: int) -> void:
+	var tile: Vector2i = {"bellwater": Vector2i(15, 8), "lowmere": Vector2i(15, 23),
+		"bracken": Vector2i(23, 8), "larkcross": Vector2i(34, 8)}[region]
+	if region == "larkcross" and Grid.region_of(tile) != region:
+		# The standalone legacy checkout predates the town.
+		score.set_scene(region, minute, weather)
+		score.set_process(false)
+		return
 	var packet := {"type": "state", "v": 1, "tick": 8, "you": "Fern",
-		"players": [{"name": "Fern", "x": 15, "y": 8 if region == "bellwater" else 23, "action": "idle"}],
+		"players": [{"name": "Fern", "x": tile.x, "y": tile.y, "action": "idle"}],
 		"world": {"minute": minute, "weather": weather}, "nodes": [], "inventory": {}, "xp": {}}
 	var parsed := Protocol.parse(JSON.stringify(packet))
 	_check(parsed.ok, "weather packet parses")
@@ -165,7 +172,7 @@ func _clearing(score: Score) -> void:
 						part.stop()
 					score._wait = 0.0
 					score._process(1.0 / 24.0)
-				_check(score._rain == Score.Rain.WAITING and score._wait >= 52.0, "respect phrase rest")
+				_check(score._opening == Score.Opening.WAITING and score._wait >= 52.0, "respect phrase rest")
 				score._wait = 0.5
 				score.combat_focus(1.0)
 				_check(score._wait >= 2.0 and score._beat == 0, "local combat postpones opening")
@@ -188,23 +195,82 @@ func _clearing(score: Score) -> void:
 					notes += 1
 				openings[hash(phrase)] = true
 				_sky(score, region, sky, minute)
-				_check(score._rain == Score.Rain.DRY and score._beat == 4, "opening spent once")
+				_check(score._opening == Score.Opening.IDLE and score._beat == 4, "opening spent once")
 				await process_frame
 	_check(openings.size() == 8 and score._samples == bank and score.get_child_count() == 2, "shared bank and voices")
 	score.stop_all()
 	score.set_scene("bellwater", 720, "rain")
 	score.set_scene("lowmere", 720, "mist")
-	_check(score._rain == Score.Rain.DRY, "no borrowed opening across a boundary")
+	_check(score._opening == Score.Opening.IDLE, "no borrowed opening across a boundary")
 	score.set_scene("lowmere", 720, "rain")
 	score.set_scene("lowmere", 720, "cloudy")
 	score.set_music_enabled(false)
 	score.set_music_enabled(true)
-	_check(score._rain == Score.Rain.DRY, "mute discards the opening")
+	_check(score._opening == Score.Opening.IDLE, "mute discards the opening")
 	score.set_scene("lowmere", 720, "rain")
 	score.stop_all()
 	score.set_scene("lowmere", 720, "cloudy")
-	_check(score._rain == Score.Rain.DRY, "no old forecast on rejoin")
+	_check(score._opening == Score.Opening.IDLE, "no old forecast on rejoin")
 	print("Score after rain %d variants, %d notes, same three instruments" % [openings.size(), notes])
+
+
+func _mist_lifts(score: Score) -> void:
+	var bank := score._samples.duplicate()
+	var town := Grid.region_of(Vector2i(34, 8)) == "larkcross"
+	_check(town or not OS.get_cmdline_user_args().has("--require-town"), "Larkcross map required")
+	var openings := {}
+	for region: String in ["bracken", "larkcross"]:
+		for minute: int in [720, 0]:
+			score.stop_all()
+			score._answer = minute == 0
+			_sky(score, region, "clear", minute)
+			_check(score._opening == Score.Opening.IDLE, "no opening on clear arrival")
+			_sky(score, region, "mist", minute)
+			_sky(score, region, "clear", minute)
+			_check(score._opening == Score.Opening.WAITING and score._wait == 3.0, "mist lifts during rest")
+			score._wait = 0.1
+			score.combat_focus(1.0)
+			_check(score._wait >= 2.0, "combat holds the opening")
+			var phrase := []
+			for i in 4:
+				_sky(score, region, "clear", minute)
+				score._wait = 0.0
+				score._process(1.0 / 24.0)
+				var count := 0
+				for voice in score._parts:
+					if not voice.playing:
+						continue
+					count += 1
+					var instrument := bank.find(voice.stream)
+					var pitch := roundi(Score.ROOT[instrument] + 12.0 * log(voice.pitch_scale) / log(2.0))
+					phrase.append([instrument, pitch])
+					_check(voice.stream.get_length() / voice.pitch_scale + 0.03 < score._wait, "mist tail clears")
+					voice.stop()
+				_check(count == (0 if i == 2 else 1), "one voice with a full third-beat rest")
+			if region == "bracken":
+				var root_pitch := 62 if minute == 720 else 57
+				_check(phrase == [[1, root_pitch], [1, root_pitch + 7], [0, 55]], "reed fifth behind stone")
+			else:
+				_check(phrase == [[2, 84 if minute == 720 else 79], [0, 55], [1, 64]], "bell, string and reed")
+			openings[hash(phrase)] = true
+			_sky(score, region, "clear", minute)
+			_check(score._opening == Score.Opening.IDLE and score._beat == 4, "clear does not rearm")
+			await process_frame
+	_check(openings.size() == 4 and score._samples == bank and score.get_child_count() == 2, "four openings reuse bank")
+	for cancel in ["mute", "leave", "disconnect", "cloudy"]:
+		score.stop_all()
+		_sky(score, "bracken", "mist", 720)
+		_sky(score, "bracken", "clear", 720)
+		match cancel:
+			"mute":
+				score.set_music_enabled(false)
+				score.set_music_enabled(true)
+			"leave": _sky(score, "larkcross", "clear", 720)
+			"disconnect": score.stop_all()
+			"cloudy": _sky(score, "bracken", "cloudy", 720)
+		_sky(score, "bracken", "clear", 720)
+		_check(score._opening == Score.Opening.IDLE, "no deferred opening after " + cancel)
+	print("Score mist lifts %d openings, four cancellations, town map %s" % [openings.size(), town])
 
 
 func _run() -> void:
@@ -223,6 +289,7 @@ func _run() -> void:
 	await _tails(score, 1.0 / 24.0)
 	await _tails(score, 0.25)
 	await _clearing(score)
+	await _mist_lifts(score)
 	score.stop_all()
 	score.set_scene("lowmere", 720, "clear")
 	score.set_process(false)

@@ -28,8 +28,15 @@ const AFTER_RAIN := {
 	"bellwater": [76, 69, 74, 65],
 	"lowmere": [72, 67, 69, 62],
 }
-enum Rain { DRY, FALLING, WAITING, PLAYING }
-var _rain := Rain.DRY
+# Bracken's reed clears a fifth, drops behind the ridge, then resolves
+# on string. Larkcross answers a short high bell first on wood, then air.
+# Each pair selects a shared instrument and MIDI pitch. Zero is a rest.
+const AFTER_MIST := {
+	"bracken": [[1, 62], [1, 69], [0, 0], [0, 55]],
+	"larkcross": [[2, 84], [0, 55], [0, 0], [1, 64]],
+}
+enum Opening { IDLE, ARMED, WAITING, PLAYING }
+var _opening := Opening.IDLE
 
 var _parts: Array[AudioStreamPlayer] = []
 var _samples: Array[AudioStreamWAV] = []
@@ -70,17 +77,20 @@ func set_scene(region: String, minute: float, weather: String) -> void:
 	if region != _region:
 		# Let an outgoing note decay naturally. Repeated boundary crossings
 		# cannot pile up downbeats or restart the score on each snapshot.
-		_rain = Rain.DRY
+		_opening = Opening.IDLE
 		_region = region
 		_beat = 0
 		_wait = maxf(3.0, _wait)
 	if Atmosphere.WEATHERS.has(weather):
 		_weather = weather
-		if _music and AFTER_RAIN.has(region):
-			if weather == "rain":
-				_rain = Rain.FALLING
-			elif _rain == Rain.FALLING:
-				_rain = Rain.WAITING
+		if _music and (AFTER_RAIN.has(region) or AFTER_MIST.has(region)):
+			var hills := AFTER_MIST.has(region)
+			if weather == ("mist" if hills else "rain"):
+				_opening = Opening.ARMED
+			elif hills and weather != "clear":
+				_opening = Opening.IDLE
+			elif _opening == Opening.ARMED:
+				_opening = Opening.WAITING
 	_night = Atmosphere.sun_direction(fposmod(minute, 1440.0)).y < -0.1
 	set_process(_music)
 
@@ -148,24 +158,34 @@ func _step() -> void:
 			span = 1.55 if _beat % 2 == 0 else 1.86
 			if not glass:
 				instrument = 0
-	if _beat == 0 and _rain == Rain.WAITING:
-		_rain = Rain.PLAYING
+	if _beat == 0 and _opening == Opening.WAITING:
+		_opening = Opening.PLAYING
 	var gain := 0.026
-	if _rain == Rain.PLAYING:
-		var note: int = AFTER_RAIN[_region][_beat]
+	if _opening == Opening.PLAYING:
 		bass = 0
 		gain = 0.018
-		if _beat % 2 == 0:
-			lead = note
-			instrument = 1 if _night else 2
-		elif _weather == "mist":
-			lead = 0
-			bass = note - 12
+		if AFTER_MIST.has(_region):
+			var pair: Array = AFTER_MIST[_region][_beat]
+			instrument = pair[0]
+			lead = pair[1]
+			if _night and _beat < 2 and lead > 0 and instrument != 0:
+				lead -= 5
+			if instrument == 0:
+				bass = lead
+				lead = 0
 		else:
-			lead = note
-			instrument = 1
+			var note: int = AFTER_RAIN[_region][_beat]
+			if _beat % 2 == 0:
+				lead = note
+				instrument = 1 if _night else 2
+			elif _weather == "mist":
+				lead = 0
+				bass = note - 12
+			else:
+				lead = note
+				instrument = 1
 		if _beat == 3:
-			_rain = Rain.DRY
+			_opening = Opening.IDLE
 	if _region == "hollow":
 		gain *= pow(0.64, slot % 4)
 		if lead > 0:
@@ -243,7 +263,7 @@ func _silence() -> bool:
 			active = true
 			part.stop()
 	_wait = 3.0
-	_rain = Rain.DRY
+	_opening = Opening.IDLE
 	_beat = 0
 	_duck = 1.0
 	_hold = 0.0
