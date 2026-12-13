@@ -272,12 +272,13 @@ func _build_herbs() -> void:
 	Palette.mesh_instance(b.commit(), Palette.foliage(), _content)
 
 
-## Lantern eel: a slim, tapering body in a lazy S with pale glowing spots
-## along both flanks, and a few faint lights pulsing just under the water.
+## Lantern eel: a slim, tapering, slate-blue body in a lazy S with pale
+## glowing spots along both flanks, and a few faint blue lights pulsing
+## just under the water.
 func _build_eel() -> void:
 	var b := Pbr.Batch.new()
-	var skin := Pbr.plain(Color("3b4634"), 0.32)
-	var lamp := Pbr.plain(Color("aef5dc"), 0.3, 0.0, 2.4)
+	var skin := Pbr.plain(Color("2e5378"), 0.24)
+	var lamp := Pbr.plain(Color("b4ecff"), 0.3, 0.0, 2.4)
 	var pts: Array[Vector3] = []
 	for k in 9:
 		var t := k / 8.0
@@ -295,7 +296,7 @@ func _build_eel() -> void:
 			for side: float in [-1.0, 1.0]:
 				b.add(joint, Transform3D(Basis().scaled(Vector3.ONE * 0.016), pts[k] + Vector3(0, r * 0.35, side * r * 0.85)), lamp)
 	b.commit(_fish, "Eel", false)
-	var glow := Pbr.plain(Color("9be8d0"), 0.4, 0.0, 1.6)
+	var glow := Pbr.plain(Color("8fd0ff"), 0.4, 0.0, 1.6)
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(activity_id)
 	for i in 3:
@@ -314,30 +315,75 @@ func _build_eel() -> void:
 		_content.add_child(light)
 
 
-## Bog myrtle: a low woody shrub of red-brown stems, small grey-green leaves
-## held up along their upper half and golden catkins at the tips.
+## Bog myrtle: a knee-high woody shrub of red-brown stems clothed along their
+## upper half in broad, glossy grey-green leaves, each a blade folded along
+## its midrib and seen from both sides, with golden catkins at the tips.
 func _build_myrtle() -> void:
 	var b := Pbr.Batch.new()
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(activity_id)
 	var stem := Pbr.plain(Color("6b4436"), 0.8)
-	var leaves := [Pbr.plain(Color("6d8750"), 0.7), Pbr.plain(Color("8d9e69"), 0.75)]
+	var leaves := [_leaf_material(Color("5f7a45")), _leaf_material(Color("7f9361"))]
 	var catkin := Pbr.plain(Color("b8833f"), 0.85)
 	var bead := SphereMesh.new()
 	bead.radial_segments = 10
 	bead.rings = 5
-	for i in 7:
+	var blade := _leaf_blade()
+	for i in 9:
 		var a := i * 2.4 + r.randf() * 0.5
 		var out := Vector3(cos(a), 0, sin(a))
-		var foot := out * r.randf_range(0.03, 0.14)
-		var top := foot + out * r.randf_range(0.06, 0.16) + Vector3.UP * r.randf_range(0.34, 0.5)
+		var foot := out * r.randf_range(0.03, 0.15)
+		var top := foot + out * r.randf_range(0.06, 0.16) + Vector3.UP * r.randf_range(0.32, 0.5)
 		_stalk(b, foot, top, 0.012, 0.005, stem)
-		for k in 8:
-			var at := foot.lerp(top, 0.35 + k * 0.08)
-			var dir := Vector3(cos(a + k * 2.1), 0.5, sin(a + k * 2.1)).normalized()
-			var frame := Basis.looking_at(dir).scaled_local(Vector3(0.018, 0.006, 0.04))
-			b.add(bead, Transform3D(frame, at + dir * 0.035), leaves[k % 2])
+		for k in 10:
+			var at := foot.lerp(top, 0.38 + k * 0.064)
+			var turn := a + k * 2.4   # alternate leaves spiral round the stem
+			var dir := Vector3(cos(turn), r.randf_range(0.35, 0.8), sin(turn)).normalized()
+			var size := r.randf_range(0.055, 0.075) * (1.0 - k * 0.03)
+			var frame := Basis.looking_at(dir).rotated(dir, r.randf_range(-0.4, 0.4)).scaled_local(Vector3.ONE * size)
+			b.add(blade, Transform3D(frame, at), leaves[(i + k) % 2])
 		for k in 2:
 			var tip := top + Vector3(r.randf_range(-0.02, 0.02), 0.012 + k * 0.022, r.randf_range(-0.02, 0.02))
 			b.add(bead, Transform3D(Basis().scaled(Vector3(0.022, 0.05, 0.022)), tip), catkin)
 	b.commit(_content, "Myrtle")
+
+
+static var _blade: ArrayMesh
+static var _leaf_mats := {}
+
+
+## A unit leaf blade from its stalk at the origin to its tip at -Z: broadest
+## past the middle, a gentle V along the midrib and a slight downward curl.
+static func _leaf_blade() -> ArrayMesh:
+	if _blade != null:
+		return _blade
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rib := [Vector3(0, 0, 0), Vector3(0, 0.0, -0.25), Vector3(0, -0.01, -0.5), Vector3(0, -0.04, -0.75), Vector3(0, -0.08, -1.0)]
+	var half := [0.0, 0.2, 0.31, 0.25, 0.0]
+	for side: float in [-1.0, 1.0]:
+		for i in 4:
+			var a: Vector3 = rib[i]
+			var c: Vector3 = rib[i + 1]
+			var ea: Vector3 = a + Vector3(side * float(half[i]), 0.05 * float(half[i]) / 0.31, 0)
+			var ec: Vector3 = c + Vector3(side * float(half[i + 1]), 0.05 * float(half[i + 1]) / 0.31, 0)
+			for p: Vector3 in ([a, ec, ea, a, c, ec] if side > 0.0 else [a, ea, ec, a, ec, c]):
+				st.set_normal(Vector3(-side * 0.15, 1.0, 0).normalized())
+				st.set_uv(Vector2(0.5 + p.x, -p.z))
+				st.add_vertex(p)
+	_blade = st.commit()
+	return _blade
+
+
+## Leaves are thin: lit from both sides, a little glossy.
+static func _leaf_material(color: Color) -> StandardMaterial3D:
+	var key := color.to_html()
+	if not _leaf_mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = color
+		m.roughness = 0.45
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.backlight_enabled = true
+		m.backlight = Color(0.25, 0.32, 0.12)
+		_leaf_mats[key] = m
+	return _leaf_mats[key]

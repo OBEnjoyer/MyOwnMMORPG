@@ -879,11 +879,20 @@ func test_lowmere_resources_have_their_own_looks() -> void:
 		if m != null and m.emission_enabled:
 			lamps += 1
 	t.eq(lamps, 1, "the eel's flank spots glow")
+	var blue := 0
+	for mi: MeshInstance3D in eel.find_children("Eel*", "MeshInstance3D", true, false):
+		var m := mi.material_override as StandardMaterial3D
+		if m != null and not m.emission_enabled and m.albedo_color.b > m.albedo_color.r * 1.6:
+			blue += 1
+	t.eq(blue, 1, "a distinctly blue eel")
 	var herb := ActivityView.new()
 	holder.add_child(herb)
 	herb.setup({"id": "herbs4", "name": "Bog myrtle", "skill": "foraging", "item": "myrtle", "x": 6, "y": 26, "ready": true})
 	var shrub := herb.find_children("Myrtle*", "MeshInstance3D", true, false)
 	t.check(shrub.size() >= 3, "a myrtle shrub of stems, leaves and catkins (%d materials)" % shrub.size())
+	var blades := shrub.filter(func(mi: MeshInstance3D) -> bool: return (mi.material_override as StandardMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED)
+	t.eq(blades.size(), 2, "two tones of two-sided broad leaves")
+	t.check(ActivityView._leaf_blade().get_aabb().size.z > 0.99 and blades[0].mesh.get_faces().size() == 45 * 16 * 3, "broad blades, forty-five to a tone (%d faces)" % (blades[0].mesh.get_faces().size() / 3))
 	var hbox: AABB = shrub[0].get_aabb()
 	for mi: MeshInstance3D in shrub:
 		hbox = hbox.merge(mi.get_aabb())
