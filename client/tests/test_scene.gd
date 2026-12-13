@@ -1445,17 +1445,23 @@ func test_tamsin_window_in_the_scene() -> void:
 	(trader.find_child("sell_board", true, false).get_node("Trade") as Button).pressed.emit()
 	await _pump(server, 200, func() -> bool: return server.raw.size() > mark)
 	t.eq(server.raw[-1], '{"type":"sell","id":"board"}', "the same sell order as at Nella's cart")
-	# Snapshots keep the chosen trader: no jump back to Nella's stock.
+	# Snapshots keep the chosen trader: no jump back to Nella's stock. An
+	# unrelated change to the satchel (another board, or a harvest on the way to the
+	# counter) is no sale: only the server's receipt earns thanks.
+	var satchel: Dictionary = s.inventory.duplicate()
 	s.tick = 4
+	s.inventory = satchel.merged({"board": int(satchel.get("board", 0)) + 1}, true)   # another board off the bench
 	server.send_all(s)
 	await _pump(server, 200, func() -> bool: return main.state.tick == 4)
 	t.eq(trader.merchant_id, "tamsin", "a snapshot keeps the counter on Tamsin")
-	t.eq(said.call(), NpcLines.GREET.tamsin[0], "no thanks before the server settles the sale")
+	t.eq(said.call(), NpcLines.GREET.tamsin[0], "no thanks for an unrelated change to the satchel")
 	s.tick = 5
-	s.inventory = {"marks": 5, "board": 0}
+	s.inventory = {"marks": 5, "board": 0, "wood": 2}
+	s.merchant_receipt = {"merchant": "tamsin", "side": "sell", "item": "board", "price": 5, "tick": 5}
 	server.send_all(s)
 	await _pump(server, 200, func() -> bool: return main.state.tick == 5)
-	t.eq(said.call(), NpcLines.THANKS.tamsin[0], "and thanks once it has")
+	t.eq(said.call(), NpcLines.THANKS.tamsin[0], "thanks once the server's receipt arrives")
+	s.erase("merchant_receipt")
 	# The measure is done: the server adds her tower orders.
 	s.tick = 6
 	tamsin.offers = counter + [{"id": "plate", "name": "Ferry crest plate", "side": "sell", "price": 5},
@@ -1472,6 +1478,7 @@ func test_tamsin_window_in_the_scene() -> void:
 	server.send_all(s)
 	await _pump(server, 200, func() -> bool: return main.state.tick == 7)
 	t.check(trader.visible and trader.find_child("EmptyStock", true, false) != null and trader.find_child("sell_board", true, false) == null, "an empty counter reads as empty")
+	t.eq(int(main._npc_turn.get("thanks:tamsin", 0)), 1, "one receipt, one thanks, however many snapshots follow")
 	# Switching to Nella shows only her stock.
 	trader.open(main.state.merchant_by_id("nella"), main.state.inventory)
 	t.check(trader.merchant_id == "nella" and trader.find_child("buy_reed_staff", true, false) != null and trader.find_child("EmptyStock", true, false) == null, "back at Nella, her stock and no stale note")
