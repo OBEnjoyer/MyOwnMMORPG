@@ -86,8 +86,11 @@ func _snapshot(state: Dictionary, who: String) -> void:
 			if mark.info.tick != hit.tick or mark.info.index != hit.index:
 				continue
 			matches += 1
+			if scene.splats.has_method("layout"):
+				var rows: Array = scene.splats.layout().filter(func(row): return row.s.info.tick == hit.tick and row.s.info.index == hit.index)
+				_check(rows.size() == 1 and scene.get_viewport().get_visible_rect().encloses(rows[0].rect), "missing visible splash on " + who)
 			_check(mark.key == ("player:Fern" if defended else "creature:glimmer"), "splash on wrong body")
-			var point: Variant = scene.splats.screen_point(mark)
+			var point: Variant = scene.splats.anchor_point(mark) if scene.splats.has_method("layout") else scene.splats.screen_point(mark)
 			_check(point is Vector2 and scene.get_viewport().get_visible_rect().has_point(point), "splash off screen")
 			var label := str(hit.absorbed if hit.kind == "ward" else hit.amount)
 			if hit.final:

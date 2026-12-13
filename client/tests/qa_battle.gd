@@ -2,7 +2,7 @@ extends SceneTree
 ## godot --headless --audio-driver Dummy --path client --script res://tests/qa_battle.gd
 ## A client with the combat layer must support the full field controls,
 ## keycap sizing and first move on reconnect. Legacy builds still check
-## hotkeys and rewards. PROBE measures unresolved cross-target overlap.
+## hotkeys and rewards. On combat builds run after the splash layout update.
 ## Exercise the real viewport, HUD, picking and wire encoder on a private loopback peer.
 const Peer := preload("res://tests/mock_ws_server.gd")
 const MOTH := {
@@ -150,14 +150,15 @@ func _splashes(tick: int, expected: Dictionary) -> void:
 			continue
 		_check(not actual.has(mark.key), "duplicate contact for " + mark.key)
 		actual[mark.key] = splats.get_script().label(mark.info)
-		var point: Variant = splats.screen_point(mark)
-		_check(point is Vector2 and root.get_visible_rect().has_point(point), "missing anchor " + mark.key)
+		var anchor: Variant = splats.anchor_point(mark) if splats.has_method("layout") else splats.screen_point(mark)
+		_check(anchor is Vector2 and root.get_visible_rect().has_point(anchor), "missing anchor " + mark.key)
 	_check(actual == expected, "wrong splash targets or labels " + str(actual))
 
 
 func _separation() -> void:
-	if splats == null or splats.live_count() != 2:
+	if splats == null:
 		return
+	_check(splats.live_count() == 2, "expected one live splash per contact")
 	# Looking along the line between the two characters puts both numbers
 	# near the same screen position. Test the legal far orbit and restore it.
 	var rig: CameraRig = main.rig
@@ -167,17 +168,55 @@ func _separation() -> void:
 	rig._apply(1.0)
 	rig.focus = rig.target.global_position + Vector3.UP * rig.focus_height()
 	rig._apply(1.0)
-	var first: Variant = splats.screen_point(splats._live[0])
-	var second: Variant = splats.screen_point(splats._live[1])
-	if first is Vector2 and second is Vector2:
-		var scale := root.get_screen_transform().get_scale().y
-		print("PROBE ", root.size, " simultaneous splash separation px ",
-			snappedf(first.distance_to(second) * scale, 0.01), " at yaw 90, pitch 43, distance ",
-			snappedf(rig.camera.global_position.distance_to(rig.focus), 0.1))
+	if splats.has_method("layout"):
+		var rows: Array = splats.layout()
+		_check(rows.size() == 2, "both splash labels must remain visible")
+		if rows.size() == 2:
+			var scale := root.get_screen_transform().get_scale().y
+			_check(rows[0].anchor.distance_to(rows[1].anchor) * scale < 1.0, "overlap setup drifted")
+			_check(not rows[0].rect.intersects(rows[1].rect), "simultaneous labels still overlap")
+			for row: Dictionary in rows:
+				_check(root.get_visible_rect().encloses(row.rect), "displaced label off screen")
+				_check(row.geo.fs * scale >= 13.99, "small splash text")
+			print("PASS separated hit centers px ", snappedf(rows[0].center.distance_to(rows[1].center) * scale, 0.1))
+		_edge_labels(rig)
+	else:
+		_check(false, "missing collision-aware splash layout")
 	rig.reset_view()
 	rig._apply(1.0)
 	rig.focus = rig.target.global_position + Vector3.UP * rig.focus_height()
 	rig._apply(1.0)
+
+
+# A close orbit can put a visible anchor near an edge. Count any digits
+# that could be cut off, independently of the decorative burst.
+func _edge_labels(rig: CameraRig) -> void:
+	var clipped := 0
+	var visible := 0
+	var screen := root.get_visible_rect()
+	rig._dist_goal = CameraRig.MIN_DIST
+	rig._apply(1.0)
+	rig.focus = rig.target.global_position + Vector3.UP * rig.focus_height()
+	for yaw in range(0, 360, 30):
+		for pitch in [6, 42, 78]:
+			rig._yaw_goal = yaw
+			rig._pitch_goal = pitch
+			rig._apply(1.0)
+			for row: Dictionary in splats.layout():
+				if not screen.has_point(row.anchor):
+					continue
+				visible += 1
+				var font := ThemeDB.fallback_font
+				var size: int = row.geo.fs
+				var top := Vector2(-row.geo.w * 0.5, size * 0.36 - font.get_ascent(size))
+				var rect := Rect2(row.center + top, Vector2(row.geo.w, font.get_height(size)))
+				if not screen.encloses(rect):
+					if clipped == 0:
+						print("Clipped edge ", yaw, " / ", pitch, " ", row.s.key, " ", rect)
+					clipped += 1
+	_check(visible > 0, "no visible anchors during orbit")
+	_check(clipped == 0, "cropped splash text at sampled orbit angles")
+	print("Splash text boxes in view ", visible - clipped, "/", visible)
 
 
 func _impacts(s: Dictionary) -> void:
