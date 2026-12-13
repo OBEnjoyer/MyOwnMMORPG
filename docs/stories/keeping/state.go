@@ -6,13 +6,23 @@ import (
 	"slices"
 )
 
-// State is the per-character save record. The proposed server mapping
-// stores it in the existing journal: see README.md#server-integration.
-type State struct {
-	Stage  string `json:"stage"`
-	Met    bool   `json:"met"`
-	Opened bool   `json:"opened"`
+// Progress has the same shape as the server's journal entry, so the
+// story needs no new save field. A nil record means the story is still
+// hidden for this character.
+type Progress struct {
+	Status string         `json:"status"`
+	Counts map[string]int `json:"counts"`
 }
+
+// Objectives are recorded strictly in this order, each exactly once.
+var Objectives = []string{"noticed", "outline", "turf", "slate", "give", "call"}
+
+// Flags are optional single counts. With Story.Integration.Flags off
+// they are never written and the story still plays end to end.
+var Flags = []string{"met", "opened"}
+
+// stageFor maps the number of completed objectives to a stage.
+var stageFor = []string{"unnoticed", "noticed", "outlined", "turf", "uncovered", "delivered", "called"}
 
 // Work is a timed action in progress. Only the server sets Done.
 type Work struct {
@@ -21,14 +31,15 @@ type Work struct {
 	At   Tile   `json:"at"`
 }
 
-// Character holds just what the story reads or writes.
+// Character holds just what the story reads or writes. Work and Talking
+// are transient: a disconnect or restart drops them.
 type Character struct {
 	Name    string         `json:"name"`
 	Tile    Tile           `json:"tile"`
 	XP      map[string]int `json:"xp"`
-	Keeping State          `json:"keeping"`
-	Work    *Work          `json:"work,omitempty"`
-	Talking string         `json:"talking,omitempty"`
+	Keeping *Progress      `json:"keeping,omitempty"`
+	Work    *Work          `json:"-"`
+	Talking string         `json:"-"`
 }
 
 // World is the shared, server-owned context for one tick.
@@ -50,17 +61,40 @@ var (
 
 func stageIndex(stage string) int { return slices.Index(stageOrder, stage) }
 
-func (c Character) stage() string {
-	if c.Keeping.Stage == "" {
-		return "unnoticed"
+func (p *Progress) done() int {
+	if p == nil {
+		return 0
 	}
-	return c.Keeping.Stage
+	n := 0
+	for _, o := range Objectives {
+		if p.Counts[o] != 1 {
+			break
+		}
+		n++
+	}
+	return n
 }
+
+func (p *Progress) stage() string {
+	if p != nil && p.Status == "complete" {
+		return "complete"
+	}
+	return stageFor[p.done()]
+}
+
+func (p *Progress) flag(name string) bool { return p != nil && p.Counts[name] == 1 }
+
+func (c Character) stage() string { return c.Keeping.stage() }
 
 // clone copies everything the story may modify, so a failed commit
 // leaves the caller's previous character untouched.
 func (c Character) clone() Character {
 	c.XP = maps.Clone(c.XP)
+	if c.Keeping != nil {
+		p := *c.Keeping
+		p.Counts = maps.Clone(p.Counts)
+		c.Keeping = &p
+	}
 	if c.Work != nil {
 		w := *c.Work
 		c.Work = &w
@@ -68,60 +102,98 @@ func (c Character) clone() Character {
 	return c
 }
 
-func (s Story) atCorner(c Character) bool {
-	return slices.Contains(s.Places.Corner.Service, c.Tile)
+// record writes one count on a clone, creating the journal entry on
+// first notice. It never skips ahead and never counts twice.
+func (c *Character) record(event string) {
+	if c.Keeping == nil {
+		c.Keeping = &Progress{"active", map[string]int{}}
+	}
+	c.Keeping.Counts[event] = 1
 }
 
-func (s Story) atWenna(c Character) bool {
-	return slices.Contains(s.Places.Wenna.Service, c.Tile)
-}
-
-// ValidateState rejects a tampered or impossible save record.
-func ValidateState(st State) error {
-	i := stageIndex(st.Stage)
-	if st.Stage == "" {
-		i = 0
+// ValidateRecord rejects a tampered or impossible save record, in the
+// same way the server's journal validation would.
+func (s Story) ValidateRecord(p *Progress) error {
+	if p == nil {
+		return nil
 	}
-	if i < 0 {
-		return errors.New("unknown keeping stage")
+	if (p.Status != "active" && p.Status != "complete") || p.Counts == nil {
+		return errors.New("bad keeping status")
 	}
-	if st.Opened && i < stageIndex("uncovered") {
+	done := p.done()
+	known := 0
+	for i, o := range Objectives {
+		v, ok := p.Counts[o]
+		if ok {
+			known++
+		}
+		if v < 0 || v > 1 || (v == 1 && i >= done) || (ok && v == 0) {
+			return errors.New("keeping objectives out of order")
+		}
+	}
+	if done == 0 {
+		return errors.New("a keeping record starts with notice")
+	}
+	for _, f := range Flags {
+		v, ok := p.Counts[f]
+		if ok {
+			known++
+		}
+		if ok && (v != 1 || !s.Integration.Flags) {
+			return errors.New("bad keeping flag")
+		}
+	}
+	if p.flag("opened") && done < 4 {
 		return errors.New("jar opened before it was found")
+	}
+	if p.Status == "complete" && done != len(Objectives) {
+		return errors.New("completed with objectives left")
+	}
+	if known != len(p.Counts) {
+		return errors.New("unknown keeping count")
 	}
 	return nil
 }
 
 // Move is any accepted step. It interrupts work and ends a conversation.
-func Move(c Character, to Tile) Character {
+// Every cell entered passes through Visit first, as with the server's
+// existing visit hook.
+func (s Story) Move(c Character, to Tile, w World) Character {
 	c = c.clone()
 	c.Tile = to
 	c.Work = nil
 	c.Talking = ""
+	c, _ = s.Visit(c, w)
 	return c
 }
 
 // Hover is the label the client shows on the corner tile for this character.
 func (s Story) Hover(c Character) string { return s.Corner[c.stage()].Hover }
 
-// Inspect reads the corner. Noticing it in rain reveals the outline at once.
-func (s Story) Inspect(c Character, w World) (Character, string, error) {
-	if !s.atCorner(c) {
-		return c, "", ErrTooFar
+// Visit runs when a character's step ends on a cell, mirroring
+// Character.visit on main. Stepping onto the corner notices it; in rain
+// the standing water reveals the outline at once.
+func (s Story) Visit(c Character, w World) (Character, string) {
+	if c.Tile != s.Places.Corner.Tile {
+		return c, ""
 	}
-	c = c.clone()
 	stage := c.stage()
 	text := s.Corner[stage].Dry
 	if w.Weather == "rain" {
 		text = s.Corner[stage].Rain
 	}
 	switch {
-	case (stage == "unnoticed" || stage == "noticed") && w.Weather == "rain":
-		c.Keeping.Stage = "outlined"
+	case stage == "unnoticed" && w.Weather == "rain":
+		c.record("noticed")
+		c.record("outline")
 		text += " " + s.Results["inspect_rain"]
 	case stage == "unnoticed":
-		c.Keeping.Stage = "noticed"
+		c.record("noticed")
+	case stage == "noticed" && w.Weather == "rain":
+		c.record("outline")
+		text += " " + s.Results["inspect_rain"]
 	}
-	return c, text, nil
+	return c, text
 }
 
 // Steps applies the existing gathering rule: only the matching level
@@ -133,6 +205,10 @@ func Steps(base, xp int) int {
 	}
 	return base - min(base/2, (level+2)/4)
 }
+
+func (s Story) atCorner(c Character) bool { return c.Tile == s.Places.Corner.Tile }
+
+func (s Story) atWenna(c Character) bool { return slices.Contains(s.Places.Wenna.Service, c.Tile) }
 
 // Start begins a timed action. The client never chooses its duration.
 func (s Story) Start(c Character, kind string, w World) (Character, error) {
@@ -155,8 +231,8 @@ func (s Story) Start(c Character, kind string, w World) (Character, error) {
 	return c, nil
 }
 
-// Finish resolves a timed action on or after its deadline. The final
-// action completes the story and adds every reward in the same record.
+// Finish resolves a timed action on or after its deadline and records
+// its single objective. No action gives practice XP.
 func (s Story) Finish(c Character, w World) (Character, string, error) {
 	if c.Work == nil {
 		return c, "", ErrNoWork
@@ -175,33 +251,56 @@ func (s Story) Finish(c Character, w World) (Character, string, error) {
 	kind := c.Work.Kind
 	c = c.clone()
 	c.Work = nil
-	c.Keeping.Stage = a.To
+	c.record(Objectives[stageIndex(a.To)-1])
 	text := s.Results[kind]
-	if kind == "lift" && !c.Keeping.Met {
+	if kind == "lift" && !c.Keeping.flag("met") {
 		text += " " + s.Results["lift_unmet"]
-	}
-	if a.To == "complete" {
-		if c.XP == nil {
-			c.XP = map[string]int{}
-		}
-		for skill, xp := range s.Rewards {
-			c.XP[skill] += xp
-		}
 	}
 	return c, text, nil
 }
 
+// Claim is the existing journal completion: every objective done, then
+// status and all rewards in one record.
+func (s Story) Claim(c Character) (Character, error) {
+	switch c.stage() {
+	case "complete":
+		return c, ErrComplete
+	case "called":
+	default:
+		return c, ErrOrder
+	}
+	c = c.clone()
+	c.Keeping.Status = "complete"
+	if c.XP == nil {
+		c.XP = map[string]int{}
+	}
+	for skill, xp := range s.Rewards {
+		c.XP[skill] += xp
+	}
+	return c, nil
+}
+
 // OpenJar is the optional choice to read the jar before Wenna does.
 func (s Story) OpenJar(c Character) (Character, string, error) {
+	if !s.Integration.Flags {
+		return c, "", ErrOrder
+	}
 	if !s.atCorner(c) {
 		return c, "", ErrTooFar
 	}
-	if c.stage() != "uncovered" || c.Keeping.Opened {
+	if c.stage() != "uncovered" || c.Keeping.flag("opened") {
 		return c, "", ErrOrder
 	}
 	c = c.clone()
-	c.Keeping.Opened = true
+	c.record("opened")
 	return c, s.Results["open"], nil
+}
+
+func (s Story) met(c Character) bool {
+	if s.Integration.Flags {
+		return c.Keeping.flag("met")
+	}
+	return c.Keeping != nil
 }
 
 // Talk opens Wenna's conversation, or returns a bark when there is
@@ -213,11 +312,13 @@ func (s Story) Talk(c Character, w World, day int) (Character, string, string, e
 	}
 	c = c.clone()
 	switch {
-	case c.stage() == "uncovered" && c.Keeping.Met:
+	case c.stage() == "uncovered" && s.Integration.Flags && c.Keeping.flag("met"):
 		c.Talking = "jar"
 	case c.stage() == "uncovered":
 		c.Talking = "jar_unmet"
-	case !c.Keeping.Met:
+	case c.stage() == "called":
+		c.Talking = "played"
+	case !s.met(c) && c.stage() != "complete":
 		c.Talking = "first"
 	default:
 		c.Talking = ""
@@ -243,12 +344,18 @@ func (s Story) Choose(c Character, index int) (Character, string, error) {
 	c = c.clone()
 	switch ch.Event {
 	case "met":
-		c.Keeping.Met = true
+		// Hearing her story counts as noticing: she points to the corner.
+		if c.Keeping == nil {
+			c.record("noticed")
+		}
+		if s.Integration.Flags {
+			c.record("met")
+		}
 	case "give":
 		if c.stage() != "uncovered" {
 			return c, "", ErrOrder
 		}
-		c.Keeping.Stage = "delivered"
+		c.record("give")
 	}
 	c.Talking = ch.Next
 	return c, ch.Next, nil
@@ -261,9 +368,9 @@ func (s Story) Lines(node string, c Character, w World) []Line {
 		show := true
 		switch l.When {
 		case "opened":
-			show = c.Keeping.Opened
+			show = c.Keeping.flag("opened")
 		case "sealed":
-			show = !c.Keeping.Opened
+			show = !c.Keeping.flag("opened")
 		case "bell":
 			show = w.BellDone
 		case "no_bell":
@@ -279,7 +386,7 @@ func (s Story) Lines(node string, c Character, w World) []Line {
 // Bark picks Wenna's return line for this character's progress.
 func (s Story) Bark(c Character, w World, day int) string {
 	b, ok := s.barks(c.stage())
-	if !ok || !c.Keeping.Met && c.stage() != "complete" {
+	if !ok || !s.met(c) && c.stage() != "complete" {
 		return s.BarkSets.Ambient[mod(day, len(s.BarkSets.Ambient))]
 	}
 	pool := b.Default

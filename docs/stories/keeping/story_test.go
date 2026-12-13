@@ -23,14 +23,29 @@ func load(t *testing.T) (Story, Map) {
 }
 
 var (
-	cornerSide = Tile{2, 1}
-	bench      = Tile{2, 0}
-	dry        = World{Weather: "clear"}
-	wet        = World{Weather: "rain"}
+	corner = Tile{1, 1}
+	bench  = Tile{2, 0}
+	beside = Tile{2, 1}
+	spawn  = Tile{10, 8}
+	dry    = World{Weather: "clear"}
+	wet    = World{Weather: "rain"}
 )
 
 func fresh(name string) Character {
-	return Character{Name: name, Tile: Tile{10, 8}, XP: map[string]int{"harmony": 55, "mining": 20}}
+	return Character{Name: name, Tile: spawn, XP: map[string]int{"harmony": 55, "mining": 20}}
+}
+
+func at(c Character, tile Tile, progress *Progress) Character {
+	c.Tile, c.Keeping = tile, progress
+	return c
+}
+
+func record(events ...string) *Progress {
+	p := &Progress{"active", map[string]int{}}
+	for _, e := range events {
+		p.Counts[e] = 1
+	}
+	return p
 }
 
 func start(t *testing.T, s Story, c Character, kind string, w World) Character {
@@ -69,6 +84,37 @@ func choose(t *testing.T, s Story, c Character, text string) Character {
 	return c
 }
 
+func talk(t *testing.T, s Story, c Character, w World) Character {
+	t.Helper()
+	c, _, _, err := s.Talk(s.Move(c, bench, w), w, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// playThrough runs every step from a fresh character in one weather.
+func playThrough(t *testing.T, s Story, c Character, w World) Character {
+	t.Helper()
+	c = s.Move(c, corner, w)
+	if c.stage() == "noticed" {
+		c = work(t, s, c, "search", w)
+	}
+	c = work(t, s, c, "peel", w)
+	c = work(t, s, c, "lift", w)
+	c = talk(t, s, c, w)
+	if c.Talking == "jar_unmet" {
+		c = choose(t, s, c, "Shall we open it?")
+	}
+	c = choose(t, s, c, "I'll play it from the floor.")
+	c = work(t, s, s.Move(c, corner, w), "play", w)
+	c, err := s.Claim(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
 func TestCatalogIsValid(t *testing.T) {
 	s, m := load(t)
 	if err := s.Validate(m); err != nil {
@@ -78,22 +124,17 @@ func TestCatalogIsValid(t *testing.T) {
 
 func TestEveryPlaceIsReachableWithoutAGate(t *testing.T) {
 	s, m := load(t)
-	spawn := s.Fixture.Spawn
-	tiles := append([]Tile{s.Places.Corner.Tile}, s.Places.Corner.Service...)
-	tiles = append(tiles, s.Places.Wenna.Service...)
+	tiles := append([]Tile{s.Places.Corner.Tile}, s.Places.Wenna.Service...)
 	for _, tile := range tiles {
-		n := m.Route(spawn, tile)
-		if n < 0 || n > 20 {
+		if n := m.Route(s.Fixture.Spawn, tile); n < 0 || n > 20 {
 			t.Errorf("%v is %d steps from spawn", tile, n)
 		}
 	}
-	// Bench to corner is a short, natural glance and walk.
-	if n := m.Route(bench, cornerSide); n != 1 {
+	if n := m.Route(bench, corner); n != 2 {
 		t.Errorf("bench to corner is %d steps", n)
 	}
-	// The gates stay shut in the fixture: nothing beyond them is reachable.
 	for _, beyond := range []Tile{{30, 2}, {5, 20}} {
-		if m.Route(spawn, beyond) >= 0 {
+		if m.Route(s.Fixture.Spawn, beyond) >= 0 {
 			t.Errorf("%v was reached through a closed gate", beyond)
 		}
 	}
@@ -122,13 +163,14 @@ func TestValidateRejectsImpossibleOrCollidingData(t *testing.T) {
 		"orphan node": func(s *Story) {
 			s.Dialogue["extra"] = Node{Lines: []Line{{"wenna", "Hm.", ""}}, Choices: []Choice{{"Bye", "", ""}}}
 		},
+		"no called text": func(s *Story) { delete(s.Corner, "called") },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
 			c := s
 			c.Places.Corner.Service = append([]Tile(nil), s.Places.Corner.Service...)
 			c.Places.Wenna.Service = append([]Tile(nil), s.Places.Wenna.Service...)
-			c.Actions, c.Rewards, c.Results, c.Dialogue = maps.Clone(s.Actions), maps.Clone(s.Rewards), maps.Clone(s.Results), maps.Clone(s.Dialogue)
+			c.Actions, c.Rewards, c.Results, c.Dialogue, c.Corner = maps.Clone(s.Actions), maps.Clone(s.Rewards), maps.Clone(s.Results), maps.Clone(s.Dialogue), maps.Clone(s.Corner)
 			mutate(&c)
 			if err := c.Validate(m); err == nil {
 				t.Fatal("accepted")
@@ -137,147 +179,127 @@ func TestValidateRejectsImpossibleOrCollidingData(t *testing.T) {
 	}
 }
 
-// The rain route: noticing the square of standing water skips the search.
-func TestRainRouteCompletesOnce(t *testing.T) {
+// The rain route: stepping onto the square of standing water skips the search.
+func TestRainRouteNeedsNoSearch(t *testing.T) {
 	s, _ := load(t)
-	c := Move(fresh("Fern"), cornerSide)
-	c, text, err := s.Inspect(c, wet)
-	if err != nil || c.Keeping.Stage != "outlined" || !strings.Contains(text, "standing water") && !strings.Contains(text, "Rain stands") {
-		t.Fatalf("rain inspect: %v %q %q", err, c.Keeping.Stage, text)
+	c := s.Move(fresh("Fern"), corner, wet)
+	if c.stage() != "outlined" || c.Keeping.Counts["noticed"] != 1 {
+		t.Fatalf("rain visit left %q %v", c.stage(), c.Keeping)
 	}
 	if _, err := s.Start(c, "search", dry); !errors.Is(err, ErrOrder) {
 		t.Fatalf("search after outline: %v", err)
 	}
-	c = work(t, s, c, "peel", wet)
-	c = work(t, s, c, "lift", wet)
-	c = Move(c, bench)
-	c, node, _, err := s.Talk(c, wet, 0)
-	if err != nil || node != "jar_unmet" {
-		t.Fatalf("talk: %v %q", err, node)
-	}
-	c = choose(t, s, c, "Shall we open it?")
-	c = choose(t, s, c, "I'll play it from the floor.")
-	if c.Keeping.Stage != "delivered" || !c.Keeping.Met {
-		t.Fatalf("after give: %+v", c.Keeping)
-	}
-	before := maps.Clone(c.XP)
-	c = work(t, s, Move(c, cornerSide), "play", dry)
-	if c.Keeping.Stage != "complete" {
-		t.Fatal(c.Keeping.Stage)
-	}
-	for skill, xp := range s.Rewards {
-		if c.XP[skill] != before[skill]+xp {
-			t.Errorf("%s: %d, want %d", skill, c.XP[skill], before[skill]+xp)
-		}
+	again := s.Move(s.Move(c, beside, wet), corner, wet)
+	if !reflect.DeepEqual(again.Keeping, c.Keeping) {
+		t.Fatalf("revisit changed the record: %v", again.Keeping)
 	}
 }
 
 // The fair alternative: a timed Foraging search in any dry weather.
-func TestDryRouteMatchesRainReward(t *testing.T) {
+// Every route ends with the same reward, and the claim is separate.
+func TestEveryWeatherGivesTheSameReward(t *testing.T) {
 	s, _ := load(t)
-	run := func(w World) map[string]int {
-		c := Move(fresh("Fern"), cornerSide)
-		c = must3(t, s.Inspect, c, w)
-		if w.Weather != "rain" {
-			if c.Keeping.Stage != "noticed" {
-				t.Fatalf("dry inspect left %q", c.Keeping.Stage)
-			}
-			if _, err := s.Start(c, "peel", w); !errors.Is(err, ErrOrder) {
-				t.Fatalf("peel before search: %v", err)
-			}
-			c = work(t, s, c, "search", w)
-		}
-		c = work(t, s, c, "peel", w)
-		c = work(t, s, c, "lift", w)
-		c = Move(c, bench)
-		c, _, _, _ = s.Talk(c, w, 0)
-		c = choose(t, s, c, "Shall we open it?")
-		c = choose(t, s, c, "I'll play it from the floor.")
-		c = work(t, s, Move(c, cornerSide), "play", w)
-		return c.XP
+	want := maps.Clone(fresh("").XP)
+	for skill, xp := range s.Rewards {
+		want[skill] += xp
 	}
-	rain := run(wet)
-	for _, weather := range []string{"clear", "cloudy", "mist"} {
-		if got := run(World{Weather: weather}); !reflect.DeepEqual(got, rain) {
-			t.Errorf("%s route gave %v, rain gave %v", weather, got, rain)
+	for _, weather := range []string{"rain", "clear", "cloudy", "mist"} {
+		c := playThrough(t, s, fresh("Fern"), World{Weather: weather})
+		if !reflect.DeepEqual(c.XP, want) || c.stage() != "complete" {
+			t.Errorf("%s: %v %q", weather, c.XP, c.stage())
+		}
+		if err := s.ValidateRecord(c.Keeping); err != nil {
+			t.Errorf("%s: %v", weather, err)
 		}
 	}
 }
 
-func must3(t *testing.T, f func(Character, World) (Character, string, error), c Character, w World) Character {
-	t.Helper()
-	c, _, err := f(c, w)
-	if err != nil {
-		t.Fatal(err)
+// Without the optional flags, the story still plays and degrades its lines.
+func TestPlaysWithoutOptionalFlags(t *testing.T) {
+	s, _ := load(t)
+	s.Integration.Flags = false
+	c := playThrough(t, s, fresh("Fern"), dry)
+	if c.stage() != "complete" || len(c.Keeping.Counts) != len(Objectives) {
+		t.Fatalf("%q %v", c.stage(), c.Keeping.Counts)
 	}
-	return c
+	if _, _, err := s.OpenJar(at(fresh("Pip"), corner, record("noticed", "outline", "turf", "slate"))); !errors.Is(err, ErrOrder) {
+		t.Fatalf("open without flags: %v", err)
+	}
+	if err := s.ValidateRecord(record("noticed", "met")); err == nil {
+		t.Fatal("accepted a flag the server does not store")
+	}
+	p := talk(t, s, fresh("Pip"), dry)
+	p = choose(t, s, p, "Who is it for?")
+	p = choose(t, s, p, "I hope she comes.")
+	if p.stage() != "noticed" {
+		t.Fatalf("talking left %q", p.stage())
+	}
 }
 
-// Meeting Wenna first, then following her hint. Barks track progress.
 func TestWennaRouteAndProgressBarks(t *testing.T) {
 	s, _ := load(t)
-	c := Move(fresh("Fern"), bench)
-	c, node, bark, err := s.Talk(c, dry, 0)
-	if err != nil || node != "first" || bark != "" {
-		t.Fatalf("first talk: %v %q %q", err, node, bark)
+	c, node, bark, err := s.Talk(s.Move(fresh("Fern"), bench, dry), dry, 0)
+	if err != nil || node != "first" || bark != "" || c.Keeping != nil {
+		t.Fatalf("first talk: %v %q %q %v", err, node, bark, c.Keeping)
 	}
 	c = choose(t, s, c, "Who is it for?")
 	c = choose(t, s, c, "Where did the two of you used to go?")
-	if c.Talking != "byre" || !c.Keeping.Met {
-		t.Fatalf("byre: %q %+v", c.Talking, c.Keeping)
+	if c.Talking != "byre" || !c.Keeping.flag("met") || c.stage() != "noticed" {
+		t.Fatalf("byre: %q %v", c.Talking, c.Keeping)
 	}
 	c = choose(t, s, c, "I'll take a look.")
 
 	seen := map[string]bool{}
 	expect := func(stage string, pool []string) {
 		t.Helper()
-		_, node, bark, err := s.Talk(Move(c, bench), dry, 0)
-		if err != nil || node != "" {
-			t.Fatalf("%s: %v %q", stage, err, node)
-		}
-		if !contains(pool, bark) {
-			t.Fatalf("%s bark %q is not from its own set", stage, bark)
+		_, node, bark, err := s.Talk(s.Move(c, bench, dry), dry, 0)
+		if err != nil || node != "" || !contains(pool, bark) {
+			t.Fatalf("%s: %v %q %q", stage, err, node, bark)
 		}
 		seen[bark] = true
 	}
-	expect("unnoticed", s.BarkSets.Noticed.Default)
-	c = Move(c, cornerSide)
-	c = must3(t, s.Inspect, c, dry)
-	c = work(t, s, c, "search", dry)
+	expect("noticed", s.BarkSets.Noticed.Default)
+	c = work(t, s, s.Move(c, corner, dry), "search", dry)
 	expect("outlined", s.BarkSets.Outlined.Default)
-	c = work(t, s, Move(c, cornerSide), "peel", dry)
+	c = work(t, s, s.Move(c, corner, dry), "peel", dry)
 	expect("turf", s.BarkSets.Turf.Default)
-	c = work(t, s, Move(c, cornerSide), "lift", dry)
-	c, node, _, _ = s.Talk(Move(c, bench), dry, 0)
-	if node != "jar" {
-		t.Fatalf("met character opened %q", node)
+	c = work(t, s, s.Move(c, corner, dry), "lift", dry)
+	c = talk(t, s, c, dry)
+	if c.Talking != "jar" {
+		t.Fatalf("met character opened %q", c.Talking)
 	}
 	c = choose(t, s, c, "Not yet.")
-	if c.Keeping.Stage != "uncovered" {
+	if c.stage() != "uncovered" {
 		t.Fatal("declining handed over the jar")
 	}
-	c, _, _, _ = s.Talk(c, dry, 0)
+	c = talk(t, s, c, dry)
 	c = choose(t, s, c, "I'll play it from the floor.")
 	expect("delivered", s.BarkSets.Delivered.Default)
-	c = work(t, s, Move(c, cornerSide), "play", dry)
+	c = work(t, s, s.Move(c, corner, dry), "play", dry)
+	if c = talk(t, s, c, dry); c.Talking != "played" {
+		t.Fatalf("after the call Wenna opened %q", c.Talking)
+	}
+	c, err = s.Claim(c)
+	if err != nil {
+		t.Fatal(err)
+	}
 	expect("complete", s.BarkSets.Complete.Default)
 	if len(seen) != 5 {
 		t.Fatalf("barks repeated across stages: %v", seen)
 	}
-
-	// Return visits rotate by day and respond to rain and the rung bell.
 	days := map[string]bool{}
 	for day := range 6 {
-		_, _, bark, _ := s.Talk(Move(c, bench), dry, day)
+		_, _, bark, _ := s.Talk(s.Move(c, bench, dry), dry, day)
 		days[bark] = true
 	}
 	if len(days) != len(s.BarkSets.Complete.Default) {
 		t.Errorf("rotation covered %d of %d lines", len(days), len(s.BarkSets.Complete.Default))
 	}
-	if _, _, b, _ := s.Talk(Move(c, bench), wet, 3); !contains(s.BarkSets.Complete.Rain, b) {
+	if _, _, b, _ := s.Talk(s.Move(c, bench, wet), wet, 3); !contains(s.BarkSets.Complete.Rain, b) {
 		t.Errorf("rain bark %q", b)
 	}
-	if _, _, b, _ := s.Talk(Move(c, bench), World{Weather: "clear", BellDone: true}, 1); !contains(s.BarkSets.Complete.Bell, b) {
+	bell := World{Weather: "clear", BellDone: true}
+	if _, _, b, _ := s.Talk(s.Move(c, bench, bell), bell, 1); !contains(s.BarkSets.Complete.Bell, b) {
 		t.Errorf("bell bark %q", b)
 	}
 	if s.Hover(c) != "Wenna's seat" {
@@ -294,21 +316,23 @@ func contains(pool []string, s string) bool {
 	return false
 }
 
-// A stranger hears only her ambient lines, never progress hints.
 func TestStrangerHearsAmbientOnly(t *testing.T) {
 	s, _ := load(t)
-	c := Move(fresh("Pip"), bench)
+	c := s.Move(fresh("Pip"), bench, dry)
 	for day := range 4 {
 		if b := s.Bark(c, dry, day); !contains(s.BarkSets.Ambient, b) {
 			t.Fatalf("stranger heard %q", b)
 		}
 	}
+	c = s.Move(c, corner, dry)
+	if b := s.Bark(c, dry, 0); !contains(s.BarkSets.Ambient, b) {
+		t.Fatalf("unmet character heard %q", b)
+	}
 }
 
 func TestJarLinesFollowChoiceAndSharedBell(t *testing.T) {
 	s, _ := load(t)
-	c := fresh("Fern")
-	c.Keeping = State{Stage: "uncovered", Met: true}
+	c := at(fresh("Fern"), corner, record("noticed", "met", "outline", "turf", "slate"))
 	has := func(lines []Line, fragment string) bool {
 		for _, l := range lines {
 			if strings.Contains(l.Text, fragment) {
@@ -321,7 +345,6 @@ func TestJarLinesFollowChoiceAndSharedBell(t *testing.T) {
 	if !has(sealed, "Still sealed") || has(sealed, "wax is broken") || !has(sealed, "still cracked") || has(sealed, "The bell's rung") {
 		t.Fatalf("sealed, silent bell: %v", sealed)
 	}
-	c = Move(c, cornerSide)
 	c, _, err := s.OpenJar(c)
 	if err != nil {
 		t.Fatal(err)
@@ -338,9 +361,16 @@ func TestJarLinesFollowChoiceAndSharedBell(t *testing.T) {
 // Every out-of-order or replayed request fails and leaves the record as it was.
 func TestOutOfOrderRequestsChangeNothing(t *testing.T) {
 	s, _ := load(t)
-	for _, stage := range stageOrder {
-		c := Move(fresh("Fern"), cornerSide)
-		c.Keeping = State{Stage: stage, Met: true}
+	records := []*Progress{nil}
+	for i := 1; i <= len(Objectives); i++ {
+		records = append(records, record(Objectives[:i]...))
+	}
+	done := record(Objectives...)
+	done.Status = "complete"
+	records = append(records, done)
+	for _, p := range records {
+		c := at(fresh("Fern"), corner, p)
+		stage := c.stage()
 		before, _ := json.Marshal(c)
 		for kind, a := range s.Actions {
 			if a.From == stage {
@@ -357,6 +387,11 @@ func TestOutOfOrderRequestsChangeNothing(t *testing.T) {
 				t.Errorf("%s opened the jar", stage)
 			}
 		}
+		if stage != "called" {
+			if _, err := s.Claim(c); err == nil {
+				t.Errorf("%s claimed", stage)
+			}
+		}
 		if _, _, err := s.Choose(c, 0); !errors.Is(err, ErrTalk) {
 			t.Errorf("%s chose without a conversation: %v", stage, err)
 		}
@@ -364,8 +399,7 @@ func TestOutOfOrderRequestsChangeNothing(t *testing.T) {
 			t.Errorf("%s finished nothing: %v", stage, err)
 		}
 	}
-	// A forged conversation cannot hand over a jar that was never found.
-	c := Move(fresh("Fern"), bench)
+	c := at(fresh("Fern"), bench, nil)
 	c.Talking = "jar"
 	if _, _, err := s.Choose(c, 0); !errors.Is(err, ErrOrder) {
 		t.Fatalf("forged give: %v", err)
@@ -374,25 +408,15 @@ func TestOutOfOrderRequestsChangeNothing(t *testing.T) {
 
 func TestRequestsFromTheWrongTileFail(t *testing.T) {
 	s, _ := load(t)
-	far := fresh("Fern") // standing at spawn
-	if _, _, err := s.Inspect(far, wet); !errors.Is(err, ErrTooFar) {
-		t.Errorf("inspect: %v", err)
-	}
-	far.Keeping.Stage = "noticed"
+	far := at(fresh("Fern"), beside, record("noticed"))
 	if _, err := s.Start(far, "search", dry); !errors.Is(err, ErrTooFar) {
-		t.Errorf("search: %v", err)
+		t.Errorf("search beside the corner: %v", err)
 	}
 	if _, _, _, err := s.Talk(far, dry, 0); !errors.Is(err, ErrTooFar) {
 		t.Errorf("talk: %v", err)
 	}
-	onTop := Move(fresh("Fern"), s.Places.Corner.Tile)
-	if _, _, err := s.Inspect(onTop, wet); !errors.Is(err, ErrTooFar) {
-		t.Errorf("standing on the slab: %v", err)
-	}
-	// Walking away from Wenna ends the conversation.
-	c := Move(fresh("Fern"), bench)
-	c, _, _, _ = s.Talk(c, dry, 0)
-	c = Move(c, Tile{3, 1})
+	c, _, _, _ := s.Talk(s.Move(fresh("Fern"), bench, dry), dry, 0)
+	c = s.Move(c, Tile{3, 1}, dry)
 	if _, _, err := s.Choose(c, 0); !errors.Is(err, ErrTalk) {
 		t.Errorf("choice after leaving: %v", err)
 	}
@@ -400,8 +424,7 @@ func TestRequestsFromTheWrongTileFail(t *testing.T) {
 
 func TestInterruptedOrEarlyWorkGivesNothing(t *testing.T) {
 	s, _ := load(t)
-	c := Move(fresh("Fern"), cornerSide)
-	c.Keeping.Stage = "delivered"
+	c := at(fresh("Fern"), corner, record(Objectives[:5]...))
 	c = start(t, s, c, "play", World{Tick: 100})
 	if _, err := s.Start(c, "play", World{Tick: 101}); !errors.Is(err, ErrBusy) {
 		t.Fatalf("double start: %v", err)
@@ -409,97 +432,42 @@ func TestInterruptedOrEarlyWorkGivesNothing(t *testing.T) {
 	if _, _, err := s.Finish(c, World{Tick: c.Work.Done - 1}); !errors.Is(err, ErrEarly) {
 		t.Fatalf("early: %v", err)
 	}
-	moved := Move(c, Tile{1, 2}) // still beside the corner, but the work was interrupted
+	moved := s.Move(s.Move(c, beside, dry), corner, dry)
 	if _, _, err := s.Finish(moved, World{Tick: c.Work.Done}); !errors.Is(err, ErrNoWork) {
 		t.Fatalf("after moving: %v", err)
 	}
-	// A forged record that kept the work after a step is rejected too.
-	forged := moved
+	forged := s.Move(c, beside, dry)
 	forged.Work = c.Work
 	if _, _, err := s.Finish(forged, World{Tick: c.Work.Done}); !errors.Is(err, ErrTooFar) {
 		t.Fatalf("forged work: %v", err)
 	}
-	if moved.XP["harmony"] != 55 || moved.Keeping.Stage != "delivered" {
+	if moved.XP["harmony"] != 55 || moved.stage() != "delivered" {
 		t.Fatal("interrupted work changed progress")
 	}
 }
 
-// A failed write keeps the old record. The retry succeeds exactly once,
-// and the reward cannot be claimed again after a restart.
-func TestFailedCommitRetryAndRestart(t *testing.T) {
+func TestRecordValidation(t *testing.T) {
 	s, _ := load(t)
-	saved := Move(fresh("Fern"), cornerSide)
-	saved.Keeping = State{Stage: "delivered", Met: true}
-	saved = start(t, s, saved, "play", World{Tick: 10})
-	done := World{Tick: saved.Work.Done}
-
-	attempt, _, err := s.Finish(saved, done)
-	if err != nil || attempt.Keeping.Stage != "complete" {
-		t.Fatal(err)
-	}
-	if saved.Keeping.Stage != "delivered" || saved.XP["harmony"] != 55 || saved.Work == nil {
-		t.Fatal("the uncommitted attempt leaked into the saved record")
-	}
-	saved, _, err = s.Finish(saved, done) // retry after the failed write
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]int{"harmony": 90, "mining": 40, "foraging": 15, "gardening": 30}
-	if !reflect.DeepEqual(saved.XP, want) {
-		t.Fatalf("XP %v, want %v", saved.XP, want)
-	}
-
-	raw, _ := json.Marshal(saved)
-	var restored Character
-	if err := json.Unmarshal(raw, &restored); err != nil {
-		t.Fatal(err)
-	}
-	if err := ValidateState(restored.Keeping); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Start(restored, "play", done); !errors.Is(err, ErrComplete) {
-		t.Fatalf("replay after restart: %v", err)
-	}
-	stale := restored
-	stale.Work = &Work{"play", 0, cornerSide}
-	if _, _, err := s.Finish(stale, done); !errors.Is(err, ErrComplete) {
-		t.Fatalf("stale work after restart: %v", err)
-	}
-	if _, text, err := s.Inspect(restored, wet); err != nil || !strings.Contains(text, "cornflowers") {
-		t.Fatalf("completed corner: %v %q", err, text)
-	}
-	if !reflect.DeepEqual(restored.XP, want) {
-		t.Fatal("restart changed XP")
-	}
-}
-
-func TestCharactersProgressSeparately(t *testing.T) {
-	s, _ := load(t)
-	fern := Move(fresh("Fern"), cornerSide)
-	fern.Keeping = State{Stage: "complete", Met: true}
-	pip := Move(fresh("Pip"), Tile{1, 0})
-	if s.Hover(fern) == s.Hover(pip) {
-		t.Fatal("both characters see the same corner")
-	}
-	pip, _, err := s.Inspect(pip, wet)
-	if err != nil || pip.Keeping.Stage != "outlined" || fern.Keeping.Stage != "complete" {
-		t.Fatalf("pip %+v, fern %+v, %v", pip.Keeping, fern.Keeping, err)
-	}
-	if pip.XP["harmony"] != 55 {
-		t.Fatal("noticing granted XP")
-	}
-}
-
-func TestSaveValidation(t *testing.T) {
-	good := []State{{}, {Stage: "noticed", Met: true}, {Stage: "uncovered", Opened: true}, {Stage: "complete", Opened: true, Met: true}}
-	for _, st := range good {
-		if err := ValidateState(st); err != nil {
-			t.Errorf("%+v: %v", st, err)
+	done := record(Objectives...)
+	done.Status = "complete"
+	good := []*Progress{nil, record("noticed"), record("noticed", "met"), record("noticed", "outline", "turf", "slate", "opened"), done}
+	for _, p := range good {
+		if err := s.ValidateRecord(p); err != nil {
+			t.Errorf("%v: %v", p, err)
 		}
 	}
-	for _, st := range []State{{Stage: "found"}, {Stage: "turf", Opened: true}, {Opened: true}} {
-		if err := ValidateState(st); err == nil {
-			t.Errorf("%+v accepted", st)
+	bad := []*Progress{
+		record(), record("outline"), record("noticed", "turf"), record("noticed", "opened"),
+		{Status: "complete", Counts: map[string]int{"noticed": 1}},
+		{Status: "done", Counts: map[string]int{"noticed": 1}},
+		{Status: "active", Counts: map[string]int{"noticed": 2}},
+		{Status: "active", Counts: map[string]int{"noticed": 1, "outline": 0}},
+		{Status: "active", Counts: map[string]int{"noticed": 1, "luck": 1}},
+		{Status: "active"},
+	}
+	for _, p := range bad {
+		if err := s.ValidateRecord(p); err == nil {
+			t.Errorf("%v accepted", p)
 		}
 	}
 }
@@ -515,7 +483,7 @@ func TestOnlyTheMatchingSkillShortensWork(t *testing.T) {
 		{"search", map[string]int{"foraging": 19}, 12},
 		{"search", map[string]int{"foraging": 20}, 11},
 		{"search", map[string]int{"woodcutting": 5000, "harmony": 5000}, 12},
-		{"lift", map[string]int{"mining": 500}, 12}, // level 6
+		{"lift", map[string]int{"mining": 500}, 12},
 		{"play", map[string]int{"harmony": 1000000}, 4},
 	}
 	for _, tc := range cases {

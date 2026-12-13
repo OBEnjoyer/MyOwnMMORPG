@@ -54,19 +54,22 @@ exactly the same reward. A test checks this in all four weathers.
 
 | # | Where | Interaction | Server check | Result |
 | --- | --- | --- | --- | --- |
-| 1 | Beside (1,1) | Click the grass ("Pale grass") | Standing on a side tile | Rain: outline found. Otherwise: lines noticed |
-| 2 | Beside (1,1) | Search the pale turf, Foraging, 12 ticks | Noticed; not busy | Edge of slate found |
-| 3 | Beside (1,1) | Peel back the turf, Gardening, 10 ticks | Outline found | Slate floor and bored drain-stone |
-| 4 | Beside (1,1) | Lift the drain-stone, Mining, 14 ticks | Turf peeled | Jar, two handprints in the mortar |
-| 4a | Beside (1,1) | Optional: open the jar | Jar found, not yet opened or handed over | Wenna's reaction changes later |
-| 5 | (2,0), (1,0) or (3,0) | Talk to Wenna, give her the jar | Jar found; open conversation | She reads the note and asks for the call |
-| 6 | Beside (1,1) | Play the old call, Harmony, 8 ticks | Jar handed over | Story complete. All XP in one save |
+| # | Where | Interaction | Server check | Journal count |
+| --- | --- | --- | --- | --- |
+| 1 | (1,1) | Click the grass ("Pale grass"). The player walks onto it | Step ends on the tile | `noticed`; in rain also `outline` |
+| 2 | (1,1) | Search the pale turf, Foraging, 12 ticks | `noticed`; not busy | `outline` |
+| 3 | (1,1) | Peel back the turf, Gardening, 10 ticks | `outline` | `turf` |
+| 4 | (1,1) | Lift the drain-stone, Mining, 14 ticks | `turf` | `slate` |
+| 4a | (1,1) | Optional: open the jar | `slate`, not yet handed over | `opened` |
+| 5 | (2,0), (1,0) or (3,0) | Talk to Wenna, give her the jar | `slate`; open conversation | `give` (and `met` on first talk) |
+| 6 | (1,1) | Play the old call, Harmony, 8 ticks | `give` | `call` |
+| 7 | Journal | Claim, as with every story | All six counts | `complete` and all XP in one save |
 
-Side tiles are (0,1), (2,1), (1,0) and (1,2). Standing on (1,1) does not
-count, so the player always kneels at the edge. Steps 2 to 4 and 6 follow
-the gathering rule. Work is visible to others and Esc or a step cancels it.
-Only the matching skill shortens it, by the existing formula.
-Nothing else does. No action gives practice XP.
+The player works kneeling on the corner tile, like a recipe station.
+Steps 2 to 4 and 6 follow the gathering rule. Work is visible to others
+and Esc or a step cancels it. Only the matching skill shortens it, by the
+existing formula. Nothing else does. No action gives practice XP.
+Talking to Wenna first also writes `noticed`: she points to the corner.
 
 **One-time reward on completion:** 15 Foraging, 30 Gardening, 20 Mining
 and 35 Harmony XP, 100 in total. That sits between the survey and the
@@ -134,37 +137,98 @@ stalls. Clicking the corner targets a 1 m pick area over (1,1).
   32, generated from `server/game` at 08312a2. Those columns are unchanged
   at 643c46d. Regenerate it if the valley changes.
 
-## Server integration
+## Integration path
 
-This is a proposal for Codex. The prototype is in [`state.go`](state.go).
+This is a proposal for Codex. The prototype in [`state.go`](state.go)
+stores exactly what the server's journal stores, so a passing fixture
+means the save schema is already enough. References are to `main` at 947fa9d.
 
-- **Journal.** Add `keeping` with no `Requires`, plus a hidden flag. A
-  hidden story is left out of the snapshot until a progress record exists.
-  The first inspect creates the active record, so the journal "writes
-  itself" when the player notices. Keep the existing `Progress` schema with
-  these counts: `noticed`, `outline`, `turf`, `slate`, `give` and `call`,
-  plus optional `met` and `opened`. Each count is 0 or 1. Validation
-  should require them in order and allow `opened` only after `slate`.
-- **Commands.** `inspect{target:"keeping"}`, `work{id:"search|peel|lift|play"}`
-  on the existing timed-work path, `talk{npc:"wenna"}`, `choose{index}`
-  and `open_jar`. The server owns the open conversation node. A choice is
-  valid only from that node, and stepping away closes it.
-- **Checks, on every request.** The story is not complete. The character
-  stands on a listed tile. The stage matches. No other work is running.
-  The deadline has passed and the character has not moved. Rain is read
-  from the server sky, never from the client. Completion adds all four XP
-  rewards in the same save as the `complete` status. A failed write keeps
-  the old record. Retries pay once. Duplicates and replays after a restart
-  are rejected. The prototype tests cover each case.
-- **Snapshot.** Add `keeping:{stage, met, opened}` for the requesting
-  character only, along with the shared `bell_done` the client already
-  knows. No new item, recipe, rare roll, monster or solid tile. Adding
-  this to the save means bumping the format. Older saves start unnoticed.
-- **Client, after the server lands.** Claude Client: the bench, Wenna, the
-  oatcake, the corner decals per stage and weather, hover and click, and
-  a speech panel that reuses the trader dialogue. Animation: kneel, roll
-  and lift poses on the existing work states, and a whistle pose. Audio:
-  one reed note and a wren call. UI: the hidden journal entry appearing.
+### Hooks that already exist
+
+| Need | Existing hook on main | Use |
+| --- | --- | --- |
+| Per-character state | `Journal`, `Progress{Status, Counts}` in `server/game/journal.go` | Six ordered counts and two optional flags. No new save field |
+| Record an event | `Character.record(event)` | Every count above. Counts only on active stories, never twice |
+| Step onto a tile | `Character.visit(cell)`, called for every cell of a stride in `world.go` | Step 1. The Long Measure uses it for (15,8) and (41,11) |
+| Weather | `skyAt(now, tick).Weather` | Rain check in step 1. Never from the client |
+| Shared bell | `state.project.complete` from `Save.project()` | Choice of jar line only. Gates nothing |
+| Timed work on a tile | recipe-style `c.Tile == r.Tile`, `plan.duration`, interruption on move | Steps 2, 3, 4 and 6 |
+| Completion | `journalOrder` with `complete` | Step 7, unchanged: all counts, then status and XP in one save |
+| Journal display | `Journal.snapshot()` | Stage, objective labels and progress, read by the client |
+| Skills | foraging, gardening, mining, harmony, all existing | No new skill is needed |
+
+### The smallest server change
+
+1. **A hidden flag on `Quest`.** `snapshot()` leaves a hidden story out
+   until it has a record. `journalOrder` refuses `accept` for it, because
+   noticing is the only way in. Small and reusable.
+2. **Ordered objectives.** `record` and `validate` require each count of
+   an ordered story to follow the previous one. The six events are new
+   names, so no other story can count them.
+3. **`visit((1,1))`.** If the story is hidden, create the active record
+   with `noticed`. If it is raining and `noticed` is done, add `outline`.
+   This needs the sky at the call site, a one-argument change.
+4. **Story work.** A table of four entries with id, story, required count,
+   recorded count, skill, steps and tile, run by the gathering timer. It
+   records the count and gives nothing else: no item, no practice XP.
+5. **Wenna.** `talk{npc:"wenna"}` from (2,0), (1,0) or (3,0) records `met`
+   (and `noticed` if missing). `give{npc:"wenna"}` records `give` after
+   `slate`. Two narrow commands. Dialogue is chosen on the client from
+   the journal counts and the shared bell.
+
+Nothing else changes: no item, recipe, rare roll, monster, solid tile,
+snapshot field or save format. The story id and its counts are new, so
+older saves load with no record and the story is still hidden.
+
+### Simplifications, in the order to drop them if time is short
+
+- **Drop the flags.** With `integration.flags` set to false, `met` and
+  `opened` are never stored. Wenna gives hints to anyone with a record
+  and always uses the "Where did you get that?" jar scene. Opening the
+  jar is not offered. `TestPlaysWithoutOptionalFlags` covers this mode.
+- **Make the talk client-side.** Step 5 can become `give` only. The
+  oatcake and byre scene then works as speech without a server record.
+  Only the rain and parch routes open the journal.
+- **Keep the claim.** The call does not complete the story by itself.
+  The existing journal claim does, so no new completion code is needed.
+  Wenna's "played" lines show when the player talks to her after the call.
+
+### What the server must check
+
+The story is not complete. The character stands on the listed tile. The
+previous count is recorded. No other work is running. The deadline has
+passed and the character has not moved. Rain comes from the server sky.
+Completion adds all four rewards in the same save as the status. A failed
+write leaves both the save and the live state as they were. A retry pays
+once. Duplicates and replays after a restart are refused.
+
+### What the fixture proves
+
+[`village.go`](village.go) is a small stand-in for the hub: a durable save,
+live connections and a commit that can fail. The tests cover:
+
+- two villagers on the same tile sending every request in the same tick,
+  with one reward each and a refused second claim;
+- an observer whose record and corner stay untouched;
+- a disconnect during the lift, which loses only the unfinished work;
+- a failed write at every durable step, in rain and in dry weather, then
+  a retry with exactly one payment;
+- restoring a backup from before and after the claim, which rewinds the
+  status and the reward together and allows exactly one new claim;
+- a save from before the story, which loads hidden and still plays;
+- 30,000 random requests from three villagers over 20 seeds, with failing
+  writes, weather and bell changes, disconnects, restarts and restored
+  backups. Every saved record is checked after every request: it is
+  valid and holds the rewards exactly when complete. 27 claims succeed.
+
+### Client, after the server lands
+
+- **Claude Client:** the bench, Wenna, the oatcake, the corner decals per
+  stage and weather, hover and click, and speech that reuses the trader panel.
+- **Animation:** kneel, roll and lift on the existing work states, and a
+  whistle pose.
+- **Audio:** one reed note and a wren call.
+- **UI:** the hidden journal entry appearing.
 - **Captures for README:** the rain square, Wenna with the oatcake, the
   uncovered floor and the finished corner, in the running client.
 

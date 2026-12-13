@@ -92,6 +92,9 @@ type Story struct {
 			Hearing int        `json:"hearing"`
 		} `json:"wenna"`
 	} `json:"places"`
+	Integration struct {
+		Flags bool `json:"flags"`
+	} `json:"integration"`
 	Avoid        []Avoid               `json:"avoid"`
 	AvoidRegions []Avoid               `json:"avoid_regions"`
 	Stages       []string              `json:"stages"`
@@ -119,7 +122,7 @@ var Skills = []string{"woodcutting", "mining", "fishing", "foraging", "crafting"
 	"cooking", "gardening", "weaving", "carpentry", "smithing", "engraving", "boatbuilding",
 	"navigation", "restoration", "attack", "strength", "defence", "magic"}
 
-var stageOrder = []string{"unnoticed", "noticed", "outlined", "turf", "uncovered", "delivered", "complete"}
+var stageOrder = []string{"unnoticed", "noticed", "outlined", "turf", "uncovered", "delivered", "called", "complete"}
 
 // The longest overhead speech the client wraps comfortably.
 const maxLine = 240
@@ -260,13 +263,18 @@ func (s Story) Validate(m Map) error {
 	}
 	corner := s.Places.Corner.Tile
 	place("corner", corner)
+	// The integration plan works on the corner tile itself, like a
+	// recipe station. Side tiles stay allowed for a later revision.
 	if len(s.Places.Corner.Service) == 0 {
 		fail("corner has no service tile")
 	}
 	for _, t := range s.Places.Corner.Service {
+		if t == corner {
+			continue
+		}
 		place("corner service", t)
 		if !t.adjacent(corner) {
-			fail("corner service %v is not beside %v", t, corner)
+			fail("corner service %v is not on or beside %v", t, corner)
 		}
 	}
 	w := s.Places.Wenna
