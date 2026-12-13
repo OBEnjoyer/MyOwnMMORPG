@@ -77,6 +77,7 @@ func _build() -> void:
 	_collapse.custom_minimum_size = Vector2(34, TAB_HEIGHT)
 	_collapse.tooltip_text = "Hide panel"
 	UiStyle.style_tab(_collapse)
+	UiStyle.click_releases_focus(_collapse)
 	_collapse_icon = TabIcon.new("chevron_up", 18)
 	_collapse_icon.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_collapse.add_child(_collapse_icon)
@@ -95,6 +96,7 @@ func add_page(id: String, title: String, icon_kind: String, shortcut: String, pa
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.tooltip_text = "%s (%s)" % [title, shortcut] if shortcut != "" else title
 	UiStyle.style_tab(b)
+	UiStyle.click_releases_focus(b)
 	var icon := TabIcon.new(icon_kind, ICON)
 	icon.name = "Icon"
 	icon.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
