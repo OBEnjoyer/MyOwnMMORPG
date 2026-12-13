@@ -298,6 +298,9 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	t.eq(main.state.gear_recipes.size(), 6, "gear recipes reach the client")
 	t.eq((main.hud._gear_box.get_node("Body").find_child("Caption", true, false) as Label).text, "Reed coat", "worn coat in the body slot")
 	t.check(main.hud._gear_box.get_node("Cape").tooltip_text.contains("+1 ward tick"), "cape slot explains its effect")
+	var fern_gear: GearView = main.characters["Fern"].get_node("Gear")
+	t.check(fern_gear.pieces().has("tidebrand") and fern_gear.part_color("Cape") == Color("2a5873"), "worn gear shows on the avatar")
+	t.check((main.characters["Wren"].get_node("Gear") as GearView).pieces().is_empty(), "other villagers wear only their own gear")
 	var key := InputEventKey.new()
 	key.keycode = KEY_G
 	key.pressed = true

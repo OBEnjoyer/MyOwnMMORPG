@@ -537,12 +537,17 @@ func _sync_characters() -> void:
 			view = CharacterView.new()
 			world.add_child(view)
 			view.setup(pname, pname == state.you, Vector2i(p.x, p.y))
+			GearView.new().attach(view)
 			characters[pname] = view
 			if pname == state.you:
 				rig.target = view
 		view.set_server_state(Vector2i(p.x, p.y), p.action)
 		view.running = p.get("running", false)
 		view.set_work(p.gather, p.craft_id)
+		var gear := p.get("gear", {}) as Dictionary
+		if gear.is_empty() and str(p.get("equipped", "")) != "":
+			gear = {"trinket": p.equipped}
+		(view.get_node("Gear") as GearView).apply(gear)
 		var monster: Dictionary = state.monsters.get(p.monster_id, {})
 		view.set_technique(p.technique, monster.get("recovery", 0))
 		if not monster.is_empty():

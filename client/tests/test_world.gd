@@ -173,6 +173,37 @@ func test_camera_looks_up_at_near_zoom() -> void:
 	rig.free()
 
 
+func test_worn_gear_shows_on_the_villager() -> void:
+	var view := CharacterView.new()
+	t.root.add_child(view)
+	view.setup("Fern", true, Vector2i(10, 8))
+	var gear := GearView.new()
+	gear.attach(view)
+	var coat_before: Color = gear.part_color("Coat")
+	gear.apply({"hand": "tidebrand", "trinket": "", "body": "reed_coat", "amulet": "toll_amulet", "boots": "fen_boots", "gloves": "kiln_gloves", "cape": "wake_cape"})
+	var shown := gear.pieces()
+	shown.sort()
+	t.eq(shown, ["kiln_gloves", "tidebrand", "toll_amulet"], "rigid pieces mounted on bones")
+	t.eq(gear.part_color("Coat"), Color("7c8a4a"), "reed coat recolours the coat")
+	t.eq(gear.part_color("Cape"), Color("2a5873"), "wake cape recolours the mantle")
+	t.eq(gear.part_color("Hide"), Color("5a5236"), "fen boots recolour the leather")
+	var blade: Node3D = gear._pieces["tidebrand"]
+	t.eq((blade as BoneAttachment3D).bone_name, "WristR", "blade carried in the right hand")
+	t.check(view.find_children("GloveR", "BoneAttachment3D", true, false).size() == 1 and view.find_children("GloveL", "BoneAttachment3D", true, false).size() == 1, "a glove on each wrist")
+	view.set_server_state(Vector2i(10, 8), "gather")
+	gear._process(0.1)
+	t.check(not blade.visible, "the blade is put away while gathering")
+	view.set_server_state(Vector2i(10, 8), "idle")
+	gear._process(0.1)
+	t.check(blade.visible, "and carried again when idle")
+	gear.apply({"hand": "reed_staff", "trinket": "", "body": ""})
+	await t.process_frame
+	t.eq(gear.pieces(), ["reed_staff"], "removed pieces are taken off")
+	t.eq(gear.part_color("Coat"), coat_before, "removing the coat restores the villager's own colour")
+	t.check(view.find_children("GloveR", "BoneAttachment3D", true, false).is_empty(), "gloves removed from both wrists")
+	view.free()
+
+
 func test_wildlife_stays_in_its_places() -> void:
 	var land := WorldBuilder.new()
 	var w := Wildlife.new()
