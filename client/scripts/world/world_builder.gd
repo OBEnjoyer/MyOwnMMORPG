@@ -73,6 +73,8 @@ var hollow: Hollow
 var wildlife: Wildlife
 ## Meadows, tree belts and mountains beyond the terrain.
 var horizon: Horizon
+## DEV-040: reeds, threads, basket and night eyes of A Knock in the Millrace.
+var millrace: MillraceTrail
 ## Lantern positions of the street lamps, lit at dusk by Atmosphere.
 var lamps: Array[Vector3] = []
 var splat: Image
@@ -492,6 +494,8 @@ func set_world(world: Dictionary) -> void:
 	if town_belfry != null and world.has("minute"):
 		Buildings.set_clock(town_belfry, float(world.minute))   # the Larkcross clocks keep server time
 	set_mist_weather(str(world.get("weather", "clear")))
+	if millrace != null and world.has("minute"):
+		millrace.set_minute(float(world.minute))
 
 
 ## Eases the marsh mist toward the density for the server's weather; the
@@ -730,6 +734,9 @@ func _build_water() -> void:
 		_ring_reeds(b, c, 90, r)
 	b.commit(self, "Pond")
 	_build_sluice()
+	millrace = MillraceTrail.new()
+	add_child(millrace)
+	millrace.build(height_at)
 
 
 ## A small sluice across the race: two wet oak posts standing in the water, a

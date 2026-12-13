@@ -63,6 +63,7 @@ func test_scenery_keeps_roads_and_tiles_clear() -> void:
 	_check_quality(world)
 	_check_horizon(world)
 	_check_sluice(world)
+	_check_millrace(world)
 	world.free()
 
 
@@ -310,6 +311,39 @@ func test_bracken_rise_and_the_starwell_gate() -> void:
 	t.eq(world.gate_swing(), 0.0, "and closes again")
 	t.check(WorldBuilder.map_bounds.end.x >= Grid.VALLEY_WIDTH + 8, "the minimap terrain covers Bracken Rise")
 	world.free()
+
+
+## DEV-040: the millrace trail stands on tile corners and the bank, never on a
+## tile centre, and shows only the stage the local journal gives it.
+func _check_millrace(world: WorldBuilder) -> void:
+	var trail := world.millrace
+	t.check(trail != null and trail.get_parent() == world, "the millrace trail is built")
+	for c: Vector2 in MillraceTrail.CLUMPS + [MillraceTrail.BASKET]:
+		var tile := Vector2i(roundi(c.x), roundi(c.y))
+		t.check(c.distance_to(Vector2(tile)) > 0.45, "reeds and basket keep off tile centre %s (%.2f)" % [tile, c.distance_to(Vector2(tile))])
+		t.check(world.height_at(c.x, c.y) > -0.13, "%s stands above the water" % c)
+	t.check(not trail.threads.visible and not trail.basket.visible and not trail.eyes.visible and trail.reeds.visible, "with no story only the reeds show")
+	trail.apply("open")
+	trail.set_minute(1300.0)
+	trail._time = 1.0
+	trail._update_eyes()
+	t.check(trail.threads.visible and trail.eyes.visible and not trail.basket.visible, "open at night: threads and the eyes under the sluice")
+	trail._time = 5.0
+	trail._update_eyes()
+	t.check(not trail.eyes.visible, "the eyes vanish under the paddles for a while")
+	trail._time = 1.0
+	trail.set_minute(720.0)
+	t.check(not trail.eyes.visible, "no eyes by day")
+	trail.set_minute(1300.0)
+	trail.apply("found")
+	t.check(trail.threads.visible and not trail.eyes.visible, "once the den is found the eyes are gone, the threads stay")
+	trail.apply("done")
+	t.check(trail.basket.visible and not trail.threads.visible, "complete: the basket of offcuts, no loose thread")
+	var world_state := {"minute": 30, "weather": "clear"}
+	trail.apply("open")
+	world.set_world(world_state)
+	t.check(is_equal_approx(trail.minute, 30.0) and trail.eyes.visible, "server time reaches the trail through set_world")
+	trail.apply("")
 
 
 ## DEV-040: the sluice the Racehob lies on stands wholly in river tile (15, 1),
@@ -1769,3 +1803,29 @@ func test_racehob_counts_its_knocks_on_the_sluice() -> void:
 	v.refresh(_racehob_row("duel", 9, 9, "knock2"), Vector3(14, 0, 1), "")
 	t.check(v.knocks == 0 and v.knocks_due() == 2, "a new beat starts counting again")
 	v.free()
+
+
+## DEV-040: the millrace stage comes only from the local journal entry, and
+## Iven's window shows the stray thread, then the mended sill.
+func test_millrace_stage_from_the_journal() -> void:
+	var objectives := func(thread: int, den: int, hob: int) -> Array:
+		return [{"label": "a", "current": thread, "required": 1}, {"label": "b", "current": den, "required": 1}, {"label": "c", "current": hob, "required": 1}]
+	t.eq(MillraceTrail.stage_of({}), "", "no story on this server: no change")
+	for status: String in ["locked", "available"]:
+		t.eq(MillraceTrail.stage_of({"status": status, "objectives": objectives.call(0, 0, 0)}), "open", "%s: the clue is there for everyone" % status)
+	t.eq(MillraceTrail.stage_of({"status": "active", "objectives": objectives.call(1, 0, 0)}), "open", "thread followed, den not found")
+	t.eq(MillraceTrail.stage_of({"status": "active", "objectives": objectives.call(1, 1, 0)}), "found", "den found")
+	t.eq(MillraceTrail.stage_of({"status": "active", "objectives": objectives.call(1, 1, 1)}), "found", "beaten, not yet claimed")
+	t.eq(MillraceTrail.stage_of({"status": "complete", "objectives": objectives.call(1, 1, 1)}), "done", "claimed")
+	t.eq(MillraceTrail.stage_of({"status": "active", "objectives": [{"label": "b", "current": 0, "required": 0}, {"label": "b", "current": 0, "required": 0}]}), "open", "a zero requirement never counts as found")
+	t.eq([MillraceTrail.is_night(1259), MillraceTrail.is_night(1260), MillraceTrail.is_night(0), MillraceTrail.is_night(299), MillraceTrail.is_night(300)], [false, true, true, true, false], "night runs from 21:00 to 05:00")
+	var window := ClothierView.new()
+	t.root.add_child(window)
+	window.setup({"x": 12, "y": 4, "name": "Iven Pell"})
+	window.set_millrace("open")
+	t.check(window._stray.visible and not window._mended.visible, "open: one blue thread unravels from the drying length")
+	window.set_millrace("done")
+	t.check(not window._stray.visible and window._mended.visible, "done: a fringe on the sill and blue left on the arm")
+	window.set_millrace("")
+	t.check(not window._stray.visible and not window._mended.visible, "no story: the window is unchanged")
+	window.free()
