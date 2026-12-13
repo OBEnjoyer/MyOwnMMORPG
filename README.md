@@ -17,6 +17,10 @@ answering the missing bell.
 
 ## Play locally
 
+For a local Windows x64 playtest, see the [ZIP build and launch guide](docs/windows.md).
+The package runs a village on the same computer. This repository includes
+the packaging script and export preset. It has no published binary release.
+
 Use Go 1.26 or newer and Godot 4.8. Run these from the repository root.
 
 ```sh

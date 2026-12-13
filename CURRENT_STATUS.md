@@ -14,6 +14,9 @@ is local only. Gathering uses skill-only timing, visible interruptible
 progress and level-gated resource tiers. Active
 monster encounters, larger regions, scalable quality and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
+The [Windows package](docs/windows.md) is for a local playtest on one PC.
+The ZIP built from b1bbe66 contains the client, pack, local server, launch
+script, instructions and notices. It is unsigned and has no public release.
 Manual accounts, title music, a guide, keyboard movement, run toggle,
 round terrain map, shared weather, scenery collision, chat, friends,
 traders and random events remain planned. Keep test saves isolated.
@@ -93,6 +96,6 @@ can push skills below the fold. Scroll the panel to see all skills.
 
 ## Next integration
 
-Verify the local Windows packaging, improve panel readability, and add
+Improve panel readability and add
 active PvE with independent combat skills. Test character ownership in isolation.
 No public access or deployment.
