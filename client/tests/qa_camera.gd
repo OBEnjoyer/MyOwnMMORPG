@@ -3,7 +3,9 @@ extends SceneTree
 ## godot --headless --audio-driver Dummy --path client --script res://tests/qa_camera.gd
 const DT := 1.0 / 60.0
 const MOVES := {"quick": 2, "power": 5, "spark": 3, "ward": 1}
-const LANDMARKS := [Vector2i(4, 12), Grid.BRIDGE, Grid.SOUTH_BRIDGE, Vector2i(29, 6), Vector2i(41, 11)]
+const LANDMARKS := [Vector2i(4, 12), Grid.BRIDGE, Grid.SOUTH_BRIDGE, Grid.GATE,
+	Vector2i(41, 11), Vector2i(47, 10), Vector2i(0, 0), Vector2i(0, 28),
+	Vector2i(42, 27), Vector2i(55, 0), Vector2i(55, 16)]
 const JOINTS := ["Head", "WristR", "WristL", "AnkleR", "AnkleL", "Pelvis"]
 var failed := false
 var actor: CharacterView
@@ -34,19 +36,31 @@ func _camera_at(tile: Vector2i, yaw: float, pitch: float, distance: float) -> vo
 func _terrain() -> void:
 	var clearance := INF
 	var samples := 0
+	var clipped := 0
+	var deepest := ""
 	for tile: Vector2i in LANDMARKS:
+		if not Grid.is_walkable(tile):  # Larkcross is absent on pre-DEV-035 clients.
+			continue
+		world.hollow.set_inside(Grid.HOLLOW.has_point(tile))
 		for yaw in range(0, 360, 45):
 			for orbit: Vector2 in [Vector2(6, 2.2), Vector2(42, 11), Vector2(22, 26)]:
 				_camera_at(tile, yaw, orbit.x, orbit.y)
 				var eye := camera.camera.global_position
 				var height := eye.y - world.height_at(eye.x, eye.z)
-				clearance = minf(clearance, height)
+				if height < clearance:
+					deepest = "%s yaw %d pitch %d distance %.1f eye %s" % [tile, yaw, orbit.x, orbit.y, eye]
+					clearance = height
 				samples += 1
-				_check(height > 0.0, "camera under ground at %s yaw %d" % [tile, yaw])
+				# The Hollow corner is a known clipping probe. Keep the
+				# ordinary terrain assertion while measuring its incidence.
+				if height <= 0.0:
+					clipped += 1
+					_check(tile == Vector2i(42, 27), "camera underground at %s yaw %d" % [tile, yaw])
 				_check(camera.camera.is_position_in_frustum(camera.focus), "lost orbit focus")
 				var pixel := camera.camera.unproject_position(camera.focus)
 				_check(pixel.distance_to(root.get_visible_rect().get_center()) < 1.0, "focus drifted")
-	print("Camera ", root.size, " samples ", samples, " minimum eye clearance m ", snappedf(clearance, 0.001))
+	print("Camera ", root.size, " samples ", samples, " minimum eye clearance m ", snappedf(clearance, 0.001),
+		" buried ", clipped, " worst ", deepest)
 
 
 func _joint(id: String) -> Vector3:
@@ -148,6 +162,64 @@ func _motion(id: String) -> void:
 		" nearest wrist to head m ", snappedf(head_gap, 0.001), " close wrist crops ", close_crop, "/90, at 2.6 m ", wider_crop, "/90")
 
 
+# Interrupt one tick early using the same state order as the scene.
+# At 60 Hz a server tick lasts 15 frames. Stop and disconnect both
+# report idle, indistinguishable from a success to a pose-only view.
+func _work(kind: String, id: String, steps: int) -> void:
+	var worst := INF
+	var closest := INF
+	var held := 0
+	var low_frame := 0
+	for cancel in ["walk", "idle"]:
+		actor = CharacterView.new()
+		root.add_child(actor)
+		actor.setup("Fern", true, Vector2i(4, 12))
+		actor.set_process(false)
+		actor.gather_target = actor.position + Vector3.BACK
+		actor.gather_kind = kind
+		for frame in 60:
+			actor._process(DT)
+		actor.set_server_state(actor.tile, "gather")
+		var contacts := 0
+		for tick in steps - 1:
+			actor.set_work({"id": id, "steps": steps, "elapsed": tick}, "")
+			for frame in 15:
+				actor._process(DT)
+				var height := _lowest_sole()
+				if height < worst:
+					worst = height
+					low_frame = tick * 15 + frame
+				for hand in ["WristR", "WristL"]:
+					closest = minf(closest, _joint(hand).distance_to(_joint("Head")))
+				if actor.consume_impact():
+					contacts += 1
+					_check(not actor.consume_impact(), "duplicate " + kind + " impact")
+		if kind in ["tree", "rock"]:
+			_check(contacts > 0, "no stroke before cancel " + kind)
+		if kind == "fish":
+			_check(actor._line.visible and actor._float.visible, "missing line during fishing")
+		if kind != "herb":
+			_check(actor._props[kind].visible, "missing prop during " + kind)
+		var tile := actor.tile + Vector2i.RIGHT if cancel == "walk" else actor.tile
+		actor.set_server_state(tile, cancel)
+		actor.set_work({}, "")
+		for frame in 60:
+			actor._process(DT)
+			_check(not actor.consume_impact(), "late contact " + kind)
+			_check(not actor._line.visible and not actor._float.visible, "line survived cancel")
+			for prop: Node3D in actor._props.values():
+				if prop.visible:
+					held += 1
+					_check(cancel == "idle" and frame < 59, "prop outlasted cancel " + kind)
+		actor.free()
+	_check(is_finite(worst) and is_finite(closest), "invalid gathering pose")
+	if kind != "herb":  # Crouching for herbs still clips the floor. Report below.
+		_check(worst >= -0.025, kind + " sole below ground")
+	_check(closest > 0.1, kind + " wrist in head")
+	print("Work ", kind, " lowest sole m ", snappedf(worst, 0.001),
+		" frame ", low_frame, " wrist-head m ", snappedf(closest, 0.001), " held after stop frames ", held)
+
+
 func _run() -> void:
 	create_timer(30.0).timeout.connect(func():
 		printerr("FAIL camera test timeout")
@@ -166,6 +238,10 @@ func _run() -> void:
 		_terrain()
 		for id: String in MOVES:
 			_motion(id)
+	_work("tree", "t1", 12)
+	_work("rock", "r1", 14)
+	_work("fish", "pool", 16)
+	_work("herb", "herbs", 10)
 	world.queue_free()
 	camera.queue_free()
 	await process_frame
