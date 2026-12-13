@@ -108,6 +108,41 @@ func _confirmations() -> void:
 		_check(not audio._result.playing, "early gains cannot finish work")
 
 
+# Final tick cancellation must discard evidence even when a later snapshot
+# shows gains. A retry earns exactly one result on its own last tick.
+func _last_tick() -> void:
+	var cases := 0
+	for job: Array in JOBS:
+		var steps: int = job[4]
+		for cancel in ["walk", "idle", "disconnect", "restart"]:
+			_start(job)
+			_update(job, 10 + steps, "gather", steps - 1)
+			audio.sync_motion(job[2], (steps - 1) * 0.25, true)
+			match cancel:
+				"walk", "idle":
+					_update(job, 11 + steps, cancel, 0)
+				"disconnect":
+					audio.stop_all()
+				"restart":
+					state.reset()
+			var late := _update(job, 12 + steps, "idle", 0, 7)
+			audio.sync_motion(job[2], steps * 0.25, true)
+			_check(late.is_empty() and not audio._result.playing and audio._id == "", "late gain after " + cancel)
+			if cancel in ["disconnect", "restart"]:
+				_check(not audio._work.playing, "no work after " + cancel)
+			var retry := 14 + steps
+			_update(job, retry - 1, "idle", 0)
+			for elapsed in steps:
+				var result := _update(job, retry + elapsed, "gather", elapsed)
+				_check(result.is_empty() and not audio._result.playing, "retry waits for confirmation")
+			_check(_update(job, retry + steps, "idle", 0, 7) == job[3] and audio._result.playing, "retry rewarded")
+			var pitch := audio._result.pitch_scale
+			_check(_update(job, retry + steps + 1, "idle", 0, 7) == "" and audio._result.pitch_scale == pitch,
+				"repeated balance stays silent")
+			cases += 1
+	print("Gather last-tick cancellations and retries: %d" % cases)
+
+
 func _interruptions() -> void:
 	var fish: Array = JOBS[3]
 	_start(fish)
@@ -273,6 +308,7 @@ func _run() -> void:
 	audio.set_enabled(true)
 	_preparation()
 	_confirmations()
+	_last_tick()
 	# Discard startup deltas from loading the rig and synthesizing
 	# the first sounds before timing a real Dummy-driver release.
 	await process_frame

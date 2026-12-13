@@ -79,6 +79,29 @@ func _arrangements(score: Score) -> void:
 	print("Score arrangements: %d regions, %d climates each, two players" % [melodies.size(), Atmosphere.WEATHERS.size()])
 
 
+# A compressed phrase test that stops each note can hide a skipped beat.
+# Check playback length after transposition, including the alternate opening.
+func _tails(score: Score) -> void:
+	var notes := 0
+	for region: String in Score.AIRS:
+		for weather: String in Atmosphere.WEATHERS:
+			score.stop_all()
+			score.set_scene(region, 720, weather)
+			score.set_process(false)
+			score._answer = false
+			for beat in 16:
+				score._wait = 0.0
+				score._process(1.0 / 24.0)
+				for part in score._parts:
+					if part.playing:
+						var length := part.stream.get_length() / part.pitch_scale
+						_check(length + 0.03 < score._wait, "%s %s beat %d tail lacks 30 ms before next beat" % [region, weather, beat])
+						part.stop()
+						notes += 1
+			await process_frame
+	print("Score checked %d pitched note tails at 24 fps" % notes)
+
+
 func _run() -> void:
 	var score := Score.new()
 	var work := Gather.new()
@@ -91,6 +114,7 @@ func _run() -> void:
 	score.set_process(false)
 	_render(score)
 	await _arrangements(score)
+	await _tails(score)
 	score.stop_all()
 	score.set_scene("lowmere", 720, "clear")
 	score.set_process(false)

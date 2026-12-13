@@ -7,7 +7,9 @@ const RATE := 16000
 const BUDGET := 128 * 1024
 const INSTRUMENTS := ["string", "reed", "glass"]
 const ROOT := [55, 62, 72]
-const LENGTH := [1.24, 1.1, 1.52]
+# At the lowest string pitch (48), 0.94 s becomes 1.41 s.
+# Leave room before the shortest rain beat (1.55 s) on either player.
+const LENGTH := [0.94, 1.1, 1.37]
 # Lead, low string. Zero is a rest. The second half answers first
 # on alternate visits. Hollow's three notes recede into the rock.
 const AIRS := {
