@@ -7,6 +7,7 @@ extends RefCounted
 const VERSION := 1
 const WEATHERS := ["clear", "cloudy", "rain", "mist"]
 const CHAT_MAX := 160
+const GEAR_SLOTS := ["hand", "trinket", "head", "body", "cape", "amulet", "shield", "gloves", "boots"]
 const ACTIONS := ["idle", "walk", "gather", "fish", "forage", "craft", "duel", "equip", "unequip"]
 const NODE_KINDS := ["tree", "rock"]
 const QUEST_STATUSES := ["locked", "available", "active", "complete"]
@@ -144,6 +145,12 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 			player.technique = _as_text(p.get("technique"), "").left(12)
 		if p.get("running") is bool:
 			player.running = p.running
+		if p.get("gear") is Dictionary:
+			var gear := {}
+			for slot: Variant in (p.gear as Dictionary):
+				if typeof(slot) == TYPE_STRING and slot in GEAR_SLOTS:
+					gear[slot] = _as_text(p.gear[slot], "").left(32)
+			player.gear = gear
 		players.append(player)
 
 	var nodes: Array = []
@@ -203,6 +210,8 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 			if typeof(n) == TYPE_STRING and is_valid_name(n) and not names.has(n):
 				names.append(n)
 		state.friends = names
+	if msg.has("merchant"):
+		state.merchant = _parse_merchant(msg.merchant)
 	# DEV-022: an optional event offer; absent means no offer.
 	var ev := _parse_event(msg.get("event"))
 	if not ev.is_empty():
@@ -251,6 +260,35 @@ static func _parse_world(raw: Variant) -> Dictionary:
 	if _is_integral(w.get("weather_until_tick")):
 		out.weather_until_tick = int(w.weather_until_tick)
 	return out
+
+
+## A trader {id, name, x, y, offers:[{id, name, side: sell|buy, price}]};
+## {} when invalid. side is the player's action: sell to or buy from them.
+static func _parse_merchant(raw: Variant) -> Dictionary:
+	if typeof(raw) != TYPE_DICTIONARY:
+		return {}
+	var m: Dictionary = raw
+	var mid := _as_text(m.get("id"), "")
+	if mid == "" or mid.length() > 32 or not _is_integral(m.get("x")) or not _is_integral(m.get("y")):
+		return {}
+	var tile := Vector2i(int(m.x), int(m.y))
+	if not Grid.in_bounds(tile):
+		return {}
+	var offers: Array = []
+	var seen := {}
+	if m.get("offers") is Array:
+		for o: Variant in (m.offers as Array).slice(0, 32):
+			if typeof(o) != TYPE_DICTIONARY:
+				continue
+			var oid := _as_text(o.get("id"), "")
+			var side: Variant = o.get("side")
+			if oid == "" or oid.length() > 32 or not side in ["sell", "buy"] or seen.has(side + oid):
+				continue
+			if not _is_integral(o.get("price")) or int(o.price) <= 0:
+				continue
+			seen[side + oid] = true
+			offers.append({"id": oid, "name": _as_text(o.get("name"), oid.capitalize()).left(40), "side": side, "price": int(o.price)})
+	return {"id": mid, "name": _as_text(m.get("name"), mid.capitalize()).left(40), "x": tile.x, "y": tile.y, "offers": offers}
 
 
 ## An optional world event offer {id, title, text, reward}; {} when invalid.

@@ -5,7 +5,7 @@ extends Control
 
 ## Every drawable kind; anything else draws a neutral dot.
 const KINDS := ["wood", "ore", "axe", "pick", "connected", "connecting", "offline", "fish", "herb", "bell",
-	"crafting", "harmony", "cooking", "gardening", "weaving", "carpentry", "smithing", "engraving", "boatbuilding", "navigation", "restoration", "walk", "run", "attack", "strength", "defence", "magic", "sun", "moon", "cloudy", "rain", "mist"]
+	"crafting", "harmony", "cooking", "gardening", "weaving", "carpentry", "smithing", "engraving", "boatbuilding", "navigation", "restoration", "walk", "run", "attack", "strength", "defence", "magic", "sun", "moon", "cloudy", "rain", "mist", "coin", "dust"]
 
 var kind := "wood":
 	set(v):
@@ -196,8 +196,25 @@ func _draw() -> void:
 			if run:
 				for k in 3:
 					_line(c + Vector2(-s * 0.44, -s * 0.12 + k * s * 0.12), c + Vector2(-s * 0.3, -s * 0.12 + k * s * 0.12), Color(ink, 0.6), 1.5)
-		"sun", "moon", "cloudy", "rain", "mist":
-			_weather(c, s)
+		"coin":
+			# a stamped bronze mark with a raised rim and a bell
+			_circle(c + Vector2(s * 0.03, s * 0.04), s * 0.34, Color(0.25, 0.16, 0.07))
+			_circle(c, s * 0.34, Color("c48a3a"))
+			_circle(c, s * 0.27, Color("e0a955"))
+			_arc(c, s * 0.27, 0, TAU, 24, Color("9c6a2c"), 1.4)
+			_circle(c + Vector2(0, -s * 0.02), s * 0.09, Color("9c6a2c"))
+			_line(c + Vector2(-s * 0.1, s * 0.08), c + Vector2(s * 0.1, s * 0.08), Color("9c6a2c"), 2.0)
+			_circle(c + Vector2(-s * 0.12, -s * 0.14), s * 0.04, Color(1, 0.93, 0.75, 0.9))
+		"dust":
+			# a pinch of luminous moth dust: soft glow and bright motes
+			_circle(c, s * 0.32, Color(0.75, 0.85, 1.0, 0.18))
+			for k in 7:
+				var a := k * 2.39996
+				var rr := s * (0.06 + 0.04 * k)
+				var mp := c + Vector2(cos(a), sin(a)) * rr
+				_circle(mp, s * (0.07 - k * 0.006), Color(0.86, 0.93, 1.0, 0.95))
+			_circle(c, s * 0.08, Color(1, 1, 1))
+		"sun", "moon", "cloudy", "rain", "mist":			_weather(c, s)
 		_:
 			if not kind in KINDS:
 				_circle(c, s * 0.12, Color("cbb994"))

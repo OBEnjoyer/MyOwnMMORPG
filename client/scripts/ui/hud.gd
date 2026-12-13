@@ -13,13 +13,16 @@ signal friend_remove_requested(friend_name: String)
 signal event_accepted(id: String)
 signal event_dismissed(id: String)
 signal quality_requested(level: String)
+signal equip_requested(id: String)
+signal unequip_requested(id: String)
+signal trade_requested(kind: String, id: String)
 
 const INK := Color("f6ead2")
 const INK_DIM := Color("cbb994")
 const GOLD := Color("e2b664")
 const PANEL := Color(0.13, 0.1, 0.075, 0.86)
-const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore", "fish": "Silverfin trout", "herbs": "Meadow herbs", "inlay": "Brass inlay", "badge": "Bellmaker badge", "willow": "Willow logs", "tin": "Tin ore", "perch": "River perch", "sage": "Wild sage"}
-const ITEM_GLYPHS := {"wood": "wood", "ore": "ore", "fish": "fish", "herbs": "herb", "inlay": "bell", "badge": "bell", "willow": "wood", "tin": "ore", "perch": "fish", "sage": "herb"}
+const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore", "fish": "Silverfin trout", "herbs": "Meadow herbs", "inlay": "Brass inlay", "badge": "Bellmaker badge", "willow": "Willow logs", "tin": "Tin ore", "perch": "River perch", "sage": "Wild sage", "dust": "Glimmer dust", "marks": "Marks", "reed_staff": "Reedglass staff"}
+const ITEM_GLYPHS := {"wood": "wood", "ore": "ore", "fish": "fish", "herbs": "herb", "inlay": "bell", "badge": "bell", "willow": "wood", "tin": "ore", "perch": "fish", "sage": "herb", "dust": "dust", "marks": "coin", "reed_staff": "magic"}
 const SKILL_GLYPHS := {"woodcutting": "axe", "mining": "pick", "fishing": "fish", "foraging": "herb"}
 const TICK_SECONDS := 0.25
 const COLUMN_WIDTH := 300.0
@@ -30,6 +33,8 @@ const GEAR_SLOTS := ["head", "cape", "amulet", "weapon", "body", "shield", "glov
 ## Higher tiers reuse a base icon with a distinct tint until HD icons land.
 const TIER_TINTS := {"willow": Color(0.86, 1.0, 0.78), "tin": Color(0.82, 0.9, 1.05), "perch": Color(1.05, 0.95, 0.8), "sage": Color(0.85, 0.95, 1.0)}
 const BASE_ITEMS := ["wood", "ore"]
+## Items the player can wear, by HUD gear slot. Clicking one asks to equip it.
+const EQUIPPABLE := {"reed_staff": "weapon", "badge": "trinket"}
 const SKILL_NAMES := {"woodcutting": "Woodcutting", "mining": "Mining", "crafting": "Crafting", "harmony": "Harmony", "fishing": "Fishing", "foraging": "Foraging"}
 
 var minimap: Minimap
@@ -73,6 +78,7 @@ var chat: ChatPanel
 var _quality_button: Button
 var _quality := Quality.DEFAULT
 var event_card: EventCard
+var trader: TraderPanel
 
 
 func _ready() -> void:
@@ -116,6 +122,9 @@ func _place() -> void:
 	_place_log()
 	event_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	event_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 70)
+	trader.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	trader.grow_vertical = Control.GROW_DIRECTION_BOTH
+	trader.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 18)
 	journal.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -274,7 +283,7 @@ func pulse_count(key: String) -> void:
 
 
 func is_over_ui(screen_pos: Vector2) -> bool:
-	for c: Control in [_root.get_node("Identity"), _root.get_node("RightColumn"), _root.get_node("ActionBar"), journal, chat, event_card]:
+	for c: Control in [_root.get_node("Identity"), _root.get_node("RightColumn"), _root.get_node("ActionBar"), journal, chat, event_card, trader]:
 		if c.visible and c.get_global_rect().has_point(screen_pos):
 			return true
 	return false
@@ -572,7 +581,9 @@ func set_equipment(slots: Dictionary) -> void:
 		icon.kind = ITEM_GLYPHS.get(item, "bell")
 		caption.text = ITEM_NAMES.get(item, slot.capitalize()) if item != "" else slot.capitalize()
 		caption.add_theme_color_override("font_color", INK if item != "" else INK_DIM)
-		cell.tooltip_text = ("%s: %s" % [slot.capitalize(), ITEM_NAMES.get(item, item)]) if item != "" else "%s: empty" % slot.capitalize()
+		cell.tooltip_text = ("%s: %s\nClick to remove" % [slot.capitalize(), ITEM_NAMES.get(item, item)]) if item != "" else "%s: empty" % slot.capitalize()
+		cell.set_meta("item", item)
+		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if item != "" else Control.CURSOR_ARROW
 
 
 func _slot_style(filled: bool) -> StyleBoxFlat:
@@ -592,6 +603,12 @@ func _gear_slot(slot: String) -> PanelContainer:
 	cell.mouse_filter = Control.MOUSE_FILTER_PASS
 	cell.add_theme_stylebox_override("panel", _slot_style(false))
 	cell.tooltip_text = "%s: empty" % slot.capitalize()
+	cell.set_meta("item", "")
+	cell.gui_input.connect(func(e: InputEvent) -> void:
+		var worn := str(cell.get_meta("item", ""))
+		if worn != "" and e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			unequip_requested.emit(worn)
+	)
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -616,6 +633,13 @@ func _count_row(key: String, glyph: String, title: String, value: String) -> Con
 	cell.custom_minimum_size = Vector2(SLOT, SLOT)
 	cell.mouse_filter = Control.MOUSE_FILTER_PASS
 	cell.tooltip_text = title
+	if EQUIPPABLE.has(key):
+		cell.tooltip_text += "\nClick to equip"
+		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		cell.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+				equip_requested.emit(key)
+		)
 	cell.add_theme_stylebox_override("panel", _slot_style(true))
 	var icon := Glyph.new(glyph, SLOT - 18.0)
 	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -702,6 +726,9 @@ func _build_social() -> void:
 	_root.add_child(event_card)
 	event_card.accepted.connect(func(id: String) -> void: event_accepted.emit(id))
 	event_card.dismissed.connect(func(id: String) -> void: event_dismissed.emit(id))
+	trader = TraderPanel.new()
+	_root.add_child(trader)
+	trader.trade_requested.connect(func(kind: String, id: String) -> void: trade_requested.emit(kind, id))
 
 
 ## Keeps the fading event log just above the chat panel.
