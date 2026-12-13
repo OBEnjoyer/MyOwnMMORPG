@@ -16,7 +16,7 @@ const (
 	Regrowth     = 8 * time.Second
 	HarvestXP    = 10
 	MaxSlots     = 256
-	SaveVersion  = 2
+	SaveVersion  = 3
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
@@ -25,11 +25,13 @@ type Inventory struct {
 	Wood  int `json:"wood"`
 	Ore   int `json:"ore"`
 	Badge int `json:"badge"`
+	Chime int `json:"chime"`
 }
 type XP struct {
 	Woodcutting int `json:"woodcutting"`
 	Mining      int `json:"mining"`
 	Crafting    int `json:"crafting"`
+	Harmony     int `json:"harmony"`
 }
 type Character struct {
 	Name string `json:"name"`
@@ -42,15 +44,18 @@ type Character struct {
 // Save is the complete persisted village. Timers use Unix milliseconds so
 // that disconnected players and server restarts observe the same regrowth.
 type Save struct {
-	Version int                  `json:"version"`
-	Slots   map[string]Character `json:"slots"`
-	ReadyAt map[string]int64     `json:"ready_at"`
+	Version     int                  `json:"version"`
+	Slots       map[string]Character `json:"slots"`
+	ReadyAt     map[string]int64     `json:"ready_at"`
+	ReedReadyAt int64                `json:"reed_ready_at"`
 }
 
-func NewSave() Save { return Save{SaveVersion, make(map[string]Character), make(map[string]int64)} }
+func NewSave() Save {
+	return Save{Version: SaveVersion, Slots: make(map[string]Character), ReadyAt: make(map[string]int64)}
+}
 
 func (s Save) Validate() error {
-	if s.Version != SaveVersion || s.Slots == nil || s.ReadyAt == nil || len(s.Slots) > MaxSlots {
+	if s.Version != SaveVersion || s.Slots == nil || s.ReadyAt == nil || len(s.Slots) > MaxSlots || s.ReedReadyAt < 0 {
 		return errors.New("invalid village or unsupported save version")
 	}
 	for k, c := range s.Slots {
@@ -71,6 +76,8 @@ type plan struct {
 	path       []Tile
 	target     string
 	production string
+	challenge  bool
+	duel       duel
 	elapsed    int
 }
 
@@ -83,6 +90,9 @@ func (p plan) action() string {
 	}
 	if p.production != "" {
 		return p.production
+	}
+	if p.challenge {
+		return "duel"
 	}
 	return "idle"
 }
@@ -158,6 +168,26 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 	case "stop":
 		w.active[key] = plan{}
 		return nil
+	case "guard":
+		return w.guard(key)
+	case "challenge":
+		if cmd.ID != sprite.ID {
+			return errors.New("Unknown encounter.")
+		}
+		if w.active[key].challenge {
+			return nil
+		}
+		if w.save.ReedReadyAt > now.UnixMilli() {
+			return errors.New("The sprite is resting.")
+		}
+		if w.opponent() != "" {
+			return errors.New("The sprite is busy.")
+		}
+		if c.Inventory.Chime >= MaxStack {
+			return errors.New("No room for a chime.")
+		}
+		next.challenge = true
+		goal = sprite.Tile.adjacent
 	case "move":
 		if !cmd.Tile.open() {
 			return errors.New("Choose an open tile.")
@@ -226,12 +256,19 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 	slices.Sort(moving)
 	// Rotate precedence to avoid always favoring the first name in a tie.
 	start := int(w.tick % uint64(len(moving)))
-	next := Save{w.save.Version, maps.Clone(w.save.Slots), maps.Clone(w.save.ReadyAt)}
+	next := w.save
+	next.Slots = maps.Clone(w.save.Slots)
+	next.ReadyAt = maps.Clone(w.save.ReadyAt)
 	changed := false
 	for i := range moving {
 		k := moving[(start+i)%len(moving)]
 		p := w.active[k]
 		c := next.Slots[k]
+		if owner := w.opponent(); p.challenge && ((owner != "" && owner != k) || next.ReedReadyAt > now.UnixMilli()) {
+			w.active[k] = plan{}
+			notices = append(notices, Notice{k, "The sprite is busy."})
+			continue
+		}
 		if p.target != "" && next.ReadyAt[p.target] > now.UnixMilli() {
 			w.active[k] = plan{}
 			notices = append(notices, Notice{k, "Another gatherer got there first."})
@@ -241,6 +278,10 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 			c.Tile = p.path[0]
 			p.path = p.path[1:]
 			changed = true
+		} else if p.challenge {
+			if fight(&p, &c, &next, now) {
+				changed = true
+			}
 		} else if p.production != "" {
 			p.elapsed++
 			if p.production != "craft" || p.elapsed >= workshop.Steps {
@@ -303,11 +344,13 @@ type State struct {
 	Inventory Inventory `json:"inventory"`
 	XP        XP        `json:"xp"`
 	Workshop  Workshop  `json:"workshop"`
+	Encounter Encounter `json:"encounter"`
 }
 
 func (w *World) Snapshot(key string, now time.Time) State {
 	me := w.save.Slots[key]
 	s := State{Type: "state", Version: 1, Tick: w.tick, You: me.Name, Inventory: me.Inventory, XP: me.XP, Workshop: workshop}
+	s.Encounter = w.encounter(now)
 	for _, k := range slices.Sorted(maps.Keys(w.active)) {
 		c := w.save.Slots[k]
 		s.Players = append(s.Players, Player{c.Name, c.Tile, w.active[k].action(), c.Equipped})

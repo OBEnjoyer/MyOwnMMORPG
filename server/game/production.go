@@ -8,6 +8,7 @@ func (c Character) validItems() bool {
 	b := c.Inventory
 	return b.Wood >= 0 && b.Wood <= MaxStack && b.Ore >= 0 && b.Ore <= MaxStack &&
 		b.Badge >= 0 && b.Badge <= 1 && (c.Equipped == "" || c.Equipped == "badge" && b.Badge == 0) &&
+		b.Chime >= 0 && b.Chime <= MaxStack && c.XP.Harmony >= 0 &&
 		c.XP.Woodcutting >= 0 && c.XP.Mining >= 0 && c.XP.Crafting >= 0
 }
 

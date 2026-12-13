@@ -54,7 +54,7 @@ func decode(data []byte) (game.Command, error) {
 	}
 	cmd.Type, _ = fields["type"].(string)
 	switch cmd.Type {
-	case "hello", "gather", "craft", "equip", "unequip":
+	case "hello", "gather", "craft", "equip", "unequip", "challenge":
 		field := "id"
 		if cmd.Type == "hello" {
 			field = "name"
@@ -63,7 +63,7 @@ func decode(data []byte) (game.Command, error) {
 		if len(fields) != 2 || cmd.ID == "" {
 			return cmd, invalid
 		}
-	case "stop":
+	case "stop", "guard":
 		if len(fields) != 1 {
 			return cmd, invalid
 		}

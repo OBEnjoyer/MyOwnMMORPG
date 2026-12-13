@@ -8,9 +8,10 @@ to bring the village bells back into service.
 
 ## Try the local server
 
-The Go server supports shared movement, woodcutting, mining, crafting and
-saved progress. Two headless Godot clients have crossed the village and
-harvested materials. The graphical client is still in development.
+The Go server supports shared movement, woodcutting, mining, crafting,
+a [reed sprite encounter](COMBAT_DESIGN.md) and saved progress. Two
+headless Godot clients have tested movement and gathering together.
+The graphical client is still in development.
 
 With Go 1.26 or newer, run these from the repository root.
 
@@ -23,7 +24,7 @@ Use the numeric address `ws://127.0.0.1:8787/ws`. The server rejects
 `localhost` and browser origins. Stop it with Ctrl+C. Character names
 select local save slots without passwords. Keep the server on your computer.
 
-The server stores progress in `data/bellwater.db` and upgrades version 1
+The server stores progress in `data/bellwater.db` and upgrades version 1 and 2
 saves when opened. Back up the file with the server stopped before changing
 versions. To start a separate village, run
 `go run ./server -port 8791 -save data/second.db`.

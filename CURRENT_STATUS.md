@@ -52,5 +52,14 @@ passed on Windows at 74.8% server and 93.4% game coverage. Vet and build
 passed. Tests cover cancellation, duplicate commands, storage faults,
 equipping, the speed bonus and database restart. The badge has no UI yet.
 
+## DEV-005 • reed sprite server
+
+With the workshop server verified at 66f11da, added catalog-driven encounter
+rules, challenge and guard commands, exclusive engagement, safe return,
+rewards and a persistent rest timer. [Combat notes](COMBAT_DESIGN.md)
+include the protocol and exact tests. The graphical encounter is pending.
+With GODOT_BIN set, `go test -cover -count=3 ./...` passed with 74.8% server
+and 93.2% game coverage. Server build and vet passed too.
+
 Next, integrate the reviewed DEV-002 scene. Verify two visible characters,
 click controls, progression and reconnect before publishing a gameplay image.

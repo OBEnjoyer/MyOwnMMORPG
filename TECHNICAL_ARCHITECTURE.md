@@ -36,7 +36,8 @@ letters, digits or underscores. A name selects a local save slot.
 Each snapshot replaces previous state. A shortened example follows. Players
 and resources are public to the village. Only the receiving character's
 inventory and XP appear. Visible actions are `idle`, `walk`, `gather` and
-`craft`. Routes break ties east, west, south, then north.
+`craft`, plus `duel` during a [sprite encounter](COMBAT_DESIGN.md). Routes
+break ties east, west, south, then north.
 
 ```json
 {"type":"state","v":1,"tick":1,"you":"Fern","players":[{"name":"Fern","x":10,"y":8,"action":"idle"}],"nodes":[{"id":"t1","kind":"tree","x":7,"y":7,"ready":true}],"inventory":{"wood":0,"ore":0},"xp":{"woodcutting":0,"mining":0}}
@@ -72,8 +73,8 @@ material stacks up to 9,999. Only one badge per character is allowed.
 ## Storage boundary
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 2 upgrades format 1 in a transaction with new counters at zero
-and an empty equipment slot. Older servers cannot read the new version.
+Save format 3 upgrades formats 1 and 2 in a transaction with new counters
+and timers at zero. Older servers cannot read the new version.
 The wire format remains v1 with additive fields.
 A mutex serializes joins, commands, steps and disconnects. Each step with
 movement or rewards commits once before sending snapshots. Resource timers

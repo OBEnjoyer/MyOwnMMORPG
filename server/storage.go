@@ -57,9 +57,9 @@ func openVillage(path string) (*store, *game.World, error) {
 		if _, err := decoder.Token(); err != io.EOF {
 			return errors.New("unexpected content after village")
 		}
-		if saved.Version == 1 {
-			// Version one had only wood, ore and gathering XP. The new fields
-			// start at zero. Validate and upgrade the record in this transaction.
+		if saved.Version == 1 || saved.Version == 2 {
+			// New counters, equipment and timers start at their zero values.
+			// Validate and upgrade the record in this transaction.
 			saved.Version = game.SaveVersion
 			return put(b, saved)
 		}
