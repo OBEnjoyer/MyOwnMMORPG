@@ -180,6 +180,17 @@ func _process(delta: float) -> void:
 
 
 func _prepare(ear: Vector2) -> void:
+	# The next sole can land on a different surface before the current
+	# material finishes. Use only the accepted segment for preparation.
+	# Actual playback still requires a measured stride crossing in _follow.
+	var track: Track = _tracks.get(_listener.player_name)
+	if track != null and track.moving:
+		var cycle := 3.38 if _listener.running else 2.45
+		var distance := fposmod(PI * 0.5 - track.phase, PI) * cycle / TAU
+		var next := track.position.move_toward(Vector2(track.tile), distance)
+		var needed := surface(next, _weather)
+		if not _bank.has(needed) and (_bake == null or _bake.material != needed):
+			_bake = Bake.new(needed)
 	if _bake == null:
 		var key := surface(ear, _weather)
 		if _bank.has(key):

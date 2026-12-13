@@ -6,6 +6,7 @@ const Score := preload("res://scripts/audio/gather_score.gd")
 const Travel := preload("res://scripts/audio/travel_sfx.gd")
 const River := preload("res://scripts/audio/river_soundscape.gd")
 const EncounterView := preload("res://scripts/ui/encounter.gd")
+signal mixer_drained
 var failures := 0
 
 
@@ -206,12 +207,115 @@ func _cancel() -> void:
 	fx.free()
 
 
+# The first positive-to-negative stride crossing plants the right foot.
+# Check its shoe against the animated deck, independent of the sound bank.
+func _sole(actor: CharacterView) -> float:
+	var mesh := actor._body.mesh
+	var skin := actor._body.skin
+	var ankle := actor._rig.find_bone("AnkleR")
+	var heel := actor._rig.global_transform * actor._rig.get_bone_global_pose(ankle).origin
+	var deck: float = actor.call("ground_height", heel)
+	_check(deck > 0.03, "actual planting ankle is above the arched deck")
+	var low := INF
+	for surface in mesh.get_surface_count():
+		if mesh.surface_get_material(surface).resource_name != "Sole":
+			continue
+		var data := mesh.surface_get_arrays(surface)
+		var verts: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+		var weights: PackedFloat32Array = data[Mesh.ARRAY_WEIGHTS]
+		var binds: PackedInt32Array = data[Mesh.ARRAY_BONES]
+		var width := int(weights.size() / verts.size())
+		for i in verts.size():
+			var point := Vector3.ZERO
+			var right := false
+			for slot in width:
+				var j := i * width + slot
+				if weights[j] == 0.0:
+					continue
+				var bind := binds[j]
+				var bone := skin.get_bind_bone(bind)
+				if bone < 0:
+					bone = actor._rig.find_bone(skin.get_bind_name(bind))
+				right = right or bone == ankle
+				var pose := actor._rig.global_transform * actor._rig.get_bone_global_pose(bone)
+				point += (pose * skin.get_bind_pose(bind) * verts[i]) * weights[j]
+			if right:
+				var floor_y: float = actor.call("ground_height", point)
+				low = minf(low, point.y - floor_y)
+	_check(is_finite(low) and low <= 0.01, "sole reached deck at the plant")
+	return low
+
+
+func _approaches() -> void:
+	var contacts := 0
+	var measured := 0
+	var lowest := 0.0
+	for bridge in [Grid.BRIDGE, Grid.SOUTH_BRIDGE]:
+		for direction: int in [-1, 1]:
+			for run: bool in [true, false]:
+				for fps: int in [24, 60, 120]:
+					var actor := CharacterView.new()
+					var steps := Travel.new()
+					root.add_child(actor)
+					root.add_child(steps)
+					var state := WorldState.new()
+					var start := Grid.RIVER_X - direction * 2
+					var dt := 1.0 / fps
+					actor.setup("Fern", true, Vector2i(start, bridge.y))
+					steps.set_enabled(true)
+					for tick in [1, 2]:
+						var x := start if tick == 1 else start + direction * (2 if run else 1)
+						var raw := _packet(tick, x)
+						raw.players = [_player_row(x, bridge.y, run)]
+						raw.erase("impacts")
+						var parsed := Protocol.parse(JSON.stringify(raw))
+						_check(parsed.ok, "bank approach parses")
+						state.apply(parsed.state)
+						var me := state.local_player()
+						actor.set_server_state(Vector2i(me.x, me.y), me.action)
+						actor.running = me.running
+						steps.observe(state, {"Fern": actor})
+						if tick == 1:
+							steps._process(dt) # One frame spent preparing the bank surface.
+					for frame in int(fps / 4.0):
+						actor._process(dt)
+						steps._process(dt)
+						if cos(actor._stride) <= 0.0:
+							var voice := steps._voices[0]
+							if voice.playing and voice.stream == steps._bank.get("timber"):
+								contacts += 1
+							if actor.has_method("ground_height"):
+								lowest = minf(lowest, _sole(actor))
+								measured += 1
+							break
+					steps.stop_all()
+					steps.free()
+					actor.free()
+				await process_frame
+	print("Arrival bridge first steps %d/24, measured soles %d, lowest %.1f mm" % [contacts, measured, lowest * 1000])
+	_check(contacts == 24, "first confirmed timber step on either approach")
+	_check(measured == 24 or not OS.get_cmdline_user_args().has("--require-deck"), "MOTION-14 required")
+
+
+func _player_row(x: int, y: int, running: bool) -> Dictionary:
+	return {"name": "Fern", "x": x, "y": y, "action": "idle", "running": running}
+
+
 func _run() -> void:
+	await _approaches()
 	_cancel()
 	await _pairs()
 	for fps in [24, 60, 120]:
 		_arrival(fps)
 		await process_frame
-	await create_timer(0.2).timeout
+	# The last synthetic run can occupy a single long frame, consuming a
+	# SceneTree timer before the audio thread releases stopped playbacks.
+	var deadline := Time.get_ticks_msec() + 200
+	var finish := func() -> void:
+		if Time.get_ticks_msec() >= deadline:
+			mixer_drained.emit()
+	process_frame.connect(finish)
+	await mixer_drained
+	process_frame.disconnect(finish)
 	print("Arrival failures: %d" % failures)
 	quit(1 if failures else 0)
