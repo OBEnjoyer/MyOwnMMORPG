@@ -99,7 +99,7 @@ func _sole_weights() -> void:
 	_check(not soles.is_empty(), "missing skinned shoe soles")
 
 
-func _lowest_sole() -> float:
+func _lowest_sole(deck: Array = []) -> float:
 	var poses := {}
 	var low := INF
 	for vertex: Array in soles:
@@ -109,7 +109,13 @@ func _lowest_sole() -> float:
 			if not poses.has(bone):
 				poses[bone] = actor._rig.global_transform * actor._rig.get_bone_global_pose(bone)
 			position += (poses[bone] * influence[1]) * influence[2]
-		low = minf(low, position.y)
+		if deck.is_empty():
+			low = minf(low, position.y)
+		else:
+			for face: Array in deck:
+				var point: Variant = Geometry3D.ray_intersects_triangle(position + Vector3.UP, Vector3.DOWN, face[0], face[1], face[2])
+				if point != null:
+					low = minf(low, position.y - point.y)
 	return low
 
 
@@ -220,6 +226,62 @@ func _work(kind: String, id: String, steps: int) -> void:
 		" frame ", low_frame, " wrist-head m ", snappedf(closest, 0.001), " held after stop frames ", held)
 
 
+# Collect the actual top faces of the central plank. A two-cell run
+# can cross this surface without ever receiving the bridge as a target.
+func _crown(tile: Vector2i) -> Array:
+	var prefix := "Bridge_*" if tile == Grid.BRIDGE else "SouthBridge_*"
+	var crown := Grid.tile_to_world(tile)
+	var triangles := []
+	for part: MeshInstance3D in world.find_children(prefix, "MeshInstance3D", false, false):
+		var faces := part.mesh.get_faces()
+		for i in range(0, faces.size(), 3):
+			var a := part.to_global(faces[i])
+			var b := part.to_global(faces[i + 1])
+			var c := part.to_global(faces[i + 2])
+			# Sample both sides of the diagonal shared by the top triangles.
+			for offset in [-0.04, 0.04]:
+				var origin := crown + Vector3(float(offset), 1, 0)
+				var top: Variant = Geometry3D.ray_intersects_triangle(origin, Vector3.DOWN, a, b, c)
+				if top != null and absf(top.y - crown.y) < 0.005:
+					triangles.append([a, b, c])
+					break
+	_check(triangles.size() >= 2, "incomplete central plank under " + str(tile))
+	return triangles
+
+
+func _cross(tile: Vector2i, run: bool) -> void:
+	var deck := _crown(tile)
+	actor = CharacterView.new()
+	root.add_child(actor)
+	actor.setup("Fern", true, tile + Vector2i.LEFT)
+	actor.set_process(false)
+	actor.running = run
+	var far_bank := tile + Vector2i.RIGHT
+	var worst := INF
+	var deepest := -1
+	var through := 0
+	actor.set_server_state(far_bank if run else tile, "idle" if run else "walk")
+	for frame in (15 if run else 30):
+		if frame == 15:
+			actor.set_server_state(far_bank, "idle")
+		actor._process(DT)
+		var clearance := _lowest_sole(deck)
+		if clearance < worst:
+			deepest = frame
+			worst = clearance
+		if clearance < -0.025:
+			through += 1
+	_check(is_finite(worst), "no shoe sampled over bridge crown")
+	if not run:
+		_check(through == 0, "walking through bridge crown " + str(tile))
+	for frame in 30:
+		actor._process(DT)
+	_check(not actor.is_moving() and actor.position.distance_to(Grid.tile_to_world(far_bank)) < 0.005, "missed bank after crossing")
+	actor.free()
+	print("Bridge ", tile, " run ", run, " sole clearance m ", snappedf(worst, 0.001),
+		" frame ", deepest, " frames below -25 mm ", through)
+
+
 func _run() -> void:
 	create_timer(30.0).timeout.connect(func():
 		printerr("FAIL camera test timeout")
@@ -242,6 +304,9 @@ func _run() -> void:
 	_work("rock", "r1", 14)
 	_work("fish", "pool", 16)
 	_work("herb", "herbs", 10)
+	for bridge: Vector2i in [Grid.BRIDGE, Grid.SOUTH_BRIDGE]:
+		_cross(bridge, false)
+		_cross(bridge, true)
 	world.queue_free()
 	camera.queue_free()
 	await process_frame
