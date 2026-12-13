@@ -514,7 +514,9 @@ connected to one village. Distant trees still have simple silhouettes.*
 ## Direction
 
 The [roadmap](DEVELOPMENT_ROADMAP.md) covers gear-specific animation, more shops,
-connected regions and quest-gated dungeons.
+connected regions and quest-gated dungeons. The next prototypes are a
+Rainchord staff for longer encounters and a market town called Larkcross
+beyond Bracken Rise. The playable east road still ends at column 32.
 See the [world playtest checklist](docs/world-experience.md) for the
 planned sign-in, exploration and progression tests.
 

@@ -30,32 +30,33 @@ func TestQuestMigrationReplayAndRestart(t *testing.T) {
 		old.Quests[0].Status != "available" || old.Quests[1].Status != "locked" {
 		t.Fatal(old)
 	}
-	b.hello("Pip")
+	other := b.hello("Pip")
+	pair := a.withObserver(b, &other)
 	a.send(`{"type":"accept","id":"frame"}`)
-	a.until(func(r response) bool { return r.Quests[0].Status == "active" })
+	pair(func(r response) bool { return r.Quests[0].Status == "active" })
 	a.send(`{"type":"gather","id":"t1"}`)
-	a.until(func(r response) bool { return r.Quests[0].Objectives[0].Current == 1 })
+	pair(func(r response) bool { return r.Quests[0].Objectives[0].Current == 1 })
 	a.conn.CloseNow()
-	b.until(func(r response) bool { return len(r.Players) == 1 })
+	other = b.until(func(r response) bool { return len(r.Players) == 1 })
 	a = dial(t, url)
 	active := a.hello("Fern")
+	pair = a.withObserver(b, &other)
 	if active.Quests[0].Status != "active" || active.Quests[0].Objectives[0].Current != 1 || active.XP.Woodcutting != 40 {
 		t.Fatal(active)
 	}
 	a.send(`{"type":"gather","id":"r1"}`)
-	a.until(func(r response) bool { return r.Quests[0].Objectives[1].Current == 1 })
+	pair(func(r response) bool { return r.Quests[0].Objectives[1].Current == 1 })
 	a.send(`{"type":"complete","id":"frame","rewards":{"mining":500}}`)
 	a.until(func(r response) bool { return r.Code == "invalid" })
 	for range 2 {
 		a.send(`{"type":"complete","id":"frame"}`)
 	}
 	a.until(func(r response) bool { return r.Code == "invalid" })
-	complete := a.until(func(r response) bool { return r.Quests[0].Status == "complete" })
+	complete := pair(func(r response) bool { return r.Quests[0].Status == "complete" })
 	if complete.XP.Woodcutting != 50 || complete.XP.Mining != 30 || complete.XP.Crafting != 30 || complete.Quests[1].Status != "available" {
 		t.Fatal(complete)
 	}
-	other := b.until(func(r response) bool { return r.Tick >= complete.Tick })
-	if other.Quests[0].Status != "available" || other.XP.Crafting != 0 {
+	if other.Tick < complete.Tick || other.Quests[0].Status != "available" || other.XP.Crafting != 0 {
 		t.Fatal("other player received award")
 	}
 	a.conn.CloseNow()

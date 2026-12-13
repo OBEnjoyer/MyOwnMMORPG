@@ -291,6 +291,10 @@ with the Wake cape. The bonus lasts only for the current encounter.
 - A larger snapshot exposed a stalled observer during the merchant test.
   Both sockets now read throughout the trade and 30 reruns passed. The
   server still disconnects slow readers.
+- The [journal migration test](server/journal_test.go) now reads both
+  players’ updates during each harvest and after Fern reconnects. Pip
+  must still have the first story available when Fern claims her reward.
+  Ten consecutive runs passed on the current map.
 - A real [Godot run](client/tests/monster_loop.gd) beat the
   [Glimmer moth](docs/screenshots/bellwater-glimmer.png) and
   [Mireback](docs/screenshots/bellwater-mire.png), checked the panel bounds,
@@ -568,7 +572,9 @@ with the Wake cape. The bonus lasts only for the current encounter.
 
 ## Next integration
 
-Test new weaving patterns and equipment choices for dungeon materials.
+Verify that equipping gear interrupts an incompatible idle gesture.
+Test a second staff at Nella’s counter and a longer east road into
+Larkcross. Both are prototypes outside the playable build.
 Recovery UI, notifications, independent protection for checkpoints
 and further equipment animations are pending.
 No public access or deployment.
