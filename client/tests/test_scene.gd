@@ -3,6 +3,7 @@ extends RefCounted
 ## authoritative state becomes world objects, HUD values and click intents.
 
 const MockServer := preload("res://tests/mock_ws_server.gd")
+const VEIL := '{"id":"veil","name":"Veilfin","x":31,"y":4,"phase":"ready","hp":48,"max_hp":48,"player_hp":0,"player_max_hp":0,"pulse_in":0,"pulse_steps":10,"guard_steps":4,"rest_ms":0,"xp":45,"damage":7,"recovery":0,"common":"veil_scale","rare":"night_pearl","rare_one_in":1250,"requires":"lantern","locked":true,"rhythm":"swell"}'
 
 var t
 
@@ -632,6 +633,8 @@ func test_lowmere_resources_in_the_scene() -> void:
 		{"id": "herbs4", "name": "Bog myrtle", "skill": "foraging", "item": "myrtle", "x": 6, "y": 26, "ready": true, "level": 4, "xp": 70, "steps": 18}]
 	s.skills = [{"id": "woodcutting", "name": "Woodcutting", "xp": 90, "level": 2, "floor": 83, "next": 174, "perk": ""}]
 	s.inventory = {"wood": 0, "ore": 0, "yew": 2, "shale": 1, "eel": 3, "myrtle": 1}
+	s.monsters = [JSON.parse_string(VEIL)]
+	s.merchant = {"id": "nella", "name": "Nella Vey", "x": 8, "y": 4, "offers": []}
 	server.send_all(s)
 	await _pump(server, 300, func() -> bool: return main.state.has_state)
 	await _pump(server, 3)
@@ -647,6 +650,31 @@ func test_lowmere_resources_in_the_scene() -> void:
 	t.check(not main._can_gather(main.state.nodes["t6"], Vector2i(5, 20)), "level 2 cannot start a level 4 harvest")
 	for id: String in ["yew", "shale", "eel", "myrtle"]:
 		t.eq(int(main.state.inventory.get(id, 0)), int(s.inventory[id]), "%s counts reach the satchel" % id)
+	# From low in the marsh the escarpment hides the Veilfin and Nella, and
+	# from Codex's glow-02-shore view the Starwell wall hides the Veilfin: no
+	# tooltip or click may reach either through the scenery.
+	var cam: Camera3D = main.rig.camera
+	var views := {"veil": main.monster_views["veil"].aim_point(), "nella": main.merchant_view.aim_point()}
+	var picks := func(who: String, at: Vector2) -> bool:
+		return main._pick_monster(at) == "veil" if who == "veil" else main._pick_merchant(at)
+	for who: String in views:
+		var aim: Vector3 = views[who]
+		cam.global_position = Vector3(aim.x, 0.9, 20.0)
+		cam.look_at(aim, Vector3.UP)
+		t.check(not picks.call(who, cam.unproject_position(aim)), "%s behind the escarpment is not picked" % who)
+		cam.global_position = aim + (Vector3(3.0, 2.5, 4.0) if who == "veil" else Vector3(-3.0, 2.5, 3.0))   # Nella's cart stands just west of a cottage
+		cam.look_at(aim, Vector3.UP)
+		t.check(picks.call(who, cam.unproject_position(aim)), "%s in plain view is still picked" % who)
+	var rig: CameraRig = main.rig
+	rig.focus = Grid.tile_to_world(Vector2i(14, 26)) + Vector3(0, rig.focus_height(), 0)
+	rig._yaw_goal = 335.0
+	rig._pitch_goal = 18.0
+	rig._dist_goal = 6.8
+	rig._apply(1.0)
+	var veil_at := cam.unproject_position(views.veil)
+	t.check(Rect2(Vector2.ZERO, Vector2(t.root.size)).has_point(veil_at) and not cam.is_position_behind(views.veil), "the Veilfin is on screen in that view (%s)" % veil_at)
+	t.eq(main._pick_monster(veil_at), "", "but hidden behind the Starwell wall, it is not picked")
+	t.check(main.world.ray_ground(cam.global_position, cam.project_ray_normal(veil_at)) > cam.global_position.distance_to(views.veil), "terrain alone does not hide it there: the wall does")
 	main.free()
 	await t.process_frame
 	server.stop()

@@ -165,32 +165,132 @@ func _marsh_pool_dist(x: float, z: float) -> float:
 ## No terrain stands higher than this (test_world checks it), so a ray may
 ## skip the open air above it.
 const RAY_TOP := 10.0
+## No roof, tower or windmill stands higher than this (test_world checks it).
+const SIGHT_TOP := 14.0
 
 ## Distance along a ray to where it first meets the terrain (the escarpment
 ## and ridge banks included), or INF within reach. Picking uses it so nothing
 ## is chosen through the ground: a tree beyond a bank is out of sight.
 func ray_ground(origin: Vector3, dir: Vector3, reach: float = 70.0) -> float:
-	const STEP := 0.35   # finer than the banks are wide
+	return _march(origin, dir, reach, false)
+
+
+## Distance along a ray to the first thing that hides what lies beyond it:
+## the terrain, the drystone ridge wall, or a building that is not faded for
+## the camera. Hover and clicks use it, so a monster, trader or tree behind a
+## wall or cottage is out of reach just as it is out of sight.
+func ray_sight(origin: Vector3, dir: Vector3, reach: float = 70.0) -> float:
+	return _march(origin, dir, reach, true)
+
+
+func _march(origin: Vector3, dir: Vector3, reach: float, scenery: bool) -> float:
+	const STEP := 0.35   # finer than the banks and the wall are wide
 	var t := 0.0
-	if dir.y < 0.0 and origin.y > RAY_TOP:
-		t = (origin.y - RAY_TOP) / -dir.y   # skip the open air above all ground
+	var top := SIGHT_TOP if scenery else RAY_TOP
+	if dir.y < 0.0 and origin.y > top:
+		t = (origin.y - top) / -dir.y   # skip the open air above all ground and roofs
+	var roofs: Array = _roofs_along(origin, dir, reach) if scenery else []
 	var prev := t
 	while t < reach:
 		t += STEP
 		var p := origin + dir * t
-		if p.y <= height_at(p.x, p.z):
+		if dir.y >= 0.0 and p.y > top:
+			return INF   # climbing into open sky
+		if _blocks(p, t, scenery, roofs):
 			var lo := prev
 			var hi := t
 			for i in 6:
 				var mid := (lo + hi) * 0.5
-				var q := origin + dir * mid
-				if q.y <= height_at(q.x, q.z):
+				if _blocks(origin + dir * mid, mid, scenery, roofs):
 					hi = mid
 				else:
 					lo = mid
 			return hi
 		prev = t
 	return INF
+
+
+## Unfaded buildings the ray crosses, as [rect, top, t_in, t_out], plus the
+## ridge wall's rows as [Rect2(), 0, t_in, t_out] (an empty rect marks it).
+func _roofs_along(origin: Vector3, dir: Vector3, reach: float) -> Array:
+	var out: Array = []
+	var ridge := Rect2(Grid.RIDGE_X - 0.5, -0.5, GRID_MAX.x + 0.5 - Grid.RIDGE_X, Grid.RIDGE_Y + 1.0)
+	var span := _ray_span(origin, dir, reach, ridge)
+	if span.x <= span.y:
+		out.append([Rect2(), 0.0, span.x, span.y])
+	if occlusion == null:
+		return out
+	for e: Dictionary in occlusion.entries:
+		if e.target != 0.0:
+			continue
+		span = _ray_span(origin, dir, reach, e.rect)
+		if span.x <= span.y:
+			out.append([e.rect, e.top, span.x, span.y])
+	return out
+
+
+## The stretch of the ray (as distances) over a ground rect, from a slab
+## test in x and z. Empty when x > y.
+static func _ray_span(origin: Vector3, dir: Vector3, reach: float, rect: Rect2) -> Vector2:
+	var lo := 0.0
+	var hi := reach
+	for axis in 2:
+		var o := origin.x if axis == 0 else origin.z
+		var d := dir.x if axis == 0 else dir.z
+		var a := rect.position.x if axis == 0 else rect.position.y
+		var b := rect.end.x if axis == 0 else rect.end.y
+		if absf(d) < 1e-6:
+			if o < a or o > b:
+				return Vector2(1, 0)
+			continue
+		var t0 := (a - o) / d
+		var t1 := (b - o) / d
+		lo = maxf(lo, minf(t0, t1))
+		hi = minf(hi, maxf(t0, t1))
+	return Vector2(lo - 0.01, hi + 0.01)
+
+
+func _blocks(p: Vector3, t: float, scenery: bool, roofs: Array) -> bool:
+	var ground := height_at(p.x, p.z)
+	if p.y <= ground:
+		return true
+	if not scenery:
+		return false
+	for r: Array in roofs:
+		if t < r[2] or t > r[3]:
+			continue
+		if r[1] == 0.0:
+			if p.y <= ground + WALL_HEIGHT and _in_ridge_wall(p.x, p.z):
+				return true
+		elif p.y < _roof_line(r[0], r[1], p):
+			return true
+	return false
+	if p.y <= ground + WALL_HEIGHT and _in_ridge_wall(p.x, p.z):
+		return true
+	for r: Array in roofs:
+		if p.y < r[1] and p.y < _roof_line(r[0], r[1], p):
+			return true
+	return false
+
+
+## Height of a building's outline above p: walls to EAVE_SHARE of its top,
+## then a roof rising to the top at the middle. 0 outside its footprint.
+func _roof_line(rect: Rect2, top: float, p: Vector3) -> float:
+	const EAVE_SHARE := 0.6
+	if not rect.has_point(Vector2(p.x, p.z)):
+		return 0.0
+	var c := rect.get_center()
+	var edge := maxf(absf(p.x - c.x) / (rect.size.x * 0.5), absf(p.z - c.y) / (rect.size.y * 0.5))
+	return lerpf(top, top * EAVE_SHARE, edge)
+
+
+## Inside the drystone wall on the ridge: along x = RIDGE_X down to the
+## corner and along y = RIDGE_Y beside the gate, WALL_HALF either side.
+func _in_ridge_wall(x: float, z: float) -> bool:
+	var t := Vector2i(roundi(x), roundi(z))
+	if not Grid.is_ridge(t):
+		return false
+	return (t.x == Grid.RIDGE_X and absf(x - t.x) < WALL_HALF) or (t.y == Grid.RIDGE_Y and absf(z - t.y) < WALL_HALF)
 
 
 ## Raised rock under the permanent ridge wall. It runs on unbroken between

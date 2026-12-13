@@ -832,6 +832,39 @@ func test_picks_never_reach_through_the_ground() -> void:
 	world.free()
 
 
+func test_sight_stops_at_walls_and_unfaded_buildings() -> void:
+	var world := _world()
+	# Waist high across the Starwell wall at (31, 6): the ground is clear but
+	# the drystone wall is in the way.
+	var o := Vector3(31, 1.4, 9)
+	var dir := (Vector3(31, 1.2, 3) - o).normalized()
+	t.check(is_inf(world.ray_ground(o, dir, 6.5)), "terrain alone would let the ray into the Starwell")
+	var wall := world.ray_sight(o, dir)
+	t.check(absf(o.z + dir.z * wall - 6.0) <= WorldBuilder.WALL_HALF + 0.05, "sight stops at the wall face (z %.2f)" % (o.z + dir.z * wall))
+	# Over the wall top it is clear again, and through the open gate too.
+	var over := (Vector3(31, 1.2, 3) - Vector3(31, 4.5, 9)).normalized()
+	t.check(is_inf(world.ray_sight(Vector3(31, 4.5, 9), over, 6.5)), "a view over the wall top sees into the Starwell")
+	var gate := Vector3(Grid.GATE.x, 1.2, 9)
+	t.check(is_inf(world.ray_sight(gate, Vector3(0, 0, -1), 5.5)), "the open gateway does not block sight")
+	# A cottage blocks until it fades for the camera, and only below its roof.
+	var cottage: Dictionary = world.occlusion.entries.filter(func(e: Dictionary) -> bool: return e.node.name == "CottageEast")[0]
+	var mid: Vector2 = (cottage.rect as Rect2).get_center()
+	var across := Vector3(mid.x - 4.0, 1.5, mid.y)
+	t.check(world.ray_sight(across, Vector3.RIGHT, 8.0) < 2.5, "sight stops at the cottage wall")
+	cottage.target = Occlusion.FADED
+	t.check(is_inf(world.ray_sight(across, Vector3.RIGHT, 8.0)), "a faded cottage no longer hides what is behind it")
+	cottage.target = 0.0
+	var eaves := Vector3(mid.x, cottage.top * 0.62, mid.y - 4.0)
+	t.check(world.ray_sight(eaves, Vector3.BACK, 8.0) < 2.5, "under the ridge the roof blocks")
+	var skim := Vector3(mid.x - 4.0, cottage.top * 0.65, (cottage.rect as Rect2).position.y + 0.15)
+	t.check(is_inf(world.ray_sight(skim, Vector3.RIGHT, 8.0)), "just above the eaves along the roof edge is clear")
+	var tallest := 0.0
+	for e: Dictionary in world.occlusion.entries:
+		tallest = maxf(tallest, e.top)
+	t.check(tallest < WorldBuilder.SIGHT_TOP, "no building rises above the sight ceiling (%.2f m)" % tallest)
+	world.free()
+
+
 func test_lowmere_resources_have_their_own_looks() -> void:
 	var Nature := preload("res://assets/nature/harvest.gd")
 	var holder := Node3D.new()

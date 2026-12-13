@@ -615,10 +615,7 @@ func _sync_merchant() -> void:
 func _pick_merchant(screen_pos: Vector2) -> bool:
 	if merchant_view == null:
 		return false
-	var origin := rig.camera.project_ray_origin(screen_pos)
-	var dir := rig.camera.project_ray_normal(screen_pos)
-	var offset := merchant_view.aim_point() - origin
-	return offset.dot(dir) > 0 and offset.cross(dir).length() < 0.6
+	return _aimed_at(screen_pos, merchant_view.aim_point(), 0.6)
 
 
 # --- DEV-008 strongbox ---------------------------------------------------------
@@ -663,10 +660,7 @@ func open_strongbox() -> void:
 func _pick_strongbox(screen_pos: Vector2) -> bool:
 	if strongbox_view == null:
 		return false
-	var origin := rig.camera.project_ray_origin(screen_pos)
-	var dir := rig.camera.project_ray_normal(screen_pos)
-	var offset := strongbox_view.aim_point() - origin
-	return offset.dot(dir) > 0 and offset.cross(dir).length() < 0.4
+	return _aimed_at(screen_pos, strongbox_view.aim_point(), 0.4)
 
 
 func _bank_transfer(kind: String, id: String, count: int, revision: int) -> void:
@@ -744,10 +738,7 @@ func open_clothier() -> void:
 func _pick_clothier(screen_pos: Vector2) -> bool:
 	if clothier_view == null:
 		return false
-	var origin := rig.camera.project_ray_origin(screen_pos)
-	var dir := rig.camera.project_ray_normal(screen_pos)
-	var offset := clothier_view.aim_point() - origin
-	return offset.dot(dir) > 0 and offset.cross(dir).length() < 0.55
+	return _aimed_at(screen_pos, clothier_view.aim_point(), 0.55)
 
 
 func _dye_sent(ok: bool) -> void:
@@ -1215,7 +1206,7 @@ func _pick_node(screen_pos: Vector2) -> ResourceNodeView:
 		if nv.ray_distance(origin, dir, world.occlusion.cleared) >= best_d:
 			continue
 		if not measured:
-			ground = world.ray_ground(origin, dir) + PICK_GROUND_MARGIN
+			ground = _sight(origin, dir) + PICK_GROUND_MARGIN
 			measured = true
 		var d := nv.ray_distance(origin, dir, world.occlusion.cleared, ground)   # never through the see-through channel or the ground
 		if d < best_d:
@@ -1431,7 +1422,7 @@ func _pick_activity(screen_pos: Vector2) -> ActivityView:
 		if av.ray_distance(origin, dir) >= best_d:
 			continue
 		if not measured:
-			ground = world.ray_ground(origin, dir) + PICK_GROUND_MARGIN
+			ground = _sight(origin, dir) + PICK_GROUND_MARGIN
 			measured = true
 		var d := av.ray_distance(origin, dir, ground)
 		if d < best_d:
@@ -1459,15 +1450,35 @@ func _sync_monsters() -> void:
 		model.refresh(m, source, state.players.get(m.opponent, {}).get("technique", ""))
 
 
+var _sight_ray := [-1, Vector3.INF, Vector3.INF, INF]   # frame, origin, dir, distance
+
+## World.ray_sight for a pointer ray, measured once however many targets
+## (trader, strongbox, window, monsters, nodes, activities) test against it.
+func _sight(origin: Vector3, dir: Vector3) -> float:
+	var frame := Engine.get_process_frames()   # buildings fade from frame to frame
+	if _sight_ray[0] != frame or _sight_ray[1] != origin or _sight_ray[2] != dir:
+		_sight_ray = [frame, origin, dir, world.ray_sight(origin, dir)]
+	return _sight_ray[3]
+
+
+## True when the pointer ray passes within radius of point before anything
+## hides it (ground, ridge wall or an unfaded building: World.ray_sight).
+func _aimed_at(screen_pos: Vector2, point: Vector3, radius: float) -> bool:
+	var origin := rig.camera.project_ray_origin(screen_pos)
+	var dir := rig.camera.project_ray_normal(screen_pos)
+	var offset := point - origin
+	var along := offset.dot(dir)
+	if along <= 0 or offset.cross(dir).length() >= radius:
+		return false
+	return along <= _sight(origin, dir) + PICK_GROUND_MARGIN
+
+
 func _pick_monster(screen_pos: Vector2) -> String:
 	if monster_views.is_empty():
 		return ""
-	var origin := rig.camera.project_ray_origin(screen_pos)
-	var dir := rig.camera.project_ray_normal(screen_pos)
 	for id: String in monster_views:
 		var model: MonsterView = monster_views[id]
-		var offset := model.aim_point() - origin
-		if model.visible and offset.dot(dir) > 0 and offset.cross(dir).length() < 0.55:
+		if model.visible and _aimed_at(screen_pos, model.aim_point(), 0.55):
 			return id
 	return ""
 
