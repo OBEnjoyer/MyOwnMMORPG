@@ -61,10 +61,38 @@ var foliage: Array[ShaderMaterial] = []
 const CLEAR_RADIUS := 1.5
 
 
+## Leaves plus every see-through bark material (Pbr.bark), so trunks and
+## branches clear along the same channel as the canopy.
+func see_through() -> Array[ShaderMaterial]:
+	return foliage + Pbr.see_through_materials()
+
+
+const LENS_CLEAR := 0.9   # mirrors see_through.gdshaderinc
+var _eye := Vector3.ZERO
+var _focus := Vector3.ZERO
+var _clearing := false
+
+
+## Mirrors seen_through(): true where leaves and bark are mostly dithered
+## away (the camera line to the villager and the space before the lens), so
+## hover and clicks never pick a tree through the channel the player sees by.
+func cleared(point: Vector3) -> bool:
+	if not _clearing:
+		return false
+	if point.distance_to(_eye) < LENS_CLEAR * 0.75:
+		return true
+	var seg := _focus - _eye
+	var along := clampf((point - _eye).dot(seg) / maxf(seg.length_squared(), 0.0001), 0.0, 1.0)
+	return along < 0.86 and point.distance_to(_eye + seg * along) < CLEAR_RADIUS * 0.775
+
+
 ## Marks every building crossed by the segment from eye to focus, and opens
 ## a see-through channel in the foliage along it.
 func update(eye: Vector3, focus: Vector3) -> void:
-	for leaves in foliage:
+	_eye = eye
+	_focus = focus
+	_clearing = true
+	for leaves in see_through():
 		leaves.set_shader_parameter("eye", eye)
 		leaves.set_shader_parameter("focus", focus)
 		leaves.set_shader_parameter("clear_radius", CLEAR_RADIUS)
@@ -126,8 +154,9 @@ func _process(delta: float) -> void:
 			if f != null:
 				update(cam.global_position, f)
 			else:
-				for leaves in foliage:
+				for leaves in see_through():
 					leaves.set_shader_parameter("clear_radius", 0.0)   # looking at the sky: nothing to clear
+				_clearing = false
 			hide_tags(cam.global_position)
 	for e in entries:
 		var a: float = e.alpha

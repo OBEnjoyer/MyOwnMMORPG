@@ -1204,7 +1204,7 @@ func _pick_node(screen_pos: Vector2) -> ResourceNodeView:
 	var best_d := 0.45
 	for nid: String in node_views:
 		var nv: ResourceNodeView = node_views[nid]
-		var d := nv.ray_distance(origin, dir)
+		var d := nv.ray_distance(origin, dir, world.occlusion.cleared)   # never through the see-through channel
 		if d < best_d:
 			best_d = d
 			best = nv

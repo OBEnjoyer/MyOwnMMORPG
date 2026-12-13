@@ -245,7 +245,7 @@ static func broadleaf(seed_value: int) -> ArrayMesh:
 			var n := Vector3(r.randf_range(-1, 1), r.randf_range(-0.3, 1.0), r.randf_range(-1, 1)).normalized()
 			var s := r.randf_range(1.0, 1.5)
 			_card(leaves, c, n, s, s, r.randf() * TAU, crown, 0.0, ao)
-	return _finish(wood, leaves, Pbr.material("bark", Color(0.9, 0.85, 0.8)))
+	return _finish(wood, leaves, Pbr.bark(Color(0.9, 0.85, 0.8)))
 
 
 ## Conifer about 10-13 m tall: straight trunk and drooping whorls.
@@ -275,7 +275,7 @@ static func conifer(seed_value: int) -> ArrayMesh:
 			var ao := clampf(0.5 + t * 0.4 + reach * 0.05, 0.45, 1.0)
 			_card(leaves, mid, flat, len * 0.9, len * 1.3, atan2(out.z, out.x) + PI * 0.5, crown, 0.5, ao)
 			_card(leaves, mid + Vector3.DOWN * 0.05, out.cross(Vector3.UP).normalized(), len * 1.25, len * 0.55, PI * 0.5, crown, 0.5, ao * 0.9)
-	return _finish(wood, leaves, Pbr.material("bark", Color(0.7, 0.62, 0.58)))
+	return _finish(wood, leaves, Pbr.bark(Color(0.7, 0.62, 0.58)))
 
 
 ## Low shrub about 1-1.4 m tall.
@@ -295,7 +295,7 @@ static func bush(seed_value: int) -> ArrayMesh:
 		var n := Vector3(r.randf_range(-1, 1), r.randf_range(0.0, 1.0), r.randf_range(-1, 1)).normalized()
 		var s := r.randf_range(0.5, 0.75)
 		_card(leaves, c, n, s, s, r.randf() * TAU, crown, 0.0, clampf(0.5 + off.length(), 0.5, 1.0))
-	return _finish(wood, leaves, Pbr.material("bark"))
+	return _finish(wood, leaves, Pbr.bark())
 
 
 ## Weathered boulder: displaced sphere with the library rock set.
