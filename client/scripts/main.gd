@@ -1722,12 +1722,17 @@ func _npc_say(id: String, kind: String) -> void:
 	var figure := _npc_figure(id)
 	var key := kind + ":" + id
 	var text := NpcLines.line(kind, id, int(_npc_turn.get(key, 0)))
+	# DEV-040: Iven greets with the local character's millrace stage instead.
+	var stage := NpcLines.millrace_key(state.quest("millrace"), MillraceTrail.is_night(float(state.world.get("minute", 720.0)))) if id == "iven" and kind == "greet" else ""
+	if stage != "":
+		key = "millrace:" + stage
+		text = NpcLines.millrace_line(stage, int(_npc_turn.get(key, 0)))
 	if figure == null or text == "":
 		return
 	_npc_turn[key] = int(_npc_turn.get(key, 0)) + 1
 	if kind == "greet":
 		_npc_greeted[id] = _now()
-	SpeechBubble.say(figure, text)
+	SpeechBubble.say_all(figure, NpcLines.parts(text))
 
 
 ## DEV-040: the millrace trail and Iven's window show the local character's

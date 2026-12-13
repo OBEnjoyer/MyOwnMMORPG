@@ -1555,7 +1555,7 @@ func test_millrace_follows_the_journal_in_the_scene() -> void:
 	await _pump(server, 3)
 	var trail: MillraceTrail = main.world.millrace
 	t.check(trail.stage == "" and not trail.threads.visible and main.clothier_view.millrace_stage == "", "no story on the server: the trail stays bare")
-	var steps := [[5, "active", 1, 0, 0, "open"], [6, "active", 1, 1, 0, "found"], [7, "complete", 1, 1, 1, "done"]]
+	var steps := [[5, "active", 1, 0, 0, "open", "thread"], [6, "active", 1, 1, 0, "found", "den"], [7, "complete", 1, 1, 1, "done", "complete"]]
 	for step: Array in steps:
 		s.tick = step[0]
 		s.quests = [{"id": "millrace", "title": "A Knock in the Millrace", "description": "d", "status": step[1], "requires": "colours", "rewards": {"fishing": 25},
@@ -1564,6 +1564,13 @@ func test_millrace_follows_the_journal_in_the_scene() -> void:
 		await _pump(server, 200, func() -> bool: return main.state.tick == step[0])
 		await _pump(server, 3)
 		t.eq([trail.stage, main.clothier_view.millrace_stage], [step[5], step[5]], "tick %d: trail and window show %s" % [step[0], step[5]])
+		main._npc_greeted.clear()
+		main._open_dye_book()
+		var said: SpeechBubble = main.clothier_view.figure.get_node_or_null("SpeechBubble")
+		var spoken: String = NpcLines.millrace_key(main.state.quest("millrace"), MillraceTrail.is_night(float(main.state.world.get("minute", 720.0))))
+		t.check(spoken == step[6] or spoken == step[6] + "_night", "tick %d: Iven speaks to the %s stage" % [step[0], step[6]])
+		t.check(said != null and NpcLines.MILLRACE[spoken][0].begins_with(said.text), "tick %d: in Story's words (%s)" % [step[0], said.text if said != null else "silent"])
+		main.hud.clothier.hide()
 	t.check(trail.basket.visible and not trail.threads.visible and main.clothier_view._mended.visible and not main.clothier_view._stray.visible, "claimed: basket on the bank and the mended sill")
 	main.free()
 	server.stop()
