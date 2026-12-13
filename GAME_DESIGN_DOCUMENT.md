@@ -84,8 +84,11 @@ Every monster has an original silhouette,
 behavior, common rewards and explicit server-rolled rare odds. Weak
 creatures have extremely low chances. Stronger ones offer better odds.
 At the workbench, make a Tidebrand, Reed coat, Toll amulet, Fen boots,
-Kiln gloves and Wake cape. Their effects combine across slots. All six
-use ordinary materials and guaranteed monster drops. Rare luck is optional.
+Kiln gloves and Wake cape. Their effects combine across slots. Starwell
+adds a reason to return after the lantern story. Pair a Veil scale and
+sunstone with an engraved plate to make a Dusk circlet, or bind two
+rowan logs with hill heather and rivets for a Bracken guard. All eight
+patterns use gathered materials, crafted goods or guaranteed drops.
 Give other towns distinct wares and magic staves.
 
 Connect biomes and cities with roads, NPC shops and places to change

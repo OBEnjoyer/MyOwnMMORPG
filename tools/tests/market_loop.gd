@@ -1,6 +1,6 @@
 extends SceneTree
 ## Exercise the merchant, workshop, satchel and gear controls against a
-## clean village. Both routes start at zero and use live inventory.
+## clean village. Outfit and ridge routes resume earned progress.
 var scene
 var prefix := ""
 
@@ -85,6 +85,8 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var gear := args.has("--gear")
 	var outfit := args.has("--outfit")
+	var ridge := args.has("--ridge")
+	args.erase("--ridge")
 	args.erase("--outfit")
 	args.erase("--gear")
 	var config := ClientConfig.from_args(args)
@@ -99,6 +101,9 @@ func _initialize() -> void:
 	root.add_child(scene)
 	current_scene = scene
 	await _wait_for(func(): return scene.state.has_state and scene.merchant_view != null, "merchant")
+	if ridge:
+		await _ridge_route()
+		return
 	if outfit:
 		await _inspect_outfit()
 		return
@@ -197,8 +202,8 @@ func _gear_route() -> void:
 	await _wait_for(func(): return scene.characters.has("Milo"), "second player")
 	var local_gear: GearView = scene.characters.Fern.get_node("Gear")
 	var base: Variant = local_gear.part_color("Coat")
-	if scene.state.gear_recipes.size() != 6:
-		_fail("expected six gear recipes")
+	if scene.state.gear_recipes.size() != 8:
+		_fail("expected eight gear recipes")
 		return
 	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
 	await _click(hud._craft_gear_button.get_global_rect().get_center())
@@ -257,6 +262,108 @@ func _gear_route() -> void:
 	await create_timer(0.15).timeout
 	print("PASS mint to flax, cloth, coat, wear and removal")
 	quit(0)
+
+
+func _ridge_route() -> void:
+	var hud: Hud = scene.hud
+	var state: WorldState = scene.state
+	await _wait_for(func(): return scene.characters.has("Milo"), "observer")
+	if state.gear_recipes.size() != 8 or state.quest("thread").status != "complete" or state.inventory.veil_scale != 1:
+		_fail("expected five stories and eight patterns")
+		return
+	var panel: GearPanel = hud.gear_panel
+	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
+	await _click(hud._craft_gear_button.get_global_rect().get_center())
+	await _wait_for(func(): return panel.visible and panel.find_child("gear_bracken_guard", true, false) != null, "ridge patterns")
+	await create_timer(0.5).timeout
+	var scroll: ScrollContainer = panel.find_child("RecipeScroll", true, false)
+	scroll.ensure_control_visible(panel.find_child("gear_bracken_guard", true, false))
+	await process_frame
+	await _shot("ridge-patterns")
+	for id: String in ["dusk_circlet", "bracken_guard"]:
+		var row: Control = panel.find_child("gear_" + id, true, false)
+		scroll.ensure_control_visible(row)
+		await process_frame
+		var button: Button = row.find_child("Craft", true, false)
+		if button.disabled or not scroll.get_global_rect().encloses(button.get_global_rect()):
+			_fail("cannot reach " + id)
+			return
+		await _click(button.get_global_rect().get_center(), 0.35)
+		await _wait_for(func(): return state.inventory.get(id, 0) == 1, "craft " + id)
+		if not button.disabled:
+			_fail("duplicate available")
+			return
+	await _click(panel.find_child("Close", true, false).get_global_rect().get_center())
+	await _click(hud._pack_tabs.Satchel.get_global_rect().get_center())
+	for id: String in ["dusk_circlet", "bracken_guard"]:
+		var item: Control = hud._items_box.get_node("Item_" + id)
+		hud._satchel_scroll.ensure_control_visible(item)
+		await process_frame
+		await _click(item.get_global_rect().get_center())
+		await _wait_for(func(): return state.inventory.get(id, -1) == 0, "wear " + id)
+	await _return_to_square()
+	var view: GearView = scene.characters.Fern.get_node("Gear")
+	if not view.pieces().has("dusk_circlet") or not view.pieces().has("bracken_guard"):
+		_fail("missing model")
+		return
+	if state.xp.carpentry != 135 or state.xp.engraving != 125 or state.inventory.plate != 3 or state.inventory.veil_scale != 0 or state.inventory.rowan != 0:
+		_fail("costs or XP")
+		return
+	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
+	scene.rig._yaw_goal = -29.0
+	scene.rig._pitch_goal = 12.0
+	scene.rig._dist_goal = 3.9
+	await create_timer(2.4).timeout
+	await _shot("ridge-gear")
+	await _check_bonuses()
+	for slot: String in ["Head", "Shield"]:
+		await _click(hud._gear_box.get_node(slot).get_global_rect().get_center())
+		await _wait_for(func(): return state.local_player().gear.get(slot.to_lower(), "?") == "", "remove " + slot)
+	await create_timer(0.7).timeout
+	if view.pieces().has("dusk_circlet") or view.pieces().has("bracken_guard") or state.inventory.dusk_circlet != 1 or state.inventory.bracken_guard != 1:
+		_fail("gear not restored")
+		return
+	scene.queue_free()
+	await create_timer(0.2).timeout
+	print("PASS earned circlet and guard")
+	quit(0)
+
+
+func _check_bonuses() -> void:
+	var state: WorldState = scene.state
+	var combat = scene.combat
+	var before: Dictionary = state.xp.duplicate()
+	scene.rig._yaw_goal = 52.0
+	scene.rig._dist_goal = 5.8
+	scene.rig._pitch_goal = 24.0
+	combat.toggle(state)
+	await create_timer(0.35).timeout
+	await _click(combat.hunts.mire.get_global_rect().get_center())
+	await _wait_for(func(): return state.monsters.mire.phase == "duel" and not combat.buttons.ward.disabled, "ward window")
+	await _click(combat.buttons.ward.get_global_rect().get_center())
+	await _wait_for(func(): return state.monsters.mire.get("charged", false) and not combat.buttons.spark.disabled, "charged")
+	await process_frame
+	if not combat._timing.text.contains("Spark charged") or not combat._timing.text.contains("Guard ready") or not root.get_visible_rect().encloses(combat.get_global_rect()):
+		_fail("missing or clipped gear timing cues")
+		return
+	await _shot("charged")
+	await _click(combat.buttons.spark.get_global_rect().get_center())
+	await _wait_for(func(): return state.monsters.mire.hp < 30, "spark landed")
+	if state.monsters.mire.hp != 24 or state.monsters.mire.charged:
+		_fail("expected six damage and charge spent")
+		return
+	await _wait_for(func(): return not state.monsters.mire.guard_ready, "guard spent")
+	if state.monsters.mire.player_hp != 11:
+		_fail("first unguarded pulse")
+		return
+	await _wait_for(func(): return state.monsters.mire.player_hp < 11, "second pulse")
+	if state.monsters.mire.player_hp != 8:
+		_fail("guard reused")
+		return
+	scene.net.send_stop()
+	await _wait_for(func(): return state.monsters.mire.phase == "ready", "retreat")
+	if state.xp != before or state.monsters.mire.charged or state.monsters.mire.guard_ready:
+		_fail("retreat kept XP or held bonuses")
 
 
 func _carry(item: String, tag: String) -> void:

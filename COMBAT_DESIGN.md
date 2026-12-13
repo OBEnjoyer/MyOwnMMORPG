@@ -81,13 +81,18 @@ You can wear the badge at the same time.
 The [workbench patterns](SKILL_PROGRESSION.md#equipment-patterns)
 let one character combine effects. A Tidebrand user can wear Kiln
 gloves for stronger Quick moves. A staff user with a Toll amulet
-deals six damage with Spark before skill bonuses. Changing equipment
-during a fight ends the encounter.
+deals six damage with Spark before skill bonuses. A Dusk circlet adds
+two more to the next Spark after a successful Ward. The **Spark charged**
+cue stays up through Quick and Power. Warding again holds one charge.
+Changing equipment during a fight ends the encounter.
 
 Players normally start each fight with 12 HP. Fen boots raise this to 14.
 A Wake cape extends the Ward window from four to five ticks.
 The badge and Reed coat each reduce unguarded pulse
-damage by one. Damage never drops below one unless a ward absorbs it.
+damage by one. A Bracken guard reduces the first unguarded pulse of
+each fight by another two. **Guard ready** disappears after that pulse.
+Damage never drops below one unless a ward absorbs it. Both ridge
+effects end with the encounter. Neither changes the reed sprite trial.
 The last tick of the warning still accepts a ward. A final hit resolves
 before a simultaneous pulse. Power alone can win the introductory fight.
 A fresh, unequipped character can beat the Mireback by alternating quick

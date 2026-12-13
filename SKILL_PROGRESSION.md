@@ -105,14 +105,22 @@ to wear it and click its Gear slot to take it off.
 | --- | --- | --- | ---: | --- |
 | Reed coat | Weaving 2 | Sailcloth and flax | 25 | Reduce unguarded pulse damage by 1 |
 | Tidebrand | Smithing 2 | Two copper rivets, willow and tin | 30 | Add 2 Power damage |
-| Toll amulet | Engraving 2 | Ferry crest plate and glimmer dust | 25 | Add 1 Spark damage |
+| Toll amulet | Engraving 2 | Engraved plate and glimmer dust | 25 | Add 1 Spark damage |
 | Fen boots | Crafting 2 | Sailcloth and mire peat | 25 | Start with 2 extra HP |
 | Kiln gloves | Crafting 2 | Sailcloth and copper rivets | 25 | Add 1 Quick damage |
 | Wake cape | Weaving 3 | Two sailcloth, sage and glimmer dust | 35 | Allow Ward one tick earlier |
+| Dusk circlet | Engraving 3 | Engraved plate, Veil scale and sunstone | 45 | A successful Ward adds 2 damage to the next Spark |
+| Bracken guard | Carpentry 3 | Two rowan logs, hill heather and copper rivets | 45 | Reduce the first unguarded pulse by up to 2 |
 
 For the first coat, forage river mint twice and tend the flax beds
 twice. Weave one sailcloth. Its 20 XP unlocks the pattern. Use the
 remaining flax and sailcloth for a coat to reach 45 Weaving XP.
+
+For the ridge patterns, save the scale from the Veilfin and mine
+sunstone behind the gate. Four plates earn 80 Engraving XP and six
+boards earn 90 Carpentry XP. Each reaches level 3 from scratch.
+You only need one of the plates for the circlet. Keep a second rowan
+log and the heather from the fifth story for the guard.
 
 The staff and Tidebrand share the hand slot. Take one off before
 equipping the other. Combat bonuses apply only while worn. Neither

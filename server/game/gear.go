@@ -14,6 +14,8 @@ type Apparel struct {
 	Boots  string `json:"boots"`
 	Gloves string `json:"gloves"`
 	Cape   string `json:"cape"`
+	Head   string `json:"head"`
+	Shield string `json:"shield"`
 }
 
 var patterns = []Recipe{
@@ -23,6 +25,8 @@ var patterns = []Recipe{
 	{ID: "fen_boots", Name: "Fen boots", Slot: "boots", Inputs: map[string]int{"cloth": 1, "peat": 1}, Skill: "crafting", Level: 2, Steps: 8, XP: 25, Effect: "+2 starting health against monsters."},
 	{ID: "kiln_gloves", Name: "Kiln gloves", Slot: "gloves", Inputs: map[string]int{"cloth": 1, "rivets": 1}, Skill: "crafting", Level: 2, Steps: 8, XP: 25, Effect: "+1 Quick damage."},
 	{ID: "wake_cape", Name: "Wake cape", Slot: "cape", Inputs: map[string]int{"cloth": 2, "sage": 1, "dust": 1}, Skill: "weaving", Level: 3, Steps: 12, XP: 35, Effect: "Ward up to 1 tick earlier."},
+	{ID: "dusk_circlet", Name: "Dusk circlet", Slot: "head", Inputs: map[string]int{"plate": 1, "veil_scale": 1, "sunstone": 1}, Skill: "engraving", Level: 3, Steps: 12, XP: 45, Effect: "Ward adds 2 damage to your next Spark."},
+	{ID: "bracken_guard", Name: "Bracken guard", Slot: "shield", Inputs: map[string]int{"rowan": 2, "heather": 1, "rivets": 1}, Skill: "carpentry", Level: 3, Steps: 12, XP: 45, Effect: "Reduce the first unguarded pulse by 2 damage."},
 }
 
 func pattern(id string) (Recipe, bool) {
@@ -60,17 +64,21 @@ func (c *Character) slot(id string) *string {
 		return &c.Gloves
 	case "wake_cape":
 		return &c.Cape
+	case "dusk_circlet":
+		return &c.Head
+	case "bracken_guard":
+		return &c.Shield
 	}
 	return nil
 }
 
 func (c Character) validGear() bool {
-	for _, slot := range []*string{&c.Hand, &c.Body, &c.Amulet, &c.Boots, &c.Gloves, &c.Cape} {
+	for _, slot := range []*string{&c.Hand, &c.Body, &c.Amulet, &c.Boots, &c.Gloves, &c.Cape, &c.Head, &c.Shield} {
 		if *slot != "" && c.slot(*slot) != slot {
 			return false
 		}
 	}
-	for _, id := range []string{"reed_staff", "tidebrand", "reed_coat", "toll_amulet", "fen_boots", "kiln_gloves", "wake_cape"} {
+	for _, id := range []string{"reed_staff", "tidebrand", "reed_coat", "toll_amulet", "fen_boots", "kiln_gloves", "wake_cape", "dusk_circlet", "bracken_guard"} {
 		n := *c.Inventory.stack(id)
 		if n < 0 || n > 1 || n == 1 && *c.slot(id) == id {
 			return false

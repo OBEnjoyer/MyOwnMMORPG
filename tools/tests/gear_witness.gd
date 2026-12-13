@@ -1,10 +1,14 @@
 extends SceneTree
-## A second running scene observes a remote player's skinned coat. Do not
+## A second running scene observes a remote player's gear. Do not
 ## accept the HUD or network dictionary alone as evidence of a visible change.
 
 
 func _initialize() -> void:
-	var config := ClientConfig.from_args(OS.get_cmdline_user_args())
+	var args := OS.get_cmdline_user_args()
+	var ridge := args.has("--ridge")
+	args.erase("--gear")
+	args.erase("--ridge")
+	var config := ClientConfig.from_args(args)
 	if not config.url.begins_with("ws://127.0.0.1:") or config.url == ClientConfig.DEFAULT_URL:
 		quit(1)
 		return
@@ -27,6 +31,16 @@ func _initialize() -> void:
 		if not scene.characters.has("Fern"):
 			continue
 		var gear: GearView = scene.characters.Fern.get_node("Gear")
+		if ridge:
+			if gear.pieces().has("dusk_circlet") and gear.pieces().has("bracken_guard"):
+				changed = true
+			if changed and not gear.pieces().has("dusk_circlet") and not gear.pieces().has("bracken_guard"):
+				scene.queue_free()
+				await create_timer(0.15).timeout
+				print("PASS remote circlet and guard")
+				quit(0)
+				return
+			continue
 		var color: Variant = gear.part_color("Coat")
 		if original == null and color != null:
 			original = color
@@ -38,5 +52,5 @@ func _initialize() -> void:
 			print("PASS remote coat changed and restored")
 			quit(0)
 			return
-	printerr("Remote coat did not change and return to its original fabric")
+	printerr("Remote gear did not change and return to its original state")
 	quit(1)

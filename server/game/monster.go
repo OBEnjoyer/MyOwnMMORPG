@@ -32,17 +32,19 @@ var monsters = []Monster{
 
 type MonsterState struct {
 	Monster
-	Requires string `json:"requires,omitempty"`
-	Locked   bool   `json:"locked"`
-	Rhythm   string `json:"rhythm,omitempty"`
-	Phase    string `json:"phase"`
-	Opponent string `json:"opponent"`
-	HP       int    `json:"hp"`
-	PlayerHP int    `json:"player_hp"`
-	PulseIn  int    `json:"pulse_in"`
-	Guarding bool   `json:"guarding"`
-	Recovery int    `json:"recovery"`
-	RestMS   int64  `json:"rest_ms"`
+	Requires   string `json:"requires,omitempty"`
+	Locked     bool   `json:"locked"`
+	Rhythm     string `json:"rhythm,omitempty"`
+	Charged    bool   `json:"charged"`
+	GuardReady bool   `json:"guard_ready"`
+	Phase      string `json:"phase"`
+	Opponent   string `json:"opponent"`
+	HP         int    `json:"hp"`
+	PlayerHP   int    `json:"player_hp"`
+	PulseIn    int    `json:"pulse_in"`
+	Guarding   bool   `json:"guarding"`
+	Recovery   int    `json:"recovery"`
+	RestMS     int64  `json:"rest_ms"`
 }
 
 type battle struct {
@@ -51,6 +53,7 @@ type battle struct {
 	pending, last                             string
 	guarding                                  bool
 	rushing                                   bool
+	charged, guardReady                       bool
 	usedQuick, usedPower, usedWard, usedSpark bool
 }
 
@@ -119,6 +122,8 @@ func (w *World) opponents(now time.Time, journal Journal) []MonsterState {
 			view.PlayerHP = b.playerHP
 			view.PulseIn = b.pulseIn
 			view.Guarding = b.guarding
+			view.Charged = b.charged
+			view.GuardReady = b.guardReady
 			view.Recovery = b.recovery
 		}
 		out = append(out, view)
@@ -194,6 +199,7 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 	if b.hp == 0 {
 		b.hp = m.MaxHP
 		b.playerHP = m.PlayerMaxHP
+		b.guardReady = c.Shield == "bracken_guard"
 		b.pulseIn = m.PulseSteps
 		return false, ""
 	}
@@ -234,6 +240,10 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 			if c.Amulet == "toll_amulet" {
 				b.hp--
 			}
+			if b.charged {
+				b.hp -= 2
+				b.charged = false
+			}
 			b.recovery = 3
 			b.usedSpark = true
 		case "ward":
@@ -259,6 +269,8 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 	if b.pulseIn == 0 {
 		if b.guarding {
 			b.usedWard = true
+			// A single stored charge. Unused charges disappear with the duel.
+			b.charged = c.Head == "dusk_circlet"
 		} else {
 			protection := min(2, skillLevel(c.XP.Defence)/2)
 			if c.Equipped == "badge" {
@@ -266,6 +278,10 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 			}
 			if c.Body == "reed_coat" {
 				protection++
+			}
+			if b.guardReady {
+				protection += 2
+				b.guardReady = false
 			}
 			b.playerHP -= max(1, m.Damage-protection)
 		}

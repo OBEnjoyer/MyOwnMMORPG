@@ -31,7 +31,7 @@ func TestGearRecipesAndExclusiveOwnership(t *testing.T) {
 	w := memory(t)
 	k := enter(t, w, "Mara")
 	list := w.Snapshot(k, epoch).GearRecipes
-	if len(list) != 6 || len(w.Snapshot(k, epoch).Recipes) != 9 {
+	if len(list) != 8 || len(w.Snapshot(k, epoch).Recipes) != 9 {
 		t.Fatal("unexpected catalog sizes")
 	}
 	seen := map[string]bool{}

@@ -204,7 +204,7 @@ Gather river mint twice. In **B → Village activities**, tend the flax
 beds twice and weave one sailcloth. That earns 20 Weaving XP. Press
 **G** or choose **Gear → Gear crafting** to see your first unlocked coat.
 
-![The workbench shows six equipment patterns, materials and skill levels](docs/screenshots/bellwater-patterns.png)
+![The workbench shows materials and skill levels for the first four equipment patterns](docs/screenshots/bellwater-patterns.png)
 
 *Use the sailcloth and remaining flax for a Reed coat. Click it in your
 satchel to wear it. [Both players see the fabric change](docs/screenshots/bellwater-coat.png).*
@@ -215,7 +215,23 @@ satchel to wear it. [Both players see the fabric change](docs/screenshots/bellwa
 victories. The test advanced server ticks between actions, then rejoined
 the save in Godot. The gear comparison uses fixed daylight. See the
 [cape from behind](docs/screenshots/bellwater-cape.png) and
-[all six patterns and their effects](SKILL_PROGRESSION.md#equipment-patterns).*
+[all eight patterns and their effects](SKILL_PROGRESSION.md#equipment-patterns).*
+
+### Gear from the ridge
+
+Keep your first Veil scale and mine a sunstone. At Engraving level 3,
+combine them with an engraved plate for a **Dusk circlet**. With
+Carpentry level 3, turn two rowan logs, hill heather and copper rivets
+into a **Bracken guard**. Both [workbench patterns](docs/screenshots/bellwater-ridge-patterns.png)
+award 45 XP in their own skill. Equip them from the Satchel.
+
+![Fern wearing a sunstone circlet and a rowan guard beside Milo](docs/screenshots/bellwater-ridge-gear.png)
+
+*Watch the [timing bar during a monster fight](docs/screenshots/bellwater-charged.png).
+A successful Ward
+charges your next Spark for two extra damage. The guard reduces
+the first pulse you miss by up to two damage. Both effects reset
+when the fight ends. Gathering speed still comes from skill alone.*
 
 ### Workshop and shared goals
 
@@ -329,7 +345,7 @@ and a trade from a fresh character, run the extended checks.
 
 ```powershell
 $env:BELLWATER_FULL_TRADES = '1'
-go test ./server -run 'TestClientLoop/(workshop|events|market|gear|outfit)' -count=1 -timeout 12m -v
+go test ./server -run 'TestClientLoop/(workshop|events|market|gear|ridgegear|outfit)' -count=1 -timeout 12m -v
 Remove-Item Env:BELLWATER_FULL_TRADES
 ```
 
@@ -343,8 +359,9 @@ The guide adds `-guide-trader.png` and `-guide-gear.png`.
 The eastern route adds `-bracken.png`, `-lantern.png`, `-starwell.png` and `-rowan.png`.
 The fifth story adds `-veilfin.png`, `-rush.png`, `-thread.png` and `-dace.png`.
 The optional [crowd test](docs/performance.md) saves `-square.png`.
-The gear routes add `-outfit.png`, `-cape.png`,
-`-staff-walk.png` and `-tidebrand-walk.png`. Extended checks add
+The gear routes add `-outfit.png`, `-cape.png`, `-staff-walk.png`,
+`-tidebrand-walk.png`, `-ridge-patterns.png`, `-ridge-gear.png`
+and `-charged.png`. Extended checks add
 `-ferry.png`, `-event.png`, `-trader.png`, `-staff.png`, `-patterns.png`
 and `-coat.png`. Use a fresh
 filename for each run. Tests use temporary villages and leave your

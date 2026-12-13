@@ -682,6 +682,10 @@ static func _parse_monsters(raw: Array) -> Array:
 			m.requires = _as_text(row.requires, "").left(32)
 		if row.get("rhythm") in ["swell", "rush"]:
 			m.rhythm = row.rhythm
+		# DEV-025 held gear bonuses; absent from older servers.
+		for key: String in ["charged", "guard_ready"]:
+			if row.get(key) is bool:
+				m[key] = row[key]
 		out.append(m)
 		seen[row.id] = true
 	return out

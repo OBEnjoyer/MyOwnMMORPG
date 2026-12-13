@@ -144,6 +144,9 @@ func (s *Save) MigrateOccupancy() error {
 		}
 	}
 	for k, c := range s.Slots {
+		if s.Version < 16 && (c.Shield != "" || c.Head != "" || c.Inventory.DuskCirclet != 0 || c.Inventory.BrackenGuard != 0) {
+			return errors.New("new gear in an earlier save")
+		}
 		if s.Version < 15 {
 			_, hasThread := c.Quests["thread"]
 			if hasThread || c.Inventory.VeilScale != 0 || c.Inventory.NightPearl != 0 {

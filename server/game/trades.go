@@ -167,6 +167,10 @@ func (b *Inventory) stack(id string) *int {
 		return &b.VeilScale
 	case "night_pearl":
 		return &b.NightPearl
+	case "dusk_circlet":
+		return &b.DuskCirclet
+	case "bracken_guard":
+		return &b.BrackenGuard
 	}
 	return nil
 }

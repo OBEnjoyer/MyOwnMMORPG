@@ -15,7 +15,7 @@ const (
 	Regrowth    = 8 * time.Second
 	HarvestXP   = 10
 	MaxSlots    = 256
-	SaveVersion = 15
+	SaveVersion = 16
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
@@ -24,44 +24,46 @@ var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
 func ValidName(name string) bool { return validName.MatchString(name) }
 
 type Inventory struct {
-	Wood       int `json:"wood"`
-	Ore        int `json:"ore"`
-	Badge      int `json:"badge"`
-	Chime      int `json:"chime"`
-	Fish       int `json:"fish"`
-	Herbs      int `json:"herbs"`
-	Inlay      int `json:"inlay"`
-	Stew       int `json:"stew"`
-	Flax       int `json:"flax"`
-	Cloth      int `json:"cloth"`
-	Board      int `json:"board"`
-	Rivets     int `json:"rivets"`
-	Plate      int `json:"plate"`
-	Skiff      int `json:"skiff"`
-	Chart      int `json:"chart"`
-	Bellwork   int `json:"bellwork"`
-	Willow     int `json:"willow"`
-	Tin        int `json:"tin"`
-	Perch      int `json:"perch"`
-	Sage       int `json:"sage"`
-	Dust       int `json:"dust"`
-	MoonGlass  int `json:"moon_glass"`
-	Peat       int `json:"peat"`
-	Heartwood  int `json:"heartwood"`
-	Marks      int `json:"marks"`
-	ReedStaff  int `json:"reed_staff"`
-	Tidebrand  int `json:"tidebrand"`
-	ReedCoat   int `json:"reed_coat"`
-	TollAmulet int `json:"toll_amulet"`
-	FenBoots   int `json:"fen_boots"`
-	KilnGloves int `json:"kiln_gloves"`
-	WakeCape   int `json:"wake_cape"`
-	Rowan      int `json:"rowan"`
-	Sunstone   int `json:"sunstone"`
-	Heather    int `json:"heather"`
-	Dace       int `json:"dace"`
-	VeilScale  int `json:"veil_scale"`
-	NightPearl int `json:"night_pearl"`
+	Wood         int `json:"wood"`
+	Ore          int `json:"ore"`
+	Badge        int `json:"badge"`
+	Chime        int `json:"chime"`
+	Fish         int `json:"fish"`
+	Herbs        int `json:"herbs"`
+	Inlay        int `json:"inlay"`
+	Stew         int `json:"stew"`
+	Flax         int `json:"flax"`
+	Cloth        int `json:"cloth"`
+	Board        int `json:"board"`
+	Rivets       int `json:"rivets"`
+	Plate        int `json:"plate"`
+	Skiff        int `json:"skiff"`
+	Chart        int `json:"chart"`
+	Bellwork     int `json:"bellwork"`
+	Willow       int `json:"willow"`
+	Tin          int `json:"tin"`
+	Perch        int `json:"perch"`
+	Sage         int `json:"sage"`
+	Dust         int `json:"dust"`
+	MoonGlass    int `json:"moon_glass"`
+	Peat         int `json:"peat"`
+	Heartwood    int `json:"heartwood"`
+	Marks        int `json:"marks"`
+	ReedStaff    int `json:"reed_staff"`
+	Tidebrand    int `json:"tidebrand"`
+	ReedCoat     int `json:"reed_coat"`
+	TollAmulet   int `json:"toll_amulet"`
+	FenBoots     int `json:"fen_boots"`
+	KilnGloves   int `json:"kiln_gloves"`
+	WakeCape     int `json:"wake_cape"`
+	Rowan        int `json:"rowan"`
+	Sunstone     int `json:"sunstone"`
+	Heather      int `json:"heather"`
+	Dace         int `json:"dace"`
+	VeilScale    int `json:"veil_scale"`
+	NightPearl   int `json:"night_pearl"`
+	DuskCirclet  int `json:"dusk_circlet"`
+	BrackenGuard int `json:"bracken_guard"`
 }
 type XP struct {
 	Woodcutting  int `json:"woodcutting"`

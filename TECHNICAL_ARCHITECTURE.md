@@ -195,7 +195,7 @@ commits both. A failed write discards the copy. A retry sees either an
 active quest with no reward or a completed quest with all rewards.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 15 upgrades formats 1 through 14 in a transaction. Characters
+Save format 16 upgrades formats 1 through 15 in a transaction. Characters
 without a friend list start with an empty one. The upgrade retains shared
 monster rest deadlines and preserves
 timers, items, XP, journals and ferry contributions. A character on ground
@@ -327,12 +327,18 @@ ingredients and unique ownership before routing and again at completion.
 The input debit, new item and XP share one commit. `players[].craft_id`
 identifies the pattern during work.
 
-`gear` also reports `body`, `amulet`, `boots`, `gloves` and `cape`. Old
-saves start with these slots empty. Taking off a hand item is required
+`gear` also reports `body`, `amulet`, `boots`, `gloves`, `cape`, `head` and
+`shield`. Pre-16 saves start with the last two slots empty. Taking off a hand item is required
 before wearing another. Wrong-slot values, duplicate ownership and
 unknown items fail save validation. The server applies combat effects
 to the challenger and publishes adjusted `guard_steps` and `player_max_hp`
 to spectators during the encounter. Equipment cannot affect gathering.
+
+In `state.monsters[]`, `guard_ready` means the Bracken guard still has
+its one reduction available. `charged` means an absorbed pulse has
+charged the Dusk circlet. Each flag reflects the current encounter.
+Both reset when the fight ends. The items themselves persist across
+disconnects. Clients can treat missing flags as false.
 
 ## Future boundaries
 

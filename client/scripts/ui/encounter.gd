@@ -84,6 +84,16 @@ static func rhythm_cue(m: Dictionary) -> String:
 	return ""
 
 
+## Bonuses the server says your gear is holding (DEV-025), or "".
+static func gear_cue(m: Dictionary) -> String:
+	var parts: Array[String] = []
+	if m.get("charged", false):
+		parts.append("Spark charged")
+	if m.get("guard_ready", false):
+		parts.append("Guard ready")
+	return "   ".join(parts)
+
+
 func toggle(state: WorldState) -> void:
 	_guide = not visible
 	refresh(state)
@@ -131,6 +141,9 @@ func refresh(state: WorldState) -> void:
 			cue += "    •    Recovery %d" % m.recovery
 		if m.has("rhythm"):
 			cue = rhythm_cue(m) + "    \u2022    " + cue
+		var held := gear_cue(m)
+		if held != "":
+			cue += "    \u2022    " + held
 		_timing.text = cue
 		_timing.modulate = Color("ffae69") if warning and not m.guarding else Color("ddece3")
 		for key: String in buttons:

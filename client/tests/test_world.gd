@@ -149,6 +149,12 @@ func test_bracken_rise_and_the_starwell_gate() -> void:
 		t.check(world.lamps.has(l), "gate lantern lit with the street lamps")
 	t.eq(world.atmosphere.lamp_lights.size(), world.lamps.size(), "every lamp has a night light")
 	t.eq(world.gate_swing(), 0.0, "gate starts closed")
+	for leaf: Node3D in world.gate_leaves:
+		var parts := leaf.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D)
+		t.check(parts.size() >= 2, "%s is planked oak with ironwork (%d meshes)" % [leaf.name, parts.size()])
+		for mi: MeshInstance3D in parts:
+			var box := mi.global_transform * mi.get_aabb()
+			t.check(box.position.x >= Grid.GATE.x - 0.58 and box.end.x <= Grid.GATE.x + 0.58 and absf(box.get_center().z - Grid.GATE.y) < 0.1 and box.end.y < 2.5, "%s closes inside the gateway (%s)" % [leaf.name, box])
 	world.set_gate_open(true)
 	for i in 30:
 		world._process(0.1)
@@ -536,3 +542,53 @@ func test_rowan_and_sunstone_have_their_own_models() -> void:
 	view.setup("t5", "tree", Vector2i(24, 4), true, "rowan")
 	t.check((view.get_child(0).get_child(0) as MeshInstance3D).mesh == rowan or (view.get_child(0).get_child(0) as MeshInstance3D).mesh.get_surface_count() == 3, "the rowan node uses the rowan model")
 	holder.free()
+
+
+func test_ridge_gear_on_the_villager() -> void:
+	var view := CharacterView.new()
+	t.root.add_child(view)
+	view.setup("Fern", true, Vector2i(10, 8))
+	view.position = Grid.tile_to_world(view.tile)
+	var gear := GearView.new()
+	gear.attach(view)
+	gear.apply({"head": "dusk_circlet", "shield": "bracken_guard", "hand": "tidebrand"})
+	gear._process(0.0)
+	t.check(gear.pieces().has("dusk_circlet") and gear.pieces().has("bracken_guard") and gear.pieces().has("tidebrand"), "circlet, guard and blade are all worn (%s)" % [gear.pieces()])
+	t.check(view.shield and view.carry == "tidebrand", "the villager knows it carries a guard and a blade")
+	var circlet: Node3D = gear._pieces["dusk_circlet"].get_child(0)
+	var band := _bone_xf(view, "Head") * circlet.transform
+	var head := _bone_at(view, "Head")
+	t.check(band.origin.y - head.y > 0.12 and band.origin.y - head.y < 0.26, "the circlet sits at the brow (%.2f m above the neck)" % (band.origin.y - head.y))
+	t.check(Vector2(band.origin.x - head.x, band.origin.z - head.z).length() < 0.06, "centred on the head")
+	var guard: Node3D = gear._pieces["bracken_guard"].get_child(0)
+	var torso := 9.0
+	var legs := 9.0
+	for s: Array in _carry_samples(view, gear, func() -> Array:
+			var c := (_bone_xf(view, "ElbowL") * guard.transform).origin
+			var body := _segment_distance(c, _bone_at(view, "Pelvis"), _bone_at(view, "Chest"))
+			var leg := minf(_segment_distance(c, _bone_at(view, "HipL"), _bone_at(view, "KneeL")), _segment_distance(c, _bone_at(view, "KneeL"), _bone_at(view, "AnkleL")))
+			return [body, leg]):
+		torso = minf(torso, s[0])
+		legs = minf(legs, s[1])
+	t.check(torso > 0.16, "the guard clears the body, idle and walking (%.2f m)" % torso)
+	t.check(legs > 0.12, "and the left leg (%.2f m)" % legs)
+	view.set_server_state(view.tile, "gather")
+	for i in 20:
+		view._process(0.05)
+	gear._process(0.0)
+	t.check(not gear._pieces["bracken_guard"].visible and not view.shield, "the guard is slung away while gathering")
+	gear.apply({})
+	gear._process(0.0)
+	t.check(gear.pieces().is_empty() and not view.shield, "and the guard pose")
+	view.free()
+
+
+func test_ridge_gear_cues_and_names() -> void:
+	var Encounter := load("res://scripts/ui/encounter.gd")
+	t.eq(Encounter.gear_cue({"charged": true, "guard_ready": true}), "Spark charged   Guard ready", "both held bonuses are shown")
+	t.eq(Encounter.gear_cue({"charged": false}), "", "nothing held, nothing shown")
+	t.eq(Encounter.gear_cue({}), "", "older servers omit the keys")
+	for item: String in ["dusk_circlet", "bracken_guard", "plate", "rivets"]:
+		t.check(Hud.ITEM_NAMES.has(item), "%s is named" % item)
+	t.eq([Hud.EQUIPPABLE.dusk_circlet, Hud.EQUIPPABLE.bracken_guard], ["head", "shield"], "worn in the head and shield slots")
+	t.check(Glyph.KINDS.has(Hud.ITEM_GLYPHS.dusk_circlet) and Glyph.KINDS.has(Hud.ITEM_GLYPHS.bracken_guard), "both have their own icons")

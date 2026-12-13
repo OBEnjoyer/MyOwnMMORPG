@@ -64,7 +64,7 @@ Progress and the target are visible to other villagers. Only the matching
 skill changes gathering duration. The new round minimap sits above separate
 inventory and skills panels. At 1600×900 all 19 skill cells are visible
 with the starter inventory. Larger inventories have independent scrolling.
-The Gear tab has seven usable slots. Head and Shield are placeholders.
+The Gear tab has nine usable slots.
 
 DEV-014 adds [Glimmer moth and Mireback](COMBAT_DESIGN.md#creatures-of-the-crossing)
 encounters. Press **M** or click either creature. Quick, Power, Ward and Spark
@@ -75,7 +75,7 @@ Sell one item at a time from 19 kinds of goods. Spend 12 marks on the
 [Reedglass staff](docs/screenshots/bellwater-staff.png). Equipping it
 adds two damage to Spark. The staff appears in the hand and Gear tab.
 Open [Gear crafting](docs/screenshots/bellwater-patterns.png) with **G**.
-Six workbench patterns combine across slots. The coat, cape and boots
+Eight workbench patterns combine across slots. The coat, cape and boots
 change the colors of existing skinned surfaces. The hand item, gloves
 and amulet attach to bones. Everyone sees the [coat](docs/screenshots/bellwater-coat.png).
 The badge has no separate model. The cape obscures most of the amulet
@@ -122,6 +122,12 @@ and the fifth story, [A Thread of Night](README.md#a-thread-of-night).
 Only characters who have opened Starwell can engage. A successful
 technique earns 45 XP in its skill on victory. Practice and loot are
 repeatable. The story reward is permanent.
+
+DEV-025 adds [two ridge patterns](README.md#gear-from-the-ridge).
+The Dusk circlet charges Spark after a successful Ward. The Bracken
+guard protects against the first missed pulse of a fight. Both attach
+to the character rig. The guard arm moves forward while walking and
+the guard disappears during gathering.
 
 ## Verification
 
@@ -239,9 +245,9 @@ repeatable. The story reward is permanent.
   one copy per character, failed saves, two clients, a version 12
   upgrade, reconnect, restart and combat effects. The [earned set](server/gear_test.go)
   route starts empty, dismisses gifts and needs no rare drops. A
-  16-player starting snapshot occupied about 13.5 KB.
+  16-player starting snapshot with the ridge items occupied 17,084 bytes.
 - The [outfit test](docs/screenshots/bellwater-outfit.png) joined an
-  earned save, verified all six crafted items plus the badge, and
+  earned save, verified the first six crafted items plus the badge, and
   inspected both the front and [back](docs/screenshots/bellwater-cape.png).
   The equipment test holds the lighting at clear 10:30 for comparison.
   The clock on the map continues to display live server time.
@@ -252,6 +258,17 @@ repeatable. The story reward is permanent.
   material on removal. An earlier headless run mixed a stale client
   with a newer test. The runner now copies both before import. The
   matching headless and rendered runs passed.
+- The [ridge gear route](server/ridge_gear_test.go) earned the five
+  stories, a Veil scale and the remaining supplies from a fresh slot
+  at accelerated ticks. A version 15 save kept its gear, quest flags
+  and materials through upgrade. Repeated crafting failed. Both new
+  items and the exact costs and XP survived restart.
+- Two running clients saw the circlet and guard appear and disappear.
+  In the [Mireback fight](docs/screenshots/bellwater-charged.png), the
+  timing bar showed both effects. The charged Spark dealt six damage.
+  The next two unguarded pulses dealt one and three. Retreat cleared
+  the effects and gave no XP. Longer ingredient lists can still be
+  cut short in the panel. See the [recipes](SKILL_PROGRESSION.md#equipment-patterns).
 - The original seven live checks in `TestClientLoop` passed together at 1600×900,
   including the extended workshop route through all four deliveries.
 - One earlier rendered gathering run failed the combined willow animation and
@@ -262,6 +279,6 @@ repeatable. The story reward is permanent.
 
 ## Next integration
 
-Test equipment earned from ridge materials and Veilfin scales.
+Test private storage, item transfers and reconnects at the west cottage.
 Account recovery and further equipment animations are pending.
 No public access or deployment.
