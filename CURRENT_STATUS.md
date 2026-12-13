@@ -9,9 +9,10 @@ explicit assignment the default is paused. This file cannot start a session.
 DEV-010 and DEV-011 take priority. The owner replaced the low-poly direction
 with richly textured realistic 3D, natural human proportions, layered
 clothing, expressive full-body animation and lively surroundings. Preserve
-the running scene at 976ca34 as a transitional baseline.
-The material library is being prepared separately. No realistic render has
-been verified yet.
+the playable checkpoint at f2ddb89 as a visual reference. The [materials
+library](docs/materials.md) from dfd2f15 passed a clean Godot 4.8 import,
+`res://assets/materials/check.gd` (11 presets and 33 maps) and all 20
+client tests. No realistic render has been verified yet.
 
 The server and client are adding a journal with permanent once-per-character
 quests, atomic quest XP, new repeatable activities and individual skill levels.

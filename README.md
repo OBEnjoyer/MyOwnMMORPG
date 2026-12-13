@@ -13,6 +13,12 @@ expressive full-body motion and animated daily life. The first running
 scene is a **transitional low-poly baseline**. The realistic art pass is
 in development.
 
+The [surface library and licenses](docs/materials.md) cover all 33
+ambientCG texture maps by Lennart Demes, released under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+All eleven Godot presets pass the import check. The scene above predates
+their use in the environment and clothing.
+
 The progression goal is 15 or more independently levelled skills. Practice
 an activity as often as you like. Each original quest can be finished
 **only once per character**, with its skill XP saved alongside completion.

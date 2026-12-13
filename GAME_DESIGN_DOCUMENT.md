@@ -7,9 +7,8 @@ to help restore it. The bridge remains open to every visitor.
 
 ## Visual direction
 
-Build an original, richly detailed, realistic 3D world. The current low-poly
-scene is a transitional baseline. Replace its placeholder surfaces with
-high-detail physically based materials at consistent world scale. Inspect
+Build an original, richly detailed, realistic 3D world. Use the [licensed
+material library](docs/materials.md) at consistent world scale. Inspect
 grain, roughness, seams, wet banks and shallow water from the play camera.
 Use natural human proportions, layered garments and expressive full-body
 motion with planted feet, weight shifts, reaches and believable recovery.
@@ -34,9 +33,9 @@ reward claims. Preserve completed IDs through migrations and reconnects.
 
 First stories in development include gathering supplies for the workshop,
 surveying the riverbank and earning the sprite's trust. A quest can teach
-an activity without restricting future practice. All setting, art, dialogue,
-rules and progression values are original. Other games inform broad
-progression principles only.
+an activity without restricting future practice. Create original settings,
+characters, dialogue and rules. Document all licensed inputs. Other games
+inform broad progression principles only.
 
 ## Scope
 
