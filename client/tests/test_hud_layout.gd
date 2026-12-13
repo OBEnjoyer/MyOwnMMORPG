@@ -366,3 +366,20 @@ func test_materials_and_keyboard_access() -> void:
 	hud.get_viewport().gui_release_focus()
 	hud.free()
 	t.root.size = Vector2i(1600, 900)
+
+
+func test_warning_banner_has_a_shape() -> void:
+	t.root.size = Vector2i(1024, 576)
+	var hud := Hud.new()
+	t.root.add_child(hud)
+	await _frames()
+	hud.show_banner("Connection lost. Reconnecting")
+	await _frames(2)
+	var banner: Control = hud._root.get_node("Banner")
+	var mark: TabIcon = banner.find_child("Warning", true, false)
+	t.check(banner.visible and mark != null and mark.is_visible_in_tree() and mark.kind == "warning", "the banner carries a warning shape, not only a colour")
+	t.check(Rect2(Vector2.ZERO, hud._root.size).encloses(banner.get_global_rect()), "banner on screen at 1024x576")
+	hud.show_banner("")
+	t.check(not banner.visible, "an empty message hides it")
+	hud.free()
+	t.root.size = Vector2i(1600, 900)

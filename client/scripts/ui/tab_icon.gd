@@ -5,7 +5,7 @@ extends Control
 ## distinct silhouette so the tab reads without colour, and every icon is
 ## drawn in code at any size (no bitmap assets, nothing borrowed).
 
-const KINDS := ["bag", "gear", "skills", "quests", "chevron_up", "chevron_down"]
+const KINDS := ["bag", "gear", "skills", "quests", "chevron_up", "chevron_down", "warning"]
 
 const LEATHER := Color("8a5a34")
 const LEATHER_DARK := Color("5a3a22")
@@ -48,6 +48,13 @@ func _draw() -> void:
 			_skills(c, s)
 		"quests":
 			_quests(c, s)
+		"warning":
+			# a pale triangle with a dark bar and dot: a shape, not just a colour
+			var tri := PackedVector2Array([c + Vector2(0, -s * 0.4), c + Vector2(s * 0.42, s * 0.34), c + Vector2(-s * 0.42, s * 0.34)])
+			draw_colored_polygon(tri, _tint(Color("f6d48a")))
+			draw_polyline(tri + PackedVector2Array([tri[0]]), _tint(OUTLINE), maxf(1.4, s * 0.06), true)
+			draw_line(c + Vector2(0, -s * 0.16), c + Vector2(0, s * 0.1), _tint(OUTLINE), maxf(2.0, s * 0.11), true)
+			draw_circle(c + Vector2(0, s * 0.22), maxf(1.2, s * 0.06), _tint(OUTLINE), true, -1.0, true)
 		"chevron_up", "chevron_down":
 			var d := -1.0 if kind == "chevron_up" else 1.0
 			var pts := PackedVector2Array([c + Vector2(-s * 0.28, -s * 0.12 * d), c + Vector2(0, s * 0.14 * d), c + Vector2(s * 0.28, -s * 0.12 * d)])

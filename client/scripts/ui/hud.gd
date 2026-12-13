@@ -1123,8 +1123,16 @@ func _build_banner() -> void:
 	sb.bg_color = Color(0.32, 0.12, 0.08, 0.9)
 	sb.border_color = Color("e08a5a")
 	_banner.add_theme_stylebox_override("panel", sb)
+	# A warning shape beside the words, so the banner reads in grayscale too.
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	_banner.add_child(row)
+	var mark := TabIcon.new("warning", 22)
+	mark.name = "Warning"
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(mark)
 	_banner_label = _label("", 16, INK)
-	_banner.add_child(_banner_label)
+	row.add_child(_banner_label)
 	_banner.visible = false
 	_root.add_child(_banner)
 
