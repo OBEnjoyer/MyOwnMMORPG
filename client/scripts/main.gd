@@ -90,6 +90,8 @@ func _run_auto(delta: float) -> void:
 			_auto_wait = parts[1].to_float()
 		"stop":
 			net.send_stop()
+		"journal":
+			hud.toggle_journal()
 		"gather":
 			_request_gather(node_views.get(parts[1]))
 		"move":
@@ -370,14 +372,14 @@ func _request_move(t: Vector2i) -> void:
 	if acts.has(t):
 		_request_activity(activity_views.get(acts[t]))
 		return
-	if not Grid.is_walkable(t, tiles):
+	if not Grid.is_walkable(t, state.blocked_tiles()):
 		overlay.pulse(t, TileOverlay.BLOCKED)
 		hud.log_event("You can't walk there." if Grid.in_bounds(t) else "That's beyond the village fence.", "warn")
 		return
 	if net.send_move(t):
 		_gather_target = ""
 		var me := state.local_player()
-		overlay.set_route(Grid.find_path(Vector2i(me.x, me.y), t, tiles))
+		overlay.set_route(Grid.find_path(Vector2i(me.x, me.y), t, state.blocked_tiles()))
 		overlay.pulse(t, TileOverlay.ROUTE)
 
 
@@ -391,7 +393,7 @@ func _request_gather(nv: ResourceNodeView) -> void:
 	if net.send_gather(nv.node_id):
 		_gather_target = nv.node_id
 		var me := state.local_player()
-		overlay.set_route(Grid.approach_path(Vector2i(me.x, me.y), nv.tile, state.node_tiles()))
+		overlay.set_route(Grid.approach_path(Vector2i(me.x, me.y), nv.tile, state.blocked_tiles()))
 		overlay.pulse(nv.tile, Color(1.0, 0.8, 0.35, 0.9))
 
 
@@ -450,7 +452,7 @@ func _update_hover() -> void:
 		overlay.hide_hover()
 		hud.hide_tooltip()
 		return
-	var walkable := Grid.is_walkable(t, state.node_tiles())
+	var walkable := Grid.is_walkable(t, state.blocked_tiles())
 	overlay.show_hover(t, walkable)
 	var peer := ""
 	for pname: String in state.players:
@@ -558,10 +560,8 @@ func _request_activity(av: ActivityView) -> void:
 		_gather_target = av.activity_id
 		var me := state.local_player()
 		var start := Vector2i(me.x, me.y)
-		var route := Grid.approach_path(start, av.tile, state.node_tiles())
-		if Grid.is_walkable(av.tile, state.node_tiles()):
-			route = Grid.find_path(start, av.tile, state.node_tiles())
-		overlay.set_route(route)
+		# The server blocks activity tiles and always ends adjacent to them.
+		overlay.set_route(Grid.approach_path(start, av.tile, state.blocked_tiles()))
 		overlay.pulse(av.tile, Color(0.6, 0.9, 1.0, 0.9))
 
 

@@ -67,7 +67,7 @@ static func from_args(args: PackedStringArray) -> ClientConfig:
 static func _valid_step(step: String) -> bool:
 	var parts := step.split(":")
 	match parts[0]:
-		"stop":
+		"stop", "journal":
 			return parts.size() == 1
 		"gather", "accept", "complete", "fish", "forage":
 			return parts.size() == 2 and parts[1] != ""

@@ -77,6 +77,9 @@ func _rebuild(entries: Array) -> void:
 		xp.add_theme_font_size_override("font_size", 14)
 		xp.add_theme_color_override("font_color", Hud.INK_DIM)
 		line.add_child(xp)
+		var pad := Control.new()
+		pad.custom_minimum_size.x = 12   # room for the scrollbar
+		line.add_child(pad)
 		root.add_child(line)
 		var bar := ProgressBar.new()
 		bar.show_percentage = false

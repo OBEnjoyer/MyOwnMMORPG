@@ -28,12 +28,14 @@ var _titles := {}
 var _list: VBoxContainer
 var _detail: VBoxContainer
 var _pending := {}   # quest id -> status when the intent was sent
+var _last_signature := -1
+var render_count := 0
 
 
 func _init() -> void:
 	name = "Journal"
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	custom_minimum_size = Vector2(620, 360)
+	custom_minimum_size = Vector2(660, 440)
 	visible = false
 
 
@@ -51,7 +53,7 @@ func _ready() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
 	var hint := Label.new()
-	hint.text = "Each quest can be completed once.   J to close"
+	hint.text = "Progress counts after you accept. Each quest completes once.   J to close"
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", Hud.INK_DIM)
 	head.add_child(hint)
@@ -65,13 +67,20 @@ func _ready() -> void:
 	body.add_theme_constant_override("separation", 14)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(body)
+	var list_scroll := ScrollContainer.new()
+	list_scroll.custom_minimum_size = Vector2(210, 370)
+	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(list_scroll)
 	_list = VBoxContainer.new()
-	_list.custom_minimum_size.x = 200
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 4)
-	body.add_child(_list)
+	list_scroll.add_child(_list)
 	body.add_child(VSeparator.new())
 	var scroll := ScrollContainer.new()
+	scroll.name = "DetailScroll"
+	scroll.custom_minimum_size = Vector2(380, 370)
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(scroll)
 	_detail = VBoxContainer.new()
@@ -99,6 +108,12 @@ func update_quests(quests: Array, skill_names: Dictionary) -> void:
 	set_meta("skill_names", skill_names)
 	if is_inside_tree():
 		_render()
+
+
+## Rebuilding only when the visible data change keeps buttons stable while a
+## press is held across server ticks and preserves the scroll position.
+func _signature() -> int:
+	return hash([_quests, selected, _pending.keys(), get_meta("skill_names", {})])
 
 
 ## Called when the server rejected an intent so the button becomes usable again.
@@ -143,6 +158,11 @@ func _find(qid: String) -> Dictionary:
 func _render() -> void:
 	if _list == null:
 		return
+	var sig := _signature()
+	if sig == _last_signature:
+		return
+	_last_signature = sig
+	render_count += 1
 	for box: Node in [_list, _detail]:
 		for c in box.get_children():
 			box.remove_child(c)
@@ -214,6 +234,8 @@ func _render_detail(q: Dictionary) -> void:
 			parts.append("+%d %s xp" % [q.rewards[k], skill_names.get(k, k.capitalize())])
 		var r := Label.new()
 		r.text = ", ".join(parts)
+		r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		r.custom_minimum_size.x = 320
 		r.add_theme_color_override("font_color", Hud.GOLD)
 		_detail.add_child(r)
 	var action := offered_action(q)
@@ -221,11 +243,15 @@ func _render_detail(q: Dictionary) -> void:
 	match action:
 		"accept":
 			_detail.add_child(_action_button("Accept quest", not waiting, func() -> void:
+				if _pending.has(q.id):
+					return
 				_pending[q.id] = q.status
 				accept_requested.emit(q.id)
 				_render()))
 		"complete":
 			_detail.add_child(_action_button("Complete quest", not waiting, func() -> void:
+				if _pending.has(q.id):
+					return
 				_pending[q.id] = q.status
 				complete_requested.emit(q.id)
 				_render()))

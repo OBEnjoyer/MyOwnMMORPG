@@ -36,6 +36,7 @@ var skills_panel: SkillsPanel
 var journal: QuestJournal
 var _items_box: VBoxContainer
 var _item_keys: PackedStringArray = []
+var _satchel_scroll: ScrollContainer
 
 
 func _ready() -> void:
@@ -59,6 +60,7 @@ func _ready() -> void:
 	_build_journal()
 	_build_tooltip()
 	_place.call_deferred()
+	get_viewport().size_changed.connect(_fit_satchel)
 
 
 func _place() -> void:
@@ -265,9 +267,16 @@ func _build_minimap() -> void:
 func _build_satchel() -> void:
 	var col: VBoxContainer = _root.get_node("RightColumn")
 	var p := _panel("Satchel")
+	_satchel_scroll = ScrollContainer.new()
+	_satchel_scroll.name = "SatchelScroll"
+	_satchel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	p.add_child(_satchel_scroll)
 	var v := VBoxContainer.new()
+	v.name = "SatchelContent"
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 6)
-	p.add_child(v)
+	v.minimum_size_changed.connect(_fit_satchel)
+	_satchel_scroll.add_child(v)
 	v.add_child(_label("Satchel", 16, GOLD, true))
 	_items_box = VBoxContainer.new()
 	_items_box.add_theme_constant_override("separation", 6)
@@ -312,6 +321,9 @@ func _count_row(key: String, glyph: String, title: String, value: String) -> HBo
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	count.custom_minimum_size.x = 64
 	row.add_child(count)
+	var pad := Control.new()
+	pad.custom_minimum_size.x = 12   # room for the scrollbar
+	row.add_child(pad)
 	_counts[key] = count
 	return row
 
@@ -379,3 +391,21 @@ func _build_journal() -> void:
 	journal.accept_requested.connect(func(id: String) -> void: accept_requested.emit(id))
 	journal.complete_requested.connect(func(id: String) -> void: complete_requested.emit(id))
 	_root.add_child(journal)
+
+## Keeps the satchel and skill list inside the window: the panel grows with its
+## content until it would pass the bottom edge, then it scrolls.
+func _fit_satchel() -> void:
+	if _satchel_scroll == null:
+		return
+	var content: Control = _satchel_scroll.get_node("SatchelContent")
+	var want := content.get_combined_minimum_size()
+	var view_h := _root.get_viewport_rect().size.y
+	var map_panel: Control = _root.get_node("RightColumn/Map")
+	var used := 16.0 + map_panel.get_combined_minimum_size().y + 10.0 + 24.0 + 16.0
+	var avail := maxf(view_h - used - 120.0, 160.0)
+	_satchel_scroll.custom_minimum_size = Vector2(want.x + 22.0, minf(want.y, avail))
+
+
+func satchel_scrolls() -> bool:
+	var content: Control = _satchel_scroll.get_node("SatchelContent")
+	return content.get_combined_minimum_size().y > _satchel_scroll.custom_minimum_size.y + 0.5

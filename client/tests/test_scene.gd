@@ -19,6 +19,7 @@ func _pump(server, frames: int, until: Callable = Callable()) -> bool:
 func test_main_scene_renders_state_and_sends_intents() -> void:
 	var server = MockServer.new()
 	t.eq(server.start(), OK, "fixture listens")
+	t.root.size = Vector2i(1600, 900)   # the 900p layout under test
 	var main: Node3D = load("res://scenes/main.tscn").instantiate()
 	main.config = ClientConfig.from_args(PackedStringArray(["--name=Fern", "--url=ws://127.0.0.1:%d/ws" % server.port]))
 	t.root.add_child(main)
@@ -77,19 +78,57 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	t.eq(main.hud.skills_panel.row_text("crafting"), "Lv 1|0 xp", "skills panel row")
 	main.hud.toggle_journal()
 	main.hud.journal.selected = "frame"
-	main.hud.journal.update_quests(main.state.quests, {})
+	main.hud.set_quests(main.state.quests, main.state.skills)
 	await _pump(server, 2)
 	var btn: Button = main.hud.journal.action_button()
 	t.check(btn != null and not btn.disabled, "accept button enabled")
-	var before: int = server.raw.size()
-	btn.pressed.emit()
-	await _pump(server, 2)
+	# Hold a real mouse press on the button across two unchanged server ticks:
+	# the button must survive (no rebuild) and the release must still click it.
+	var renders: int = main.hud.journal.render_count
+	var centre: Vector2 = btn.get_global_rect().get_center()
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = centre
+	press.global_position = centre
+	main.get_viewport().push_input(press)
+	for tick in [6, 7]:
+		var same: Dictionary = s3.duplicate(true)
+		same.tick = tick
+		server.send_all(same)
+		await _pump(server, 100, func() -> bool: return main.state.tick == tick)
+	t.check(is_instance_valid(btn) and main.hud.journal.action_button() == btn, "button instance kept across ticks")
+	t.eq(main.hud.journal.render_count, renders, "no journal rebuild for unchanged data")
+	var release := press.duplicate()
+	release.pressed = false
+	var sent_before: int = server.raw.size()
+	main.get_viewport().push_input(release)
+	await _pump(server, 100, func() -> bool: return server.raw.size() > sent_before)
+	t.eq(server.raw[-1] if server.raw.size() > sent_before else "", '{"type":"accept","id":"frame"}', "held press + release sends accept")
+	await _pump(server, 3)
 	var again: Button = main.hud.journal.action_button()
-	t.check(again == null or again.disabled, "button disabled while waiting for the server")
-	await _pump(server, 100, func() -> bool: return server.raw.size() > before)
-	t.eq(server.raw[-1], '{"type":"accept","id":"frame"}', "accept intent sent")
+	t.check(again != null and again.disabled, "button disabled while waiting for the server")
+	var sent_after: int = server.raw.size()
+	if again != null:
+		again.pressed.emit()
+	await _pump(server, 5)
+	t.eq(server.raw.size(), sent_after, "no duplicate accept while pending")
+	# Satchel and skills stay inside a 900px window with more than six skills.
+	var many: Dictionary = s3.duplicate(true)
+	many.tick = 8
+	many.skills = []
+	for i in 9:
+		many.skills.append({"id": "skill%d" % i, "name": "Skill %d" % i, "xp": i, "level": 1, "floor": 0, "next": 20, "perk": ""})
+	many.inventory = {"wood": 1, "ore": 1, "fish": 1, "herbs": 1, "inlay": 1, "badge": 1}
+	server.send_all(many)
+	await _pump(server, 100, func() -> bool: return main.state.tick == 8)
+	await _pump(server, 3)
+	main.hud._fit_satchel()
+	var col: Control = main.hud._root.get_node("RightColumn")
+	t.check(col.get_combined_minimum_size().y <= 900.0, "right column fits 900px (%.0f)" % col.get_combined_minimum_size().y)
+	t.check(main.hud.satchel_scrolls(), "satchel scrolls when content is taller")
 	main.hud.journal.selected = "old"
-	main.hud.journal.update_quests(main.state.quests, {})
+	main.hud.set_quests(main.state.quests, main.state.skills)
 	await _pump(server, 2)
 	t.check(main.hud.journal.action_button() == null, "completed quest has no action button")
 	main._request_activity(main.activity_views["pool"])
