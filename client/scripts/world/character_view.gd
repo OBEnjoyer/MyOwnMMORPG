@@ -703,7 +703,8 @@ func _pose(gathering: bool, fighting := false, finishing := false, settling := f
 		bend_l = -0.82
 		nod = 0.29
 		reach = 0.21
-		match _recipe:
+		var family := GatherMotion.craft_family(_recipe)   # MOTION-12: gear works like its material
+		match family:
 			"stew":  # Stir in a circle with a steadying left hand.
 				twist = sweep * 0.18
 				bend_r = -0.72 + beat * 0.22
@@ -755,9 +756,25 @@ func _pose(gathering: bool, fighting := false, finishing := false, settling := f
 				bend_l = -0.62
 				lean = 0.17
 				nod = 0.05
+			"stitch":  # Boots and gloves: the left hand holds the piece low,
+				# the right pushes the awl in beside it, then draws the thread
+				# up and out to the side until it pulls tight.
+				var pull := smoothstep(-0.2, 0.9, beat)
+				left = -0.72
+				bend_l = -1.3
+				roll_l = -0.12
+				wrist_l = 0.25
+				right = lerpf(-0.78, -1.3, pull)
+				bend_r = lerpf(-1.4, -0.9, pull)
+				roll_r = -0.28 * pull
+				wrist = 0.22 - 0.42 * pull
+				lean = 0.36
+				nod = 0.36 - 0.08 * pull
+				twist = -0.03 * pull
+				reach = 0.17
 		# MOTION-05: the feet are planted and the weight moves with the work.
-		_stance = GatherMotion.craft_stance(_recipe, beat, sweep)
-		if _recipe == "flax":
+		_stance = GatherMotion.craft_stance(family, beat, sweep)
+		if family == "flax":
 			crouch = 0.0   # the kneel stance lowers the body instead
 	elif carry == "reed_staff":
 		# A walking staff: forearm forward, the shaft kept upright and planted

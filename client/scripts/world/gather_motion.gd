@@ -128,7 +128,24 @@ const CRAFT_FEET := {
 	"chart": {"foot_l": 0.06, "foot_r": -0.05, "sink": 0.0},
 	"bellwork": {"foot_l": 0.16, "foot_r": -0.10, "sink": 0.0, "shift_z": 0.03},
 	"contribute": {"foot_l": 0.16, "foot_r": -0.10, "sink": 0.0, "shift_z": 0.03},
+	"stitch": {"foot_l": 0.09, "foot_r": -0.07, "sink": 0.02},
 }
+## MOTION-12: a gear pattern arrives as its own id; it works like its
+## skill's material (weaving at the loom, smithing at the anvil, engraving,
+## carpentry, and crafting stitches leather and cloth). Unknown ids keep the
+## general bench beat.
+const CRAFT_FAMILY := {
+	"reed_coat": "cloth", "wake_cape": "cloth", "chime_mantle": "cloth", "star_cape": "cloth",
+	"tidebrand": "rivets",
+	"toll_amulet": "plate", "dusk_circlet": "plate", "moon_pendant": "plate",
+	"bracken_guard": "board", "briar_boots": "board",
+	"fen_boots": "stitch", "kiln_gloves": "stitch", "pearl_gloves": "stitch",
+}
+
+
+## The motion family for a craft id.
+static func craft_family(recipe: String) -> String:
+	return CRAFT_FAMILY.get(recipe, recipe)
 
 
 static func forage(t: float) -> Dictionary:
