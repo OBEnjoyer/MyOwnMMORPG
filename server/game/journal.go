@@ -53,7 +53,7 @@ var stories = []Quest{
 		Objectives:  []Objective{{"sage", "Gather river sage", 0, 1}, {"flax", "Tend the flax beds twice", 0, 2}, {"cloth", "Weave sailcloth", 0, 1}},
 		Rewards:     map[string]int{"gardening": 20, "weaving": 25, "foraging": 15}},
 	{ID: "soundings", Title: "Beneath the Ferry Wake", Requires: "survey",
-		Description: "A lead line dropped over the eastern shoals came up warm. Pack a meal, build a skiff and chart the deep channel past Mireback.",
+		Description: "The lead line came up warm. Chart the shoals past Mireback to open the south gate to Lowmere.",
 		Objectives:  []Objective{{"stew", "Simmer silverfin stew", 0, 1}, {"skiff", "Fit out a survey skiff", 0, 1}, {"chart", "Chart the eastern shoals", 0, 1}, {"mire", "Defeat Mireback", 0, 1}},
 		Rewards:     map[string]int{"cooking": 20, "boatbuilding": 35, "navigation": 40}},
 }

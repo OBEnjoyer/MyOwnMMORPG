@@ -71,7 +71,11 @@ Another survey branch, [Beneath the Ferry Wake](README.md#beneath-the-ferry-wake
 leads from the cookpot and the skiff yard to Mireback. A warm sounding
 line hints at water entering the river from below. The player keeps the
 skiff and can chart the shoals again for Navigation practice. The story
-reward is permanent. The southern basin is a future destination.
+reward opens [Lowmere](README.md#the-pass-to-lowmere) permanently. Two
+characters can stand together in front of the southern pass and see
+different gates. A character who has finished the story can walk down
+to the second bridge even if the skiff is in storage. The road splits
+west toward the marsh and east toward the hills. Sailing remains planned.
 
 A quest can teach an activity without restricting future practice. Create original settings,
 characters, dialogue and rules. Document all licensed inputs. Other games

@@ -3,14 +3,20 @@ extends Node3D
 ## Builds the Bellwater scenery: a PBR splat terrain from the shared material
 ## library, refractive water, wind-blown grass, timber-framed buildings, a
 ## leaf-card forest and an Atmosphere (sky, sun, moon, fog, rain, night lamps)
-## driven by the server clock through set_world. Inside the 33x17 grid the
-## ground stays flat at y = 0, except on solid ridge stones and the dace pool.
+## driven by the server clock through set_world. Inside the 33x29 grid the
+## ground stays flat at y = 0, except on solid ridge and escarpment rock and
+## the dace pool.
 
 const GRID_MIN := Vector2(-0.5, -0.5)
-const GRID_MAX := Vector2(32.5, 16.5)
+const GRID_MAX := Vector2(32.5, 28.5)   # DEV-029: Lowmere reaches y = 28
 const POND := Vector2(-5.0, 11.0)
+const MARSH_POOL := Vector2(-4.6, 23.0)   # DEV-029: a reedy pool in the marsh west of Lowmere
+## Reedy pools of the marsh, all off the grid: west of Lowmere and south of its fence.
+const MARSH_POOLS := [MARSH_POOL, Vector2(4.0, 33.6), Vector2(-2.6, 32.2)]
+## A cairn on a knoll at the end of the Lowmere track, beyond the east fence.
+const HILL_CAIRN := Vector2(37.0, 23.5)
 const TERRAIN_MIN := Vector2(-16.0, -14.0)
-const TERRAIN_MAX := Vector2(48.0, 30.0)
+const TERRAIN_MAX := Vector2(48.0, 44.0)
 const CELL := 0.5
 const SPLAT_PER_M := 5.0
 ## Lanes as [from, to, half width] in world metres (tile centres).
@@ -19,6 +25,10 @@ const EARTH_LANES := [
 	[Vector2(7, -6), Vector2(7, 13), 0.6], [Vector2(7, 13), Vector2(13, 13), 0.5],
 	[Vector2(17, 8), Vector2(17, 11), 0.5], [Vector2(17, 11), Vector2(19, 11), 0.45],
 	[Vector2(29, 8), Vector2(29, 3.2), 0.32], [Vector2(-4, 8), Vector2(-4, 9), 0.5],
+	# DEV-029: down x = 10 through the escarpment gate (narrow between its posts,
+	# as at the Starwell) and across Lowmere by the south bridge on y = 23
+	[Vector2(10, 13), Vector2(10, 16.2), 0.5], [Vector2(10, 16.2), Vector2(10, 17.8), 0.28], [Vector2(10, 17.8), Vector2(10, 23), 0.5],
+	[Vector2(3, 23), Vector2(28, 23), 0.5], [Vector2(1.6, 23), Vector2(3, 23), 0.32], [Vector2(28, 23), Vector2(30.4, 23), 0.32],   # a track that peters out short of the fences
 ]
 const COBBLE_ROADS := [[Vector2(-16, 8), Vector2(48, 8), 0.7]]
 ## Off-grid landmarks east of Bracken Rise (moved out of the new play area).
@@ -75,8 +85,11 @@ func build() -> void:
 	occlusion.foliage = [Forest.leaf_material(), ResourceNodeView.Nature.canopy_material()]
 	_build_cottages()
 	Buildings.bridge(self, Vector3(Grid.BRIDGE.x, 0, Grid.BRIDGE.y))
+	Buildings.bridge(self, Vector3(Grid.SOUTH_BRIDGE.x, 0, Grid.SOUTH_BRIDGE.y), "SouthBridge")   # DEV-029: Lowmere crossing
 	_build_border()
 	_build_ridge()
+	_build_escarpment()
+	_build_lowmere()
 	_build_beyond()
 	_build_ground_detail()
 	_paint_map()
@@ -94,6 +107,8 @@ func _process(delta: float) -> void:
 		(a.node as Node3D).rotate_object_local(a.axis, a.speed * delta)
 	if bell != null:
 		bell.rotation.x = sin(_time * 1.4) * 0.12
+	if not south_gate_leaves.is_empty():
+		_swing_south_gate(delta)
 	if not gate_leaves.is_empty():
 		_swing_gate(delta)
 
@@ -105,15 +120,19 @@ func height_at(x: float, z: float) -> float:
 	var dz := maxf(maxf(GRID_MIN.y - z, z - GRID_MAX.y), 0.0)
 	var d := sqrt(dx * dx + dz * dz)
 	var h := 0.0
+	var pool := _marsh_pool_dist(x, z) if z > 17.5 and x < 9.5 else INF   # every pool is over 5.5 m away outside
 	if d > 0.0:
 		var n := (noise.get_noise_2d(x, z) + 1.0) * 0.5
 		h = d * 0.04 + smoothstep(3.0, 13.0, d) * (0.6 + n * 3.8)
-		if z > GRID_MAX.y and x > -1.0 and x < 14.5:
-			h *= 0.12 + smoothstep(23.5, 27.0, z) * 0.88   # southern fields
+		if z > Grid.ESCARPMENT_Y:
+			h *= lerpf(0.3, 1.45, smoothstep(10.0, 21.0, x))   # Lowmere: marsh lowland west, rocky hills east
 		if z < GRID_MIN.y and z > -8.0 and x > 0.0 and x < 20.0:
 			h *= 0.12 + smoothstep(-6.5, -9.5, z) * 0.88   # northern square
 		var pd := Vector2(x, z).distance_to(POND)
 		h *= smoothstep(2.4, 5.0, pd)
+		h *= smoothstep(2.4, 5.0, pool)
+		if x > HILL_CAIRN.x - 6.0:
+			h += 1.7 * (1.0 - smoothstep(0.8, 5.5, Vector2(x, z).distance_to(HILL_CAIRN)))   # the cairn knoll
 		h *= smoothstep(0.6, 3.0, absf(z - 8.0)) * 0.85 + 0.15 if x > GRID_MAX.x and x < GRID_MAX.x + 7.0 else 1.0   # the east road climbs gently
 	var rd := absf(x - Grid.RIVER_X)
 	if d > 0.0:
@@ -121,10 +140,20 @@ func height_at(x: float, z: float) -> float:
 	h -= 0.55 * (1.0 - smoothstep(0.4, 0.8, rd))
 	var pond_d := Vector2(x, z).distance_to(POND)
 	h -= 0.5 * (1.0 - smoothstep(1.8, 2.7, pond_d))
+	h -= 0.5 * (1.0 - smoothstep(1.8, 2.7, pool))
 	if d == 0.0:
-		h += _ridge_lift(x, z)
+		h += _ridge_lift(x, z) + _escarpment_lift(x, z)
 		h -= 0.32 * (1.0 - smoothstep(0.12, 0.46, Vector2(x, z).distance_to(Vector2(Grid.EAST_POND))))
 	return h
+
+
+## Distance to the nearest marsh pool centre. Callers look within 5 m; height_at
+## only asks inside Lowmere's west, where the pools are.
+func _marsh_pool_dist(x: float, z: float) -> float:
+	var best := INF
+	for c: Vector2 in MARSH_POOLS:
+		best = minf(best, Vector2(x, z).distance_to(c))
+	return best
 
 
 ## Raised rock under the permanent ridge wall. It runs on unbroken between
@@ -143,6 +172,37 @@ func _ridge_lift(x: float, z: float) -> float:
 	return 0.9 * smoothstep(0.0, 0.4, minf(ix, iz))
 
 
+## DEV-029: the escarpment bank along y = 17. Higher and craggier than the
+## ridge, unbroken from cell to cell along the row, and falling to zero at
+## both row edges, the south gate and the river gorge, so every walkable
+## neighbour stays flat.
+func _escarpment_lift(x: float, z: float) -> float:
+	var t := Vector2i(roundi(x), roundi(z))
+	if not Grid.is_escarpment(t):
+		return 0.0
+	var ix := 0.5 - absf(x - t.x)
+	var iz := 0.5 - absf(z - t.y)
+	if Grid.is_escarpment(t + Vector2i(roundi(signf(x - t.x)), 0)):
+		ix = 0.5
+	var crag := (noise.get_noise_2d(x * 2.6, z * 2.6) + 1.0) * 0.5
+	return (1.0 + 0.7 * crag) * smoothstep(0.0, 0.42, minf(ix, iz))
+
+
+## DEV-029 Lowmere ground south of the escarpment, as (wet, earth, rock):
+## patches of soft wet peat in the western marsh and bare rock among the
+## eastern hills, thinning toward the escarpment and never on a lane.
+func _lowmere_ground(x: float, z: float, lane: float) -> Vector3:
+	var south := smoothstep(Grid.ESCARPMENT_Y + 0.6, Grid.ESCARPMENT_Y + 2.2, z) * (1.0 - lane)
+	if south <= 0.0:
+		return Vector3.ZERO
+	var patch := smoothstep(0.05, 0.45, noise.get_noise_2d(x * 0.42 + 40.0, z * 0.42))
+	var east := smoothstep(Grid.RIVER_X - 1.0, Grid.RIVER_X + 3.0, x)
+	var marsh := patch * (1.0 - east) * south
+	var crop := smoothstep(-0.3, 0.3, noise.get_noise_2d(x * 0.5 - 30.0, z * 0.5))   # broader outcrops in the east
+	var stone := crop * east * south
+	return Vector3(marsh * 0.62, marsh * 0.4 + stone * 0.25, stone * 0.7)
+
+
 # --- Paths -------------------------------------------------------------------
 
 func _define_paths() -> void:
@@ -152,6 +212,7 @@ func _define_paths() -> void:
 		[Vector2i(7, -6), Vector2i(7, 13)], [Vector2i(7, 13), Vector2i(13, 13)],
 		[Vector2i(17, 8), Vector2i(17, 11)], [Vector2i(18, 11), Vector2i(19, 11)],
 		[Vector2i(29, 3), Vector2i(29, 8)], [Vector2i(-4, 8), Vector2i(-4, 9)],
+		[Vector2i(10, 13), Vector2i(10, 23)], [Vector2i(2, 23), Vector2i(30, 23)],
 	]
 	for s in segs:
 		var a: Vector2i = s[0]
@@ -276,6 +337,7 @@ func _paint_splat() -> void:
 			var earth := 0.0
 			for s in EARTH_LANES:
 				earth = maxf(earth, _band(x, z, s[0], s[1], s[2] + wobble))
+			var lane := earth
 			var cobble := 0.0
 			for s in COBBLE_ROADS:
 				cobble = maxf(cobble, _band(x, z, s[0], s[1], s[2] + wobble * 0.5))
@@ -284,13 +346,19 @@ func _paint_splat() -> void:
 			# trodden dirt where the road meets the cobbles and around doors
 			earth = maxf(earth, cobble * 0.35)
 			var rd := absf(x - Grid.RIVER_X)
-			var pond := Vector2(x, z).distance_to(POND)
+			var pond := minf(Vector2(x, z).distance_to(POND), _marsh_pool_dist(x, z))
 			var wet := maxf(1.0 - smoothstep(0.75, 1.25 + wobble, rd), 1.0 - smoothstep(2.4, 2.9 + wobble, pond))
-			if Vector2i(roundi(x), roundi(z)) == Grid.BRIDGE:
+			if Grid.is_bridge(Vector2i(roundi(x), roundi(z))):
 				wet *= 0.4
 			var bank := maxf(1.0 - smoothstep(0.9, 1.6 + wobble, rd), 1.0 - smoothstep(2.6, 3.3, pond))
 			earth = maxf(earth, bank * 0.65)
 			var rock := (1.0 - smoothstep(0.0, 0.6, rd)) * 0.8
+			rock = maxf(rock, smoothstep(0.08, 0.7, _escarpment_lift(x, z)))   # bare rock on the escarpment bank
+			if z > Grid.ESCARPMENT_Y + 0.6:
+				var low := _lowmere_ground(x, z, maxf(lane, cobble))
+				wet = maxf(wet, low.x)
+				earth = maxf(earth, low.y)
+				rock = maxf(rock, low.z)
 			cobble = minf(cobble, 1.0 - rock)
 			earth = minf(earth, 1.0 - cobble - rock)
 			splat.set_pixel(px, py, Color(clampf(earth, 0.0, 1.0), clampf(cobble, 0.0, 1.0), clampf(rock, 0.0, 1.0), clampf(wet, 0.0, 1.0)))
@@ -336,7 +404,7 @@ func _build_water() -> void:
 	var river := PlaneMesh.new()
 	river.size = Vector2(2.6, TERRAIN_MAX.y - TERRAIN_MIN.y)
 	river.subdivide_width = 6
-	river.subdivide_depth = 160
+	river.subdivide_depth = int((TERRAIN_MAX.y - TERRAIN_MIN.y) * 3.6)
 	var mi := Palette.mesh_instance(river, water, self, false)
 	mi.name = "River"
 	mi.position = Vector3(Grid.RIVER_X, -0.13, (TERRAIN_MAX.y + TERRAIN_MIN.y) * 0.5)
@@ -347,17 +415,15 @@ func _build_water() -> void:
 	var pm := Palette.mesh_instance(pond, water, self, false)
 	pm.name = "Pond"
 	pm.position = Vector3(POND.x, -0.13, POND.y)
+	for i in MARSH_POOLS.size():
+		var marsh := Palette.mesh_instance(pond, water, self, false)
+		marsh.name = "MarshPool" if i == 0 else "MarshPool%d" % i
+		marsh.position = Vector3(MARSH_POOLS[i].x, -0.13, MARSH_POOLS[i].y)
 	# Reeds around the pond, lily pads and a timber jetty.
 	var b := Pbr.Batch.new()
 	var r := RandomNumberGenerator.new()
 	r.seed = 61
-	var reed := Pbr.plain(Color("6f7f45"), 0.7)
-	for i in 70:
-		var a := r.randf() * TAU
-		var p := POND + Vector2(cos(a), sin(a)) * r.randf_range(2.05, 2.7)
-		var tall := r.randf_range(0.7, 1.3)
-		var lean := Vector3(r.randf_range(-6, 6), r.randf() * 360.0, r.randf_range(-6, 6))
-		b.cylinder(0.008, 0.003, tall, Vector3(p.x, height_at(p.x, p.y) + tall * 0.5 - 0.05, p.y), reed, lean, 4)
+	_ring_reeds(b, POND, 70, r)
 	var pad := Pbr.plain(Color("3f6a32"), 0.45)
 	for i in 9:
 		var a := r.randf() * TAU
@@ -369,7 +435,20 @@ func _build_water() -> void:
 	for sx in [-1, 1]:
 		for sz in [0, 1]:
 			b.cylinder(0.06, 0.06, 0.9, Vector3(-2.9 + sx * 0.45, -0.25, 9.35 + sz * 1.3), Pbr.material("bark"), Vector3.ZERO, 8)
+	for c: Vector2 in MARSH_POOLS:
+		_ring_reeds(b, c, 90, r)
 	b.commit(self, "Pond")
+
+
+## Reeds standing round a pool's bank.
+func _ring_reeds(b: Pbr.Batch, center: Vector2, count: int, r: RandomNumberGenerator) -> void:
+	var reed := Pbr.plain(Color("6f7f45"), 0.7)
+	for i in count:
+		var a := r.randf() * TAU
+		var p := center + Vector2(cos(a), sin(a)) * r.randf_range(2.05, 2.7)
+		var tall := r.randf_range(0.7, 1.3)
+		var lean := Vector3(r.randf_range(-6, 6), r.randf() * 360.0, r.randf_range(-6, 6))
+		b.cylinder(0.008, 0.003, tall, Vector3(p.x, height_at(p.x, p.y) + tall * 0.5 - 0.05, p.y), reed, lean, 4)
 
 
 # --- Paths, cottages, fence ---------------------------------------------------
@@ -407,9 +486,10 @@ func _build_border() -> void:
 	var z0 := -e
 	var z1 := Grid.HEIGHT - 1 + e
 	var runs := [
-		# north and south edges with gaps for the lane at x=7 and the river
+		# the north edge has gaps for the lane at x=7 and the river; Lowmere's south
+		# edge only for the river (the escarpment divides the village from Lowmere)
 		[Vector3(x0, 0, z0), Vector3(6.3, 0, z0)], [Vector3(7.7, 0, z0), Vector3(14.0, 0, z0)], [Vector3(16.0, 0, z0), Vector3(x1, 0, z0)],
-		[Vector3(x0, 0, z1), Vector3(6.3, 0, z1)], [Vector3(7.7, 0, z1), Vector3(14.0, 0, z1)], [Vector3(16.0, 0, z1), Vector3(x1, 0, z1)],
+		[Vector3(x0, 0, z1), Vector3(14.0, 0, z1)], [Vector3(16.0, 0, z1), Vector3(x1, 0, z1)],
 		# west and east edges with gaps for the road at y=8
 		[Vector3(x0, 0, z0), Vector3(x0, 0, 7.2)], [Vector3(x0, 0, 8.8), Vector3(x0, 0, z1)],
 		[Vector3(x1, 0, z0), Vector3(x1, 0, 7.2)], [Vector3(x1, 0, 8.8), Vector3(x1, 0, z1)],
@@ -605,6 +685,171 @@ func _swing_gate(delta: float) -> void:
 		gate_leaves[i].rotation.y = (1.0 if i == 0 else -1.0) * swing * PI * 0.5   # both swing north
 
 
+# --- Lowmere: escarpment and south gate (DEV-029) -------------------------------
+
+## The south gate's two leaves (open toward Lowmere when the server says so).
+var south_gate_leaves: Array[Node3D] = []
+## Low mist cards over the Lowmere marsh.
+var marsh_mist: Array[MeshInstance3D] = []
+var _south_open := false
+var _south_angle := 0.0
+
+
+## Weathered crags along the escarpment row, every stone inside its own cell
+## so the walkable rows either side (y 16 and y 18) stay clear; a gorge for the
+## river at x = 15 and a timber gate in the gap at Grid.SOUTH_GATE.
+func _build_escarpment() -> void:
+	var b := Pbr.Batch.new()
+	var mats := Buildings._m()
+	var r := RandomNumberGenerator.new()
+	r.seed = 2917
+	var tints: Array[Material] = [Pbr.material("rock", Color(0.74, 0.69, 0.6)), Pbr.material("rock", Color(0.6, 0.57, 0.52)), Pbr.material("rock", Color(0.82, 0.76, 0.64))]
+	var moss := Pbr.plain(Color(0.33, 0.42, 0.18), 0.95)
+	var lichen := Pbr.plain(Color(0.66, 0.64, 0.42), 0.9)
+	for t: Vector2i in Grid.permanent_solids():
+		if not Grid.is_escarpment(t):
+			continue
+		obstacles.append(Vector3(t.x, t.y, 0.45))
+		var top := height_at(t.x, t.y)
+		# Stones may run on into a neighbouring crag, never over the gate or gorge.
+		var open_w := not Grid.is_escarpment(t + Vector2i(-1, 0))
+		var open_e := not Grid.is_escarpment(t + Vector2i(1, 0))
+		var span := func(half: float) -> Vector2: return Vector2(t.x - (0.48 - half if open_w else 0.3), t.x + (0.48 - half if open_e else 0.3))
+		for k in r.randi_range(3, 4):
+			var radii := Vector3(r.randf_range(0.24, 0.4), r.randf_range(0.28, 0.5), r.randf_range(0.2, 0.3))
+			var xs: Vector2 = span.call(radii.x + 0.16)   # yaw and tilt widen the footprint
+			var c := Vector3(r.randf_range(xs.x, xs.y), 0, t.y + r.randf_range(-1.0, 1.0) * maxf(0.3 - radii.z, 0.0))
+			c.y = top * r.randf_range(0.45, 0.85) + radii.y * 0.4
+			var frame := Basis.from_euler(Vector3(r.randf_range(-0.2, 0.2), r.randf_range(-0.3, 0.3), r.randf_range(-0.2, 0.2)))   # long axis along the row
+			_stone(b, c, frame, radii, tints[r.randi() % tints.size()])
+			if r.randf() < 0.45:
+				_stone(b, c + Vector3(0, radii.y * 0.82, 0), frame, Vector3(radii.x * 0.7, 0.05, radii.z * 0.8), moss if r.randf() < 0.6 else lichen)
+		# a few fallen stones at the foot on both faces, still inside the cell
+		for side: float in [-1.0, 1.0]:
+			if r.randf() < 0.6:
+				var s := r.randf_range(0.08, 0.14)
+				var fs: Vector2 = span.call(s * 1.3)
+				_stone(b, Vector3(r.randf_range(fs.x, fs.y), s * 0.5, t.y + side * (0.44 - s)), Basis(Vector3.UP, r.randf() * TAU), Vector3(s * 1.3, s * 0.7, s), tints[r.randi() % tints.size()])
+	# Timber gate posts set into the bank either side of the gap.
+	var g := Vector3(Grid.SOUTH_GATE.x, 0, Grid.SOUTH_GATE.y)
+	var post := Pbr.material("timber", Color(0.62, 0.52, 0.42))
+	for side in [-1.0, 1.0]:
+		var p := g + Vector3(side * 0.75, 0, 0)
+		b.cylinder(0.11, 0.13, 1.9, p + Vector3(0, 0.95, 0), post, Vector3(0, r.randf() * 90.0, 0), 9)
+		b.cylinder(0.0, 0.15, 0.12, p + Vector3(0, 1.96, 0), post, Vector3.ZERO, 9)   # weathered cap
+		obstacles.append(Vector3(p.x, p.z, 0.2))
+	b.commit(self, "Escarpment")
+	for side in [-1.0, 1.0]:
+		var hinge := Node3D.new()
+		hinge.name = "SouthGateLeafW" if side < 0 else "SouthGateLeafE"
+		hinge.position = g + Vector3(side * 0.55, 0, 0)
+		add_child(hinge)
+		_gate_leaf(hinge, side, mats, r)
+		south_gate_leaves.append(hinge)
+	set_south_gate_open(false)
+
+
+## Opens or closes the Lowmere gate (from state.map.south_gate, per character).
+func set_south_gate_open(open: bool) -> void:
+	_south_open = open
+
+
+## Current swing of the south gate leaves, 0 closed .. 1 fully open.
+func south_gate_swing() -> float:
+	return _south_angle
+
+
+func _swing_south_gate(delta: float) -> void:
+	_south_angle = move_toward(_south_angle, 1.0 if _south_open else 0.0, delta * 0.8)
+	var swing := smoothstep(0.0, 1.0, _south_angle)
+	for i in south_gate_leaves.size():
+		south_gate_leaves[i].rotation.y = (-1.0 if i == 0 else 1.0) * swing * PI * 0.5   # both swing south, into Lowmere
+
+
+## Lowmere below the escarpment: reed clumps on the western marsh, flat
+## stones set flush in the eastern turf and a low drifting mist. Visual only:
+## no obstacles, never on a lane, and walkable tiles stay at ground level.
+func _build_lowmere() -> void:
+	var b := Pbr.Batch.new()
+	var r := RandomNumberGenerator.new()
+	r.seed = 2918
+	var reeds := [Pbr.plain(Color("6f7f45"), 0.7), Pbr.plain(Color("8a8a4e"), 0.75), Pbr.plain(Color("5d6e3c"), 0.7)]
+	var tints: Array[Material] = [Pbr.material("rock", Color(0.7, 0.67, 0.6)), Pbr.material("rock", Color(0.58, 0.56, 0.52))]
+	for y in range(Grid.ESCARPMENT_Y + 1, Grid.HEIGHT):
+		for x in Grid.WIDTH:
+			# reeds stand at tile corners, clear of every tile centre a player walks to
+			var corner := Vector2(x + 0.5, y + 0.5)
+			var lane := lane_weight(corner.x, corner.y)
+			if lane < 0.02 and _lowmere_ground(corner.x, corner.y, lane).x > 0.18 and r.randf() < 0.7:
+				for i in r.randi_range(6, 11):
+					var p := corner + Vector2(r.randf_range(-0.2, 0.2), r.randf_range(-0.2, 0.2))
+					var tall := r.randf_range(0.45, 1.05)
+					var lean := Vector3(r.randf_range(-9, 9), r.randf() * 360.0, r.randf_range(-9, 9))
+					b.cylinder(0.009, 0.003, tall, Vector3(p.x, height_at(p.x, p.y) + tall * 0.5 - 0.04, p.y), reeds[r.randi() % reeds.size()], lean, 4)
+			# flat stones bedded into the eastern turf, flush enough to walk over
+			var spot := Vector2(x + r.randf_range(-0.4, 0.4), y + r.randf_range(-0.4, 0.4))
+			var near := lane_weight(spot.x, spot.y)
+			var s := r.randf_range(0.12, 0.24)
+			for k in 8:   # the whole stone, not just its centre, stays off the lane
+				var e := spot + Vector2.from_angle(k * TAU / 8.0) * s * 1.5
+				near = maxf(near, lane_weight(e.x, e.y))
+			if near < 0.02 and _lowmere_ground(spot.x, spot.y, near).z > 0.3 and r.randf() < 0.55:
+				_stone(b, Vector3(spot.x, height_at(spot.x, spot.y) - 0.01, spot.y), Basis(Vector3.UP, r.randf() * TAU), Vector3(s * 1.4, 0.035, s), tints[r.randi() % tints.size()])
+	# a waymark cairn on the knoll where the track gives out
+	var base := Vector3(HILL_CAIRN.x, height_at(HILL_CAIRN.x, HILL_CAIRN.y) - 0.05, HILL_CAIRN.y)
+	var lift := 0.0
+	for k in 6:
+		var s := lerpf(0.42, 0.14, k / 5.0) * r.randf_range(0.9, 1.1)
+		var off := Vector3(r.randf_range(-0.05, 0.05), 0, r.randf_range(-0.05, 0.05))
+		_stone(b, base + off + Vector3(0, lift + s * 0.38, 0), Basis(Vector3.UP, r.randf() * TAU), Vector3(s * 1.15, s * 0.42, s), tints[r.randi() % tints.size()])
+		lift += s * 0.68
+	_stone(b, base + Vector3(0.62, 0.5, 0.18), Basis.from_euler(Vector3(0.0, r.randf() * TAU, 0.08)), Vector3(0.16, 0.62, 0.11), tints[0])   # a standing stone beside it
+	b.commit(self, "Lowmere")
+	_build_marsh_mist()
+
+
+## A few soft, low cards of mist over the marsh, lit like the ground so they
+## darken at night. Cheap at every quality level: no volumetric fog needed.
+func _build_marsh_mist() -> void:
+	var holder := Node3D.new()
+	holder.name = "MarshMist"
+	add_child(holder)
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 1))
+	grad.set_color(1, Color(1, 1, 1, 0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0)
+	tex.width = 128
+	tex.height = 128
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.93, 0.9, 0.82, 0.2)
+	mat.albedo_texture = tex
+	mat.roughness = 1.0
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA   # thin out as the camera nears
+	mat.distance_fade_min_distance = 2.0
+	mat.distance_fade_max_distance = 7.0
+	var r := RandomNumberGenerator.new()
+	r.seed = 2919
+	for i in 16:
+		var card := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		var size := r.randf_range(5.0, 9.0)
+		plane.size = Vector2(size, size * r.randf_range(0.55, 0.8))
+		card.mesh = plane
+		card.material_override = mat
+		card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var p := Vector2(r.randf_range(-8.0, 13.0), r.randf_range(18.5, 34.0))
+		card.position = Vector3(p.x, maxf(height_at(p.x, p.y), 0.0) + r.randf_range(0.25, 0.7), p.y)
+		card.rotation.y = r.randf() * TAU
+		holder.add_child(card)
+		marsh_mist.append(card)
+
+
 # --- Beyond the playable grid --------------------------------------------------
 
 func _build_beyond() -> void:
@@ -647,9 +892,6 @@ func _build_beyond() -> void:
 		obstacles.append(Vector3(bp.x, bp.z, 0.3))
 	Buildings.crate(b, mats, Vector3(4.3, 0, -3.0), 25.0)
 	obstacles.append(Vector3(4.3, -3.0, 0.4))
-	# fenced field to the south
-	Buildings.fence(b, mats, Vector3(0.5, 0, 17.6), Vector3(6.3, 0, 17.6), height_at)
-	Buildings.fence(b, mats, Vector3(7.7, 0, 17.6), Vector3(13.5, 0, 17.6), height_at)
 	b.commit(self, "Square")
 	_scatter_trees()
 
@@ -659,13 +901,15 @@ func _reserved(x: float, z: float, margin: float = 0.0) -> bool:
 	var g := ground_at(x, z)
 	if g.r > 0.2 or g.g > 0.2 or absf(x - Grid.RIVER_X) < 1.8:
 		return true
-	if Vector2(x, z).distance_to(POND) < 3.4:
+	if lane_weight(x, z) > 0.03:   # the painted splat wobbles; the lanes themselves are exact
 		return true
-	if z > 17.0 and z < 25.5 and x > -0.5 and x < 14.5:
+	if Vector2(x, z).distance_to(POND) < 3.4 or _marsh_pool_dist(x, z) < 3.4:
 		return true
 	for f: Rect2 in footprints:
 		if f.grow(1.6 + margin).has_point(Vector2(x, z)):
 			return true
+	if Vector2(x, z).distance_to(HILL_CAIRN) < 2.2:
+		return true
 	if Vector2(x, z).distance_to(WINDMILL) < 3.6:
 		return true
 	return false
@@ -699,6 +943,8 @@ func _scatter_trees() -> void:
 		var dz := maxf(maxf(GRID_MIN.y - z, z - GRID_MAX.y), 0.0)
 		var d := sqrt(dx * dx + dz * dz)
 		var density := clampf(0.2 + d * 0.1, 0.0, 1.0) * (0.45 + (noise.get_noise_2d(x * 0.6, z * 0.6) + 1.0) * 0.5)
+		if z > Grid.ESCARPMENT_Y + 0.6:   # Lowmere opens out: a bare marsh west, thinly wooded hills east
+			density *= (0.01 if x < Grid.RIVER_X + 2.0 else 0.08) * smoothstep(4.0, 12.0, d)
 		if r.randf() > density:
 			continue
 		var p := Vector2(x, z)
@@ -734,9 +980,9 @@ func _scatter_trees() -> void:
 		var p := Vector3()
 		match i % 4:
 			0: p = Vector3(lerpf(-1.4, GRID_MAX.x + 0.9, t), 0, -1.6)
-			1: p = Vector3(lerpf(-1.4, GRID_MAX.x + 0.9, t), 0, 17.6)
-			2: p = Vector3(-1.6, 0, lerpf(-1.4, 17.4, t))
-			3: p = Vector3(GRID_MAX.x + 1.1, 0, lerpf(-1.4, 17.4, t))
+			1: p = Vector3(lerpf(-1.4, GRID_MAX.x + 0.9, t), 0, GRID_MAX.y + 1.1)
+			2: p = Vector3(-1.6, 0, lerpf(-1.4, GRID_MAX.y + 0.9, t))
+			3: p = Vector3(GRID_MAX.x + 1.1, 0, lerpf(-1.4, GRID_MAX.y + 0.9, t))
 		var g := ground_at(p.x, p.z)
 		if g.r > 0.1 or g.g > 0.1 or absf(p.x - Grid.RIVER_X) < 1.6 or absf(p.z - 8.0) < 1.3 or absf(p.x - 7.0) < 1.2:
 			continue
@@ -759,6 +1005,15 @@ func _scatter_trees() -> void:
 			continue
 		var s := r.randf_range(0.6, 1.8)
 		rocks.append(Transform3D(Basis.from_euler(Vector3(r.randf_range(-0.2, 0.2), r.randf() * TAU, r.randf_range(-0.2, 0.2))).scaled(Vector3.ONE * s), Vector3(x, height_at(x, z) - 0.12 * s, z)))
+	# outcrops on the hills east of Lowmere, in small clusters
+	for i in 14:
+		var c := Vector2(r.randf_range(Grid.RIVER_X + 4.0, TERRAIN_MAX.x - 2.0), r.randf_range(Grid.ESCARPMENT_Y + 1.0, TERRAIN_MAX.y - 2.0))
+		for k in r.randi_range(2, 4):
+			var p := c + Vector2(r.randf_range(-1.6, 1.6), r.randf_range(-1.6, 1.6))
+			if _reserved(p.x, p.y, 0.3):
+				continue
+			var s := r.randf_range(0.5, 1.5)
+			rocks.append(Transform3D(Basis.from_euler(Vector3(r.randf_range(-0.3, 0.3), r.randf() * TAU, r.randf_range(-0.3, 0.3))).scaled(Vector3(s, s * r.randf_range(0.6, 1.0), s)), Vector3(p.x, height_at(p.x, p.y) - 0.15 * s, p.y)))
 	Forest.plant(holder, Forest.boulder(77), rocks, "Boulders")
 
 # --- Grass and flowers -------------------------------------------------------
@@ -768,7 +1023,7 @@ func _build_ground_detail() -> void:
 	holder.name = "Grass"
 	add_child(holder)
 	var mat := Meadow.grass_material(grass_maps.albedo, grass_maps.scale)
-	var rect := Rect2(Vector2(-7.0, -6.0), Vector2(47.0, 30.0))
+	var rect := Rect2(Vector2(-7.0, -6.0), Vector2(47.0, GRID_MAX.y + 13.5))   # village, Lowmere and a margin
 	grass_clumps = Meadow.scatter(holder, rect, 15.0, _grass_amount, height_at, mat, 501)
 
 
@@ -782,7 +1037,7 @@ func _grass_amount(x: float, z: float) -> float:
 	for c: Rect2 in footprints:
 		if c.has_point(Vector2(x, z)):
 			return 0.0
-	if Vector2(x, z).distance_to(POND) < 3.0 or Vector2(x, z).distance_to(STARWELL_MOSAIC) < 1.05:
+	if Vector2(x, z).distance_to(POND) < 3.0 or _marsh_pool_dist(x, z) < 3.0 or Vector2(x, z).distance_to(STARWELL_MOSAIC) < 1.05:
 		return 0.0
 	var dx := maxf(maxf(GRID_MIN.x - x, x - GRID_MAX.x), 0.0)
 	var dz := maxf(maxf(GRID_MIN.y - z, z - GRID_MAX.y), 0.0)
@@ -799,11 +1054,18 @@ func _paint_map() -> void:
 	var h := int((TERRAIN_MAX.y - TERRAIN_MIN.y) * MAP_PX_PER_M)
 	var img := Image.create(w, h, false, Image.FORMAT_RGB8)
 	var light := Vector3(-0.5, 0.75, -0.45).normalized()
+	# one height per pixel; the hill shading reads neighbours two pixels (0.4 m) away
+	var hs := PackedFloat32Array()
+	hs.resize(w * h)
+	for py in h:
+		for px in w:
+			hs[py * w + px] = height_at(TERRAIN_MIN.x + (px + 0.5) / MAP_PX_PER_M, TERRAIN_MIN.y + (py + 0.5) / MAP_PX_PER_M)
+	var e := 2.0 / MAP_PX_PER_M
 	for py in h:
 		for px in w:
 			var x := TERRAIN_MIN.x + (px + 0.5) / MAP_PX_PER_M
 			var z := TERRAIN_MIN.y + (py + 0.5) / MAP_PX_PER_M
-			var y := height_at(x, z)
+			var y := hs[py * w + px]
 			var g := ground_at(x, z)
 			var n := (noise.get_noise_2d(x * 2.0, z * 2.0) + 1.0) * 0.5
 			var col := Color(0.33, 0.47, 0.22).lerp(Color(0.42, 0.52, 0.26), n)
@@ -813,15 +1075,17 @@ func _paint_map() -> void:
 			if y < -0.1:
 				col = Color(0.2, 0.42, 0.5).lerp(Color(0.12, 0.3, 0.38), clampf((-y - 0.1) * 2.0, 0.0, 1.0))
 			else:
-				var e := 0.4
-				var nrm := Vector3(height_at(x - e, z) - height_at(x + e, z), 2.0 * e, height_at(x, z - e) - height_at(x, z + e)).normalized()
+				var wx := hs[py * w + maxi(px - 2, 0)] - hs[py * w + mini(px + 2, w - 1)]
+				var wz := hs[maxi(py - 2, 0) * w + px] - hs[mini(py + 2, h - 1) * w + px]
+				var nrm := Vector3(wx, 2.0 * e, wz).normalized()
 				col = col * (0.72 + 0.4 * maxf(nrm.dot(light), 0.0))
 				col = col.lightened(clampf(y * 0.05, 0.0, 0.2))
 			img.set_pixel(px, py, col)
 	var to_px := func(p: Vector2) -> Vector2: return (p - TERRAIN_MIN) * MAP_PX_PER_M
-	# bridge deck
-	var bp: Vector2 = to_px.call(Vector2(Grid.BRIDGE) - Vector2(1.45, 0.7))
-	img.fill_rect(Rect2i(Vector2i(bp), Vector2i(Vector2(2.9, 1.4) * MAP_PX_PER_M)), Color(0.55, 0.42, 0.3))
+	# bridge decks: the village crossing and Lowmere's
+	for deck: Vector2i in [Grid.BRIDGE, Grid.SOUTH_BRIDGE]:
+		var bp: Vector2 = to_px.call(Vector2(deck) - Vector2(1.45, 0.7))
+		img.fill_rect(Rect2i(Vector2i(bp), Vector2i(Vector2(2.9, 1.4) * MAP_PX_PER_M)), Color(0.55, 0.42, 0.3))
 	# tree crowns with a darker core
 	for t: Vector3 in tree_spots:
 		_disc(img, to_px.call(Vector2(t.x, t.y)), t.z * MAP_PX_PER_M, Color(0.16, 0.3, 0.14), Color(0.22, 0.38, 0.18))

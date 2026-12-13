@@ -12,7 +12,7 @@ func test_blocked_tiles_match_contract() -> void:
 	t.check(Grid.is_walkable(Grid.SPAWN, NODES), "spawn walkable")
 	t.check(Grid.is_walkable(Vector2i(15, 8), NODES), "bridge walkable")
 	for y in Grid.HEIGHT:
-		if y != 8:
+		if y != Grid.BRIDGE.y and y != Grid.SOUTH_BRIDGE.y:
 			t.check(not Grid.is_walkable(Vector2i(15, y)), "river blocks y=%d" % y)
 	for x in [3, 4, 5, 9, 10, 11]:
 		for y in [3, 4, 5]:

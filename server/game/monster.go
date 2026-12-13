@@ -187,7 +187,7 @@ const monsterRest = 15 * time.Second
 func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time.Time) (bool, string) {
 	b := &p.battle
 	m, ok := beast(b.id)
-	if !ok || !c.Tile.adjacent(m.Tile) || (m.Tile.beyondGate() && !c.Quests.starwell()) {
+	if !ok || !c.Tile.adjacent(m.Tile) || c.Quests.restricted(m.Tile) != nil {
 		*p = plan{}
 		return false, "Move within reach first."
 	}

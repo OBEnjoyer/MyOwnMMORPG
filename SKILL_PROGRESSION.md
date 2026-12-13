@@ -136,7 +136,7 @@ changing clothes nor earning equipment opens a completed quest.
 | A Lantern for the Ridge (`lantern`) | Cut rowan, weave sailcloth and defeat a Glimmer moth | 35 Woodcutting, 25 Weaving and 30 Mining XP plus personal access to Starwell |
 | A Thread of Night (`thread`) | Catch dace, gather hill heather and defeat the Veilfin | 45 Fishing, 45 Foraging and 30 Magic XP |
 | A Colour for the Crossing (`colours`) | Pick river sage, tend the flax beds twice and weave sailcloth | 15 Foraging, 20 Gardening and 25 Weaving XP plus Kingfisher blue |
-| Beneath the Ferry Wake (`soundings`) | Cook stew, build a skiff, chart the eastern shoals and defeat Mireback | 20 Cooking, 35 Boatbuilding and 40 Navigation XP |
+| Beneath the Ferry Wake (`soundings`) | Cook stew, build a skiff, chart the eastern shoals and defeat Mireback | 20 Cooking, 35 Boatbuilding and 40 Navigation XP plus personal access to Lowmere |
 
 The first five stories follow one another. Finishing the survey also
 opens [the clothier's side story](README.md#a-colour-for-the-crossing)
@@ -154,7 +154,7 @@ then open **B** to challenge the [reed sprite](COMBAT_DESIGN.md). Guard with
 **Space** or the button when it glows gold. A victory and the story award
 give 55 Harmony XP together. Later wins give 25 XP each.
 
-Run `go test ./... -run 'Quest|Journal|Skill|Trade|Lantern|Starwell|Bracken|Veilfin'` to check the rules.
+Run `go test ./... -run 'Quest|Journal|Skill|Trade|Lantern|Starwell|Bracken|Veilfin|Lowmere|Soundings'` to check the rules.
 The [client checks](README.md#art-and-verification) include a separate
 workshop run through the first three stories. The ridge test starts
 from earned objectives and uses the journal to open the gate.

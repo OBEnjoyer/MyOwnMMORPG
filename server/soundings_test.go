@@ -105,7 +105,7 @@ func soundingsRestart(t *testing.T, account bool) {
 	stop()
 	join, stop = launch()
 	f, mid := join("Fern")
-	if mid.Quests[6].Status != "active" || mid.Quests[6].Objectives[2].Current != 1 || mid.Inventory.Chart != 1 || mid.Inventory.Skiff != 1 || mid.Inventory.Stew != 0 || mid.Bank != start.Bank {
+	if mid.Map.SouthGate.Open || mid.Quests[6].Status != "active" || mid.Quests[6].Objectives[2].Current != 1 || mid.Inventory.Chart != 1 || mid.Inventory.Skiff != 1 || mid.Inventory.Stew != 0 || mid.Bank != start.Bank {
 		t.Fatal("progress across restart")
 	}
 	f.send(`{"type":"engage","id":"mire"}`)
@@ -138,12 +138,15 @@ func soundingsRestart(t *testing.T, account bool) {
 	})
 	f.send(`{"type":"complete","id":"soundings"}`)
 	done := f.until(func(r response) bool { return r.Quests[6].Status == "complete" })
+	if !done.Map.SouthGate.Open || done.Map.Gate.Open {
+		t.Fatal("wrong story gate")
+	}
 	if done.XP.Cooking != 35 || done.XP.Boatbuilding != 65 || done.XP.Navigation != 60 || done.XP.Defence != 25 || done.XP.Magic != 25 || done.Inventory != won.Inventory {
 		t.Fatal("wrong awards", done.XP)
 	}
 	f.conn.CloseNow()
 	stop()
-	join, _ = launch()
+	join, stop = launch()
 	f, back := join("Fern")
 	p, seen = join("Pip")
 	if back.Bank != start.Bank || back.Players[0].Dye != "madder" || back.Inventory != done.Inventory || back.XP != done.XP || back.Quests[6].Status != "complete" || seen.Quests[6].Status != "locked" || seen.XP != (game.XP{}) {
@@ -156,6 +159,26 @@ func soundingsRestart(t *testing.T, account bool) {
 	if next := f.until(func(r response) bool { return r.Type == "state" }); next.XP != done.XP || next.Inventory != done.Inventory {
 		t.Fatal("duplicate reward")
 	}
+	paired = f.withObserver(p, &seen)
+	p.send(`{"type":"move","x":15,"y":23}`)
+	p.until(func(r response) bool { return r.Code == "invalid" })
+	f.send(`{"type":"move","x":21,"y":23}`)
+	onBridge := paired(func(r response) bool { return r.Players[0].Tile == (game.Tile{X: 15, Y: 23}) })
+	if onBridge.Map.Region != "lowmere" || !onBridge.Map.SouthGate.Open || seen.Map.SouthGate.Open || seen.Map.Region != "bellwater" {
+		t.Fatal("different gate entitlements")
+	}
+	paired(func(r response) bool { return r.Players[0].Tile == (game.Tile{X: 21, Y: 23}) })
 	f.conn.CloseNow()
 	p.conn.CloseNow()
+	stop()
+	join, _ = launch()
+	f, resumed := join("Fern")
+	if resumed.Map.Region != "lowmere" || resumed.Players[0].Tile != (game.Tile{X: 21, Y: 23}) || resumed.XP != done.XP || resumed.Inventory != done.Inventory {
+		t.Fatal("lost southern progress")
+	}
+	f.send(`{"type":"move","x":10,"y":8}`)
+	f.until(func(r response) bool {
+		return r.Players[0].Tile == (game.Tile{X: 10, Y: 8}) && r.Map.Region == "bellwater"
+	})
+	f.conn.CloseNow()
 }

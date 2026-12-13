@@ -4,7 +4,7 @@ package game
 
 import "slices"
 
-const Width, Height = 33, 17
+const Width, Height = 33, 29
 
 type Tile struct {
 	X int `json:"x"`
@@ -38,7 +38,7 @@ func (p Tile) Cardinal() bool {
 }
 
 func (p Tile) solid() bool {
-	return p.ridge() || p.Y >= 3 && p.Y <= 5 && ((p.X >= 3 && p.X <= 5) || (p.X >= 9 && p.X <= 11))
+	return p.ridge() || p.scarp() || p.Y >= 3 && p.Y <= 5 && ((p.X >= 3 && p.X <= 5) || (p.X >= 9 && p.X <= 11))
 }
 
 // Scenery lists solid cells in row order for route previews. The integration
@@ -51,7 +51,7 @@ func (p Tile) ground() bool {
 	if !p.inBounds() {
 		return false
 	}
-	if p.X == 15 && p.Y != 8 {
+	if p.X == 15 && p.Y != 8 && p.Y != 23 {
 		return false
 	}
 	return !p.solid()

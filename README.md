@@ -7,7 +7,7 @@ The characters wear textured clothing and move on an original animated
 mesh. The round map shows the crossing. Satchel and Gear sit above the
 skill grid. For these captures the test client shows the ridge gate at
 dusk and the Starwell mosaic at night. The other ridge scenes, village
-square, gear, strongbox, shoals and clothier use clear daylight. The clock and weather
+square, gear, strongbox, shoals, Lowmere and clothier use clear daylight. The clock and weather
 icon still follow the server.*
 
 Bellwater is an original, classless human sandbox MMORPG in development.
@@ -145,7 +145,24 @@ You can do it alongside the dye story and the sprite duel.
 
 ![Fern at the bridge after completing the chart, with Mireback on the bank](docs/screenshots/bellwater-shoals.png)
 
-*The skiff is a reusable tool. Sailing and a passage south remain planned.*
+*Keep the skiff to chart the shoals again. Sailing is still planned.*
+
+### The pass to Lowmere
+
+From the village square, follow the lane south to the
+[gate at (10,17)](docs/screenshots/bellwater-lock.png). Finishing
+**Beneath the Ferry Wake** [opens the pass](docs/screenshots/bellwater-pass.png)
+for your character. If you finished the story in a previous build, you
+can walk straight through. You can leave your skiff in the strongbox.
+
+![Fern on the second bridge across the river in Lowmere](docs/screenshots/bellwater-lowmere.png)
+
+Follow the lane to the fork at (10,23). Turn west toward the
+[marsh pools](docs/screenshots/bellwater-marsh.png) or cross the bridge
+to see the [cairn on the eastern hill](docs/screenshots/bellwater-hills.png).
+You can log out on either bank and return there. The pools and cairn
+lie beyond the fence. Lowmere is open for exploration. Its gathering
+sites and encounters are still in development.
 
 ### Take the east road
 
@@ -373,14 +390,14 @@ are local to each client. Buildings fade when they block the camera.
 Leaves, trunks and branches fade along the line of sight to your character.
 Compare the [south path](docs/screenshots/bellwater-orbit-south.png),
 [mine](docs/screenshots/bellwater-orbit-mine.png), [strongbox](docs/screenshots/bellwater-orbit-box.png),
-[square](docs/screenshots/bellwater-orbit-square.png) and
-[Starwell](docs/screenshots/bellwater-orbit-wall.png). You can still
+[square](docs/screenshots/bellwater-orbit-square.png), [Starwell gate](docs/screenshots/bellwater-orbit-wall.png)
+and [sunstone seam](docs/screenshots/bellwater-orbit-seam.png). You can still
 click the visible trunk to gather. The faded area can look grainy.
 
 ![Fern on the crossing in evening rain](docs/screenshots/bellwater-rain.png)
 
 *The distant hills beyond the water are scenery. Play stays within the
-village and its riverbanks. The [frame time measurements](docs/performance.md)
+village, Bracken Rise, Starwell and Lowmere. The [frame time measurements](docs/performance.md)
 include a run with [eight players](docs/screenshots/bellwater-square.png)
 connected to one village.*
 
@@ -416,7 +433,7 @@ interface organization. Bellwater uses its own world, stories and layout.
 
 Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
 origins. Names are local slots without passwords. Keep the prototype on
-loopback. Stop the server with Ctrl+C. Save formats 1–18 upgrade to 19
+loopback. Stop the server with Ctrl+C. Save formats 1–19 upgrade to 20
 when you start the village. Back up the previous version first.
 
 ### Copy and restore a local village
@@ -445,7 +462,8 @@ Only use trusted local saves. Copies contain the whole village.
 ## Network performance
 
 The server plans movement with a [grid search](docs/performance.md#route-searches).
-The 22-tile east road took about 16 microseconds per search on the test PC.
+The 22-tile east road took about 17 microseconds per search on the test PC.
+A route from the square to the far corner of Lowmere took about 65.
 
 In a [16-player walking test](docs/performance.md#server-traffic), an
 optional server update reduced JSON traffic from 72.32 to 15.84 KiB/s
@@ -484,7 +502,7 @@ godot --headless --path client --script res://assets/characters/check.gd
 godot --headless --path client --script res://tests/run_tests.gd
 $env:GODOT_BIN = (Get-Command godot).Source
 $env:BELLWATER_CLIENT_TEST = '1'
-go test ./server -run 'TestGodotPeer|TestClientLoop' -count=1 -v
+go test ./server -run 'TestGodotPeer|TestClientLoop' -count=1 -timeout 20m -v
 ```
 
 For the original 15 skills, all four ferry deliveries, two event choices
@@ -512,6 +530,8 @@ and `-receipt.png`.
 The side story check saves `-colours.png` and `-dyebook.png`. The visit to
 Iven adds `-iven.png`, `-clothier.png`, `-madder.png` and `-kingfisher.png`.
 The skiff route adds `-shoals.png`, `-soundings.png` and `-soundings-done.png`.
+The Lowmere route adds `-lock.png`, `-pass.png`, `-marsh.png`, `-lowmere.png`
+and `-hills.png`.
 The eastern route adds `-bracken.png`, `-lantern.png`, `-starwell.png` and `-rowan.png`.
 The fifth story adds `-starlight.png`, `-veilfin.png`, `-rush.png`, `-thread.png` and `-dace.png`.
 The optional [crowd test](docs/performance.md) saves `-square.png`.

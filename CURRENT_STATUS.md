@@ -66,8 +66,8 @@ with the HUD on one GPU. The horizon is scenery.
 
 The [seven permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
 share one character. Successful actions advance only active quests.
-Completion and all quest XP commit together. Save format 19 migrates
-formats 1 through 18. Existing quests, equipment, items, timers and XP
+Completion and all quest XP commit together. Save format 20 migrates
+formats 1 through 19. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 DEV-026 adds [A Colour for the Crossing](README.md#a-colour-for-the-crossing).
@@ -191,17 +191,23 @@ DEV-028 adds [Beneath the Ferry Wake](README.md#beneath-the-ferry-wake).
 On the survey branch, cook stew, build a skiff, chart the eastern shoals
 and defeat Mireback. The skiff remains a reusable navigation tool.
 
+DEV-029 opens the [pass to Lowmere](README.md#the-pass-to-lowmere)
+for each character who finished that story. A second bridge links the
+two banks. The initial area adds 354 walkable tiles including the gate.
+The story grants the same access to returning players without another
+claim. New resources and encounters in the basin are pending.
+
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 84.1% server and 93.9% game coverage. `go vet ./...` and
+  passed with 84.1% server and 94.1% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
   steps and unchanged gathering times. A [live scene test](tools/tests/arrival_loop.gd)
   joined through the title, advanced through the guide, ran across the bridge
   and tried to leave the bridge over water. The exported world manifest
-  matched all 29 permanent scenery cells on the server.
+  matched all 60 permanent scenery cells on the expanded server map.
 - The [migration test](server/regions_test.go) used both local names
   and temporary WSS accounts. It checked a version 13 save, a locked
   observer, personal gate access, new harvests, gear, friends, XP,
@@ -302,12 +308,15 @@ and defeat Mireback. The skiff remains a reusable navigation tool.
   interruption, duplicate orders, failed writes and a version 11 save
   on the trader’s tile. Gear and marks survived restart.
 - The [square benchmark](docs/performance.md) measured 600 rendered
-  frames with eight live connections and 12 server ticks.
+  frames with eight live connections and 14 server ticks on the Lowmere
+  build. At 1600×900 on High the median was 5.47 ms per frame and the
+  95th percentile was 7.17 ms on an RTX 3080.
 - Ten runs of gear, merchant and monster tests covered six skill gates,
   one copy per character, failed saves, two clients, a version 12
   upgrade, reconnect, restart and combat effects. The [earned set](server/gear_test.go)
   route starts empty, dismisses gifts and needs no rare drops. A
-  16-player starting snapshot with seven stories occupied 19,191 bytes.
+  16-player starting snapshot before Lowmere occupied 19,191 bytes.
+  The same test on the larger map measured 19,738 bytes.
 - The [route benchmark](docs/performance.md#route-searches) measured
   352 heap bytes per east-road request. Tests cover a tied destination,
   a route starting on newly occupied ground and every tile in the grid.
@@ -425,10 +434,23 @@ and defeat Mireback. The skiff remains a reusable navigation tool.
   quest reward. The pool still occupies one tile. The camera check uses
   a closer view with the water above the action bar.
 
+- [Lowmere routing](server/game/lowmere_test.go) checks every tile
+  with both passes closed, either one open, and both open. It also
+  checks a failed quest save, the two-cell run and the road home.
+  [Through a restart](server/lowmere_test.go), characters from format 19
+  kept an earned pass without another XP award. Local and temporary WSS
+  accounts resumed on the gate tile. Two clients on the same server
+  [saw different access](server/soundings_test.go) at the bridge.
+- The [running client](tools/tests/lowmere_loop.gd) rejected an unearned
+  route. Fern walked through the earned gate, crossed both banks, rejoined
+  at (29,23) and returned with the same skiff and 60 Navigation XP.
+  The [live claim](tools/tests/soundings_loop.gd) opened only the south
+  gate. The gate stayed closed until the journal confirmed completion.
+
 ## Next integration
 
 Retest camera clearance on new terrain, including moving viewpoints.
-Plan the southern route into Lowmere. The new basin is not playable yet.
+Bring level 4 gathering to Lowmere and check migration from format 20.
 Recovery UI, notifications, independent checkpoint storage
 and further equipment animations are pending.
 No public access or deployment.

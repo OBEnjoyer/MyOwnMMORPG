@@ -56,8 +56,16 @@ func _initialize() -> void:
 	title.guide.button_pressed = true
 	title.launch.pressed.emit()
 	await _wait_for(func(): return scene.state.has_state and scene.introduction.visible, "guide after join")
-	if scene.state.you != "Fern" or scene.state.scenery.size() != 30:
-		_fail("identity or scenery mismatch")
+	if scene.state.you != "Fern":
+		_fail("identity mismatch")
+		return
+	var scenery: Dictionary = scene.state.scenery
+	var solids := Grid.permanent_solids()
+	if scenery.size() != solids.size() + 2 or not scenery.has(Grid.GATE) or not scenery.has(Grid.SOUTH_GATE):
+		_fail("new character needs both gates closed and %d solids, got %d entries" % [solids.size(), scenery.size()])
+		return
+	if not solids.all(func(tile: Vector2i) -> bool: return scenery.has(tile)):
+		_fail("missing solid scenery")
 		return
 	await create_timer(0.6).timeout
 	await _shot("guide")

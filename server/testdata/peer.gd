@@ -45,7 +45,7 @@ func _process(_delta: float) -> bool:
 					if state.nodes.size() != 10 or state.activities.size() != 6 or state.quests.size() != 7 or state.quests[6].id != "soundings" or state.monsters.size() != 3 or not state.monsters[2].locked:
 						_fail("unexpected resource or quest catalog")
 						return false
-					if state.map.width != 33 or state.map.height != 17 or state.map.gate.open or state.blocked.size() != 30:
+					if state.map.width != 33 or state.map.height != 29 or state.map.gate.open or state.map.south_gate.open or state.map.south_gate.quest != "soundings" or state.blocked.size() != 62:
 						_fail("unexpected map or starting access")
 						return false
 					joined[i] = state.players.size() == 2

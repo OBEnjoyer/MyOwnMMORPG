@@ -5,25 +5,25 @@ import (
 	"testing"
 )
 
-// One ordinary step, an east-road journey and a search that exhausts
-// the reachable map. Keep the same end points as the village grows.
+// Keep the old end points alongside a journey using the southern pass.
 func BenchmarkVillageRoutes(b *testing.B) {
 	start := Tile{10, 8}
-	j := Journal(nil)
 	for _, test := range []struct {
-		name  string
-		dest  Tile
-		found bool
+		name    string
+		dest    Tile
+		found   bool
+		journal Journal
 	}{
-		{"next", Tile{11, 8}, true},
-		{"east", Tile{32, 8}, true},
-		{"locked", Tile{29, 4}, false},
+		{"next", Tile{11, 8}, true, nil},
+		{"east", Tile{32, 8}, true, nil},
+		{"locked", Tile{29, 4}, false, nil},
+		{"lowmere", Tile{32, 28}, true, lowmereJournal(false, true)},
 	} {
 		b.Run(test.name, func(b *testing.B) {
 			b.ReportAllocs()
 			goal := func(p Tile) bool { return p == test.dest }
 			for b.Loop() {
-				path, ok := routeVia(start, goal, j.walkable)
+				path, ok := routeVia(start, goal, test.journal.walkable)
 				if ok != test.found || ok && path[len(path)-1] != test.dest {
 					b.Fatal("route")
 				}

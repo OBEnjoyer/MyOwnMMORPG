@@ -1,7 +1,7 @@
 extends SceneTree
 ## Prints the client scenery collision manifest as JSON for the server's
 ## state.blocked: building footprints and solid props in world metres, and
-## every grid tile (x 0..32, y 0..16) any of them overlaps. Run headless:
+## every grid tile (x 0..32, y 0..28) any of them overlaps. Run headless:
 ##   godot --headless --path client --script res://tests/collision_manifest.gd
 
 

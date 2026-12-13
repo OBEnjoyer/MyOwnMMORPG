@@ -53,7 +53,7 @@ func TestEveryTileAndBridge(t *testing.T) {
 				if !p.open() || !prev.adjacent(p) {
 					t.Fatalf("invalid step %v -> %v", prev, p)
 				}
-				bridge = bridge || p == (Tile{15, 8})
+				bridge = bridge || p == (Tile{15, 8}) || p == (Tile{15, 23})
 				prev = p
 			}
 			if prev != goal || x > 15 && !bridge {

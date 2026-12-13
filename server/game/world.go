@@ -15,7 +15,7 @@ const (
 	Regrowth    = 8 * time.Second
 	HarvestXP   = 10
 	MaxSlots    = 256
-	SaveVersion = 19
+	SaveVersion = 20
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
@@ -355,8 +355,8 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 		if !ok {
 			return errors.New("Unknown creature.")
 		}
-		if m.Tile.beyondGate() && !c.Quests.starwell() {
-			return errors.New("Finish A Lantern for the Ridge to enter Starwell.")
+		if err := c.Quests.restricted(m.Tile); err != nil {
+			return err
 		}
 		if w.active[key].battle.id == m.ID {
 			return nil
@@ -391,8 +391,8 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 		next.challenge = true
 		goal = sprite.Tile.adjacent
 	case "move":
-		if cmd.Tile.beyondGate() && !c.Quests.starwell() {
-			return errors.New("Finish A Lantern for the Ridge to enter Starwell.")
+		if err := c.Quests.restricted(cmd.Tile); err != nil {
+			return err
 		}
 		if !cmd.Tile.open() {
 			return errors.New("Choose an open tile.")
@@ -403,8 +403,8 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 		if !ok || (cmd.Type == "gather" && r.Kind != "rock" && r.Kind != "tree") || (cmd.Type != "gather" && cmd.Type != r.Kind) {
 			return errors.New("Unknown resource.")
 		}
-		if r.Tile.beyondGate() && !c.Quests.starwell() {
-			return errors.New("Finish A Lantern for the Ridge to enter Starwell.")
+		if err := c.Quests.restricted(r.Tile); err != nil {
+			return err
 		}
 		if w.save.ReadyAt[r.ID] > now.UnixMilli() {
 			return errors.New("This resource is regrowing.")

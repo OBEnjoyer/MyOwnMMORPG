@@ -38,34 +38,40 @@ separate measurements. Compare the same camera and weather on each device.
 
 ## Eight players in the square
 
-The [connected probe](../tools/tests/crowd.gd) ran client revision e1b6e9d with seven
+The [connected probe](../tools/tests/crowd.gd) ran client revision d41e4a2 with seven
 other sockets in a fresh village. The [rendered client](screenshots/bellwater-square.png)
 displayed all eight idle characters and the HUD at 1600×900 on High.
 The sky preview held clear daylight at 10:30 while the server clock
 continued normally. After two seconds of warm-up, the probe recorded
-600 frames across 13 server ticks on the same RTX 3080.
+600 frames across 14 server ticks on the same RTX 3080.
 
 | Measurement | Median | 95th percentile | Maximum |
 | --- | ---: | ---: | ---: |
-| Frame interval | 5.29 ms | 6.90 ms | 14.29 ms |
-| GPU time | 2.92 ms | 3.87 ms | 4.00 ms |
+| Frame interval | 5.47 ms | 7.17 ms | 10.62 ms |
+| GPU time | 2.80 ms | 3.77 ms | 3.92 ms |
 
-Godot reported 294 MiB of video memory in use at the end of the sample.
+Godot reported 296 MiB of video memory in use at the end of the sample.
+Before Lowmere, e1b6e9d measured 5.29 ms median, 6.90 ms at the 95th
+percentile and 294 MiB at the end. The view in both runs is the village.
+These samples cannot isolate the cost of rendering the new marsh itself.
 Peak usage was unmeasured. The server ran on the same machine.
 The other seven connections sent no new actions during measurement.
 
 ## Route searches
 
 The [pathfinding benchmark](../server/game/routes_test.go) starts at
-(10,8) on the 33 × 17 village map. It measures one search in isolation.
+(10,8). It measures one search in isolation.
 The numbers are medians from three 400 ms runs on Windows with Go 1.27.5
-and an i9-9900K. The previous implementation is in revision 83258ef.
+and an i9-9900K. The first two builds use a 33 × 17 grid. The Lowmere
+build uses a 33 × 29 grid. Only the last trip uses a character who has
+opened the southern pass.
 
-| Destination | Earlier time | Current time | Earlier heap bytes | Current heap bytes |
-| --- | ---: | ---: | ---: | ---: |
-| One step to (11,8) | 0.392 µs | 0.215 µs | 240 | 16 |
-| East road to (32,8) | 81.92 µs | 15.95 µs | 54,360 | 352 |
-| Exhaust reachable ground looking for a locked tile | 101.39 µs | 17.21 µs | 94,344 | 0 |
+| Destination | 83258ef | b0076ce | Lowmere | Heap bytes at 83258ef | Heap bytes with Lowmere |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One step to (11,8) | 0.392 µs | 0.215 µs | 0.295 µs | 240 | 16 |
+| East road to (32,8) | 81.92 µs | 15.95 µs | 17.07 µs | 54,360 | 352 |
+| Exhaust reachable ground looking for a locked tile | 101.39 µs | 17.21 µs | 18.52 µs | 94,344 | 0 |
+| Southeast corner at (32,28) | — | — | 64.65 µs | — | 704 |
 
 The queue has one slot per tile, with a link to the earlier tile on
 the route. A separate grid records visited cells. The heap column excludes

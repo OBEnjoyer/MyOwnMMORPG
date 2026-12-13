@@ -45,7 +45,7 @@ func TestStarwellPathsAndPersonalGate(t *testing.T) {
 	c.Quests = reachedRidge()
 	w.save.Slots[k] = c
 	before := w.Snapshot(k, epoch)
-	if before.Map.Width != 33 || before.Map.Height != 17 || before.Map.Region != "bracken" || before.Map.Gate.Open || len(before.Blocked) != 30 || !slices.Contains(before.Blocked, starwellDoor) {
+	if before.Map.Width != 33 || before.Map.Height != 29 || before.Map.Region != "bracken" || before.Map.Gate.Open || len(before.Blocked) != 62 || !slices.Contains(before.Blocked, starwellDoor) {
 		t.Fatal("locked view", before.Map)
 	}
 	before.Blocked[0] = Tile{-1, -1}
@@ -63,7 +63,7 @@ func TestStarwellPathsAndPersonalGate(t *testing.T) {
 		for x := range Width {
 			tile := Tile{x, y}
 			_, ok := routeVia(c.Tile, func(p Tile) bool { return p == tile }, c.Quests.walkable)
-			if ok != (tile.open() && !tile.beyondGate()) {
+			if ok != (tile.open() && !tile.beyondGate() && !tile.southern()) {
 				t.Fatal("wrong reachability", tile, ok)
 			}
 		}
@@ -97,7 +97,7 @@ func TestStarwellPathsAndPersonalGate(t *testing.T) {
 	if err := w.save.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.Snapshot(k, epoch); got.Map.Region != "starwell" || !got.Map.Gate.Open || !slices.Equal(got.Blocked, Scenery()) {
+	if got := w.Snapshot(k, epoch); got.Map.Region != "starwell" || !got.Map.Gate.Open || !slices.Equal(got.Blocked, lowmereLocked) || got.Map.SouthGate.Open {
 		t.Fatal("unlocked view")
 	}
 	if err := w.Order(k, Command{Type: "move", Tile: Tile{10, 8}}, epoch); err != nil {

@@ -144,6 +144,9 @@ func (s *Save) MigrateOccupancy() error {
 		}
 	}
 	for k, c := range s.Slots {
+		if s.Version < 20 && c.Y >= lowmereDoor.Y {
+			return errors.New("southern location in a pre-expansion save")
+		}
 		if _, present := c.Quests["soundings"]; s.Version < 19 && present {
 			return errors.New("unexpected early shoal survey")
 		}

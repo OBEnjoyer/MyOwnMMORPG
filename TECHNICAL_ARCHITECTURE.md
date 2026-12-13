@@ -14,19 +14,20 @@ one player per ready node. A new valid destination replaces the old plan.
 
 ## Coordinates
 
-The grid has 33 columns and 17 rows, indexed from zero. Tile centers map to
+The grid has 33 columns and 29 rows, indexed from zero. Tile centers map to
 Godot (x, 0, y). East increases x, south increases y. Spawn at (10,8) or a
-nearby free tile. River column 15 has a single crossing at row 8. The two
+nearby free tile. River column 15 has bridges at rows 8 and 23. The two
 houses occupy columns 3–5 and 9–11 on rows 3–5. Resource tiles remain solid
 during regrowth. Creature tiles remain solid even while resting.
 `state.blocked` contains solid scenery cells in row order. `TestClientLoop`
-compares the 29 permanent cells with the Godot manifest. Both cottages
-occupy 18 cells in total. The other 11 are the ridge along x=27 from
-y=0 through 6, then y=6 from x=28 through 32 except (29,6).
+compares the 60 permanent cells with the Godot manifest. Both cottages
+occupy 18 cells in total. The ridge occupies 11 cells along x=27 from
+y=0 through 6, then y=6 from x=28 through 32 except (29,6). The 31 escarpment cells
+at y=17 leave a gap for a gate at x=10 and water at x=15.
 The other buildings, crates, barrels and decorative trees
 sit outside the walkable grid. Check this manifest again when expanding it.
 
-`state.map` supplies `width`, `height`, `region` and `gate`. The village
+`state.map` supplies `width`, `height`, `region`, `gate` and `south_gate`. The village
 (`bellwater`) ends at x=20. The east road runs through Bracken Rise
 (`bracken`) on y=8. The north spur at x=29 reaches Starwell (`starwell`),
 which occupies x=28–32, y=0–5. The gate itself is on Bracken Rise.
@@ -35,6 +36,15 @@ Only a completed fourth story opens the crossing for its owner. A closed
 gate adds (29,6) to that player's `blocked` list. The server checks access
 when routing each order, on both cells of a run and on load. A blocked
 visitor cannot harvest through the ridge or follow another player inside.
+
+The second gate sits at (10,17), on the village side. Its `south_gate`
+object has the same fields, with `id` set to `lowmere` and `quest` set to
+`soundings`. All tiles on rows 18–28 belong to `lowmere`. Access depends
+only on completing Beneath the Ferry Wake, regardless of the Starwell
+gate or current inventory. Each closed gate adds its own tile to
+`blocked` in row order, for 60–62 entries. Reconnecting on either side
+of a gate preserves the character's position and checks the journal again.
+Use a matching client and server build so their grid bounds agree.
 
 | Kind | IDs and tile centers | Reward |
 | --- | --- | --- |
@@ -228,16 +238,18 @@ active quest with no reward or a completed quest with all rewards.
 The `soundings` branch requires `survey`. Successful production of
 `stew`, `skiff` and `chart` and a `mire` victory each advance one objective
 after acceptance. Handing over a finished item cannot advance a story.
-Older saves must have no `soundings` entry. Availability follows from
+Saves before format 19 must have no `soundings` entry. Availability follows from
 the existing survey record on the next snapshot.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 19 upgrades formats 1 through 18 in a transaction. Characters
-without a friend list start with an empty one. The upgrade retains shared
-monster rest deadlines and preserves
-timers, items, XP, journals and ferry contributions. A character on ground
-now occupied by a resource, creature or trader moves to the nearest open tile. Other invalid
-locations still fail validation. Older servers cannot read the new version.
+Save format 20 upgrades formats 1 through 19 in a transaction. The
+journal determines southern access without a separate unlock flag.
+Saves through format 19 cannot contain a position south of row 16.
+Characters with a missing friend list get an empty one. The upgrade
+preserves shared monster rest deadlines, timers, items, XP, journals
+and ferry contributions. A character on ground now occupied by a resource,
+creature or trader moves to the nearest open tile. Other invalid locations
+still fail validation. Older servers cannot read the new version.
 The wire format remains v1 with additive fields.
 A mutex serializes joins, commands, steps and disconnects. Each step with
 movement or rewards commits once before sending snapshots. Resource timers

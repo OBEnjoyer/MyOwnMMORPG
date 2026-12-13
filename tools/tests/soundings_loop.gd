@@ -153,6 +153,9 @@ func _initialize() -> void:
 		_fail("selected row missing after reopening the journal")
 		return
 	var claim := book.action_button()
+	if state.south_gate_open() or not state.blocked_tiles().has(Grid.SOUTH_GATE):
+		_fail("gate opened before completing the story")
+		return
 	if book.selected != "soundings" or not book.objectives_met(state.quest("soundings")) or claim == null or claim.text != "Complete quest":
 		_fail("journal completion")
 		return
@@ -163,7 +166,11 @@ func _initialize() -> void:
 	await _reveal(claim)
 	_click(claim)
 	await _wait(func(): return state.quest("soundings").status == "complete", "claim")
-	await create_timer(1.2).timeout
+	await _wait(func(): return scene.world.south_gate_swing() >= 0.99, "gate swing")
+	if not state.south_gate_open() or state.gate_open() or state.blocked_tiles().has(Grid.SOUTH_GATE):
+		_fail("claim did not open exactly the southern pass")
+		return
+	await create_timer(0.25).timeout
 	if book.action_button() != null or state.xp.boatbuilding != 65 or state.xp.cooking != 35 or state.xp.navigation != 60:
 		_fail("award totals or second claim")
 		return

@@ -160,6 +160,35 @@ const VEIL := '{"id":"veil","name":"Veilfin","x":31,"y":4,"phase":"%s","hp":48,"
 const MOTH := '{"id":"glimmer","name":"Glimmer moth","x":3,"y":12,"phase":"ready","hp":12,"max_hp":12,"player_hp":0,"player_max_hp":0,"pulse_in":0,"pulse_steps":10,"guard_steps":4,"rest_ms":0,"xp":10,"damage":3,"recovery":0,"common":"dust","rare":"moon_glass","rare_one_in":100000,"locked":false}'
 
 
+
+
+func test_lowmere_south_gate_and_region() -> void:
+	var closed := ',"map":{"width":33,"height":29,"region":"bellwater","gate":{"x":29,"y":6,"id":"starwell","quest":"lantern","open":true},"south_gate":{"x":10,"y":17,"id":"lowmere","quest":"soundings","open":false}},"blocked":[{"x":10,"y":17}]'
+	var s := _state(1, closed)
+	t.eq(s.map.height, 29, "Lowmere's rows are inside the grid")
+	t.eq(s.map.south_gate, {"x": 10, "y": 17, "open": false, "id": "lowmere", "quest": "soundings"}, "south gate parsed")
+	t.check(not _state(2, ',"map":{"width":33,"height":29,"south_gate":{"x":10,"y":40,"open":true}}').map.has("south_gate"), "an off-grid south gate is dropped")
+	t.check(not _state(3, ',"map":{"width":33,"height":29,"south_gate":{"x":10,"y":17,"open":"yes"}}').map.has("south_gate"), "a south gate without a boolean is dropped")
+	var ws := WorldState.new()
+	ws.apply(s)
+	t.check(not ws.south_gate_open() and ws.blocked_tiles().has(Grid.SOUTH_GATE), "a closed south gate blocks the preview")
+	t.check(ws.gate_open(), "the Starwell gate is independent of it")
+	var open := ',"map":{"width":33,"height":29,"region":"lowmere","gate":{"x":29,"y":6,"id":"starwell","quest":"lantern","open":true},"south_gate":{"x":10,"y":17,"id":"lowmere","quest":"soundings","open":true}},"blocked":[]'
+	var events := ws.apply(_state(4, open))
+	var opened := events.filter(func(e: Dictionary) -> bool: return e.type == "gate_opened")
+	t.eq(opened.map(func(e: Dictionary) -> String: return e.id), ["lowmere"], "only the Lowmere gate reports opening")
+	t.check(events.any(func(e: Dictionary) -> bool: return e.type == "region_changed" and e.to == "lowmere"), "walking down reports Lowmere")
+	t.check(ws.south_gate_open() and not ws.blocked_tiles().has(Grid.SOUTH_GATE), "an open south gate lets the preview through")
+	ws.reset()
+	ws.apply(_state(5, ',"blocked":[{"x":10,"y":17}]'))
+	t.check(not ws.south_gate_open(), "on a server without map the listed tile keeps it closed")
+	ws.apply(_state(6, ',"blocked":[]'))
+	t.check(ws.south_gate_open(), "and nothing local closes it otherwise")
+	var hud := Hud.new()
+	t.root.add_child(hud)
+	hud.set_region("lowmere")
+	t.eq(hud.region_name(), "Lowmere", "HUD names Lowmere")
+	hud.free()
 func test_veilfin_seal_rhythm_and_loot() -> void:
 	var Encounter := load("res://scripts/ui/encounter.gd")
 	var s := _state(1, ',"monsters":[%s,%s]' % [VEIL % ["ready", 10, "true", "swell"], MOTH])

@@ -35,7 +35,8 @@ func TestTravelSharedSkyAndPace(t *testing.T) {
 	seen := b.until(func(r response) bool { return r.Tick >= first.Tick })
 	if seen.Tick != first.Tick || seen.World != first.World || first.World.ID != "bellwater_1" ||
 		first.World.WeatherUntilTick <= first.Tick || !seen.Players[0].Running || seen.Players[1].Running ||
-		seen.Players[0].X != 12 || !slices.Equal(seen.Blocked, first.Blocked) || len(seen.Blocked) != len(game.Scenery())+1 || !slices.Contains(seen.Blocked, seen.Map.Gate.Tile) {
+		seen.Players[0].X != 12 || !slices.Equal(seen.Blocked, first.Blocked) || len(seen.Blocked) != len(game.Scenery())+2 ||
+		!slices.Contains(seen.Blocked, seen.Map.Gate.Tile) || !slices.Contains(seen.Blocked, seen.Map.SouthGate.Tile) {
 		t.Fatal("peers disagree", first.World, seen.World)
 	}
 	a.send(`{"type":"move","x":17,"y":8}`)
