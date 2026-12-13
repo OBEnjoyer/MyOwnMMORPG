@@ -41,6 +41,8 @@ var _report := {"states": 0, "first_states": 0, "errors": [], "events": []}
 
 
 var _event_answered := ""
+var _event_pending := ""   # answered offer awaiting the server's verdict
+var _chat_was_open := false   # chat folded away while the workshop is open
 var merchant_view: MerchantView
 const WEATHER_NEWS := {"clear": "The sky clears over Bellwater.", "cloudy": "Clouds gather over the village.", "rain": "Rain begins to fall.", "mist": "Mist rolls in from the river."}
 
@@ -98,6 +100,11 @@ func _ready() -> void:
 	workshop.panel.visibility_changed.connect(func() -> void:
 		if workshop.panel.visible and hud.journal.visible:
 			hud.toggle_journal()
+		_share_left_column()
+	)
+	hud.chat.collapsed_changed.connect(func(on: bool) -> void:
+		if not on and workshop.panel.visible:
+			workshop.close()
 	)
 	net = NetClient.new()
 	net.name = "Net"
@@ -355,6 +362,8 @@ func _name_label(view: Node) -> Label3D:
 ## Shows a new server event offer once; an answered or withdrawn offer hides.
 func _sync_event() -> void:
 	var eid := str(state.event.get("id", ""))
+	if eid != _event_pending:
+		_event_pending = ""
 	if eid == "":
 		_event_answered = ""
 		hud.show_event({})
@@ -364,8 +373,30 @@ func _sync_event() -> void:
 
 func _answer_event(kind: String, id: String) -> void:
 	_event_answered = id
-	if id == str(state.event.get("id", "")):
-		net.send_intent(kind, id)
+	if id == str(state.event.get("id", "")) and net.send_intent(kind, id):
+		_event_pending = id
+	else:
+		_event_answered = ""
+
+
+## A rejected answer (full stack, storage failure) leaves the offer standing:
+## forget the answer so the next snapshot that still carries it re-offers it.
+func _event_rejected() -> void:
+	if _event_pending != "":
+		_event_answered = ""
+		_event_pending = ""
+
+
+## The workshop panel and the chat share the left column: opening the
+## workshop folds the chat away, closing it restores what the player had.
+func _share_left_column() -> void:
+	if workshop.panel.visible:
+		if not hud.chat.is_collapsed():
+			_chat_was_open = true
+			hud.chat.set_collapsed(true)
+	elif _chat_was_open:
+		_chat_was_open = false
+		hud.chat.set_collapsed(false)
 
 
 ## Worn items by HUD slot from players[].gear (hand, trinket), falling back
@@ -441,6 +472,7 @@ func _on_server_error(code: String, message: String) -> void:
 	if code in ["busy", "invalid", "storage"]:
 		_gather_target = ""
 		overlay.clear_route()
+		_event_rejected()
 
 
 # --- State -> scene ----------------------------------------------------------

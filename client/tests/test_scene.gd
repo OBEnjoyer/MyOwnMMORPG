@@ -250,6 +250,42 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	(main.hud.trader.find_child("buy_reed_staff", true, false).get_node("Trade") as Button).pressed.emit()
 	await _pump(server, 200, func() -> bool: return server.raw.size() > trade_mark)
 	t.eq(server.raw[-1], '{"type":"buy","id":"reed_staff"}', "buy intent sent")
+	main.hud.trader.hide()
+	# A rejected event answer (full stack) re-offers the card while it stands.
+	se.tick = 56
+	se.event = {"id": "gift2", "title": "A gift", "text": "Take it.", "reward": "Heartwood"}
+	server.send_all(se)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 56)
+	await _pump(server, 3)
+	t.check(main.hud.event_card.visible and main.hud.event_card.event_id == "gift2", "second offer shown")
+	var accept_mark: int = server.raw.size()
+	main.hud.event_card.accept()
+	await _pump(server, 200, func() -> bool: return server.raw.size() > accept_mark)
+	t.eq(server.raw[-1], '{"type":"event_accept","id":"gift2"}', "accept sent with the offer id")
+	t.check(not main.hud.event_card.visible, "card hides while the answer is pending")
+	server.send_all({"type": "error", "code": "invalid", "message": "Make room for the gift or dismiss the event."})
+	await _pump(server, 200, func() -> bool: return main._event_pending == "")
+	se.tick = 57
+	server.send_all(se)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 57)
+	await _pump(server, 3)
+	t.check(main.hud.event_card.visible and main.hud.event_card.event_id == "gift2", "rejected answer re-offers the standing card")
+	main.hud.event_card.dismiss()
+	# The workshop panel folds the chat away and gives it back on close.
+	main.hud.chat.set_collapsed(false)
+	main.workshop.show()
+	main.workshop.toggle()
+	await _pump(server, 3)
+	t.check(main.workshop.panel.visible and main.hud.chat.is_collapsed(), "opening the workshop folds the chat")
+	t.check(not main.workshop.panel.get_global_rect().intersects(main.hud.chat.get_global_rect()), "workshop and chat do not overlap")
+	main.hud.chat.set_collapsed(false)
+	await _pump(server, 3)
+	t.check(not main.workshop.panel.visible, "opening the chat closes the workshop")
+	main.workshop.toggle()
+	await _pump(server, 3)
+	main.workshop.close()
+	await _pump(server, 3)
+	t.check(not main.hud.chat.is_collapsed(), "closing the workshop restores the chat")
 
 	main.queue_free()
 	await t.process_frame
