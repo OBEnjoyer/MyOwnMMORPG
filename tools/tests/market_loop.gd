@@ -142,6 +142,9 @@ func _initialize() -> void:
 	await create_timer(2.5).timeout
 	var counter: Rect2 = scene.hud.trader.get_global_rect()
 	var bounds := root.get_visible_rect()
+	var scroll: ScrollContainer = scene.hud.trader.find_child("OfferScroll", true, false)
+	scroll.ensure_control_visible(scene.hud.trader.find_child("buy_reed_staff", true, false))
+	await process_frame
 	await _shot("trader")
 	await _trade("buy", "reed_staff", 0)
 	await _click(scene.hud.trader.find_child("Close", true, false).get_global_rect().get_center())
@@ -155,10 +158,14 @@ func _initialize() -> void:
 	await _click(scene.hud._pack_tabs.Gear.get_global_rect().get_center())
 	await create_timer(2.5).timeout
 	await _shot("staff")
+	await _carry("reed_staff", "staff-walk")
 	await _click(scene.hud._gear_box.get_node("Weapon").get_global_rect().get_center())
 	await _wait_for(func(): return scene.state.inventory.reed_staff == 1 and scene.state.local_player().gear.hand == "", "staff unequip")
 	if scene.state.xp != xp or scene.state.inventory.marks != 0:
 		_fail("incorrect balance or XP")
+		return
+	if not scene.sfx.played.has("coin"):
+		_fail("missing trade effect")
 		return
 	if not bounds.encloses(counter):
 		_fail("sales, purchase and gear passed but counter %s outside %s" % [counter, bounds])
@@ -223,6 +230,9 @@ func _gear_route() -> void:
 	await _shot("patterns")
 	await _click(craft.get_global_rect().get_center(), 0.35)
 	await _wait_for(func(): return scene.state.inventory.reed_coat == 1, "coat")
+	if not scene.sfx.played.has("craft"):
+		_fail("missing workbench effect")
+		return
 	if not craft.disabled or scene.state.inventory.flax != 0 or scene.state.inventory.cloth != 0 or scene.state.xp.weaving != 45:
 		_fail("cost, XP or ownership")
 		return
@@ -249,6 +259,26 @@ func _gear_route() -> void:
 	quit(0)
 
 
+func _carry(item: String, tag: String) -> void:
+	var fern: CharacterView = scene.characters.Fern
+	# Face the crossing from the road, clear of the alder at (12,12).
+	scene.rig._yaw_goal = 64.0
+	scene.rig._pitch_goal = 13.0
+	scene.rig._dist_goal = 4.1
+	await create_timer(1.2).timeout
+	var motion := InputEventMouseMotion.new()
+	motion.position = scene.hud._pack_tabs.Gear.get_global_rect().get_center()
+	root.push_input(motion, true)
+	scene._request_move(Vector2i(14, 8))
+	await _wait_for(func(): return fern.is_moving() and fern.tile.x >= 12, "walk east")
+	await create_timer(0.12).timeout
+	if not fern.is_moving() or fern.carry != item or not fern.get_node("Gear").pieces().has(item):
+		_fail("carry pose " + item)
+		return
+	await _shot(tag)
+	await _wait_for(func(): return fern.tile == Vector2i(14, 8) and not fern.is_moving(), "end of walk")
+
+
 func _inspect_outfit() -> void:
 	await _return_to_square()
 	var worn: GearView = scene.characters.Fern.get_node("Gear")
@@ -269,6 +299,8 @@ func _inspect_outfit() -> void:
 	scene.rig._dist_goal = 3.6
 	await create_timer(1.4).timeout
 	await _shot("cape")
+	await _return_to_square()
+	await _carry("tidebrand", "tidebrand-walk")
 	scene.queue_free()
 	await create_timer(0.15).timeout
 	print("PASS complete earned outfit")

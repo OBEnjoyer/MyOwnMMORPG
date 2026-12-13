@@ -5,7 +5,8 @@
 *Fern and Milo in the village square, captured in the running Godot client.
 The characters wear textured clothing and move on an original animated
 mesh. The round map shows the crossing. Satchel and Gear sit above the
-skill grid. Beyond the river, wind moves the new forest canopy.*
+skill grid. This view and the gear comparisons use the client’s clear
+daylight setting. The map clock still follows the server.*
 
 Bellwater is an original, classless human sandbox MMORPG in development.
 One character can learn every skill. The playable build is a local village
@@ -55,10 +56,15 @@ on this computer. Use `--name=Fern` to skip the selector during testing.
 | Replay the [optional guide](docs/screenshots/bellwater-guide.png) | H |
 | Focus chat or leave the text field | Enter or Esc |
 | Adjust graphics | Click **Graphics** in the top left to cycle Low, Medium, High and Ultra |
+| Toggle effects | Click **Sound** in the top left. The title has a separate music switch |
 | Stop moving or gathering, or leave an encounter | Esc |
 
 Running covers up to two clear tiles in a straight line per tick.
 It cannot cross walls, skip a corner or speed up gathering.
+The seven-page guide includes [selling loot](docs/screenshots/bellwater-guide-trader.png)
+and [crafting gear](docs/screenshots/bellwater-guide-gear.png).
+The client synthesizes [seven original effects](client/scripts/audio/sfx.gd)
+for chopping, mining, fishing, foraging, trades, crafting and leveling.
 
 ### Your first three stories
 
@@ -143,6 +149,10 @@ to equip it and click the [Weapon slot](docs/screenshots/bellwater-staff.png)
 to remove it. The staff adds two damage to Spark. The badge fits in
 a separate slot. The Gear tab shows each worn item.*
 
+On the east road, Fern carries the [staff upright](docs/screenshots/bellwater-staff-walk.png)
+and [Tidebrand low](docs/screenshots/bellwater-tidebrand-walk.png).
+Gathering puts the held item away.
+
 ### Wear what you make
 
 Gather river mint twice. In **B → Village activities**, tend the flax
@@ -214,12 +224,17 @@ connected regions and quest-gated dungeons.
 See the [world playtest checklist](docs/world-experience.md) for the
 planned sign-in, exploration and progression tests.
 
-Future account play will offer **Bellwater 1** with manual sign-in or
-account creation on every launch. A returning account will resume its
-server save. New accounts will start fresh. The current local test mode
-has no passwords. It cannot host friends on other computers. The
-[account pilot](docs/account-pilot.md) exercises registration and returning
-characters over encrypted loopback connections in automated tests only.
+### Account preview
+
+![The empty Bellwater 1 test selector after encrypted connection verification](docs/screenshots/bellwater-login.png)
+
+*The [isolated account pilot](docs/account-pilot.md) offers manual
+sign-in or account creation for Bellwater 1. The test creates a fresh
+character, gathers a log, then signs back in to the same server save.*
+
+Only automated tests use the account screen. The ordinary local game
+has no passwords and cannot host friends on other computers. No public
+service is available.
 
 Black Desert Online is a reference for natural 3D detail and animation
 quality. Old School RuneScape is a reference for progression and practical
@@ -239,10 +254,10 @@ The [villager](client/assets/characters/README.md) has a 16-joint skeleton
 and animated walking, idle and work poses. It currently has one body and
 hairstyle with color variations. Clothing can intersect at extreme angles.
 
-![Fern mining a textured copper seam with Milo nearby](docs/screenshots/bellwater-ore.png)
+![Fern mining a russet ore seam with Milo nearby](docs/screenshots/bellwater-ore.png)
 
 *Fern mines russet ore after her first woodcutting reward.
-[View the alders before harvest](docs/screenshots/bellwater-alder.png).*
+[See Fern and Milo beside the alder before harvest](docs/screenshots/bellwater-alder.png).*
 
 Each harvestable [alder](client/assets/nature/harvest.gd) has 2,940
 wind-animated leaves. Harvested nodes show a cut stump or scattered
@@ -279,8 +294,10 @@ there and adds `-alder.png`, `-ore.png`, `-journal.png`, `-workshop.png`
 `-sprite.png`, `-chopping.png`, `-willow.png`, `-fishing.png`, `-glimmer.png`
 `-mire.png`, `-title.png`, `-guide.png`, `-friends.png` and `-chat.png` beside it.
 The rendered valley and sky tests save `-valley.png` and `-sky.png`.
+The guide adds `-guide-trader.png` and `-guide-gear.png`.
 The optional [crowd test](docs/performance.md) saves `-square.png`.
-The earned set adds `-outfit.png` and `-cape.png`. Extended checks add
+The gear routes add `-outfit.png`, `-cape.png`,
+`-staff-walk.png` and `-tidebrand-walk.png`. Extended checks add
 `-ferry.png`, `-event.png`, `-trader.png`, `-staff.png`, `-patterns.png`
 and `-coat.png`. Use a fresh
 filename for each run. Tests use temporary villages and leave your

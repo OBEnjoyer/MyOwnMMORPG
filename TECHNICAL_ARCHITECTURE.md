@@ -202,6 +202,13 @@ Argon2id verifiers and atomic registration. The normal server accepts
 local names only and rejects account commands. The account handler runs
 only in isolated WSS tests. No runtime flag enables it.
 
+The editor integration harness passes the account endpoint and temporary
+public root directly to the test. Each attempt begins on a fresh verified
+connection. The panel requires an explicit choice and clears secrets
+after submission. On success the ordinary game client adopts the same
+socket. Automatic name-based reconnection stays off. Generic screenshots,
+reports and automatic commands are disabled during the pilot.
+
 ## Shared sky and movement
 
 `state.world` carries `id`, `name`, `day`, fractional `minute` in [0,1440),

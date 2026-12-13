@@ -121,6 +121,54 @@ func TestAccountProgressIsBoundAcrossRestart(t *testing.T) {
 		db.Close()
 		t.Fatal("local mode opened a private village")
 	}
+	// Restore an offline copy in a separate directory. The original
+	// stays closed until the restoration and replay checks have finished.
+	t.Run("offline restore", func(t *testing.T) {
+		backup := filepath.Join(t.TempDir(), "backup.db")
+		if err := os.WriteFile(backup, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		copyBytes, err := os.ReadFile(backup)
+		if err != nil || !bytes.Equal(raw, copyBytes) {
+			t.Fatal("offline copy mismatch")
+		}
+		recovered := filepath.Join(t.TempDir(), "restored.db")
+		if err := os.WriteFile(recovered, copyBytes, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if db, _, err := openVillage(recovered); err == nil {
+			db.Close()
+			t.Fatal("restoring an account save permitted a local name join")
+		}
+		start, stop := secureVillage(t, recovered)
+		if start().authenticate("login", "Fern", rand.Text()).Code != "auth" {
+			t.Fatal("wrong password accepted after restore")
+		}
+		fern := start()
+		state := fern.authenticate("login", "Fern", secret)
+		if state.You != "Fern" || state.Inventory != complete.Inventory || state.XP != complete.XP || state.Players[0].Tile != complete.Players[0].Tile || state.Quests[0].Status != "complete" {
+			t.Fatal("restored progress differed")
+		}
+		for _, kind := range []string{"accept", "complete"} {
+			fern.send(`{"type":"` + kind + `","id":"frame"}`)
+			fern.until(func(r response) bool { return r.Code == "invalid" })
+		}
+		if next := fern.until(func(r response) bool { return r.Type == "state" }); next.XP != complete.XP {
+			t.Fatal("replayed restored quest")
+		}
+		pip := start()
+		if newcomer := pip.authenticate("login", "Pip", secret); newcomer.You != "Pip" || newcomer.XP != (game.XP{}) || newcomer.Inventory != (game.Inventory{}) || newcomer.Quests[0].Status != "available" {
+			t.Fatal("other account not isolated after restore")
+		}
+		fern.conn.CloseNow()
+		pip.conn.CloseNow()
+		stop()
+		for _, original := range []string{path, backup} {
+			if unchanged, err := os.ReadFile(original); err != nil || !bytes.Equal(unchanged, raw) {
+				t.Fatal("original or backup changed")
+			}
+		}
+	})
 	connect, _ = secureVillage(t, path)
 	for _, attempt := range []response{
 		connect().authenticate("login", "Missing", secret),

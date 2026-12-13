@@ -17,11 +17,13 @@ The [Windows package](docs/windows.md) is for a local playtest on one PC.
 The unsigned ZIP has no public release. The packaging handoff reports a
 two-client extraction and restart test at 7b682cd. That package predates
 the server's run control, trading and optional events. Keep test saves isolated.
-The current build has no credential entry or public listener.
+The ordinary local build has no credential entry or public listener.
 
 DEV-007 adds an [isolated account pilot](docs/account-pilot.md). The
 playtest reports local mode and Bellwater 1. Only the WSS test harness
-allows registration or sign-in. It uses separate saves and generated inputs.
+allows registration or sign-in. Its [empty selector](docs/screenshots/bellwater-login.png)
+appears after transport and world verification. It uses separate saves
+and generated test inputs. Each launch requires an explicit choice.
 
 The desktop client has [two connected villagers](docs/screenshots/bellwater-villagers.png),
 click movement, gathering, fishing, foraging, a scrollable inventory and
@@ -77,13 +79,16 @@ Six workbench patterns combine across slots. The coat, cape and boots
 change the colors of existing skinned surfaces. The hand item, gloves
 and amulet attach to bones. Everyone sees the [coat](docs/screenshots/bellwater-coat.png).
 The badge has no separate model. The cape obscures most of the amulet
-from the front. Dedicated poses and distinct garment cuts remain planned.
+from the front. The Reedglass staff and Tidebrand have distinct carry
+poses for idle and walking. Garment cuts and more animations are pending.
 
 DEV-018 opens on a [local name selector](docs/screenshots/bellwater-title.png)
 with an original 36-second instrumental loop and mute button. Press **H**
 to replay the [skippable guide](docs/screenshots/bellwater-guide.png).
-The five pages fit their text. Closing the window stops the theme and
-allows an audio mix to finish before exiting.
+All seven pages fit their text, including selling loot and equipping
+items. Closing the window stops the theme and allows an audio mix to
+finish before exiting. The separate **Sound** setting controls seven
+original effects for work, trade and skill progress.
 Opening Village activities folds the chat to keep its controls clear.
 
 DEV-019 and DEV-020 add a server clock, weather, scenery checks, keyboard
@@ -106,12 +111,12 @@ do not award XP. Choose **Take part** or **Not now** on the
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 82.2% server and 92.5% game coverage. `go vet ./...` and
+  passed with 82.5% server and 92.5% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
   steps and unchanged gathering times. A [live scene test](tools/tests/arrival_loop.gd)
-  joined through the title, skipped the guide, ran across the bridge
+  joined through the title, advanced through the guide, ran across the bridge
   and tried to leave the bridge over water. The exported world manifest
   matched all 18 solid building cells on the server.
 - A real [Godot run](client/tests/monster_loop.gd) beat the
@@ -140,7 +145,7 @@ do not award XP. Choose **Take part** or **Not now** on the
   the first story and verified level 2 Mining at 20 XP. It accepted the
   second story, fished, foraged, completed it and verified 25 XP each in
   Fishing and Foraging. The third story unlocked. Completed quests had no
-  further action. A clean Godot import passed 41 tests, the check of all 11
+  further action. A clean Godot import passed the unit suite, the check of all 11
   material presets and 33 maps, and the skin, clothing and motion tests.
   Three separate title-only exits through the client’s `--quit-after=2`
   option completed without leaked audio warnings. Godot's own forced
@@ -155,6 +160,20 @@ do not award XP. Choose **Take part** or **Not now** on the
 - `go test ./server -run Account -count=10` checked real WSS joins, save
   isolation, unique salts, rollback, duplicate attempts and restored XP,
   inventory, position and permanent quest flags.
+- The [account scene test](tools/tests/account_loop.gd) created Fern,
+  earned one log and 10 Woodcutting XP, launched a fresh scene, tried
+  the wrong password and restored Fern with the right one. The separate
+  [offline restore](server/accounts_test.go) preserved two private slots
+  and prevented a second quest reward. The original and backup were
+  byte-for-byte unchanged. No player credentials were used.
+- The client unit suite deliberately presents an untrusted root and an
+  incorrect host. Godot can print TLS verification errors for those
+  rejection tests. Any such error during a live join fails the run.
+- The [sound effects](client/scripts/audio/sfx.gd) are synthesized in
+  Godot. Integration checks track all seven event triggers with the
+  dummy audio driver. They do not measure perceived loudness or quality.
+  A pointer test checked that **Sound** toggles and stays clear of
+  **Village activities** at five viewport sizes from 1024×600 to 2560×1080.
 - A [live scene and second client](tools/tests/social_loop.gd) agreed on
   sky and weather, exchanged both kinds of chat, added and removed a
   friend and verified the name color, map marker and speech expiry.
@@ -200,6 +219,6 @@ do not award XP. Choose **Take part** or **Not now** on the
 
 ## Next integration
 
-Test the account selector against the encrypted loopback pilot.
-Recovery, more regions and individual equipment animations are pending.
+Extend the road into Bracken Rise and test personal access to Starwell.
+Account recovery and further equipment animations are pending.
 No public access or deployment.

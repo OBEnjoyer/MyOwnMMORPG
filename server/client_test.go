@@ -26,6 +26,11 @@ func TestClientLoop(t *testing.T) {
 		t.Skip("set GODOT_BIN and BELLWATER_CLIENT_TEST=1")
 	}
 	dir := t.TempDir()
+	// Scene tests can change graphics and sound preferences. Keep their
+	// user:// data away from the player's normal settings.
+	for _, key := range []string{"APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME"} {
+		t.Setenv(key, dir)
+	}
 	project := filepath.Join(dir, "client")
 	// The external QA scripts use types from this particular client. Keep
 	// both fixed throughout a long run, including later subtests.
@@ -33,30 +38,7 @@ func TestClientLoop(t *testing.T) {
 	if err := os.CopyFS(testDir, os.DirFS("../tools/tests")); err != nil {
 		t.Fatal(err)
 	}
-	// Import a clean copy. Leave editor caches and local settings alone.
-	source := os.DirFS("../client")
-	err := fs.WalkDir(source, ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if d.Name() == ".godot" {
-				return fs.SkipDir
-			}
-			return os.MkdirAll(filepath.Join(project, path), 0700)
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		data, err := fs.ReadFile(source, path)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(filepath.Join(project, path), data, 0600)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	copyGodotProject(t, project)
 	extended := os.Getenv("BELLWATER_FULL_TRADES") == "1"
 	run := func(t *testing.T, want string, args ...string) []byte {
 		t.Helper()
@@ -68,7 +50,7 @@ func TestClientLoop(t *testing.T) {
 		defer cancel()
 		cmd := exec.CommandContext(ctx, bin, append([]string{"--path", project}, args...)...)
 		out, err := cmd.CombinedOutput()
-		if err != nil || bytes.Contains(out, []byte("ERROR:")) || !bytes.Contains(out, []byte(want)) {
+		if err != nil || godotErrors(out, slices.Contains(args, "res://tests/run_tests.gd")) || !bytes.Contains(out, []byte(want)) {
 			t.Fatalf("Godot %v: %v\n%s", args, err, out)
 		}
 		if want != "" {
@@ -88,7 +70,7 @@ func TestClientLoop(t *testing.T) {
 		if !filepath.IsAbs(capture) || filepath.Ext(capture) != ".png" {
 			t.Fatal("BELLWATER_CAPTURE must be an absolute .png path")
 		}
-		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide", "-friends", "-chat", "-valley", "-event", "-trader", "-staff", "-square", "-sky", "-patterns", "-coat", "-outfit", "-cape"} {
+		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide", "-guide-trader", "-guide-gear", "-friends", "-chat", "-valley", "-event", "-trader", "-staff", "-square", "-sky", "-patterns", "-coat", "-outfit", "-cape", "-staff-walk", "-tidebrand-walk"} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
 			}
@@ -103,11 +85,11 @@ func TestClientLoop(t *testing.T) {
 		args := []string{mode, "--audio-driver", "Dummy", "--resolution", "1600x900", "--script", script, "--", "--url=" + url, "--name=Fern"}
 		if filepath.Base(script) == "market_loop.gd" {
 			args = append(args, "--camera=10,8,43,25,6.2")
-			if capture != "" {
-				// Hold daylight for before/after material comparisons. Server
-				// time, inventory and player poses remain live.
-				args = append(args, "--sky=630,clear")
-			}
+		}
+		if capture != "" && (filepath.Base(script) == "market_loop.gd" || filepath.Base(script) == "scene_loop.gd") {
+			// Hold daylight for before/after material comparisons. Server
+			// time, inventory and player poses remain live.
+			args = append(args, "--sky=630,clear")
 		}
 		if capture != "" {
 			args = append(args, "--screenshot="+capture)
@@ -240,6 +222,52 @@ func TestClientLoop(t *testing.T) {
 	})
 }
 
+// Only the negative certificate tests in run_tests.gd intentionally
+// trigger mbedTLS verification errors. The runner independently checks
+// the error scope. Never allow this diagnostic in a live client run.
+func godotErrors(output []byte, unit bool) bool {
+	rejections := 0
+	for line := range bytes.Lines(output) {
+		if !bytes.Contains(line, []byte("ERROR:")) {
+			continue
+		}
+		if unit && bytes.Equal(bytes.TrimSpace(line), []byte("ERROR: TLS handshake error: -9984")) && rejections < 2 {
+			rejections++
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// Leave editor caches and local settings alone.
+func copyGodotProject(t *testing.T, project string) {
+	t.Helper()
+	source := os.DirFS("../client")
+	err := fs.WalkDir(source, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if d.Name() == ".godot" {
+				return fs.SkipDir
+			}
+			return os.MkdirAll(filepath.Join(project, path), 0700)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		data, err := fs.ReadFile(source, path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(project, path), data, 0600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func checkScenery(t *testing.T, output []byte) {
 	t.Helper()
 	for line := range bytes.Lines(output) {
@@ -270,6 +298,11 @@ func realtimeVillage(t *testing.T, setup ...func(*testing.T, *game.World)) strin
 	}
 	h := newHub(w)
 	ts := httptest.NewServer(h)
+	return liveTestWorld(t, s, h, ts)
+}
+
+func liveTestWorld(t *testing.T, s *store, h *hub, ts *httptest.Server) string {
+	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() { defer close(done); h.run(ctx) }()

@@ -246,9 +246,35 @@ func _process(_delta: float) -> bool:
 				if game.hud.journal.action_button() != null or game.state.xp.foraging != 25 or game.state.xp.fishing != 25 or game.state.quest("echo").get("status") != "available":
 					_fail("incorrect survey rewards")
 					return false
-				print("PASS two character views, four activities, two quests and level 2")
-				quit(0)
+				for sound in ["chop", "mine", "rustle", "splash", "level"]:
+					if not game.sfx.played.has(sound):
+						_fail("no sound requested for " + sound)
+						return false
+				step = "closing"
+				_finish_audio.call_deferred()
 	return false
+
+
+func _finish_audio() -> void:
+	var before: int = game.sfx.played.size()
+	var toggle: Rect2 = game.hud._sound_button.get_global_rect()
+	if toggle.intersects(game.workshop.opener.get_global_rect()):
+		_fail("Sound and Village activities overlap")
+		return
+	_pointer(toggle.get_center())
+	await process_frame
+	game.sfx.play("coin")
+	if game.sfx.enabled or game.sfx.played.size() != before or Sfx.load_enabled():
+		_fail("sound switch did not mute and save")
+		return
+	_pointer(toggle.get_center())
+	await process_frame
+	if not game.sfx.enabled or not Sfx.load_enabled():
+		_fail("sound switch did not restore effects")
+		return
+	await create_timer(0.25).timeout
+	print("PASS two character views, four activities, two quests and level 2, five effects and mute")
+	quit(0)
 
 
 func _harvest_view(subject: String, after: String) -> void:

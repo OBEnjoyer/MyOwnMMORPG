@@ -61,6 +61,17 @@ func _initialize() -> void:
 		return
 	await create_timer(0.6).timeout
 	await _shot("guide")
+	for i in 6:
+		scene.introduction.next.pressed.emit()
+		await process_frame
+		await process_frame
+		if not scene.introduction.visible or not root.get_visible_rect().encloses(scene.introduction.get_global_rect()):
+			_fail("guide page " + str(i + 2))
+			return
+		if i == 4:
+			await _shot("guide-trader")
+		if i == 5:
+			await _shot("guide-gear")
 	scene.introduction.dismiss.pressed.emit()
 	scene.hud._run_button.button_pressed = true
 	await _wait_for(func(): return scene.hud.is_running() and scene.state.local_player().get("running", false), "server run")
