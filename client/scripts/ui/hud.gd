@@ -15,6 +15,13 @@ const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore", "fish": "Silverf
 const ITEM_GLYPHS := {"wood": "wood", "ore": "ore", "fish": "fish", "herbs": "herb", "inlay": "bell", "badge": "bell", "willow": "wood", "tin": "ore", "perch": "fish", "sage": "herb"}
 const SKILL_GLYPHS := {"woodcutting": "axe", "mining": "pick", "fishing": "fish", "foraging": "herb"}
 const TICK_SECONDS := 0.25
+const COLUMN_WIDTH := 300.0
+const SLOT := 62.0
+const PACK_COLUMNS := 4
+const PACK_ROWS := 3
+const GEAR_SLOTS := ["head", "cape", "amulet", "weapon", "body", "shield", "gloves", "boots", "trinket"]
+## Higher tiers reuse a base icon with a distinct tint until HD icons land.
+const TIER_TINTS := {"willow": Color(0.86, 1.0, 0.78), "tin": Color(0.82, 0.9, 1.05), "perch": Color(1.05, 0.95, 0.8), "sage": Color(0.85, 0.95, 1.0)}
 const BASE_ITEMS := ["wood", "ore"]
 const SKILL_NAMES := {"woodcutting": "Woodcutting", "mining": "Mining", "crafting": "Crafting", "harmony": "Harmony", "fishing": "Fishing", "foraging": "Foraging"}
 
@@ -36,7 +43,7 @@ var _body_font: SystemFont
 var _peers_label: Label
 var skills_panel: SkillsPanel
 var journal: QuestJournal
-var _items_box: VBoxContainer
+var _items_box: GridContainer
 var _item_keys: PackedStringArray = []
 var _satchel_scroll: ScrollContainer
 var _gather_row: HBoxContainer
@@ -46,6 +53,11 @@ var _gather_label: Label
 var _gather := {}
 var _gather_age := 0.0
 var _skill_titles := SKILL_NAMES.duplicate()
+var _pack_tabs := {}
+var _empty_label: Label
+var _gear_box: GridContainer
+var _skills_scroll: ScrollContainer
+var _total_label: Label
 
 
 func _ready() -> void:
@@ -111,7 +123,7 @@ func set_counts(inventory: Dictionary, xp: Dictionary, skills: Array = []) -> vo
 	for k: String in BASE_ITEMS:
 		keys.append(k)
 	for k: String in inventory:
-		if not keys.has(k) and (int(inventory[k]) > 0 or ITEM_NAMES.has(k)):
+		if not keys.has(k) and int(inventory[k]) > 0:
 			keys.append(k)
 	if keys != _item_keys:
 		for k in _item_keys:
@@ -124,8 +136,17 @@ func set_counts(inventory: Dictionary, xp: Dictionary, skills: Array = []) -> vo
 			_items_box.add_child(_count_row(k, ITEM_GLYPHS.get(k, "ore"), ITEM_NAMES.get(k, k.capitalize()), "0"))
 	for k in keys:
 		_set_count(k, str(int(inventory.get(k, 0))))
+	_empty_label.visible = _satchel_scroll.visible and keys.is_empty()
+	var rows := clampi(ceili(float(keys.size()) / PACK_COLUMNS), 1, PACK_ROWS)
+	var pack_h := SLOT * rows + 6.0 * (rows - 1)
+	if not is_equal_approx(_satchel_scroll.custom_minimum_size.y, pack_h):
+		_satchel_scroll.custom_minimum_size.y = pack_h
+		_fit_satchel.call_deferred()
+	var total := 0
 	for s: Dictionary in skills:
 		_skill_titles[s.id] = s.name
+		total += int(s.level)
+	_total_label.text = "Total level %d" % total if total > 0 else ""
 	skills_panel.update_skills(skills, xp)
 
 
@@ -163,7 +184,7 @@ func set_gather_progress(gather: Dictionary) -> void:
 		_gather_age = 0.0
 	_gather = gather.duplicate()
 	var skill := str(gather.get("skill", ""))
-	_gather_glyph.kind = SKILL_GLYPHS.get(skill, "bell")
+	_gather_glyph.kind = SkillsPanel.glyph_for(skill)
 	_gather_bar.max_value = steps
 	_gather_row.visible = true
 	_refresh_gather()
@@ -319,30 +340,33 @@ func _build_minimap() -> void:
 	col.add_child(p)
 
 
+## Right column below the map: a pack panel (Satchel and Gear tabs, each a
+## bounded slot grid) and a separate skills panel with its own scroll, so
+## neither can push the other off screen.
 func _build_satchel() -> void:
 	var col: VBoxContainer = _root.get_node("RightColumn")
+	col.custom_minimum_size.x = COLUMN_WIDTH
 	var p := _panel("Satchel")
-	_satchel_scroll = ScrollContainer.new()
-	_satchel_scroll.name = "SatchelScroll"
-	_satchel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	p.add_child(_satchel_scroll)
 	var v := VBoxContainer.new()
-	v.name = "SatchelContent"
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 6)
-	v.minimum_size_changed.connect(_fit_satchel)
-	_satchel_scroll.add_child(v)
-	v.add_child(_label("Satchel", 16, GOLD, true))
-	_items_box = VBoxContainer.new()
-	_items_box.add_theme_constant_override("separation", 6)
-	v.add_child(_items_box)
-	var sep := HSeparator.new()
-	sep.add_theme_color_override("separator", Color(0.7, 0.55, 0.3, 0.4))
-	v.add_child(sep)
+	p.add_child(v)
 	var head := HBoxContainer.new()
-	var sk := _label("Skills", 16, GOLD, true)
-	sk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(sk)
+	head.add_theme_constant_override("separation", 4)
+	_pack_tabs = {}
+	for tab: String in ["Satchel", "Gear"]:
+		var tb := Button.new()
+		tb.name = tab + "Tab"
+		tb.text = tab
+		tb.toggle_mode = true
+		tb.focus_mode = Control.FOCUS_ALL
+		tb.add_theme_font_override("font", _heading_font)
+		tb.add_theme_font_size_override("font_size", 15)
+		tb.pressed.connect(_show_pack_tab.bind(tab))
+		head.add_child(tb)
+		_pack_tabs[tab] = tb
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(spacer)
 	var jb := Button.new()
 	jb.name = "JournalButton"
 	jb.text = "Journal (J)"
@@ -350,38 +374,135 @@ func _build_satchel() -> void:
 	jb.pressed.connect(toggle_journal)
 	head.add_child(jb)
 	v.add_child(head)
-	skills_panel = SkillsPanel.new()
-	v.add_child(skills_panel)
+	_satchel_scroll = ScrollContainer.new()
+	_satchel_scroll.name = "SatchelScroll"
+	_satchel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_satchel_scroll.custom_minimum_size = Vector2(0, SLOT)
+	v.add_child(_satchel_scroll)
+	_items_box = GridContainer.new()
+	_items_box.name = "SatchelContent"
+	_items_box.columns = PACK_COLUMNS
+	_items_box.add_theme_constant_override("h_separation", 6)
+	_items_box.add_theme_constant_override("v_separation", 6)
+	_satchel_scroll.add_child(_items_box)
+	_empty_label = _label("Empty. Gather to fill your satchel.", 14, INK_DIM)
+	_empty_label.visible = false
+	v.add_child(_empty_label)
+	_gear_box = GridContainer.new()
+	_gear_box.name = "GearContent"
+	_gear_box.columns = 3
+	_gear_box.add_theme_constant_override("h_separation", 6)
+	_gear_box.add_theme_constant_override("v_separation", 6)
+	_gear_box.visible = false
+	v.add_child(_gear_box)
+	for slot: String in GEAR_SLOTS:
+		_gear_box.add_child(_gear_slot(slot))
 	col.add_child(p)
 
+	var sp := _panel("Skills")
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 6)
+	sp.add_child(sv)
+	var sh := HBoxContainer.new()
+	var sk := _label("Skills", 16, GOLD, true)
+	sk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sh.add_child(sk)
+	_total_label = _label("", 13, INK_DIM)
+	sh.add_child(_total_label)
+	sv.add_child(sh)
+	_skills_scroll = ScrollContainer.new()
+	_skills_scroll.name = "SkillsScroll"
+	_skills_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sv.add_child(_skills_scroll)
+	skills_panel = SkillsPanel.new()
+	skills_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	skills_panel.minimum_size_changed.connect(_fit_satchel)
+	_skills_scroll.add_child(skills_panel)
+	col.add_child(sp)
+	_show_pack_tab("Satchel")
 
-func _count_row(key: String, glyph: String, title: String, value: String) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	var slot := PanelContainer.new()
+
+func _show_pack_tab(tab: String) -> void:
+	for k: String in _pack_tabs:
+		(_pack_tabs[k] as Button).set_pressed_no_signal(k == tab)
+	_satchel_scroll.visible = tab == "Satchel"
+	_empty_label.visible = tab == "Satchel" and _item_keys.is_empty()
+	_gear_box.visible = tab == "Gear"
+
+
+## Equipped items by slot, e.g. {"trinket": "badge"}. Unknown slots are ignored.
+func set_equipment(slots: Dictionary) -> void:
+	for slot: String in GEAR_SLOTS:
+		var cell: Control = _gear_box.get_node_or_null(slot.capitalize())
+		if cell == null:
+			continue
+		var item := str(slots.get(slot, ""))
+		var icon: Glyph = cell.get_node("Icon")
+		var caption: Label = cell.get_node("Caption")
+		icon.visible = item != ""
+		icon.kind = ITEM_GLYPHS.get(item, "bell")
+		caption.text = ITEM_NAMES.get(item, slot.capitalize()) if item != "" else slot.capitalize()
+		caption.add_theme_color_override("font_color", INK if item != "" else INK_DIM)
+		cell.tooltip_text = ("%s: %s" % [slot.capitalize(), ITEM_NAMES.get(item, item)]) if item != "" else "%s: empty" % slot.capitalize()
+
+
+func _slot_style(filled: bool) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.25, 0.19, 0.13, 0.9)
-	sb.border_color = Color("7a5a33")
+	sb.bg_color = Color(0.22, 0.17, 0.12, 0.92) if filled else Color(0.12, 0.09, 0.07, 0.75)
+	sb.border_color = Color("8c6a3c") if filled else Color("4d3b25")
 	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(6)
-	sb.set_content_margin_all(3)
-	slot.add_theme_stylebox_override("panel", sb)
-	slot.add_child(Glyph.new(glyph, 30))
-	row.add_child(slot)
-	var name_l := _label(title, 15)
-	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_l.custom_minimum_size.x = 120
-	row.add_child(name_l)
-	var count := _label(value, 17, INK, true)
-	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	count.custom_minimum_size.x = 64
-	row.add_child(count)
-	var pad := Control.new()
-	pad.custom_minimum_size.x = 12   # room for the scrollbar
-	row.add_child(pad)
-	_counts[key] = count
-	return row
+	sb.set_corner_radius_all(7)
+	sb.set_content_margin_all(2)
+	return sb
 
+
+func _gear_slot(slot: String) -> PanelContainer:
+	var cell := PanelContainer.new()
+	cell.name = slot.capitalize()
+	cell.custom_minimum_size = Vector2(92, 58)
+	cell.mouse_filter = Control.MOUSE_FILTER_PASS
+	cell.add_theme_stylebox_override("panel", _slot_style(false))
+	cell.tooltip_text = "%s: empty" % slot.capitalize()
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_child(v)
+	var icon := Glyph.new("bell", 26)
+	icon.name = "Icon"
+	icon.visible = false
+	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(icon)
+	var cap := _label(slot.capitalize(), 12, INK_DIM)
+	cap.name = "Caption"
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.clip_text = true
+	v.add_child(cap)
+	return cell
+
+
+## One satchel slot: icon, count in the corner, item name as tooltip.
+func _count_row(key: String, glyph: String, title: String, value: String) -> Control:
+	var cell := PanelContainer.new()
+	cell.name = "Item_" + key
+	cell.custom_minimum_size = Vector2(SLOT, SLOT)
+	cell.mouse_filter = Control.MOUSE_FILTER_PASS
+	cell.tooltip_text = title
+	cell.add_theme_stylebox_override("panel", _slot_style(true))
+	var icon := Glyph.new(glyph, SLOT - 18.0)
+	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.modulate = TIER_TINTS.get(key, Color.WHITE)
+	cell.add_child(icon)
+	var count := _label(value, 15, INK, true)
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	count.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	count.size_flags_horizontal = Control.SIZE_FILL
+	count.size_flags_vertical = Control.SIZE_FILL
+	count.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	count.add_theme_constant_override("outline_size", 4)
+	cell.add_child(count)
+	_counts[key] = count
+	return cell
 
 func _set_count(key: String, text: String) -> void:
 	if _counts.has(key):
@@ -476,17 +597,17 @@ func _build_journal() -> void:
 ## Keeps the satchel and skill list inside the window: the panel grows with its
 ## content until it would pass the bottom edge, then it scrolls.
 func _fit_satchel() -> void:
-	if _satchel_scroll == null:
+	if _skills_scroll == null:
 		return
-	var content: Control = _satchel_scroll.get_node("SatchelContent")
-	var want := content.get_combined_minimum_size()
 	var view_h := _root.get_viewport_rect().size.y
 	var map_panel: Control = _root.get_node("RightColumn/Map")
-	var used := 16.0 + map_panel.get_combined_minimum_size().y + 10.0 + 24.0 + 16.0
-	var avail := maxf(view_h - used - 120.0, 160.0)
-	_satchel_scroll.custom_minimum_size = Vector2(want.x + 22.0, minf(want.y, avail))
+	var pack: Control = _root.get_node("RightColumn/Satchel")
+	# margins, column gaps and the skills panel chrome (header + padding)
+	var used := 16.0 + map_panel.get_combined_minimum_size().y + 10.0 + pack.get_combined_minimum_size().y + 10.0 + 64.0 + 16.0
+	var want := skills_panel.get_combined_minimum_size().y
+	_skills_scroll.custom_minimum_size = Vector2(0, clampf(want, 0.0, maxf(view_h - used, 120.0)))
 
 
+## True when the skills list is taller than its bounded area.
 func satchel_scrolls() -> bool:
-	var content: Control = _satchel_scroll.get_node("SatchelContent")
-	return content.get_combined_minimum_size().y > _satchel_scroll.custom_minimum_size.y + 0.5
+	return skills_panel.get_combined_minimum_size().y > _skills_scroll.custom_minimum_size.y + 0.5
