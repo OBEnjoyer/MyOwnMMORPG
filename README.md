@@ -405,7 +405,8 @@ Only use trusted local saves. Copies contain the whole village.
 
 In a [16-player walking test](docs/performance.md#server-traffic), an
 optional server update reduced JSON traffic from 72.32 to 15.84 KiB/s
-per player. The test used Go clients. The current Godot build still
+per player. With eight players gathering and eight walking, it fell from
+72.90 to 22.55 KiB/s. Both tests used Go clients. Godot still
 receives full snapshots. Combat and frequent item changes can require
 more data.
 

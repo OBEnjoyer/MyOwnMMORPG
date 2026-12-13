@@ -170,7 +170,7 @@ confirm the latest offers. Invite a player by clicking their tile.
 DEV-027 adds [optional motion updates](TECHNICAL_ARCHITECTURE.md#optional-motion-updates)
 to the server. Connections start with full states. Go clients tested both
 modes together over local WebSockets and the isolated account pilot.
-Godot support and mixed-activity measurements are pending.
+Godot support is pending.
 
 ## Verification
 
@@ -292,6 +292,9 @@ Godot support and mixed-activity measurements are pending.
 - [Sixteen live sockets](docs/performance.md#server-traffic) received
   all 48 ticks in each sample and agreed on every position. Three
   paired runs measured about 78% fewer JSON bytes with motion enabled.
+  Three more pairs with eight gatherers and eight walkers saved 69%.
+  All observers agreed on resource availability and each gatherer
+  received their own item and 10 XP.
   [Stream checks](server/motion_test.go) covered quest progress, offer
   edits, receipts, harvest rewards, resource regrowth and reconnects.
 - The [outfit test](docs/screenshots/bellwater-outfit.png) joined an

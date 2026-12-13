@@ -72,6 +72,21 @@ Each of three paired runs delivered 768 updates per mode.
 | 95th percentile interval between completed ticks, ms | 253–257 | 253–254 |
 
 The smaller frames saved about 78% of payload bytes on this route.
+
+In a second test eight players continued walking. The other eight
+chopped three alders, mined three rocks, fished and picked herbs.
+Every reader agreed on availability throughout the sample. Each gatherer
+finished with one item and 10 XP in the corresponding skill. Walkers
+received neither. The median data rate across three pairs fell by 69%.
+
+| Walking and gathering over 12 seconds | Full snapshots | Motion enabled |
+| --- | ---: | ---: |
+| Full states across all clients | 768 | 112 |
+| Motion frames | 0 | 656 |
+| JSON per client, KiB/s | 72.90 | 22.55 |
+| Total JSON, MiB/s | 1.14 | 0.35 |
+| 95th percentile interval between completed ticks, ms | 252–254 | 252–254 |
+
 These measurements count JSON text and its trailing newline. They exclude
 transport framing. The sample uses Go clients on one machine. Frequent
 inventory changes, cooldowns and combat can trigger more full updates.
@@ -88,7 +103,8 @@ machine. Timing varies with other work on the host.
 go test ./server/game -run '^$' -bench '^BenchmarkSnapshots16$' -benchmem -benchtime=600ms -count=3
 $env:BELLWATER_TRAFFIC_TEST = '1'
 try {
-    go test ./server -run '^TestVillageTraffic16$' -count=3 -timeout 155s -v
+    go test ./server -run '^TestVillageTraffic16 -count=3 -timeout 155s -v
+    go test ./server -run '^TestVillageTraffic16Harvest -count=3 -timeout 155s -v
 } finally {
     Remove-Item Env:BELLWATER_TRAFFIC_TEST
 }
