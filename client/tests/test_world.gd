@@ -1871,3 +1871,36 @@ func test_iven_millrace_lines() -> void:
 	t.check(not first.visible, "the said part steps aside")
 	t.check(SpeechBubble.say_all(speaker, [] as Array[String]) == null, "nothing to say: no bubble")
 	speaker.free()
+
+
+## Traders notice a villager who comes close: they turn toward the nearest
+## one, never further than NpcAttention.ARC from their counter, and settle
+## back when nobody is near. A walking figure keeps its own facing.
+func test_traders_turn_toward_a_nearby_villager() -> void:
+	var at := Vector3(8, 0, 4)
+	var home := 0.0   # facing +z
+	t.check(is_equal_approx(NpcAttention.goal_yaw(home, at, [] as Array[Vector3]), home), "nobody near: the counter")
+	t.check(is_equal_approx(NpcAttention.goal_yaw(home, at, [Vector3(8, 0, 9)] as Array[Vector3]), home), "beyond reach: the counter")
+	var right := NpcAttention.goal_yaw(home, at, [Vector3(9.5, 0, 5.5)] as Array[Vector3])
+	t.check(absf(right - PI * 0.25) < 0.001, "a villager off to one side is faced (%.2f)" % right)
+	var behind := NpcAttention.goal_yaw(home, at, [Vector3(8.5, 0, 2.0)] as Array[Vector3])
+	t.check(absf(behind - NpcAttention.ARC) < 0.001, "never turns its back on the counter (%.2f)" % behind)
+	var nearest := NpcAttention.goal_yaw(home, at, [Vector3(10.5, 0, 4), Vector3(7, 0, 5)] as Array[Vector3])
+	t.check(absf(nearest - atan2(-1.0, 1.0)) < 0.001, "the nearest villager wins (%.2f)" % nearest)
+	t.check(is_equal_approx(NpcAttention.goal_yaw(home, at, [Vector3(8.1, 0, 4.1)] as Array[Vector3]), home), "someone on its own spot is ignored")
+	var figure := CharacterView.new()
+	t.root.add_child(figure)
+	figure.setup("Nella Vey", false, Vector2i(8, 4))
+	figure.rotation.y = home
+	var villager: Array[Vector3] = [figure.global_position + Vector3(1.5, 0, 1.5)]
+	for i in 60:
+		NpcAttention.attend(figure, villager, 1.0 / 30.0)
+	t.check(absf(angle_difference(figure.rotation.y, PI * 0.25)) < 0.05, "she turns to the villager (%.2f)" % figure.rotation.y)
+	for i in 150:
+		NpcAttention.attend(figure, [] as Array[Vector3], 1.0 / 30.0)
+	t.check(absf(angle_difference(figure.rotation.y, home)) < 0.05, "and settles back to the counter (%.2f)" % figure.rotation.y)
+	figure.action = "walk"
+	figure.rotation.y = 1.0
+	NpcAttention.attend(figure, villager, 0.5)
+	t.check(is_equal_approx(figure.rotation.y, 1.0), "a walking figure keeps its own facing")
+	figure.free()
