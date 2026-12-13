@@ -180,6 +180,12 @@ func _interruptions() -> void:
 	_start(JOBS[2], 6)
 	audio.sync_motion("herbs", 1.55)
 	_check(not audio._work.playing, "late join skips past leaves")
+	_start(JOBS[2], 2)
+	audio.sync_motion("herbs", 0.63, false, -1.0, true)
+	_check(audio._work.playing, "joining before the kneeling grasp retains it")
+	_start(JOBS[2], 3)
+	audio.sync_motion("herbs", 0.77, false, -1.0, true)
+	_check(not audio._work.playing, "joining after the grasp skips it")
 	state.reset()
 	_update(JOBS[2], 1, "idle", 0, 7)
 	_check(audio._id.is_empty() and not audio._result.playing, "new session resets old work")
@@ -235,6 +241,10 @@ func _rig_checks() -> void:
 	if OS.get_cmdline_user_args().has("--require-motion"):
 		_check(actual, "MOTION-02 required")
 	var contacts := 0
+	var check_kneel := OS.get_cmdline_user_args().has("--require-kneel")
+	var plucks := 0
+	var worst_height := 0.0
+	var worst_time := 0.0
 	for fps in [24, 60, 120]:
 		for fast in [false, true]:
 			for base: Array in JOBS:
@@ -258,6 +268,23 @@ func _rig_checks() -> void:
 					var contact := actor.consume_impact()
 					var count := audio._contacts
 					audio.sync_view(actor, contact)
+					if job[1] == "forage" and check_kneel:
+						# Measure the hand itself, independently of the audio clock.
+						var rig := actor._rig
+						var hand := rig.get_bone_global_pose(rig.find_bone("WristR"))
+						var y := actor.to_local(rig.global_transform * hand.origin).y
+						var cycle := floori(actor._activity_time / (TAU / 4.4))
+						if not seen.has(cycle):
+							seen[cycle] = {"low": 9.0, "cues": 0}
+						var reach: Dictionary = seen[cycle]
+						if y < reach.low:
+							reach.low = y
+							reach.time = actor._activity_time
+						if count != audio._contacts:
+							reach.cues += 1
+							reach.y = y
+							reach.at = actor._activity_time
+							plucks += 1
 					if job[1] in ["tree", "rock"]:
 						if contact:
 							strikes += 1
@@ -291,6 +318,12 @@ func _rig_checks() -> void:
 						_check(error <= 1.0 / fps + 0.004, "bead aligns with float")
 				else:
 					_check(audio._contacts >= 1 and audio._contacts <= 3, "bounded leaf plucks")
+					if check_kneel:
+						for reach: Dictionary in seen.values():
+							_check(reach.cues == 1 and reach.low < 0.42, "one cue per low grasp")
+							if reach.cues:
+								worst_height = maxf(worst_height, reach.y - reach.low)
+								worst_time = maxf(worst_time, absf(reach.at - reach.time))
 				actor.set_server_state(actor.tile, "walk")
 				actor.set_work({}, "")
 				_update(job, 11 + job[4], "walk", 0)
@@ -299,6 +332,9 @@ func _rig_checks() -> void:
 				await process_frame
 	if actual:
 		print("MOTION-02 maximum landing offset %.1f ms" % (1000.0 * max_landing_error))
+	if check_kneel:
+		print("MOTION-05 plucks %d, maximum offset %.1f ms, %.1f mm" % [plucks, 1000 * worst_time, 1000 * worst_height])
+		_check(plucks == 9 and worst_time < 0.05 and worst_height < 0.01, "grasp matches the low wrist")
 	actor.free()
 	print("Rig: %d jobs at 24/60/120 fps, %d matched contacts" % [runs, contacts])
 

@@ -3,6 +3,7 @@ extends Node
 ## mark work, never a reward. No timers or playback loops survive a job.
 
 const Render := preload("res://scripts/audio/gather_render.gd")
+const LEAF_CYCLE := TAU / 4.4
 const FIRST := {"woodcutting": "wood", "mining": "stone", "foraging": "pluck", "fishing": "cast"}
 const FINISH := {"woodcutting": "split", "mining": "chips", "foraging": "bundle", "fishing": "catch"}
 const PITCH := {"wood": 1.0, "willow": 0.92, "rowan": 1.08, "yew": 0.84,
@@ -119,8 +120,6 @@ func observe(state: WorldState, events: Array) -> String:
 		# Skip past markers on a late join, even if the scene redraws.
 		_last_motion = elapsed * 0.25 if elapsed > 1 else -1.0
 		_tugged = _last_motion >= steps * 0.25 * 0.675
-		if _skill == "foraging" and elapsed > 1:
-			_contacts = floori((_last_motion - 0.36) / (TAU / 4.4)) + 1
 	return ""
 
 
@@ -143,10 +142,17 @@ func sync_view(view: CharacterView, contact := false) -> void:
 	var tension := -1.0
 	if _skill == "fishing" and view.has_method("line_tension"):
 		tension = float(view.call("line_tension"))
-	sync_motion(view._work_id, view._activity_time, contact, tension)
+	# The older standing reach and the kneel have the same cycle, but
+	# the kneeling wrist closes later, just before the 45% pull.
+	var kneeling := false
+	if _skill == "foraging":
+		var pose: Variant = view.get("_stance")
+		kneeling = pose is Dictionary and pose.get("sink", 0.0) > 0.30
+	sync_motion(view._work_id, view._activity_time, contact, tension, kneeling)
 
 
-func sync_motion(target: String, seconds: float, contact := false, tension := -1.0) -> void:
+func sync_motion(target: String, seconds: float, contact := false, tension := -1.0,
+		kneeling := false) -> void:
 	if _id == "" or _id != target or not is_finite(seconds) or seconds < 0.0 or seconds < _last_motion:
 		return
 	var previous := _last_motion
@@ -172,8 +178,10 @@ func sync_motion(target: String, seconds: float, contact := false, tension := -1
 		elif previous < 0.36 * squeeze and seconds >= 0.36 * squeeze and seconds < 0.62 * squeeze:
 			_play(_work, "cast", -24.0, squeeze)
 	elif _skill == "foraging":
-		var index := floori((seconds - 0.36) / (TAU / 4.4))
-		if index >= _contacts and index < 3:
+		var grasp := 0.43 * LEAF_CYCLE if kneeling else 0.36
+		var index := floori((seconds - grasp) / LEAF_CYCLE)
+		var marker := index * LEAF_CYCLE + grasp
+		if index >= _contacts and index < 3 and previous < marker and seconds - marker < 0.15:
 			_contacts = index + 1
 			_play(_work, "pluck", -25.0 - index)
 
