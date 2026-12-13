@@ -11,8 +11,10 @@ const INK := Color("f6ead2")
 const INK_DIM := Color("cbb994")
 const GOLD := Color("e2b664")
 const PANEL := Color(0.13, 0.1, 0.075, 0.86)
-const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore", "fish": "Silverfin trout", "herbs": "Meadow herbs", "inlay": "Brass inlay", "badge": "Bellmaker badge"}
-const ITEM_GLYPHS := {"wood": "wood", "ore": "ore", "fish": "fish", "herbs": "herb", "inlay": "bell", "badge": "bell"}
+const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore", "fish": "Silverfin trout", "herbs": "Meadow herbs", "inlay": "Brass inlay", "badge": "Bellmaker badge", "willow": "Willow logs", "tin": "Tin ore", "perch": "River perch", "sage": "Wild sage"}
+const ITEM_GLYPHS := {"wood": "wood", "ore": "ore", "fish": "fish", "herbs": "herb", "inlay": "bell", "badge": "bell", "willow": "wood", "tin": "ore", "perch": "fish", "sage": "herb"}
+const SKILL_GLYPHS := {"woodcutting": "axe", "mining": "pick", "fishing": "fish", "foraging": "herb"}
+const TICK_SECONDS := 0.25
 const BASE_ITEMS := ["wood", "ore"]
 const SKILL_NAMES := {"woodcutting": "Woodcutting", "mining": "Mining", "crafting": "Crafting", "harmony": "Harmony", "fishing": "Fishing", "foraging": "Foraging"}
 
@@ -37,6 +39,13 @@ var journal: QuestJournal
 var _items_box: VBoxContainer
 var _item_keys: PackedStringArray = []
 var _satchel_scroll: ScrollContainer
+var _gather_row: HBoxContainer
+var _gather_glyph: Glyph
+var _gather_bar: ProgressBar
+var _gather_label: Label
+var _gather := {}
+var _gather_age := 0.0
+var _skill_titles := SKILL_NAMES.duplicate()
 
 
 func _ready() -> void:
@@ -105,13 +114,18 @@ func set_counts(inventory: Dictionary, xp: Dictionary, skills: Array = []) -> vo
 		if not keys.has(k) and (int(inventory[k]) > 0 or ITEM_NAMES.has(k)):
 			keys.append(k)
 	if keys != _item_keys:
+		for k in _item_keys:
+			_counts.erase(k)   # rows below are rebuilt; never pulse a freed label
 		_item_keys = keys
 		for c in _items_box.get_children():
+			_items_box.remove_child(c)
 			c.queue_free()
 		for k in keys:
 			_items_box.add_child(_count_row(k, ITEM_GLYPHS.get(k, "ore"), ITEM_NAMES.get(k, k.capitalize()), "0"))
 	for k in keys:
 		_set_count(k, str(int(inventory.get(k, 0))))
+	for s: Dictionary in skills:
+		_skill_titles[s.id] = s.name
 	skills_panel.update_skills(skills, xp)
 
 
@@ -133,6 +147,47 @@ func set_peers(count: int) -> void:
 func set_action(glyph: String, text: String) -> void:
 	_action_glyph.kind = glyph
 	_action_label.text = text
+
+
+## Shows the local player's current timed activity, or hides it for {}.
+## gather = {id, skill, elapsed, steps}; steps are personal 250 ms ticks set by
+## the server from the matching skill level. The bar eases between ticks.
+func set_gather_progress(gather: Dictionary) -> void:
+	var steps := int(gather.get("steps", 0))
+	if gather.is_empty() or steps <= 0:
+		_gather = {}
+		_gather_row.visible = false
+		return
+	var same: bool = not _gather.is_empty() and _gather.get("id") == gather.get("id") and int(_gather.get("elapsed", -1)) == int(gather.get("elapsed", 0))
+	if not same:
+		_gather_age = 0.0
+	_gather = gather.duplicate()
+	var skill := str(gather.get("skill", ""))
+	_gather_glyph.kind = SKILL_GLYPHS.get(skill, "bell")
+	_gather_bar.max_value = steps
+	_gather_row.visible = true
+	_refresh_gather()
+
+
+func gather_progress() -> float:
+	if _gather.is_empty():
+		return 0.0
+	return clampf(_gather_bar.value / maxf(_gather_bar.max_value, 1.0), 0.0, 1.0)
+
+
+func _process(delta: float) -> void:
+	if not _gather.is_empty():
+		_gather_age += delta
+		_refresh_gather()
+
+
+func _refresh_gather() -> void:
+	var steps := int(_gather.steps)
+	var elapsed := int(_gather.get("elapsed", 0))
+	var shown := minf(float(elapsed) + minf(_gather_age / TICK_SECONDS, 1.0), float(steps))
+	_gather_bar.value = shown
+	var remaining := maxf(float(steps) - shown, 0.0) * TICK_SECONDS
+	_gather_label.text = "%s   %.1fs" % [_skill_titles.get(str(_gather.get("skill", "")), str(_gather.get("skill", "")).capitalize()), remaining]
 
 
 func log_event(text: String, tone: String = "info") -> void:
@@ -346,6 +401,32 @@ func _build_action_bar() -> void:
 	row.add_child(_action_glyph)
 	row.add_child(_action_label)
 	v.add_child(row)
+	_gather_row = HBoxContainer.new()
+	_gather_row.name = "GatherProgress"
+	_gather_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_gather_row.add_theme_constant_override("separation", 10)
+	_gather_glyph = Glyph.new("axe", 22)
+	_gather_row.add_child(_gather_glyph)
+	_gather_bar = ProgressBar.new()
+	_gather_bar.show_percentage = false
+	_gather_bar.custom_minimum_size = Vector2(300, 12)
+	_gather_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.08, 0.06, 0.04, 0.9)
+	bg.border_color = Color("7a5a33")
+	bg.set_border_width_all(1)
+	bg.set_corner_radius_all(6)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = GOLD
+	fill.set_corner_radius_all(6)
+	_gather_bar.add_theme_stylebox_override("background", bg)
+	_gather_bar.add_theme_stylebox_override("fill", fill)
+	_gather_row.add_child(_gather_bar)
+	_gather_label = _label("", 14, INK_DIM)
+	_gather_label.custom_minimum_size.x = 150
+	_gather_row.add_child(_gather_label)
+	_gather_row.visible = false
+	v.add_child(_gather_row)
 	var hint := _label("Click: walk / gather   \u00b7   Right-drag or Q/E: rotate   \u00b7   Wheel: zoom   \u00b7   Esc: stop   \u00b7   Home: reset view", 13, INK_DIM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(hint)
