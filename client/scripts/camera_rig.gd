@@ -34,7 +34,29 @@ func _ready() -> void:
 	camera.far = 200.0
 	add_child(camera)
 	camera.make_current()
+	_qa_view()
 	_apply(1.0)
+
+
+## QA hook: --camera=x,z,yaw,pitch,distance fixes the initial view for
+## reproducible close-up captures (ignored when malformed).
+func _qa_view() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if not arg.begins_with("--camera="):
+			continue
+		var parts := arg.trim_prefix("--camera=").split(",")
+		if parts.size() != 5:
+			return
+		for p in parts:
+			if not p.is_valid_float():
+				return
+		_yaw_goal = parts[2].to_float()
+		yaw = _yaw_goal
+		_dist_goal = clampf(parts[4].to_float(), MIN_DIST, MAX_DIST)
+		distance = _dist_goal
+		_pitch_goal = clampf(parts[3].to_float(), min_pitch_for(_dist_goal), MAX_PITCH)
+		pitch = _pitch_goal
+		focus = Vector3(parts[0].to_float(), focus_height(), parts[1].to_float())
 
 
 func reset_view() -> void:

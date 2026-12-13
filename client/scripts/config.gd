@@ -59,6 +59,8 @@ static func from_args(args: PackedStringArray) -> ClientConfig:
 			"quit-after":
 				if value.is_valid_float():
 					cfg.quit_after = clampf(value.to_float(), 0.0, 3600.0)
+			"camera":
+				pass   # read by CameraRig for QA captures
 			_:
 				cfg.warnings.append("Unknown option '--%s'" % key)
 	return cfg
