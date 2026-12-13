@@ -43,6 +43,9 @@ var _shown_tick := -1
 var tell := TellOverlay.new()
 var feedback := ""        # what the last confirmed contact taught, briefly
 var _feedback_left := 0.0
+var _prev_rows := {}       # creatures as the previous tick showed them
+var _rows := {}
+var _rows_tick := -1
 
 
 func _ready() -> void:
@@ -221,6 +224,9 @@ func reset_impacts() -> void:
 	_shown.clear()
 	_shown_tick = -1
 	_sent_tick = -1
+	_prev_rows = {}
+	_rows = {}
+	_rows_tick = -1
 
 
 ## Presents this tick's confirmed contacts, each (tick, index) once per
@@ -246,6 +252,7 @@ func consume_impacts(state: WorldState) -> void:
 		# shows that move on them (a finishing blow may not).
 		var moving: bool = state.players.get(hit.player, {}).get("technique", "") == hit.kind
 		info.contact = float(CombatMotion.CONTACT.get(hit.kind, 0.0)) if moving and not on_player else 0.0
+		info.mark = bonus_mark(hit, _prev_rows.get(hit.monster_id, {}), state.players.get(hit.player, {}).get("gear", {}))
 		if mine:
 			_learn(hit)
 		impact.emit(info)
@@ -273,6 +280,10 @@ func refresh(state: WorldState) -> void:
 	if state.tick != _tick:
 		_since = 0.0
 	_tick = state.tick
+	if state.tick != _rows_tick:
+		_prev_rows = _rows
+		_rows = state.monsters.duplicate(true)
+		_rows_tick = state.tick
 	consume_impacts(state)
 	var m: Dictionary = state.monsters.get(state.local_player().get("monster_id", ""), {})
 	var fighting: bool = m.get("phase") == "duel" and m.get("opponent") == state.you
@@ -375,3 +386,23 @@ func _learn(hit: Dictionary) -> void:
 			else:
 				return
 	_feedback_left = FEEDBACK_SECONDS
+
+
+## Which held bonus a confirmed strike spent or built, read from the server's
+## row before the strike and the striker's worn gear: "counter" (a full
+## Cairnweaver chain on Quick), "chord" (Rainchord's third Spark), "note1" /
+## "note2" (Rainchord's first two), "charged" (a Dusk charge on Spark), or "".
+static func bonus_mark(hit: Dictionary, before: Dictionary, gear: Dictionary) -> String:
+	match hit.get("kind"):
+		"quick":
+			return "counter" if int(before.get("ward_chain", 0)) >= 3 else ""
+		"spark":
+			# The chord is the larger bonus; a Dusk charge outranks a single note.
+			var notes := int(before.get("rain_notes", 0))
+			var rain: bool = gear.get("hand", "") == "rain_staff"
+			if rain and notes >= 2:
+				return "chord"
+			if before.get("charged", false):
+				return "charged"
+			return "note%d" % (notes + 1) if rain else ""
+	return ""

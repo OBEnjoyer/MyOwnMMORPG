@@ -61,6 +61,7 @@ func _run() -> void:
 	test_tell_state()
 	await test_tell_drawing()
 	test_contact_timing_and_feedback()
+	await test_bonus_marks()
 	check(errors.count == 0, "no engine errors (%d)" % errors.count)
 	OS.remove_logger(errors)
 	print("%d checks, %d failed" % [checks, failures])
@@ -502,3 +503,60 @@ func test_contact_timing_and_feedback() -> void:
 
 
 const FEEDBACK_WAIT := 2.0
+
+
+## Held bonuses become visible marks, read from the row before the strike
+## and the striker's gear, never from health.
+func test_bonus_marks() -> void:
+	check(Encounter.bonus_mark({"kind": "quick"}, {"ward_chain": 3}, {}) == "counter", "a full chain on Quick is a counter")
+	check(Encounter.bonus_mark({"kind": "quick"}, {"ward_chain": 2}, {}) == "", "two links are not")
+	check(Encounter.bonus_mark({"kind": "spark"}, {}, {"hand": "rain_staff"}) == "note1", "the first Rainchord Spark")
+	check(Encounter.bonus_mark({"kind": "spark"}, {"rain_notes": 1}, {"hand": "rain_staff"}) == "note2", "the second")
+	check(Encounter.bonus_mark({"kind": "spark"}, {"rain_notes": 2}, {"hand": "rain_staff"}) == "chord", "the third spends the chord")
+	check(Encounter.bonus_mark({"kind": "spark"}, {"charged": true}, {"hand": "reed_staff"}) == "charged", "a Dusk charge")
+	check(Encounter.bonus_mark({"kind": "power"}, {"ward_chain": 3, "charged": true}, {}) == "", "Power spends neither")
+	check(Encounter.bonus_mark({"kind": "spark"}, {"rain_notes": 2, "charged": true}, {"hand": "rain_staff"}) == "chord", "the chord outranks a charge")
+	check(Encounter.bonus_mark({"kind": "spark"}, {"rain_notes": 0, "charged": true}, {"hand": "rain_staff"}) == "charged", "a charge outranks one note")
+	# Through the panel: the previous tick's row decides, even when the strip refreshes twice.
+	var made := _panel()
+	var panel: Control = made[0]
+	var sink: Sink = made[1]
+	var ws := WorldState.new()
+	var chain := _moth(12, 12, 6).replace('"phase"', '"ward_chain":3,"phase"')
+	ws.apply(_state(500, chain))
+	panel.refresh(ws)
+	panel.refresh(ws)
+	ws.apply(_state(501, _moth(1, 12, 5, 2), [_hit(501, "quick", 11)], "Fern", "quick"))
+	panel.refresh(ws)
+	check(sink.infos[-1].mark == "counter", "the counter is marked (%s)" % sink.infos[-1].get("mark"))
+	panel.free()
+	# Every mark draws, and its area is part of the measured bounds.
+	var before_size := root.size
+	root.size = Vector2i(1280, 720)
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.make_current()
+	var layer: Control = HitSplats.new()
+	root.add_child(layer)
+	layer.camera = cam
+	layer.anchor = func(_i: Dictionary) -> Variant: return Vector3(0, 0, -5)
+	var n := 0
+	for mark: String in ["note1", "note2", "chord", "counter", "charged"]:
+		var info := {"tick": 600, "index": n, "monster_id": "weaver", "player": "Fern", "kind": "quick" if mark == "counter" else "spark", "amount": 5, "absorbed": 0, "healed": 0, "final": false, "mine": true, "mark": mark}
+		var plain := info.duplicate()
+		plain.mark = ""
+		var k: float = layer.screen_scale()
+		check(HitSplats.geometry(plain, k).rect.encloses(HitSplats.geometry(plain, k).rect) and HitSplats.geometry(info, k).rect.grow(0.01).encloses(HitSplats.geometry(plain, k).rect) and HitSplats.geometry(info, k).rect != HitSplats.geometry(plain, k).rect, "%s widens the bounds" % mark)
+		layer.add_impact(info)
+		n += 1
+	for s: Dictionary in layer._live:
+		s.age = 0.2
+	var rows: Array = layer.layout()
+	for a: int in rows.size():
+		for b: int in range(a + 1, rows.size()):
+			check(not rows[a].rect.intersects(rows[b].rect), "marked splashes stay apart (%d, %d)" % [a, b])
+	for frame: int in 6:
+		await process_frame
+	layer.free()
+	root.size = before_size
+	cam.free()

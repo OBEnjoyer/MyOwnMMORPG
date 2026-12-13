@@ -210,6 +210,9 @@ static func geometry(i: Dictionary, k: float) -> Dictionary:
 		bounds = bounds.merge(Rect2(0.9 * r, -0.6 * r - font.get_ascent(chip), font.get_string_size("+%d" % int(i.healed), HORIZONTAL_ALIGNMENT_LEFT, -1, chip).x, font.get_height(chip)))
 	if i.kind == "hurt" and int(i.get("absorbed", 0)) > 0:
 		bounds = bounds.merge(Rect2(0.8 * r, 0.95 * r - font.get_ascent(chip), font.get_string_size("-%d" % int(i.absorbed), HORIZONTAL_ALIGNMENT_LEFT, -1, chip).x, font.get_height(chip)))
+	var mark := str(i.get("mark", ""))
+	if mark != "":
+		bounds = bounds.merge(mark_rect(mark, r, chip))
 	return {"fs": fs, "r": r, "text": text, "w": w, "rect": bounds, "chip": chip}
 
 
@@ -266,6 +269,8 @@ func _draw() -> void:
 		if i.kind != "ward":
 			draw_string_outline(font, pos, geo.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0.05, 0.03, 0.02, alpha))
 		draw_string(font, pos, geo.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(ink, alpha))
+		if str(i.get("mark", "")) != "":
+			_mark(font, at, str(i.mark), geo.r, geo.chip, Color(fill, alpha), Color(edge, alpha), t)
 		if int(i.get("healed", 0)) > 0:
 			_chip(font, at + Vector2(geo.r * 0.9, -geo.r * 0.6), "+%d" % int(i.healed), geo.chip, Color(0.6, 1.0, 0.65, alpha), alpha)
 		if i.kind == "hurt" and int(i.get("absorbed", 0)) > 0:
@@ -328,3 +333,49 @@ func screen_point(s: Dictionary) -> Variant:
 		if row.s == s:
 			return row.center
 	return anchor_point(s)
+
+
+const MARK_WORDS := {"counter": "Counter", "chord": "Chord"}
+
+## The area a bonus mark takes beside a splash of radius r: notes and the
+## charge sit at the upper left, a word sits under the number.
+static func mark_rect(mark: String, r: float, chip: int) -> Rect2:
+	if MARK_WORDS.has(mark):
+		var font := ThemeDB.fallback_font
+		var w := font.get_string_size(MARK_WORDS[mark], HORIZONTAL_ALIGNMENT_LEFT, -1, chip).x
+		var word := Rect2(-w * 0.5, r * 0.86, w, font.get_height(chip) + 2.0)
+		return word.merge(Rect2(-r * 0.6, -r * 1.18, r * 1.2, r * 0.36)) if mark == "counter" else word
+	return Rect2(-r * 1.25, -r * 1.15, r * 0.9, r * 0.75)
+
+
+## A held bonus made visible: Rainchord's first and second notes as one or
+## two small notes, the chord as three rings and a word, the Cairnweaver
+## counter as three chain links and a word, a Dusk charge as a small star.
+func _mark(font: Font, at: Vector2, mark: String, r: float, chip: int, fill: Color, edge: Color, t: float) -> void:
+	var corner := at + Vector2(-r * 0.95, -r * 0.85)
+	match mark:
+		"note1", "note2":
+			for k: int in (1 if mark == "note1" else 2):
+				var q := corner + Vector2(k * r * 0.32, -k * r * 0.12)
+				draw_circle(q, r * 0.11, fill)
+				draw_arc(q, r * 0.11, 0, TAU, 12, edge, 1.5, true)
+				draw_line(q + Vector2(r * 0.1, 0), q + Vector2(r * 0.1, -r * 0.34), edge, 2.0, true)
+		"charged":
+			var star := PackedVector2Array()
+			for k: int in 8:
+				var a := TAU * k / 8.0 + t * 3.0
+				star.append(corner + Vector2(cos(a), sin(a)) * r * (0.24 if k % 2 == 0 else 0.1))
+			draw_colored_polygon(star, Color(1, 0.95, 0.75, fill.a))
+		"chord":
+			for k: int in 3:
+				draw_arc(at, r * (1.05 + 0.13 * k + t * 0.2), 0, TAU, 36, Color(fill, fill.a * (0.8 - 0.2 * k)), 2.0, true)
+		"counter":
+			for k: int in 3:
+				var q := at + Vector2((k - 1) * r * 0.42, -r * 1.0)
+				draw_arc(q, r * 0.14, 0, TAU, 14, edge.lightened(0.6), 2.5, true)
+	if MARK_WORDS.has(mark):
+		var word: String = MARK_WORDS[mark]
+		var w := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, chip).x
+		var pos := at + Vector2(-w * 0.5, r * 0.86 + font.get_ascent(chip))
+		draw_string_outline(font, pos, word, HORIZONTAL_ALIGNMENT_LEFT, -1, chip, 4, Color(0.05, 0.03, 0.02, fill.a))
+		draw_string(font, pos, word, HORIZONTAL_ALIGNMENT_LEFT, -1, chip, Color(1, 0.95, 0.8, fill.a))
