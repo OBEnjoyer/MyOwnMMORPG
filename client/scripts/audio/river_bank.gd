@@ -36,6 +36,8 @@ func prepare(music: bool) -> void:
 		var loop := id in LOOPS
 		if _pcm.is_empty():
 			_pcm.resize(frames * 2)
+			if id == "phrase":
+				_pcm.fill(0)
 			_rng.seed = hash(id)
 			_low = 0.0
 			_index = 0
@@ -45,16 +47,14 @@ func prepare(music: bool) -> void:
 				_finish(id, frames, false)
 		else:
 			var end := frames + (SEAM if loop else 0)
-			for i in range(_index, mini(_index + BLOCK, end)):
-				var value := _sample(id, float(i) / RATE)
-				if i >= frames:
-					# Overlap the continuation with the beginning of the loop.
-					var offset := (i - frames) * 2
-					var start := _pcm.decode_s16(offset) / 32767.0
-					value = lerpf(value, start, smoothstep(0.0, SEAM - 1, i - frames))
-				elif not loop:
+			var until := mini(_index + BLOCK, end)
+			if loop:
+				_noise_block(id, until, frames)
+			else:
+				for i in range(_index, until):
+					var value := _detail(id, float(i) / RATE)
 					value *= smoothstep(0.0, 60.0, mini(i, frames - i - 1))
-				_pcm.encode_s16((i % frames) * 2, int(value * 32767.0))
+					_pcm.encode_s16(i * 2, int(value * 32767.0))
 			_index += BLOCK
 			if _index >= end:
 				_finish(id, frames, loop)
@@ -74,18 +74,27 @@ func _finish(id: String, frames: int, loop: bool) -> void:
 	_pcm = PackedByteArray()
 
 
-func _sample(id: String, t: float) -> float:
+func _noise_block(id: String, until: int, frames: int) -> void:
+	var leaves := id == "leaves"
+	var pole := 0.38 if leaves else (0.105 if id == "water" else 0.55)
+	var scale := 0.68 if leaves else (0.96 if id == "water" else 0.87)
+	for i in range(_index, until):
+		var grain := _rng.randf_range(-1.0, 1.0)
+		_low = lerpf(_low, grain, pole)
+		var value := (grain - _low if leaves else _low) * scale
+		if i < frames:
+			_pcm.encode_s16(i * 2, int(value * 32767.0))
+		else:
+			# Overlap the continuation with the beginning of the loop.
+			var offset := (i - frames) * 2
+			var start := _pcm.decode_s16(offset) / 32767.0
+			value = lerpf(value, start, smoothstep(0.0, SEAM - 1, i - frames))
+			_pcm.encode_s16(offset, int(value * 32767.0))
+
+
+func _detail(id: String, t: float) -> float:
 	var grain := _rng.randf_range(-1.0, 1.0)
 	match id:
-		"water":
-			_low = lerpf(_low, grain, 0.105)
-			return _low * 0.96
-		"leaves":
-			_low = lerpf(_low, grain, 0.38)
-			return (grain - _low) * 0.68
-		"rain":
-			_low = lerpf(_low, grain, 0.55)
-			return _low * 0.87
 		"drop":
 			# A short double resonance from a damp plank.
 			return (0.62 * sin(TAU * 352.0 * t) + 0.24 * sin(TAU * 877.0 * t)) * exp(-54.0 * t)

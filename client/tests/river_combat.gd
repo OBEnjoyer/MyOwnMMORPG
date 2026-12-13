@@ -2,6 +2,8 @@ extends SceneTree
 ## Exercise the real encounter signal on a combined client. On the isolated
 ## audio branch the fixture emits the same signature. Pass -- --require-encounter
 ## to make absence of the panel's confirmed impact path a failure.
+## --scene-hook additionally checks the title scene's real wiring. Use an
+## isolated profile (APPDATA and LOCALAPPDATA under client/.godot on Windows).
 
 const River := preload("res://scripts/audio/river_soundscape.gd")
 const Effects := preload("res://scripts/audio/combat_sfx.gd")
@@ -61,17 +63,41 @@ func _peak(seconds: float) -> float:
 
 
 func _run() -> void:
-	panel = Encounter.new()
-	root.add_child(panel)
+	var main: Node
+	var fx: Effects
+	if OS.get_cmdline_user_args().has("--scene-hook"):
+		var profile := OS.get_user_data_dir().replace("\\", "/").to_lower()
+		if not profile.contains("/.godot/"):
+			push_error("Scene test requires an isolated profile below .godot")
+			quit(1)
+			return
+		main = load("res://scenes/main.tscn").instantiate()
+		var config := ClientConfig.new()
+		config.show_title = true
+		main.set("config", config)
+		root.add_child(main)
+		main.get("welcome").music.stop()
+		panel = main.get("combat")
+		fx = main.get("sfx") as Effects
+		if fx == null or not panel.is_connected("impact_cue", fx.impact_cue):
+			push_error("Missing combat audio connection")
+			quit(1)
+			return
+		fx.set_enabled(true, false)
+		print("Scene hookup connected")
+	else:
+		panel = Encounter.new()
+		root.add_child(panel)
+		fx = Effects.new()
+		root.add_child(fx)
 	var real := panel.has_signal("impact_cue")
 	_check(real or not OS.get_cmdline_user_args().has("--require-encounter"), "real encounter required")
 	var cue := Signal(panel, "impact_cue") if real else fixture
 	var r := River.new()
-	var fx := Effects.new()
 	root.add_child(r)
-	root.add_child(fx)
 	cue.connect(r.impact_cue)
-	cue.connect(fx.impact_cue)
+	if main == null:
+		cue.connect(fx.impact_cue)
 	cue.connect(func(kind: String, amount: int, local: bool) -> void: received.append([kind, amount, local]))
 	r.set_enabled(true)
 	r.set_music_enabled(true)
@@ -142,8 +168,12 @@ func _run() -> void:
 	_check(river_active and effects_active, "both pools drain")
 	await create_timer(0.15).timeout
 	r.free()
-	fx.free()
-	panel.free()
+	if main != null:
+		_check(main.get("net").status == NetClient.Status.IDLE, "stayed offline")
+		main.free()
+	else:
+		fx.free()
+		panel.free()
 	await process_frame
 	print("River combat: %d failures" % failures)
 	quit(1 if failures else 0)

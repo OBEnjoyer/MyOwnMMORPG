@@ -31,6 +31,7 @@ var _wet := 0.0
 var _wind := 0.0
 var _hold := 0.0
 var _duck := 1.0
+var _attack := Vector3.ZERO
 var _elapsed := 0.0
 var _detail_wait := 1.4
 var _phrase_wait := 4.0
@@ -132,9 +133,9 @@ func _mix(dt: float) -> void:
 	var gust := 0.55 + 0.29 * sin(_elapsed * 1.17) + 0.15 * sin(_elapsed * 2.33)
 	var current := 0.89 + 0.10 * sin(_elapsed * 1.78 + sin(_elapsed))
 	var air := (0.56 + 0.44 * _day) * (1.0 - 0.65 * _mist)
-	_bed(0, 0.047 * _river * current * (1.0 - 0.22 * _mist))
-	_bed(1, 0.03 * _outside * _rain)
-	_bed(2, 0.034 * _outside * (1.0 - 0.8 * _deck) * gust * air * _wind * (1.0 - 0.6 * _rain))
+	_bed(0, dt, 0.047 * _river * current * (1.0 - 0.22 * _mist))
+	_bed(1, dt, 0.03 * _outside * _rain)
+	_bed(2, dt, 0.034 * _outside * (1.0 - 0.8 * _deck) * gust * air * _wind * (1.0 - 0.6 * _rain))
 	if _river < 0.001:
 		_voices[DETAIL].stop()
 		_voices[MUSIC].stop()
@@ -150,19 +151,27 @@ func _gain(voice: AudioStreamPlayer, gain: float) -> void:
 		voice.volume_linear = gain
 
 
-func _bed(index: int, gain: float) -> void:
+func _bed(index: int, dt: float, gain: float) -> void:
 	var voice := _voices[index]
 	if gain < 0.00003:
 		if voice.playing:
 			voice.stop()
+		_attack[index] = 0.0
 		return
 	var id: String = Bank.LOOPS[index]
 	if not _bank.streams.has(id):
 		return
-	_gain(voice, gain * _duck)
+	# A stream can finish baking after its spatial gain has already risen.
 	if not voice.playing:
 		voice.stream = _bank.streams[id]
-		voice.play()
+		voice.volume_linear = 0.0
+		voice.play(_rng.randf() * voice.stream.get_length())
+	_attack[index] = minf(1.0, _attack[index] + dt * 4.0)
+	_gain(voice, gain * _duck * smoothstep(0.0, 1.0, _attack[index]))
+	if index == 0:
+		var pitch := 0.92 + 0.08 * _river - 0.16 * _mist
+		if absf(voice.pitch_scale - pitch) > 0.002:
+			voice.pitch_scale = pitch
 
 
 func _play_detail() -> void:
@@ -220,6 +229,7 @@ func _silence() -> bool:
 			voice.stop()
 	_hold = 0.0
 	_duck = 1.0
+	_attack = Vector3.ZERO
 	_outside = 0.0
 	_river = 0.0
 	_landing = 0.0

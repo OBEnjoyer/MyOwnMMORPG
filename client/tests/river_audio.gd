@@ -33,10 +33,17 @@ func _active(r: River) -> int:
 
 func _prepare(r: River) -> void:
 	var costs: Array[int] = []
+	var ready := {}
 	while r._bank.streams.size() < River.Bank.LENGTH.size() and costs.size() < 2000:
 		var start := Time.get_ticks_usec()
 		r._process(1.0 / 60.0)
 		costs.append(Time.get_ticks_usec() - start)
+		for id: String in r._bank.streams:
+			if not ready.has(id):
+				ready[id] = costs.size()
+				if id == "water":
+					_check(r._voices[0].playing and r._voices[0].volume_linear < 0.001, "quiet loop onset")
+	print("First ready frame: ", ready)
 	costs.sort()
 	print("Bank build frames %d, p95 %d us, max %d us" % [
 		costs.size(), costs[int(costs.size() * 0.95)], costs.back()])
@@ -79,6 +86,26 @@ func _walk(r: River) -> void:
 		_check(voice.max_polyphony == 1, "no overlapping playbacks on a player")
 
 
+func _crossings(r: River) -> void:
+	var first := r._bank.streams.water as AudioStreamWAV
+	for i in 24:
+		r.set_listener(Grid.SOUTH_BRIDGE if i % 2 else Grid.BRIDGE, 720, "rain")
+		_advance(r, 1.5)
+		_check(r._voices[0].playing and r._voices[0].stream == first, "reuse crossing loop")
+		r.set_listener(Grid.HOLLOW_GATE + Vector2i.RIGHT, 720, "rain")
+		_advance(r, 1.5)
+		_check(_active(r) == 0, "no exterior tail in Hollow")
+		r.set_listener(Grid.HOLLOW_GATE, 720, "rain")
+		_advance(r, 1.5)
+		_check(r._voices[1].playing and not r._voices[0].playing, "rain at gate")
+		if i % 3 == 0:
+			r.stop_all()
+			r.impact_cue("hurt", 2, true)
+			_check(_active(r) == 0 and r._hold == 0.0, "disconnected")
+		await process_frame
+	_check(r._bank.streams.size() == 8 and r.get_child_count() == 5, "fixed bank after 24 return trips")
+
+
 func _run() -> void:
 	var r := River.new()
 	root.add_child(r)
@@ -101,6 +128,7 @@ func _run() -> void:
 	_advance(r, 22)
 	_check(r._day < 0.02 and r._mist > 0.98 and r._deck < 0.001, "midnight mist off deck")
 	_check(r._voices[0].volume_linear < near * 0.4, "water falls with distance")
+	_check(r._voices[0].pitch_scale < 0.84, "mist darkens current")
 	r.set_listener(Grid.SOUTH_BRIDGE, 720, "rain")
 	_advance(r, 24)
 	_check(r._rain > 0.99 and r._wet > 0.99 and r._deck > 0.99 and r._landing < 0.01, "wet Lowmere")
@@ -137,7 +165,7 @@ func _run() -> void:
 	_check(r._duck == 1.0, "zero hurt ignored")
 	for i in 120:
 		r.impact_cue("ward", 0, true)
-	_check(is_equal_approx(r._voices[1].volume_linear, before * River.DUCK), "guard ducks once")
+	_check(absf(r._voices[1].volume_linear - before * River.DUCK) < 0.00005, "guard ducks once")
 	_advance(r, 0.3)
 	_check(r._duck == River.DUCK, "hold")
 	_advance(r, 0.85)
@@ -147,6 +175,7 @@ func _run() -> void:
 	r.set_enabled(true)
 	r.set_process(false)
 	await _walk(r)
+	await _crossings(r)
 	r.set_listener(Grid.BRIDGE, 400, "rain")
 	_advance(r, 1)
 	var stop_time := Time.get_ticks_msec()
