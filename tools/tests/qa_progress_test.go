@@ -212,17 +212,38 @@ func TestQAMeasureAndMarket(t *testing.T) {
 	v.finish(game.Command{Type: "gather", ID: "t1"})
 	v.finish(game.Command{Type: "gather", ID: "r1"})
 	v.issue(game.Command{Type: "complete", ID: "frame"})
+	// Collect the plate before starting the survey. The materials route
+	// already crosses the bridge and would mask a missed run objective.
+	for _, c := range []game.Command{
+		{Type: "gather", ID: "t2"}, {Type: "gather", ID: "r2"},
+		{Type: "craft", ID: "inlay"}, {Type: "craft", ID: "plate"},
+	} {
+		v.finish(c)
+	}
 	v.issue(game.Command{Type: "accept", ID: "measure"})
 	v.finish(game.Command{Type: "craft", ID: "board"})
 	v.finish(game.Command{Type: "craft", ID: "rivets"})
-	for _, c := range []game.Command{{Type: "gather", ID: "t2"}, {Type: "gather", ID: "r2"}, {Type: "craft", ID: "inlay"}, {Type: "craft", ID: "plate"}} {
-		v.finish(c)
+	// A two-cell run skips the crown in both players' snapshots.
+	// The intermediate landmark must still commit with the far bank.
+	v.finish(game.Command{Type: "move", Tile: game.Tile{X: 14, Y: 8}})
+	before := v.quest(v.me(), "measure")
+	v.issue(game.Command{Type: "run", Enabled: true})
+	v.issue(game.Command{Type: "move", Tile: game.Tile{X: 16, Y: 8}})
+	v.tick()
+	far := game.Tile{X: 16, Y: 8}
+	for _, name := range []string{"fern", "oak"} {
+		p := v.actor(v.Snapshot(name, v.now))
+		if p.Tile != far || p.Action != "idle" || !p.Running {
+			t.Fatal("unexpected crossing", name, p)
+		}
 	}
-	v.finish(game.Command{Type: "move", Tile: game.Tile{X: 15, Y: 8}})
 	partial := v.quest(v.me(), "measure")
+	if reflect.DeepEqual(before, partial) {
+		t.Fatal("bridge missed in two-cell stride")
+	}
 	v.restart()
-	if !reflect.DeepEqual(partial, v.quest(v.me(), "measure")) {
-		t.Fatal("partial survey changed on reload")
+	if v.actor(v.me()).Tile != far || !reflect.DeepEqual(partial, v.quest(v.me(), "measure")) {
+		t.Fatal("partial survey or position changed on reload")
 	}
 	claim := game.Command{Type: "complete", ID: "measure"}
 	if v.Order("fern", claim, v.now) == nil {
