@@ -150,6 +150,7 @@ static func rebuild_motion(baseline: Dictionary, frame: Dictionary) -> Dictionar
 	full.players = players
 	full.world = frame.world
 	full.erase("impacts")   # DEV-039: contacts belong to their own full frame only
+	full.erase("merchant_receipt")   # a settlement belongs to its own tick only
 	return full
 
 
@@ -360,7 +361,28 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 	var hits := _parse_impacts(msg.get("impacts"), state.tick)
 	if not hits.is_empty():
 		state["impacts"] = hits
+	# The private settlement of a trade on this tick (19e9f6b); absent on older
+	# servers and on every tick without a sale or purchase.
+	var receipt := _parse_merchant_receipt(msg.get("merchant_receipt"), state.tick)
+	if not receipt.is_empty():
+		state["merchant_receipt"] = receipt
 	return {"ok": true, "type": "state", "state": state}
+
+
+## state.merchant_receipt {merchant, side, item, price, tick}: kept only when
+## every key is well formed and it belongs to this very tick.
+static func _parse_merchant_receipt(raw: Variant, tick: int) -> Dictionary:
+	if not raw is Dictionary:
+		return {}
+	var merchant := _as_text(raw.get("merchant"), "")
+	var item := _as_text(raw.get("item"), "")
+	if merchant == "" or merchant.length() > 32 or item == "" or item.length() > 32 or not raw.get("side") in ["sell", "buy"]:
+		return {}
+	if not _is_integral(raw.get("price")) or int(raw.price) <= 0 or int(raw.price) > 1000000:
+		return {}
+	if not _is_integral(raw.get("tick")) or int(raw.tick) != tick:
+		return {}
+	return {"merchant": merchant, "side": str(raw.side), "item": item, "price": int(raw.price), "tick": tick}
 
 
 const IMPACT_KINDS := ["quick", "power", "spark", "hurt", "ward"]
@@ -909,8 +931,7 @@ static func _parse_monsters(raw: Array) -> Array:
 			continue
 		if not row.get("phase") in ["ready", "duel", "rest"] or m.max_hp == 0 or m.hp > m.max_hp:
 			continue
-		# DEV-040: a creature without a rare drop (the Racehob) sends rare "" and odds 0.
-		if m.player_hp > m.player_max_hp or m.pulse_steps == 0 or m.pulse_in > m.pulse_steps or (m.rare_one_in == 0 and _as_text(row.get("rare"), "") != ""):
+		if m.player_hp > m.player_max_hp or m.pulse_steps == 0 or m.pulse_in > m.pulse_steps or m.rare_one_in == 0:
 			continue
 		m.merge({"id": row.id, "phase": row.phase, "opponent": _as_text(row.get("opponent"), "").left(16),
 			"guarding": row.get("guarding") is bool and row.guarding,

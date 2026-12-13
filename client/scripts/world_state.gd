@@ -46,6 +46,9 @@ var bank := {}
 ## exchange that settled since login (never shown).
 var exchange := {}
 var exchange_receipt := ""
+## The private settlement of a trade on the current tick only
+## (state.merchant_receipt: merchant, side, item, price, tick); omission clears.
+var merchant_receipt := {}
 ## True once the server says it settles exchanges (state.exchanges_enabled).
 var exchanges_enabled := false
 ## DEV-026 clothier {x, y, name, options}, kept until replaced; {} before it.
@@ -80,6 +83,7 @@ func reset() -> void:
 	bank.clear()
 	exchange.clear()
 	exchange_receipt = ""
+	merchant_receipt.clear()
 	exchanges_enabled = false
 	clothier.clear()
 	map.clear()
@@ -231,6 +235,7 @@ func apply(s: Dictionary) -> Array:
 	for m: Dictionary in s.get("monsters", []):
 		monsters[m.id] = m.duplicate()
 	impacts = (s.get("impacts", []) as Array).duplicate(true)
+	merchant_receipt = (s.get("merchant_receipt", {}) as Dictionary).duplicate()
 	if s.has("encounter"):
 		encounter = s.encounter.duplicate(true)
 	if s.has("quests"):
