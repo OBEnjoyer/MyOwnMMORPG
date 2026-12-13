@@ -87,6 +87,11 @@ func _initialize() -> void:
 	if not scene.node_views.has("r5") or not scene.node_views.has("t5") or not scene.activity_views.has("herbs3") or not scene.activity_views.has("pool3"):
 		_fail("missing eastern resources")
 		return
+	var tree := scene.node_views.t5.get_child(0).get_child(0) as MeshInstance3D
+	var seam := scene.node_views.r5.get_child(0).get_child(0) as MeshInstance3D
+	if tree.mesh.get_surface_count() != 3 or seam.mesh.get_surface_count() != 2:
+		_fail("missing rowan berries or sunstone crystals")
+		return
 	scene.rig._dist_goal = 9.5
 	scene.rig._yaw_goal = -21.0
 	scene.rig._pitch_goal = 28.0
@@ -114,11 +119,15 @@ func _initialize() -> void:
 		_fail("quest XP")
 		return
 	await _journal()
+	# The capture harness uses dusk for the lanterns. Inspect both new
+	# resources in daylight. Normal sessions always follow the shared sky.
+	if not prefix.is_empty() and scene.world.atmosphere._preview:
+		scene.world.atmosphere.minute = 630.0
 	scene._request_gather(scene.node_views.r5)
 	await _wait(func(): return state.local_player().y < 6 and state.local_player().action == "gather", "enter")
-	scene.rig._dist_goal = 6.6
-	scene.rig._yaw_goal = 12.0
-	scene.rig._pitch_goal = 24.0
+	scene.rig._dist_goal = 5.7
+	scene.rig._yaw_goal = 214.0
+	scene.rig._pitch_goal = 31.0
 	await create_timer(1.8).timeout
 	if state.region() != "starwell" or scene.hud.region_name() != "The Starwell" or scene.world.gate_swing() < 0.95:
 		_fail("region, name or open gate")
@@ -127,6 +136,17 @@ func _initialize() -> void:
 	await _wait(func(): return state.inventory.sunstone == 1 and state.xp.mining == 170, "sunstone yield")
 	scene._request_move(ROAD)
 	await _wait(func(): return state.local_player().x == ROAD.x and state.local_player().y == ROAD.y, "return")
+	scene._request_move(Vector2i(24, 5))
+	await _wait(func(): return state.local_player().x == 24 and state.local_player().y == 5, "rowan")
+	scene.rig._dist_goal = 7.8
+	scene.rig._yaw_goal = 48.0
+	scene.rig._pitch_goal = 10.0
+	await create_timer(1.5).timeout
+	scene._request_gather(scene.node_views.t5)
+	await _wait(func(): return state.local_player().action == "gather", "cut")
+	await create_timer(1.3).timeout
+	await _shot("rowan")
+	await _wait(func(): return state.inventory.rowan == 2 and state.xp.woodcutting == 220, "rowan yield")
 	scene.queue_free()
 	await create_timer(0.2).timeout
 	print("PASS fourth quest, personal gate, sunstone and return")

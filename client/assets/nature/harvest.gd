@@ -13,8 +13,10 @@ static var _cache := {}
 var _rng := RandomNumberGenerator.new()
 var _wood := SurfaceTool.new()
 var _leaves := SurfaceTool.new()
+var _extra := SurfaceTool.new()   # rowan berries or sunstone crystals
 var _bark_count := 0
 var _leaf_count := 0
+var _extra_count := 0
 
 
 static func place(parent: Node3D, kind: String, seed_value: int, spent: bool) -> MeshInstance3D:
@@ -33,11 +35,14 @@ func _generate(kind: String, variant: int, spent: bool) -> ArrayMesh:
 	_rng.seed = 9017 + 731 * variant
 	_wood.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
-	if kind != "tree" and kind != "willow":
-		return _quarry(spent, kind == "tin")
-	_alder(spent, kind == "willow")
+	_extra.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if not kind in ["tree", "willow", "rowan"]:
+		return _quarry(spent, kind)
+	_alder(spent, kind == "willow", kind == "rowan")
 	var bark := BARK.duplicate() as StandardMaterial3D
-	bark.albedo_color = Color("a39483")
+	bark.albedo_color = Color("b9b5ab") if kind == "rowan" else Color("a39483")
+	if kind == "rowan":
+		bark.uv1_scale = Vector3(1.0, 0.35, 1.0)   # smooth, finely banded rowan bark
 	_wood.set_material(bark)
 	_wood.generate_tangents()
 	var mesh := _wood.commit()
@@ -48,12 +53,22 @@ func _generate(kind: String, variant: int, spent: bool) -> ArrayMesh:
 		var canopy := ShaderMaterial.new()
 		canopy.shader = LEAF_SHADER
 		_leaves.set_material(canopy)
-	return _leaves.commit(mesh)
+	_leaves.commit(mesh)
+	if _extra_count > 0:
+		var berry := StandardMaterial3D.new()
+		berry.albedo_color = Color("c8341c")
+		berry.roughness = 0.28
+		berry.clearcoat_enabled = true
+		berry.clearcoat = 0.6
+		_extra.set_material(berry)
+		_extra.commit(mesh)
+	return mesh
 
 
-func _alder(spent: bool, willow: bool) -> void:
+func _alder(spent: bool, willow: bool, rowan := false) -> void:
+	var slim := 0.78 if rowan else 1.0
 	var trunk := [Vector3(0, -0.06, 0), Vector3(0, 0.13, 0), Vector3(0.02, 0.38, 0.01)]
-	var widths := [0.259, 0.198, 0.149]
+	var widths := [0.259 * slim, 0.198 * slim, 0.149 * slim]
 	for i in 8:
 		var out := _radial(i * GOLDEN_ANGLE)
 		var length := _rng.randf_range(0.32, 0.52)
@@ -66,25 +81,32 @@ func _alder(spent: bool, willow: bool) -> void:
 	for i in 7:
 		var dir := _radial(i * 1.3 + 0.4)
 		trunk.append(Vector3.UP * (0.80 + i * 0.41) + dir * (0.052 + 0.008 * i))
-		widths.append(0.142 - i * 0.02)
+		widths.append((0.142 - i * 0.02) * slim)
 	_tube(trunk, widths, 18)
 	# Rising scaffold branches alternate in a spiral, with shorter limbs near the tip.
+	# A rowan's crown is narrower and its limbs climb more steeply.
 	for i in 14:
 		var t := i / 14.0
-		var radius := _rng.randf_range(0.72, 1.09) * sqrt(1.0 - 0.86 * t)
+		var radius := _rng.randf_range(0.72, 1.09) * sqrt(1.0 - 0.86 * t) * (0.72 if rowan else 1.0)
 		var out := _radial(i * GOLDEN_ANGLE)
 		var side := out.cross(Vector3.UP)
 		var level := 4.0 + t * 4.7
 		var origin: Vector3 = trunk[int(level)].lerp(trunk[int(level) + 1], fmod(level, 1.0))
-		var fork := origin + out * radius * 0.43 + Vector3.UP * 0.34
-		var end := fork + out * radius * 0.48 + Vector3.UP * _rng.randf_range(0.29, 0.51)
-		_tube([origin, fork, end], [0.059 - 0.028 * t, 0.028, 0.009], 9)
+		var climb := 1.5 if rowan else 1.0
+		var fork := origin + out * radius * 0.43 + Vector3.UP * 0.34 * climb
+		var end := fork + out * radius * 0.48 + Vector3.UP * _rng.randf_range(0.29, 0.51) * climb
+		_tube([origin, fork, end], [(0.059 - 0.028 * t) * slim, 0.028 * slim, 0.009], 9)
 		for j in 5:
 			var base := fork.lerp(end, j * 0.245)
 			var spread := 1.0 if j % 2 == 0 else -1.0
 			var tip := base + side * _rng.randf_range(0.16, 0.36) * spread
 			tip += out * _rng.randf_range(0.035, 0.23) + Vector3.UP * _rng.randf_range(-0.09, 0.27)
 			_tube([base, tip], [0.016, 0.004], 5)
+			if rowan:
+				_rowan_spray(base, tip, out, i)
+				if j == 4 or (j == 2 and i % 3 == 0):
+					_berries(tip + Vector3.DOWN * 0.04)
+				continue
 			if willow:
 				# Long pendant shoots and narrow, pale leaves distinguish the second tier.
 				for k in 4:
@@ -108,6 +130,52 @@ func _alder(spent: bool, willow: bool) -> void:
 					var direction := _radial(m * GOLDEN_ANGLE + k) + heading * 0.51
 					direction.y = _rng.randf_range(-0.82, 0.56)
 					_leaf(stem, direction.normalized(), _rng.randf_range(0.105, 0.21))
+
+
+## Rowan foliage: pinnate leaves, each a slender stalk with paired narrow
+## leaflets and one at the tip, fanning out along the twig.
+func _rowan_spray(base: Vector3, tip: Vector3, out: Vector3, i: int) -> void:
+	for k in 4:
+		var start := base.lerp(tip, 0.16 + 0.24 * k)
+		var heading := (_radial(k * GOLDEN_ANGLE + i * 0.7) + out * 0.4).normalized()
+		var rachis := (heading + Vector3.UP * _rng.randf_range(-0.25, 0.3)).normalized() * _rng.randf_range(0.26, 0.34)
+		_tube([start, start + rachis], [0.004, 0.0015], 3)
+		var across := rachis.cross(Vector3.UP).normalized()
+		for m in 5:
+			var stem := start + rachis * (0.2 + m * 0.18)
+			for s: float in [-1.0, 1.0]:
+				var d := (across * s + rachis.normalized() * 0.45 + Vector3.DOWN * 0.18).normalized()
+				_leaf(stem, d, _rng.randf_range(0.075, 0.105), false, true)
+		_leaf(start + rachis, rachis.normalized(), 0.09, false, true)
+
+
+## A domed cluster of glossy berries hanging from a twig end.
+func _berries(center: Vector3) -> void:
+	var count := _rng.randi_range(9, 14)
+	for b in count:
+		var a := b * GOLDEN_ANGLE
+		var r := 0.065 * sqrt(float(b) / count)
+		var p := center + _radial(a) * r + Vector3.DOWN * (r * r * 6.0 + _rng.randf_range(0.0, 0.015))
+		_ball(p, _rng.randf_range(0.017, 0.023))
+
+
+func _ball(c: Vector3, radius: float) -> void:
+	var rings := 4
+	var sides := 6
+	var first := _extra_count
+	for j in rings + 1:
+		var phi := PI * j / rings - PI * 0.5
+		for i in sides + 1:
+			var theta := TAU * i / sides
+			var n := Vector3(cos(phi) * cos(theta), sin(phi), cos(phi) * sin(theta))
+			_extra.set_normal(n)
+			_extra.set_uv(Vector2(float(i) / sides, float(j) / rings))
+			_extra.add_vertex(c + n * radius)
+			if i and j:
+				var a := first + (j - 1) * (sides + 1) + i - 1
+				for idx: int in [a, a + 1, a + sides + 1, a + 1, a + sides + 2, a + sides + 1]:
+					_extra.add_index(idx)
+			_extra_count += 1
 
 
 static func _radial(angle: float) -> Vector3:
@@ -136,14 +204,19 @@ static func _quad(surface: SurfaceTool, a: int, stride: int) -> void:
 		surface.add_index(index)
 
 
-func _leaf(start: Vector3, direction: Vector3, length: float, willow := false) -> void:
+func _leaf(start: Vector3, direction: Vector3, length: float, willow := false, rowan := false) -> void:
 	var side := direction.cross(Vector3.UP).normalized().rotated(direction, _rng.randf_range(-0.92, 0.92))
 	var normal := side.cross(direction).normalized()
 	var tone := Color("285121").lerp(Color("a4b844"), _rng.randf_range(0.0, 0.84)).srgb_to_linear()
 	var middle := start + direction * length * 0.51
 	if willow:
 		tone = tone.lerp(Color("73966a").srgb_to_linear(), 0.46)
-	var edge := side * length * (0.12 if willow else 0.38)
+	if rowan:
+		# deep, slightly blue leaflets; a few already turning to amber
+		tone = tone.lerp(Color("3c6b3a").srgb_to_linear(), 0.4)
+		if _rng.randf() < 0.09:
+			tone = Color("c8762a").srgb_to_linear()
+	var edge := side * length * (0.12 if willow else (0.24 if rowan else 0.38))
 	var curl := normal * length * 0.092
 	var tip := start + direction * length - Vector3.UP * length * 0.15
 	var points := [start, middle - edge, middle + curl, middle + edge, tip,
@@ -169,7 +242,9 @@ func _cut_face(center: Vector3) -> void:
 			_leaves.add_vertex(center + offset * 0.16 + Vector3.UP * 0.001)
 
 
-func _quarry(spent: bool, tin: bool) -> ArrayMesh:
+func _quarry(spent: bool, kind: String) -> ArrayMesh:
+	var tin := kind == "tin"
+	var sun := kind == "sunstone"
 	var noise := FastNoiseLite.new()
 	noise.seed = _rng.randi_range(0, 9999)
 	noise.frequency = 3.7
@@ -184,21 +259,68 @@ func _quarry(spent: bool, tin: bool) -> ArrayMesh:
 		var scale := _rng.randf_range(0.063, 0.21)
 		_boulder(noise, _radial(i * GOLDEN_ANGLE) * _rng.randf_range(0.34, 0.54),
 			Vector3(1.1, 0.8, 0.81) * scale, 12)
+	if sun:
+		_sun_crystals(spent)
 	if spent:
 		var rubble := STONE.duplicate() as StandardMaterial3D
-		rubble.albedo_color = Color("928d88")
+		rubble.albedo_color = Color("a8957c") if sun else Color("928d88")
 		_wood.set_material(rubble)
 	else:
 		var ore := ShaderMaterial.new()
 		ore.shader = VEIN_SHADER
 		ore.set_shader_parameter("tin", tin)
+		ore.set_shader_parameter("sun", sun)
 		ore.set_shader_parameter("granite", STONE.albedo_texture)
 		ore.set_shader_parameter("relief", STONE.normal_texture)
 		ore.set_shader_parameter("grain", STONE.roughness_texture)
 		_wood.set_material(ore)
 	_wood.generate_normals()
 	_wood.generate_tangents()
-	return _wood.commit()
+	var mesh := _wood.commit()
+	if _extra_count > 0:
+		var amber := StandardMaterial3D.new()
+		amber.albedo_color = Color("f0a53a")
+		amber.metallic = 0.1
+		amber.roughness = 0.18
+		amber.emission_enabled = true
+		amber.emission = Color("ff9a2e")
+		amber.emission_energy_multiplier = 0.25 if spent else 0.7
+		amber.rim_enabled = true
+		amber.rim = 0.4
+		_extra.generate_normals()
+		_extra.set_material(amber)
+		_extra.commit(mesh)
+	return mesh
+
+
+## Sunstone: amber hexagonal crystals breaking out of the warm rock, or a
+## few broken shards among the rubble once the seam is worked out.
+func _sun_crystals(spent: bool) -> void:
+	var count := 3 if spent else 8
+	for i in count:
+		var out := _radial(i * GOLDEN_ANGLE + 0.3)
+		var lean := _rng.randf_range(0.3, 0.6)
+		var axis := (out * lean + Vector3.UP).normalized()
+		var root := out * _rng.randf_range(0.08, 0.26) + Vector3.UP * (0.12 if spent else _rng.randf_range(0.3, 0.62))
+		var length := _rng.randf_range(0.08, 0.14) if spent else _rng.randf_range(0.14, 0.28)
+		_prism(root, axis, _rng.randf_range(0.035, 0.06) * (0.7 if spent else 1.0), length)
+
+
+## A hexagonal crystal with a six-faced point. Unindexed for crisp facets.
+func _prism(root: Vector3, axis: Vector3, radius: float, length: float) -> void:
+	var u := axis.cross(Vector3.FORWARD if absf(axis.z) < 0.9 else Vector3.RIGHT).normalized()
+	var v := axis.cross(u)
+	var top := root + axis * length
+	var apex := top + axis * radius * 1.6
+	for i in 6:
+		var a0 := TAU * i / 6.0
+		var a1 := TAU * (i + 1) / 6.0
+		var d0 := (u * cos(a0) + v * sin(a0)) * radius
+		var d1 := (u * cos(a1) + v * sin(a1)) * radius
+		for p: Vector3 in [root + d0, top + d0, top + d1, root + d0, top + d1, root + d1, top + d0, apex, top + d1]:
+			_extra.set_uv(Vector2(float(i) / 6.0, (p - root).dot(axis) / (length + radius * 1.6)))
+			_extra.add_vertex(p)
+			_extra_count += 1
 
 
 func _boulder(noise: FastNoiseLite, center: Vector3, size: Vector3, sides: int) -> void:

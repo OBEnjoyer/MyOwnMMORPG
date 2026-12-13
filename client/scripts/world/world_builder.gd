@@ -126,14 +126,20 @@ func height_at(x: float, z: float) -> float:
 	return h
 
 
-## Raised rock under the permanent ridge stones, zero at every cell edge so
-## the walkable neighbours stay flat.
+## Raised rock under the permanent ridge wall. It runs on unbroken between
+## neighbouring ridge cells and falls to zero at every other cell edge, so
+## the walkable neighbours (and the gate) stay flat.
 func _ridge_lift(x: float, z: float) -> float:
 	var t := Vector2i(roundi(x), roundi(z))
 	if not Grid.is_ridge(t):
 		return 0.0
-	var inner := minf(0.5 - absf(x - t.x), 0.5 - absf(z - t.y))
-	return 0.9 * smoothstep(0.0, 0.4, inner)
+	var ix := 0.5 - absf(x - t.x)
+	var iz := 0.5 - absf(z - t.y)
+	if Grid.is_ridge(t + Vector2i(roundi(signf(x - t.x)), 0)):
+		ix = 0.5
+	if Grid.is_ridge(t + Vector2i(0, roundi(signf(z - t.y)))):
+		iz = 0.5
+	return 0.9 * smoothstep(0.0, 0.4, minf(ix, iz))
 
 
 # --- Paths -------------------------------------------------------------------
@@ -425,6 +431,7 @@ func _build_border() -> void:
 ## the Starwell. Only the ridge tiles are solid (obstacles feed the shared
 ## collision manifest); the gate tile and the mosaic stay clear.
 var gate_leaves: Array[Node3D] = []
+var ridge_meshes: Array[MeshInstance3D] = []
 var gate_lanterns: Array[Vector3] = []
 var _gate_open := false
 var _gate_angle := 0.0
@@ -437,16 +444,20 @@ func _build_ridge() -> void:
 	var dark := Pbr.material("rock", Color(0.62, 0.6, 0.56))
 	var r := RandomNumberGenerator.new()
 	r.seed = 2707
+	var tints: Array[Material] = [stone, dark, Pbr.material("rock", Color(0.72, 0.7, 0.6))]
+	var moss := Pbr.plain(Color(0.3, 0.4, 0.17), 0.95)
+	# One continuous drystone wall down x = 27 to the fence, and one along
+	# y = 6 broken only by the gate. Every stone stays inside the ridge cells.
+	var runs := [
+		[Vector3(Grid.RIDGE_X, 0, -0.72), Vector3(Grid.RIDGE_X, 0, Grid.RIDGE_Y + 0.33)],
+		[Vector3(Grid.RIDGE_X + 0.33, 0, Grid.RIDGE_Y), Vector3(Grid.GATE.x - 0.68, 0, Grid.RIDGE_Y)],
+		[Vector3(Grid.GATE.x + 0.68, 0, Grid.RIDGE_Y), Vector3(Grid.WIDTH - 0.28, 0, Grid.RIDGE_Y)],
+	]
+	for run: Array in runs:
+		_drystone(b, run[0], run[1], r, tints, moss)
 	for t: Vector2i in Grid.permanent_solids():
-		if not Grid.is_ridge(t):
-			continue
-		var c := Vector3(t.x, 0, t.y)
-		var yaw := r.randf_range(-20, 20)
-		b.box(Vector3(0.62, 1.1, 0.6), c + Vector3(0, 0.5, 0), stone, Vector3(r.randf_range(-4, 4), yaw, r.randf_range(-4, 4)))
-		b.box(Vector3(0.5, 0.75, 0.46), c + Vector3(r.randf_range(-0.06, 0.06), 1.4, r.randf_range(-0.06, 0.06)), dark, Vector3(r.randf_range(-7, 7), yaw + r.randf_range(15, 40), r.randf_range(-7, 7)))
-		if r.randf() < 0.7:
-			b.box(Vector3(0.34, 0.42, 0.32), c + Vector3(r.randf_range(-0.08, 0.08), 1.95, r.randf_range(-0.08, 0.08)), stone, Vector3(r.randf_range(-10, 10), r.randf() * 90.0, r.randf_range(-10, 10)))
-		obstacles.append(Vector3(t.x, t.y, 0.45))
+		if Grid.is_ridge(t):
+			obstacles.append(Vector3(t.x, t.y, 0.45))
 	# Gate piers stand on the ridge tiles either side of the gate.
 	var g := Vector3(Grid.GATE.x, 0, Grid.GATE.y)
 	for side in [-1.0, 1.0]:
@@ -470,7 +481,7 @@ func _build_ridge() -> void:
 		var ray := 0.85 if i % 2 == 0 else 0.5
 		var dir := Vector3(sin(deg_to_rad(a)), 0, cos(deg_to_rad(a)))
 		b.box(Vector3(0.05, 0.012, ray), m + dir * ray * 0.5 + Vector3(0, 0.008, 0), glow, Vector3(0, a, 0))
-	b.commit(self, "Ridge")
+	ridge_meshes = b.commit(self, "Ridge")
 	for side in [-1.0, 1.0]:
 		var hinge := Node3D.new()
 		hinge.name = "GateLeafW" if side < 0 else "GateLeafE"
@@ -485,6 +496,62 @@ func _build_ridge() -> void:
 		hinge.add_child(leaf)
 		gate_leaves.append(hinge)
 	set_gate_open(false)
+
+
+const WALL_HEIGHT := 1.44
+const WALL_HALF := 0.3   # face offset from the centreline at the foot
+
+
+## A battered drystone wall from a to b: a dark rubble core, staggered
+## courses of rounded face stones on both sides and upright coping slabs.
+func _drystone(b: Pbr.Batch, a: Vector3, z: Vector3, r: RandomNumberGenerator, tints: Array[Material], moss: Material) -> void:
+	var length := a.distance_to(z)
+	var u := (z - a) / length
+	var n := Vector3(-u.z, 0, u.x)
+	var yaw := rad_to_deg(atan2(u.x, u.z)) + 90.0
+	var mid := (a + z) * 0.5
+	b.box(Vector3(length, WALL_HEIGHT + 0.12, WALL_HALF * 1.9), mid + Vector3(0, WALL_HEIGHT * 0.5 - 0.06, 0), tints[1], Vector3(0, yaw, 0))
+	var frame := Basis(u, Vector3.UP, n)
+	var courses := 6
+	var rise := WALL_HEIGHT / courses
+	for k in courses:
+		var face := WALL_HALF - k * 0.014   # batter: the faces lean in as they rise
+		for side: float in [-1.0, 1.0]:
+			var s := -r.randf_range(0.0, 0.22) if k % 2 == 0 else -r.randf_range(0.18, 0.36)
+			while s < length:
+				var span := r.randf_range(0.26, 0.48)
+				var c0 := clampf(s + span * 0.5, 0.06, length - 0.06)
+				var p := a + u * c0
+				var ground := minf(height_at(p.x + n.x * 0.46, p.z + n.z * 0.46), height_at(p.x - n.x * 0.46, p.z - n.z * 0.46))
+				var lean := Basis(Vector3.UP, r.randf_range(-0.08, 0.08)) * Basis(u, r.randf_range(-0.06, 0.06))
+				var radii := Vector3(minf(span * 0.53, minf(c0, length - c0) + 0.02), rise * r.randf_range(0.52, 0.62), r.randf_range(0.09, 0.12))
+				var center := p + n * side * face + Vector3(0, ground + rise * (k + 0.5), 0)
+				_stone(b, center, lean * frame, radii, tints[r.randi() % tints.size()])
+				s += span
+	# Coping: thin slabs set on edge across the top, with the odd moss cushion.
+	var s2 := 0.04
+	while s2 < length - 0.04:
+		var p := a + u * s2
+		var ground := minf(height_at(p.x + n.x * 0.46, p.z + n.z * 0.46), height_at(p.x - n.x * 0.46, p.z - n.z * 0.46))
+		var tilt := Basis(n, r.randf_range(-0.14, 0.14)) * Basis(Vector3.UP, r.randf_range(-0.1, 0.1))
+		var slab := Vector3(r.randf_range(0.05, 0.08), r.randf_range(0.14, 0.2), WALL_HALF * 0.95)
+		_stone(b, p + Vector3(0, ground + WALL_HEIGHT + slab.y * 0.6, 0), tilt * frame, slab, tints[r.randi() % tints.size()])
+		if r.randf() < 0.12:
+			_stone(b, p + Vector3(0, ground + WALL_HEIGHT + 0.16, 0), frame, Vector3(0.16, 0.05, 0.2), moss)
+		s2 += slab.x * 2.0 + r.randf_range(0.0, 0.03)
+
+
+var _stone_mesh: SphereMesh
+
+
+func _stone(b: Pbr.Batch, center: Vector3, frame: Basis, radii: Vector3, mat: Material) -> void:
+	if _stone_mesh == null:
+		_stone_mesh = SphereMesh.new()
+		_stone_mesh.radius = 1.0
+		_stone_mesh.height = 2.0
+		_stone_mesh.radial_segments = 10
+		_stone_mesh.rings = 5
+	b.add(_stone_mesh, Transform3D(frame.scaled_local(radii), center), mat)
 
 
 ## Opens or closes the Starwell gate leaves (from the server's gate state).

@@ -113,8 +113,8 @@ DEV-023 extends the map from 21 to 33 columns. The east road reaches
 [A Lantern for the Ridge](docs/screenshots/bellwater-lantern.png),
 opens Starwell for one character. Rowan, heather, dace and sunstone
 each require level 3 and grant 45 XP. The ridge is a small outdoor
-area. The stones look separated in places, but the ridge blocks
-movement except at the gate. Rowan and sunstone reuse earlier models.
+area. A continuous drystone wall marks the boundary. Look for red berries
+on [rowan](docs/screenshots/bellwater-rowan.png) and amber crystals at the seam.
 Larger cities and underground dungeons are still planned.
 
 DEV-024 adds the [Veilfin](docs/screenshots/bellwater-veilfin.png)
@@ -144,7 +144,10 @@ repeatable. The story reward is permanent.
   server earns three stories and the fourth story’s objectives through
   normal play at accelerated ticks. Godot clicks the journal reward,
   checks the route preview, [mines sunstone](docs/screenshots/bellwater-starwell.png)
-  and walks back through the passage at normal speed.
+  and walks back through the passage at normal speed. The client
+  verifies both resource models, cuts a second rowan and checks the
+  45 XP gain. Mesh tests sample the wall at quarter-tile intervals
+  and check that the stones stay clear of walkable ground.
 - The [return test](tools/tests/return_loop.gd) disconnected a local
   client, completed the fourth story and accepted the fifth in a second
   client, then reconnected the first. Its journal selected the new story.

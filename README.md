@@ -5,9 +5,9 @@
 *Fern and Milo in the village square, captured in the running Godot client.
 The characters wear textured clothing and move on an original animated
 mesh. The round map shows the crossing. Satchel and Gear sit above the
-skill grid. The square, gear, pond and Veilfin captures use clear
-daylight. The ridge gate and sunstone captures use dusk. The clock and weather
-icon still follow the server.*
+skill grid. For these captures the test client shows the ridge gate at
+dusk and the square, gear, pond, Veilfin and ridge harvests in clear
+daylight. The clock and weather icon still follow the server.*
 
 Bellwater is an original, classless human sandbox MMORPG in development.
 One character can learn every skill. The playable build is a local world
@@ -113,9 +113,11 @@ for the Ridge**. Follow the bridge road east to Bracken Rise.
 and sells for six marks. Rowan, hill heather and dace give 45 XP in
 their own skills and sell for four marks apiece.*
 
-This first version reuses the alder and russet rock models for rowan
-and sunstone. Hover over a target to read its name. The only crossing
-through the ridge is the lantern gate.
+![Fern chopping a rowan on the north side of the east road](docs/screenshots/bellwater-rowan.png)
+
+*Look for the rowan’s narrow crown and clusters of red berries. The
+sunstone seam glows amber inside the drystone wall. The lantern gate
+is the only way through.*
 
 ### Creatures of the crossing
 
@@ -338,7 +340,7 @@ there and adds `-alder.png`, `-ore.png`, `-journal.png`, `-workshop.png`
 `-mire.png`, `-title.png`, `-guide.png`, `-friends.png` and `-chat.png` beside it.
 The rendered valley and sky tests save `-valley.png` and `-sky.png`.
 The guide adds `-guide-trader.png` and `-guide-gear.png`.
-The eastern route adds `-bracken.png`, `-lantern.png` and `-starwell.png`.
+The eastern route adds `-bracken.png`, `-lantern.png`, `-starwell.png` and `-rowan.png`.
 The fifth story adds `-veilfin.png`, `-rush.png`, `-thread.png` and `-dace.png`.
 The optional [crowd test](docs/performance.md) saves `-square.png`.
 The gear routes add `-outfit.png`, `-cape.png`,
