@@ -144,7 +144,9 @@ The [roadmap](DEVELOPMENT_ROADMAP.md) covers more gear, loot traders, connected 
 quest-gated dungeons and scalable graphics. The server shares its clock
 and weather. The client can render the new sky in previews. Live sky
 synchronization still needs verification. The [world design](GAME_DESIGN_DOCUMENT.md)
-also calls for wildlife, friends, chat and optional random events.
+also calls for wildlife and optional random events.
+The server supports [nearby and world chat and private friend lists](TECHNICAL_ARCHITECTURE.md#chat-and-friends).
+Their controls still need client integration.
 See the [world playtest checklist](docs/world-experience.md) for the
 planned sign-in, exploration and progression tests.
 
@@ -164,7 +166,7 @@ interface organization. Bellwater uses its own world, stories and layout.
 Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
 origins. Names are local slots without passwords. Keep the prototype on
 loopback. Stop the server with Ctrl+C. Back up `data/bellwater.db` while
-the server is stopped before changing versions. Older formats 1–8 upgrade
+the server is stopped before changing versions. Older formats 1–9 upgrade
 on open. To run a separate village use `go run ./server -port 8791 -save data/second.db`.
 
 ## Art and verification

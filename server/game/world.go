@@ -15,7 +15,7 @@ const (
 	Regrowth    = 8 * time.Second
 	HarvestXP   = 10
 	MaxSlots    = 256
-	SaveVersion = 9
+	SaveVersion = 10
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
@@ -84,6 +84,7 @@ type Character struct {
 type Save struct {
 	Version        int                  `json:"version"`
 	Slots          map[string]Character `json:"slots"`
+	Friends        map[string][]string  `json:"friends"`
 	ReadyAt        map[string]int64     `json:"ready_at"`
 	ReedReadyAt    int64                `json:"reed_ready_at"`
 	Contributors   map[string]string    `json:"contributors"`
@@ -93,6 +94,7 @@ type Save struct {
 func NewSave() Save {
 	return Save{
 		Version: SaveVersion, Slots: make(map[string]Character),
+		Friends: make(map[string][]string),
 		ReadyAt: make(map[string]int64), Contributors: make(map[string]string),
 		MonsterReadyAt: make(map[string]int64),
 	}
@@ -123,6 +125,9 @@ func (s Save) Validate() error {
 		if _, ok := beast(id); !ok || ms < 0 {
 			return errors.New("invalid monster timer")
 		}
+	}
+	if err := s.validateFriends(); err != nil {
+		return err
 	}
 	return s.validateParts()
 }
@@ -239,6 +244,8 @@ type Command struct {
 	Tile
 	ID      string
 	Enabled bool
+	Channel string
+	Text    string
 }
 
 func (w *World) Order(key string, cmd Command, now time.Time) error {
@@ -249,6 +256,8 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 	var goal func(Tile) bool
 	var next plan
 	switch cmd.Type {
+	case "friend_add", "friend_remove":
+		return w.friend(key, cmd.ID, cmd.Type == "friend_add")
 	case "run":
 		w.running[key] = cmd.Enabled
 		return nil
@@ -552,6 +561,7 @@ type State struct {
 	Monsters   []MonsterState `json:"monsters"`
 	World      Sky            `json:"world"`
 	Blocked    []Tile         `json:"blocked"`
+	Friends    []string       `json:"friends"`
 }
 
 func (w *World) Snapshot(key string, now time.Time) State {
@@ -564,6 +574,7 @@ func (w *World) Snapshot(key string, now time.Time) State {
 		s.World = skyAt(now, w.tick)
 	}
 	s.Blocked = Scenery()
+	s.Friends = w.save.friendsOf(key)
 	s.Quests = me.Quests.snapshot()
 	s.Skills = me.XP.skills()
 	s.Recipes = me.recipeList()

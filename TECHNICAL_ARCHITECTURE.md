@@ -171,7 +171,8 @@ commits both. A failed write discards the copy. A retry sees either an
 active quest with no reward or a completed quest with all rewards.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 9 upgrades formats 1 through 8 in a transaction. It retains shared
+Save format 10 upgrades formats 1 through 9 in a transaction. It starts
+each older character with an empty, private friend list. It retains shared
 monster rest deadlines and preserves
 timers, items, XP, journals and ferry contributions. A character on ground
 now occupied by a resource or creature moves to the nearest open tile. Other invalid
@@ -185,7 +186,7 @@ cancels plans and keeps the prior in-memory positions, cooldowns and rewards.
 Unsupported versions, empty files and invalid slot values fail startup.
 
 The listener accepts up to 16 local sockets. Hello has a five-second deadline.
-Gameplay has a 512-byte input limit per message, a 20-command
+Gameplay has a 1,024-byte input limit per message, a 20-command
 one-second window and eight queued outgoing messages. A slow reader is
 disconnected. A village holds 256 case-insensitive character slots.
 Full snapshots and synchronous local saves bound this design to a small
@@ -216,6 +217,33 @@ still accepts a destination. A boolean `run.enabled` updates
 `players[].running` without changing an activity or its timer. Runners
 follow the same open cells as walkers and stop at corners for a tick
 boundary. Reconnect restores position and resets pace to walking.
+
+## Chat and friends
+
+The server supports these v1 commands after joining. Delivery is confined
+to connections in that village.
+
+```json
+{"type":"chat","channel":"local","text":"Meet at the bridge?"}
+{"type":"chat","channel":"world","text":"The bell is ringing!"}
+{"type":"friend_add","name":"Pip"}
+{"type":"friend_remove","name":"Pip"}
+```
+
+The server supplies `from` and `tick` on each `chat` event. It echoes to
+the sender and delivers to other active players on the same channel.
+Local range is six tiles measured as the sum of horizontal and vertical
+distance. World reaches the whole village. The server accepts up to four
+lines per five seconds per character across both channels and reconnects.
+Use 1–120 printable Unicode characters on a single line. Display as plain
+text. Never parse it as markup. No transcript is saved. Delivery is best
+effort when a connection falls behind. Game state takes priority.
+
+`state.friends` contains only the recipient’s list of display names. A
+character can add up to 50 other villagers while they are online and
+remove them even while they are away. A friendship is one-way. Repeated
+requests for the same state leave it unchanged. A friend update persists
+without interrupting work or disclosing offline registrations.
 
 ## Future boundaries
 

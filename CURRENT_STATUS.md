@@ -17,7 +17,7 @@ for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
 The unsigned ZIP has no public release. The packaging handoff reports a
 two-client extraction and restart test at 7b682cd. That package predates
-the server's run control. Public accounts, chat, friends, traders and
+the server's run control. Public accounts, social controls, traders and
 random events remain planned. Keep test saves isolated.
 The current build has no credential entry or public listener.
 
@@ -40,8 +40,8 @@ GPU performance has yet to be measured.
 
 DEV-010 and DEV-012 add [three permanent quests and 15 skills](SKILL_PROGRESSION.md)
 to the game. Successful actions advance only active quests. A single
-character transaction commits terminal status and all XP. Save format 9
-migrates formats 1 through 8. Existing quests, equipment, items, timers and XP
+character transaction commits terminal status and all XP. Save format 10
+migrates formats 1 through 9. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 Press **B** for [Village activities](docs/screenshots/bellwater-workshop.png).
@@ -78,10 +78,15 @@ travel and running. The renderer passed preview tests for sky transitions.
 Live clock and weather display are pending. Walk with WASD or arrows,
 click the map or ground and switch pace with the button beside the map.
 
+DEV-021 adds [chat and friends](TECHNICAL_ARCHITECTURE.md#chat-and-friends)
+to the server. The client controls, overhead speech and friend markers
+await integration. The server keeps friend choices private across logins
+and stores no chat history.
+
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 80.5% server and 91.9% game coverage. `go vet ./...` and
+  passed with 81.7% server and 92.0% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
@@ -127,11 +132,14 @@ click the map or ground and switch pace with the button beside the map.
 - `go test ./server -run Account -count=10` checked real WSS joins, save
   isolation, unique salts, rollback, duplicate attempts and restored XP,
   inventory, position and permanent quest flags.
+- Five runs of the social tests checked the six-tile boundary, one-way
+  friend lists, offline removals, a version 9 migration, failed writes,
+  disconnects, throttling, queue pressure and no saved chat transcript.
 - Race detection remains outstanding because the current toolchain has
   cgo disabled and no C compiler on PATH. Keep the prototype on loopback.
 
 ## Next integration
 
-Verify live weather, the clock and camera clearance. Add range-limited
-chat and private friend lists. Account UI and recovery are pending.
+Verify live weather, the clock, camera clearance and social controls.
+Add optional events and loot trading. Account UI and recovery are pending.
 No public access or deployment.

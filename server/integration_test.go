@@ -44,6 +44,9 @@ func (c client) send(msg string) {
 
 type response struct {
 	game.State
+	Channel string `json:"channel"`
+	From    string `json:"from"`
+	Text    string `json:"text"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
 }
@@ -200,7 +203,7 @@ func TestTransportLimits(t *testing.T) {
 	c.until(func(r response) bool { return r.Code == "hello" })
 	c = dial(t, url)
 	c.hello("Pip")
-	c.send(strings.Repeat("x", 513))
+	c.send(strings.Repeat("x", 1025))
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 	for {

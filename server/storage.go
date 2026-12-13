@@ -94,6 +94,9 @@ func openStore(path string, accounts bool) (*store, *game.World, error) {
 			if saved.Version < 8 {
 				saved.MonsterReadyAt = make(map[string]int64)
 			}
+			if saved.Version < 10 {
+				saved.Friends = make(map[string][]string)
+			}
 			saved.Version = game.SaveVersion
 			return put(b, saved)
 		}

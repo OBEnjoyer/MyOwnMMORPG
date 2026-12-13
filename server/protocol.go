@@ -65,6 +65,17 @@ func decode(data []byte) (game.Command, error) {
 	}
 	cmd.Type, _ = fields["type"].(string)
 	switch cmd.Type {
+	case "chat":
+		cmd.Channel, _ = fields["channel"].(string)
+		cmd.Text, _ = fields["text"].(string)
+		if len(fields) != 3 || cmd.Channel == "" || cmd.Text == "" {
+			return cmd, invalid
+		}
+	case "friend_add", "friend_remove":
+		cmd.ID, _ = fields["name"].(string)
+		if len(fields) != 2 || !game.ValidName(cmd.ID) {
+			return cmd, invalid
+		}
 	case "hello", "gather", "craft", "equip", "unequip", "challenge", "fish", "forage", "accept", "complete", "contribute", "engage", "technique":
 		field := "id"
 		if cmd.Type == "hello" {

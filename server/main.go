@@ -41,10 +41,11 @@ type hub struct {
 	slots     chan struct{}
 	heartbeat time.Duration
 	accounts  *accountGate
+	chatTimes map[string][]time.Time
 }
 
 func newHub(w *game.World) *hub {
-	return &hub{world: w, online: map[string]peer{}, slots: make(chan struct{}, maxClients), heartbeat: 5 * time.Second}
+	return &hub{world: w, online: map[string]peer{}, slots: make(chan struct{}, maxClients), heartbeat: 5 * time.Second, chatTimes: make(map[string][]time.Time)}
 }
 
 func (h *hub) advance(now time.Time) {
@@ -187,7 +188,7 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer h.leave(k)
-	c.SetReadLimit(512)
+	c.SetReadLimit(1024)
 	go sendLoop(ctx, c, p, h.heartbeat)
 	window := time.Now()
 	count := 0
@@ -208,7 +209,11 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == nil {
 			h.mu.Lock()
-			err = h.world.Order(k, cmd, time.Now())
+			if cmd.Type == "chat" {
+				err = h.chat(k, cmd, now)
+			} else {
+				err = h.world.Order(k, cmd, now)
+			}
 			h.mu.Unlock()
 		}
 		if errors.Is(err, game.ErrStorage) {
