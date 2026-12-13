@@ -11,6 +11,7 @@ const GEAR_SLOTS := ["hand", "trinket", "head", "body", "cape", "amulet", "shiel
 const ACTIONS := ["idle", "walk", "gather", "fish", "forage", "craft", "duel", "equip", "unequip"]
 const NODE_KINDS := ["tree", "rock"]
 const REGIONS := ["bellwater", "bracken", "starwell"]
+const MONSTER_IDS := ["glimmer", "mire", "veil"]
 const QUEST_STATUSES := ["locked", "available", "active", "complete"]
 const MAX_TEXT := 400
 const MAX_MESSAGE_BYTES := 65536
@@ -176,7 +177,7 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 			player.gather = _parse_gather(p.gather)
 		if action == "craft" and p.has("craft_id"):
 			player.craft_id = _as_text(p.craft_id, "").left(32)
-		if action == "duel" and p.get("monster_id") in ["glimmer", "mire"]:
+		if action == "duel" and p.get("monster_id") in MONSTER_IDS:
 			player.monster_id = p.monster_id
 			player.technique = _as_text(p.get("technique"), "").left(12)
 		if p.get("running") is bool:
@@ -665,7 +666,7 @@ static func _parse_monsters(raw: Array) -> Array:
 	for row: Variant in raw.slice(0, MAX_ENTITIES):
 		var m := _station(row, ["hp", "max_hp", "player_hp", "player_max_hp", "pulse_in",
 			"pulse_steps", "guard_steps", "rest_ms", "xp", "damage", "recovery", "rare_one_in"])
-		if m.is_empty() or not row.get("id") in ["glimmer", "mire"] or seen.has(row.id):
+		if m.is_empty() or not row.get("id") in MONSTER_IDS or seen.has(row.id):
 			continue
 		if not row.get("phase") in ["ready", "duel", "rest"] or m.max_hp == 0 or m.hp > m.max_hp:
 			continue
@@ -674,6 +675,13 @@ static func _parse_monsters(raw: Array) -> Array:
 		m.merge({"id": row.id, "phase": row.phase, "opponent": _as_text(row.get("opponent"), "").left(16),
 			"guarding": row.get("guarding") is bool and row.guarding,
 			"common": _as_text(row.get("common"), "").left(32), "rare": _as_text(row.get("rare"), "").left(32)})
+		# DEV-024 optional keys (the Veilfin); other creatures omit them.
+		if row.get("locked") is bool:
+			m.locked = row.locked
+		if typeof(row.get("requires")) == TYPE_STRING and row.requires != "":
+			m.requires = _as_text(row.requires, "").left(32)
+		if row.get("rhythm") in ["swell", "rush"]:
+			m.rhythm = row.rhythm
 		out.append(m)
 		seen[row.id] = true
 	return out

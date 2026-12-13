@@ -154,3 +154,62 @@ func test_map_gate_and_region() -> void:
 	for item: String in ["rowan", "sunstone", "heather", "dace"]:
 		t.check(Hud.ITEM_GLYPHS.has(item) and Hud.TIER_TINTS.has(item), "%s has an icon and tier tint" % item)
 	hud.free()
+
+
+const VEIL := '{"id":"veil","name":"Veilfin","x":31,"y":4,"phase":"%s","hp":48,"max_hp":48,"player_hp":0,"player_max_hp":0,"pulse_in":0,"pulse_steps":%d,"guard_steps":4,"rest_ms":0,"xp":45,"damage":7,"recovery":0,"common":"veil_scale","rare":"night_pearl","rare_one_in":1250,"requires":"lantern","locked":%s,"rhythm":"%s"}'
+const MOTH := '{"id":"glimmer","name":"Glimmer moth","x":3,"y":12,"phase":"ready","hp":12,"max_hp":12,"player_hp":0,"player_max_hp":0,"pulse_in":0,"pulse_steps":10,"guard_steps":4,"rest_ms":0,"xp":10,"damage":3,"recovery":0,"common":"dust","rare":"moon_glass","rare_one_in":100000,"locked":false}'
+
+
+func test_veilfin_seal_rhythm_and_loot() -> void:
+	var Encounter := load("res://scripts/ui/encounter.gd")
+	var s := _state(1, ',"monsters":[%s,%s]' % [VEIL % ["ready", 10, "true", "swell"], MOTH])
+	var ws := WorldState.new()
+	ws.apply(s)
+	ws.quests = [{"id": "lantern", "title": "A Lantern for the Ridge", "status": "active"}]
+	var veil: Dictionary = ws.monsters.veil
+	t.check(veil.locked and veil.requires == "lantern" and veil.rhythm == "swell", "DEV-024 keys parsed (%s)" % [veil])
+	t.check(not ws.monsters.glimmer.has("rhythm") and not ws.monsters.glimmer.has("requires"), "other creatures carry no rhythm or requirement")
+	t.eq(Encounter.locked_hint(veil, ws), "Finish A Lantern for the Ridge to face the Veilfin.", "sealed hint names the quest")
+	t.eq(Encounter.locked_hint(ws.monsters.glimmer, ws), "", "an open creature has no hint")
+	ws.quests = []
+	t.eq(Encounter.locked_hint(veil, ws), "Finish an earlier quest to face the Veilfin.", "unknown quest still explains the seal")
+	t.eq(Encounter.rhythm_cue(veil), "Swell: slow pulse every 10 steps", "swell cue")
+	var odd := _state(2, ',"monsters":[%s]' % (VEIL % ["ready", 10, "\"yes\"", "storm"]))
+	t.check(not odd.monsters[0].has("locked") and not odd.monsters[0].has("rhythm"), "malformed optional keys are dropped")
+	# The field guide seals the row and names the loot.
+	var guide: Control = Encounter.new()
+	t.root.add_child(guide)
+	ws.quests = [{"id": "lantern", "title": "A Lantern for the Ridge", "status": "active"}]
+	guide.toggle(ws)
+	var row: Button = guide.hunts.veil
+	t.check(row.disabled and row.text.ends_with("Sealed"), "sealed row is disabled (%s)" % row.text)
+	t.check(row.tooltip_text.begins_with("Finish A Lantern") and row.tooltip_text.contains("Veil scale") and row.tooltip_text.contains("Night pearl  1 in 1250"), "tooltip explains the seal and names the loot (%s)" % row.tooltip_text)
+	t.check(not guide.hunts.glimmer.disabled and guide.hunts.glimmer.tooltip_text.contains("Glimmer dust"), "other creatures stay open")
+	ws.apply(_state(3, ',"monsters":[%s,%s]' % [VEIL % ["ready", 10, "false", "swell"], MOTH]))
+	guide.refresh(ws)
+	t.check(not guide.hunts.veil.disabled and not guide.hunts.veil.text.ends_with("Sealed"), "unlocked after the lantern quest")
+	guide.free()
+	for item: String in ["veil_scale", "night_pearl", "peat", "heartwood", "moon_glass"]:
+		t.check(Hud.ITEM_NAMES.has(item) and Hud.ITEM_GLYPHS.has(item), "%s is named with an icon" % item)
+	t.check(Glyph.KINDS.has("scale") and Glyph.KINDS.has("pearl"), "Veilfin loot icons exist")
+
+
+func test_veilfin_view_follows_rhythm() -> void:
+	var View := load("res://scripts/world/monster_view.gd")
+	var v: Node3D = View.new()
+	t.root.add_child(v)
+	v.setup("veil")
+	t.eq(v._wings.size(), 6, "three chained fin segments per side")
+	var swell: Dictionary = Protocol.parse(BASE % [1, ',"monsters":[%s]' % (VEIL % ["ready", 10, "false", "swell"])]).state.monsters[0]
+	v.refresh(swell, Vector3.ZERO, "")
+	var slow: float = v.fin_rate()
+	v._process(0.25)
+	t.check(v._body.position.y > 0.8, "hovers about a metre up (%.2f)" % v._body.position.y)
+	t.check(absf(v.aim_point().y - v.global_position.y - 1.0) < 0.01, "spells aim at the body")
+	var rush: Dictionary = swell.duplicate()
+	rush.rhythm = "rush"
+	v.refresh(rush, Vector3.ZERO, "")
+	t.check(v.fin_rate() > slow * 2.0, "a rush beats faster than a swell")
+	var fins: Array = v._wings.map(func(w: Node3D) -> float: return w.rotation.z)
+	t.check(absf(fins[0] + fins[3]) < 0.001, "fins mirror each other")
+	v.free()

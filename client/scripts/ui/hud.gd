@@ -25,9 +25,11 @@ const GOLD := Color("e2b664")
 const PANEL := Color(0.13, 0.1, 0.075, 0.86)
 const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore", "fish": "Silverfin trout", "herbs": "Meadow herbs", "inlay": "Brass inlay", "badge": "Bellmaker badge", "willow": "Willow logs", "tin": "Tin ore", "perch": "River perch", "sage": "Wild sage", "dust": "Glimmer dust", "marks": "Marks", "reed_staff": "Reedglass staff",
 	"rowan": "Rowan logs", "sunstone": "Sunstone", "heather": "Ridge heather", "dace": "Pool dace",
+	"peat": "Mire peat", "heartwood": "Bog heartwood", "moon_glass": "Moon glass", "veil_scale": "Veil scale", "night_pearl": "Night pearl",
 	"tidebrand": "Tidebrand", "reed_coat": "Reed coat", "toll_amulet": "Toll amulet", "fen_boots": "Fen boots", "kiln_gloves": "Kiln gloves", "wake_cape": "Wake cape"}
 const ITEM_GLYPHS := {"wood": "wood", "ore": "ore", "fish": "fish", "herbs": "herb", "inlay": "bell", "badge": "bell", "willow": "wood", "tin": "ore", "perch": "fish", "sage": "herb", "dust": "dust", "marks": "coin", "reed_staff": "magic",
 	"rowan": "wood", "sunstone": "ore", "heather": "herb", "dace": "fish",
+	"peat": "herb", "heartwood": "wood", "moon_glass": "dust", "veil_scale": "scale", "night_pearl": "pearl",
 	"tidebrand": "blade", "reed_coat": "coat", "toll_amulet": "amulet", "fen_boots": "boots", "kiln_gloves": "gloves", "wake_cape": "cape"}
 ## Placeholder icon for an empty slot or an unknown piece, by server slot.
 const SLOT_GLYPHS := {"hand": "blade", "body": "coat", "amulet": "amulet", "boots": "boots", "gloves": "gloves", "cape": "cape", "trinket": "bell", "head": "bell", "shield": "defence"}
@@ -40,7 +42,8 @@ const PACK_ROWS := 3
 const GEAR_SLOTS := ["head", "cape", "amulet", "weapon", "body", "shield", "gloves", "boots", "trinket"]
 ## Higher tiers reuse a base icon with a distinct tint until HD icons land.
 const TIER_TINTS := {"willow": Color(0.86, 1.0, 0.78), "tin": Color(0.82, 0.9, 1.05), "perch": Color(1.05, 0.95, 0.8), "sage": Color(0.85, 0.95, 1.0),
-	"rowan": Color(1.08, 0.82, 0.76), "sunstone": Color(1.12, 0.96, 0.62), "heather": Color(1.02, 0.8, 1.08), "dace": Color(0.8, 0.95, 1.1)}
+	"rowan": Color(1.08, 0.82, 0.76), "sunstone": Color(1.12, 0.96, 0.62), "heather": Color(1.02, 0.8, 1.08), "dace": Color(0.8, 0.95, 1.1),
+	"peat": Color(0.7, 0.6, 0.45), "heartwood": Color(0.78, 0.6, 0.5), "moon_glass": Color(0.85, 0.9, 1.15)}
 const BASE_ITEMS := ["wood", "ore"]
 ## Items the player can wear, by HUD gear slot. Clicking one asks to equip it.
 const EQUIPPABLE := {"reed_staff": "weapon", "badge": "trinket", "tidebrand": "weapon", "reed_coat": "body",

@@ -20,6 +20,8 @@ var _facing := 0.5
 var _effects := Node3D.new()
 var _magic: MeshInstance3D
 var _source := Vector3.ZERO
+var _fin_material: ShaderMaterial
+var rhythm := ""
 
 
 func setup(id: String) -> void:
@@ -52,6 +54,8 @@ func setup(id: String) -> void:
 	_magic.hide()
 	if id == "glimmer":
 		_moth()
+	elif id == "veil":
+		_veilfin()
 	else:
 		_mireback()
 
@@ -176,6 +180,109 @@ func _mireback() -> void:
 				_ellipsoid(leg, Vector3((k - 1) * 0.086, -0.297, 0.115), Vector3(0.041, 0.046, 0.13), ivory)
 
 
+## An original night ray from the Starwell: a soft indigo disc with chained
+## fin segments that carry a travelling wave, luminous spots and a lantern
+## tail tip. It hovers about a metre up so it reads from the gate at night.
+func _veilfin() -> void:
+	_light.omni_range = 3.4
+	_light.position = Vector3(0, -0.12, 0)
+	var skin := _surface("1f2347")
+	skin.roughness = 0.42
+	skin.metallic_specular = 0.7
+	var belly := _surface("c9d3e6")
+	belly.roughness = 0.5
+	_ellipsoid(_body, Vector3(0, 0.0, 0.02), Vector3(0.24, 0.075, 0.46), skin)
+	_ellipsoid(_body, Vector3(0, -0.022, 0.03), Vector3(0.22, 0.05, 0.42), belly)
+	_ellipsoid(_body, Vector3(0, 0.04, 0.2), Vector3(0.12, 0.05, 0.16), skin)
+	for sign_value: int in [-1, 1]:
+		var side := float(sign_value)
+		_ellipsoid(_body, Vector3(side * 0.085, 0.06, 0.3), Vector3(0.03, 0.026, 0.032), _mark)
+		var lobe := _ellipsoid(_body, Vector3(side * 0.07, -0.01, 0.45), Vector3(0.035, 0.022, 0.09), skin)
+		lobe.rotation.y = -0.3 * side
+	for i in 5:
+		_ellipsoid(_body, Vector3((i % 2 - 0.5) * 0.09, 0.07, 0.1 - i * 0.07), Vector3.ONE * 0.017, _mark)
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 tint = vec3(0.37, 0.86, 1.0);
+uniform float glow = 1.0;
+void fragment() {
+	float span = UV.x;
+	float chord = UV.y;
+	float edge = max(smoothstep(0.82, 1.0, chord), smoothstep(0.9, 1.0, span));
+	vec2 cell = floor(vec2(span * 9.0, chord * 6.0));
+	float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+	vec2 f = fract(vec2(span * 9.0, chord * 6.0)) - 0.5;
+	float spot = (h > 0.62) ? 1.0 - smoothstep(0.1, 0.2, length(f)) : 0.0;
+	vec3 top = mix(vec3(0.07, 0.08, 0.2), vec3(0.12, 0.1, 0.27), span);
+	vec3 under = vec3(0.72, 0.78, 0.88);
+	vec3 c = FRONT_FACING ? top : under;
+	c *= 0.86 + 0.14 * sin(span * 31.0 + chord * 4.0);
+	float lit = FRONT_FACING ? max(spot, edge) : edge * 0.6;
+	c = mix(c, tint, lit * 0.7);
+	ALBEDO = c;
+	EMISSION = tint * lit * glow;
+	ROUGHNESS = 0.45;
+}
+"""
+	var membrane := ShaderMaterial.new()
+	membrane.shader = shader
+	_fin_material = membrane
+	for sign_value: int in [-1, 1]:
+		var side := float(sign_value)
+		var parent: Node3D = _body
+		var root_x := 0.2
+		for k in 3:
+			var joint := Node3D.new()
+			joint.position = Vector3(side * root_x, 0.0, 0.0)
+			parent.add_child(joint)
+			var fin := MeshInstance3D.new()
+			fin.mesh = _fin_segment(k, side)
+			fin.material_override = membrane
+			joint.add_child(fin)
+			_wings.append(joint)
+			parent = joint
+			root_x = 0.26
+	var tail := Node3D.new()
+	tail.position = Vector3(0, 0.0, -0.42)
+	_body.add_child(tail)
+	_legs.append(tail)
+	var whip := _ellipsoid(tail, Vector3(0, 0, -0.38), Vector3(0.018, 0.014, 0.4), skin)
+	whip.rotation.x = 0.05
+	_ellipsoid(tail, Vector3(0, 0.01, -0.8), Vector3(0.045, 0.035, 0.06), _mark)
+
+
+## One fin segment from root (k = 0) to tip (k = 2): a swept, tapering
+## membrane. UV.x runs along the whole fin span, UV.y across the chord.
+func _fin_segment(k: int, side: float) -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var width := 0.26
+	var cols := 6
+	var rows := 7
+	for j in cols + 1:
+		var t := j / float(cols)
+		var g := (k + t) / 3.0   # position along the whole fin, 0 root..1 tip
+		var chord := lerpf(0.8, 0.06, pow(g, 0.8))
+		var lead := lerpf(0.34, -0.06, g)   # leading edge sweeps back to the tip
+		for r in rows + 1:
+			var a := r / float(rows)
+			var z := lead - chord * a
+			var y := 0.035 * (1.0 - g) * sin(PI * a)
+			surface.set_uv(Vector2(g, a))
+			surface.set_normal(Vector3.UP)
+			surface.add_vertex(Vector3(side * t * width, y, z))
+			if j and r:
+				var i := j * (rows + 1) + r
+				var tri := [i - rows - 2, i - 1, i - rows - 1, i - rows - 1, i - 1, i]
+				if side < 0.0:
+					tri = [i - rows - 2, i - rows - 1, i - 1, i - rows - 1, i, i - 1]
+				for idx: int in tri:
+					surface.add_index(idx)
+	return surface.commit()
+
+
 func refresh(m: Dictionary, opponent: Vector3, technique: String) -> void:
 	position = Grid.tile_to_world(Vector2i(m.x, m.y))
 	visible = m.phase != "rest"
@@ -193,7 +300,12 @@ func refresh(m: Dictionary, opponent: Vector3, technique: String) -> void:
 	else:
 		_facing = 0.54
 	_rim.visible = m.phase == "duel"
+	rhythm = str(m.get("rhythm", ""))
 	var tint := Color("ff9231") if _warning else (Color("75e2fb") if monster_id == "glimmer" else Color("c7ed66"))
+	if monster_id == "veil" and not _warning:
+		tint = Color("b49cff") if rhythm == "rush" else Color("5fdcff")
+	if _fin_material != null:
+		_fin_material.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
 	_mark.albedo_color = tint
 	_mark.emission = tint
 	_light.light_color = tint
@@ -202,7 +314,7 @@ func refresh(m: Dictionary, opponent: Vector3, technique: String) -> void:
 
 
 func aim_point() -> Vector3:
-	return global_position + Vector3.UP * (1.13 if monster_id == "glimmer" else 0.55)
+	return global_position + Vector3.UP * (1.13 if monster_id == "glimmer" else (1.0 if monster_id == "veil" else 0.55))
 
 
 func _process(delta: float) -> void:
@@ -224,6 +336,8 @@ func _process(delta: float) -> void:
 		for wing in _wings:
 			var lag := 0.39 if wing.position.z < 0.0 else 0.0
 			wing.rotation.z = signf(wing.position.x) * (0.24 + 0.75 * sin(14.0 * _phase - lag))
+	elif monster_id == "veil":
+		_glide(jump)
 	else:
 		_body.position.y = 0.42 + 0.017 * sin(_phase * 3.74) + 0.13 * jump
 		for leg in _legs:
@@ -231,6 +345,31 @@ func _process(delta: float) -> void:
 	if _magic.visible:
 		_magic.position = _body.position.lerp(_source, _spark / 0.29)
 	var intensity := sin(_phase * 15.0) * 0.32 + 1.0
-	_light.light_energy = 2.3 * intensity if _warning else 0.42
+	_light.light_energy = 2.3 * intensity if _warning else (0.9 if monster_id == "veil" else 0.42)
 	_mark.emission_energy_multiplier = 2.8 * intensity if _warning else 1.2
 	_rim.scale = Vector3.ONE * (1.04 + 0.14 * intensity if _warning else 1.0)
+	if _fin_material != null:
+		_fin_material.set_shader_parameter("glow", 2.4 * intensity if _warning else 0.9 + 0.3 * sin(_phase * fin_rate()))
+
+
+## Wing beat rate (radians per second): slow and wide in a swell, quick and
+## tight in a rush.
+func fin_rate() -> float:
+	return 5.2 if rhythm == "rush" else 2.1
+
+
+func _glide(jump: float) -> void:
+	var rush := rhythm == "rush"
+	var amp := 0.2 if rush else 0.34
+	var rate := fin_rate()
+	_body.position.y = 1.0 + 0.07 * sin(_phase * rate) + 0.04 * cos(_phase * 0.7) + 0.12 * jump
+	_body.rotation.z = sin(_phase * 0.6) * (0.06 if rush else 0.11)
+	var curl := -0.3 if _warning else 0.05
+	for i in _wings.size():
+		var joint: Node3D = _wings[i]
+		var k := i % 3
+		var side := 1.0 if i < 3 else -1.0
+		joint.rotation.z = side * ((curl if k == 0 else curl * 0.5) + amp * sin(rate * _phase - k * 0.9))
+	for tail in _legs:
+		tail.rotation.y = sin(_phase * rate * 0.5) * 0.25
+		tail.rotation.x = 0.1 + 0.08 * sin(_phase * rate - 1.6)

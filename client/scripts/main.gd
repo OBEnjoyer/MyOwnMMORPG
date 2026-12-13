@@ -883,7 +883,10 @@ func _click(screen_pos: Vector2) -> void:
 		return
 	var mid := _pick_monster(screen_pos)
 	if mid != "":
-		if state.monsters[mid].phase == "ready":
+		var sealed := Encounter.locked_hint(state.monsters[mid], state)
+		if sealed != "":
+			hud.log_event(sealed, "warn")
+		elif state.monsters[mid].phase == "ready":
 			_order("engage", mid)
 		return
 	var nv := _pick_node(screen_pos)
@@ -976,6 +979,9 @@ func _update_hover() -> void:
 		overlay.hide_hover()
 		var m: Dictionary = state.monsters[mid]
 		var hint: String = "Challenge " + m.name if m.phase == "ready" else m.name + " vs " + m.opponent
+		var sealed := Encounter.locked_hint(m, state)
+		if sealed != "":
+			hint = sealed
 		hud.show_tooltip(hint + "   [M] Field guide", mouse)
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 		return
