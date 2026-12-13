@@ -585,6 +585,34 @@ func test_cairnweaver_view() -> void:
 	var bell: ArrayMesh = v.bell_mesh()
 	var box := bell.get_aabb()
 	t.check(box.size.x > 1.1 and box.size.x < 1.35 and box.size.y > 0.6, "about 1.2 m across (%s)" % box)
+	# Your review: the shell was wound inside out, so its normals faced in and the
+	# inner glow lit the outside. Outer rows must face out, and front faces with them.
+	var arrays := bell.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var inward := 0
+	var outer := 0
+	for i in verts.size():
+		if uvs[i].y > 0.1 and uvs[i].y < 0.99:
+			outer += 1
+			if normals[i].dot(Vector3(verts[i].x, 0, verts[i].z).normalized()) <= 0.0:
+				inward += 1
+	t.check(outer > 200 and inward == 0, "every outer shell normal faces out (%d of %d inward)" % [inward, outer])
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var back := 0
+	var faces := 0
+	for k in range(0, index.size(), 3):
+		var p0 := verts[index[k]]
+		var p1 := verts[index[k + 1]]
+		var p2 := verts[index[k + 2]]
+		if uvs[index[k]].y > 0.1 and uvs[index[k]].y < 0.99 and uvs[index[k + 2]].y < 0.99 and uvs[index[k + 1]].y < 0.99:
+			var mid := (p0 + p1 + p2) / 3.0
+			var out := Vector3(mid.x, 0, mid.z).normalized()
+			faces += 1
+			if (p1 - p0).cross(p2 - p0).dot(out) > 0.0:   # counter-clockwise from outside: a back face in Godot
+				back += 1
+	t.check(faces > 200 and back == 0, "outer triangles are front faces from outside, so FRONT_FACING marks the outside (%d of %d back)" % [back, faces])
 	# Your review: the ribs lit 93% of the carapace. Now thin ribs, a band and the lip glow on dark glass.
 	var share: float = View.bell_lit_share()
 	t.check(share > 0.08 and share < 0.3, "glowing accents cover %.0f%% of the bell" % (share * 100.0))
