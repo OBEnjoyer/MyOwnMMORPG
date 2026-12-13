@@ -87,6 +87,39 @@ func _check_occlusion(world: WorldBuilder) -> void:
 	t.check(Occlusion.focus_of(cam) == null, "upward camera has no focus")
 
 
+func test_wildlife_stays_in_its_places() -> void:
+	var land := WorldBuilder.new()
+	var w := Wildlife.new()
+	t.root.add_child(w)
+	w.build(land.height_at, 77)
+	var boat_ok := true
+	var birds_high := true
+	for i in 2400:   # two simulated minutes
+		w._process(0.05)
+		if absf(w.boat.position.x - Grid.RIVER_X) > 0.3 or w.boat.position.z < Wildlife.BOAT_Z.x - 0.01 or w.boat.position.z > Wildlife.BOAT_Z.y + 0.01:
+			boat_ok = false
+		for b in w.birds:
+			if b.visible and b.position.y < 12.0:
+				birds_high = false
+	t.check(w.breaches.size() >= 4, "fish breached %d times in two minutes" % w.breaches.size())
+	for p in w.breaches:
+		t.check(land.height_at(p.x, p.z) < Wildlife.WATER_Y - 0.15 and absf(p.z - Grid.BRIDGE.y) > 1.9, "breach at %s is in open water" % p)
+	t.check(boat_ok, "punt stays on the southern river")
+	t.check(w.flocks_seen >= 1 and birds_high, "a flock crossed high over the village (%d)" % w.flocks_seen)
+	var seen := w.flocks_seen
+	w.set_conditions(1.0, "clear")
+	w._flock_t = -1.0
+	w._next_flock = 0.0
+	w._process(0.05)
+	t.check(w.flocks_seen == seen, "no birds at night")
+	w.set_conditions(0.0, "rain")
+	w._next_flock = 0.0
+	w._process(0.05)
+	t.check(w.flocks_seen == seen, "no birds in rain")
+	w.free()
+	land.free()
+
+
 func test_atmosphere_follows_server_time_and_weather() -> void:
 	var a := Atmosphere.new()
 	t.root.add_child(a)

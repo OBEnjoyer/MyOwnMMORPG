@@ -30,6 +30,8 @@ var sun: DirectionalLight3D
 var atmosphere: Atmosphere
 ## Fades buildings between the camera and the player.
 var occlusion: Occlusion
+## Occasional birds, breaching fish and a river punt.
+var wildlife: Wildlife
 ## Lantern positions of the street lamps, lit at dusk by Atmosphere.
 var lamps: Array[Vector3] = []
 var splat: Image
@@ -67,10 +69,15 @@ func build() -> void:
 	_build_ground_detail()
 	_paint_map()
 	_build_environment()   # last: night lamps come from the square props
+	wildlife = Wildlife.new()
+	add_child(wildlife)
+	wildlife.build(height_at)
 
 
 func _process(delta: float) -> void:
 	_time += delta
+	if wildlife != null and atmosphere != null:
+		wildlife.set_conditions(atmosphere.night, atmosphere.weather)
 	for a in animated:
 		(a.node as Node3D).rotate_object_local(a.axis, a.speed * delta)
 	if bell != null:
