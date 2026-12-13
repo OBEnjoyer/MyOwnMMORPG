@@ -135,6 +135,7 @@ func _recipe_row(r: Dictionary) -> Control:
 	h.add_theme_constant_override("separation", 10)
 	row.add_child(h)
 	var icon := Glyph.new(str(Hud.ITEM_GLYPHS.get(r.id, Hud.SLOT_GLYPHS.get(r.slot, "bell"))), 40)
+	icon.modulate = Hud.TIER_TINTS.get(r.id, Color.WHITE)
 	icon.name = "Icon"
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(icon)

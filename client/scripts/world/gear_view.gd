@@ -6,8 +6,9 @@ extends Node3D
 ## chime mantle the mantle, the fen boots the leather. The chime mantle also
 ## hangs a bellglass hem skinned to the same bones. Rigid pieces ride on bones: the toll
 ## amulet on the chest, kiln gloves on both wrists, and a hand item carried
-## at the side, put away while a gathering tool is in use. Purely visual;
-## the server owns what is worn.
+## at the side, put away while a gathering tool is in use. DEV-038 pieces from
+## rare drops: the moon pendant, pearl gloves, briar boots and starfall cape.
+## Purely visual; the server owns what is worn.
 
 ## Surface retints per item: part -> [colour, fabric].
 const RETINTS := {
@@ -15,6 +16,8 @@ const RETINTS := {
 	"wake_cape": {"Cape": ["2a5873", "cloth"]},
 	"chime_mantle": {"Cape": ["2c2b66", "cloth"]},   # deep indigo; its hem is built in _mantle_hem
 	"fen_boots": {"Hide": ["5a5236", "hide"], "Sole": ["2c2a1f", "hide"]},
+	"briar_boots": {"Hide": ["4a2c22", "hide"], "Sole": ["1d1511", "hide"]},   # DEV-038: bog-oak dark; bark bands in _briar_band
+	"star_cape": {"Cape": ["1b2246", "cloth"]},   # night blue; star opal specks in _star_cape
 }
 const HAND_ITEMS := ["tidebrand", "reed_staff", "rain_staff"]
 
@@ -165,6 +168,14 @@ func _build(id: String) -> Node3D:
 			return _guard()
 		"chime_mantle":
 			return _mantle_hem()
+		"moon_pendant":
+			return _moon_pendant()
+		"star_cape":
+			return _star_cape()
+		"pearl_gloves":
+			return _pair("PearlGloves", ["WristR", "WristL"], "Pearl", _pearl_glove)
+		"briar_boots":
+			return _pair("BriarBoots", ["KneeR", "KneeL"], "Briar", _briar_band)
 		"kiln_gloves":
 			var pair := Node3D.new()
 			pair.name = "KilnGloves"
@@ -586,3 +597,225 @@ class ArrayMeshBuilder:
 		if not pos.is_empty():
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
 		return mesh
+
+
+# --- DEV-038: equipment made from each creature's rare drop ---------------------
+
+## Night pearl: a deep blue-black pearl with a soft sheen.
+static func _night_pearl() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.resource_name = "NightPearl"
+	m.albedo_color = Color("2b3150")
+	m.metallic = 0.35
+	m.roughness = 0.14
+	m.rim_enabled = true
+	m.rim = 0.6
+	m.rim_tint = 0.8
+	return m
+
+
+## Moon glass and star opal: pale, faintly lit stones.
+static func _glow_stone(stone: String, albedo: Color, glow: Color, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.resource_name = stone
+	m.albedo_color = albedo
+	m.emission_enabled = true
+	m.emission = glow
+	m.emission_energy_multiplier = energy
+	m.roughness = 0.12
+	m.metallic_specular = 0.9
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+## A flat crescent, horns up, in the XY plane: the outer arc of radius r and
+## an inner arc through the same tips, `thick` deep along Z.
+static func crescent_mesh(r: float, thick: float, segments := 18) -> ArrayMesh:
+	const TIP := 0.62   # radians either side of straight up where the horns end
+	var a0 := PI * 0.5 + TIP
+	var a1 := PI * 2.5 - TIP
+	var tip := Vector2(cos(a0), sin(a0)) * r
+	var c := Vector2(0, r * 0.42)   # inner circle centre: above, so the horns point up
+	var ri := c.distance_to(tip)
+	var b0 := (tip - c).angle()
+	var b1 := (Vector2(-tip.x, tip.y) - c).angle()
+	if b1 < b0:
+		b1 += TAU   # through the bottom, like the outer arc
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for face: float in [1.0, -1.0]:
+		st.set_normal(Vector3(0, 0, face))
+		for k in segments:
+			var pts: Array[Vector3] = []
+			for j in [k, k + 1]:
+				var t := float(j) / segments
+				var o := Vector2.from_angle(lerpf(a0, a1, t)) * r
+				var i := c + Vector2.from_angle(lerpf(b0, b1, t)) * ri
+				pts.append(Vector3(o.x, o.y, face * thick * 0.5))
+				pts.append(Vector3(i.x, i.y, face * thick * 0.5))
+			for tri: Array in [[pts[0], pts[2], pts[1]], [pts[1], pts[2], pts[3]]]:
+				if ((tri[1] - tri[0]) as Vector3).cross(tri[2] - tri[0]).length_squared() < 1e-14:
+					continue   # the horn tips, where both arcs meet
+				if face > 0.0:
+					tri.reverse()   # clockwise seen from the side it faces
+				for p: Vector3 in tri:
+					st.add_vertex(p)
+	return st.commit()
+
+
+const PENDANT_AT := Vector3(0, 0.17, 0.202)   # just proud of the coat front (z 0.19 there)
+
+
+## Moon pendant: a crescent of moon glass in a silver bezel on a fine chain,
+## lower on the chest than the toll amulet's cord.
+func _moon_pendant() -> Node3D:
+	var mount := _bone("Chest")
+	mount.name = "MoonPendant"
+	var holder := Node3D.new()
+	holder.name = "Crescent"
+	holder.position = PENDANT_AT
+	mount.add_child(holder)
+	_mesh(holder, crescent_mesh(0.034, 0.006), _glow_stone("MoonGlass", Color("d6e6ff"), Color("9fc2ff"), 0.7), Vector3.ZERO)
+	var bezel := crescent_mesh(0.038, 0.004)
+	_mesh(holder, bezel, _silver(), Vector3(0, 0, -0.002))
+	var bail := TorusMesh.new()
+	bail.inner_radius = 0.006
+	bail.outer_radius = 0.009
+	bail.rings = 12
+	bail.ring_segments = 4
+	_mesh(holder, bail, _silver(), Vector3(0, 0.043, 0), Vector3(0, PI * 0.5, 0))
+	# a fine chain tipped down at the front to meet the bail, passing under
+	# the collar behind the neck
+	const CHAIN_R := 0.11
+	const TIP := 0.5
+	var front := PENDANT_AT + Vector3(0, 0.043, 0)
+	var chain := TorusMesh.new()
+	chain.inner_radius = CHAIN_R - 0.0015
+	chain.outer_radius = CHAIN_R + 0.0015
+	chain.rings = 40
+	chain.ring_segments = 4
+	_mesh(mount, chain, _silver(), front + Vector3(0, CHAIN_R * sin(TIP), -CHAIN_R * cos(TIP)), Vector3(TIP, 0, 0))
+	return mount
+
+
+## Pearl gloves: close-fitting pale cloth over the hand, a silver cuff and a
+## night pearl set into each cuff.
+func _pearl_glove(mount: Node3D) -> void:
+	var hand := CapsuleMesh.new()
+	hand.radius = 0.037
+	hand.height = 0.14
+	_mesh(mount, hand, CharacterView._material("Cloth", Color("cfc8dc"), CharacterView.CLOTH), Vector3(0.01, -0.07, 0.01))
+	var cuff := CylinderMesh.new()
+	cuff.top_radius = 0.043
+	cuff.bottom_radius = 0.044
+	cuff.height = 0.022
+	cuff.radial_segments = 14
+	_mesh(mount, cuff, _silver(), Vector3(0, 0.005, 0))
+	var pearl := SphereMesh.new()
+	pearl.radius = 0.012
+	pearl.height = 0.024
+	_mesh(mount, pearl, _night_pearl(), Vector3(0, 0.005, 0.046))
+
+
+## Briar boots: bands of heartwood bark round each boot top, set with small
+## thorns, over leather darkened like bog oak (RETINTS).
+## [drop below the knee joint, radius]: one round the boot cuff (8.5 cm at
+## 0.29 m up) and one round the shin below it (6.3 cm).
+const BRIAR_BANDS := [[0.205, 0.095], [0.268, 0.072]]
+
+
+func _briar_band(mount: Node3D) -> void:
+	var bark := CharacterView._material("Bark", Color("5b3424"), CharacterView.HIDE)
+	for spec: Array in BRIAR_BANDS:
+		var band := TorusMesh.new()
+		band.inner_radius = float(spec[1]) - 0.006
+		band.outer_radius = float(spec[1]) + 0.007
+		band.rings = 22
+		band.ring_segments = 6
+		_mesh(mount, band, bark, Vector3(0, -float(spec[0]), -0.012))
+	var at := Vector3(0, -float(BRIAR_BANDS[0][0]), -0.012)
+	var radius: float = BRIAR_BANDS[0][1]
+	var thorn := CylinderMesh.new()
+	thorn.top_radius = 0.0
+	thorn.bottom_radius = 0.006
+	thorn.height = 0.022
+	thorn.radial_segments = 5
+	var ivory := CharacterView._material("Thorn", Color("d8c9a4"), CharacterView.HIDE)
+	for k in 7:
+		var a := TAU * k / 7.0 + 0.3
+		var out := Vector3(sin(a), 0, cos(a))
+		var p := at + Vector3(0, 0.008 if k % 2 == 0 else -0.008, 0) + out * (radius + 0.013)
+		var m := _mesh(mount, thorn, ivory, p)
+		m.basis = Basis(Quaternion(Vector3.UP, (out + Vector3.UP * 0.35).normalized()))
+
+
+## Starfall cape: specks of star opal scattered over the villager's own cape
+## surface and skinned to it, so they sway with the cloth; RETINTS darkens
+## the cape to a night blue.
+const STAR_COUNT := 64
+const STAR_SIZE := 0.016
+
+
+func _star_cape() -> Node3D:
+	if _body == null:
+		return null
+	var cape := -1
+	for i in _body.mesh.get_surface_count():
+		if _body.mesh.surface_get_material(i).resource_name == "Cape":
+			cape = i
+	if cape < 0:
+		return null
+	var a := _body.mesh.surface_get_arrays(cape)
+	var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var per := bones.size() / verts.size()
+	var tris := index.size() / 3
+	var stride := maxi(1, tris / STAR_COUNT)
+	var stars := ArrayMeshBuilder.new(per)
+	for t in range(stride / 2, tris, stride):
+		var i0 := index[t * 3]
+		var p0 := verts[i0]
+		var p1 := verts[index[t * 3 + 1]]
+		var p2 := verts[index[t * 3 + 2]]
+		var n := normals[i0].normalized()
+		var c := (p0 + p1 + p2) / 3.0 + n * 0.005
+		var skin := [bones.slice(i0 * per, i0 * per + per), weights.slice(i0 * per, i0 * per + per)]
+		var u := (p1 - p0).normalized()
+		var v := n.cross(u).normalized()
+		var size := STAR_SIZE * (0.7 + 0.6 * float((t * 37) % 11) / 10.0)
+		for dir: Vector3 in [u, v, -u, -v]:   # a four-pointed glint
+			var side := n.cross(dir) * size * 0.22
+			stars.tri([c + side, c + dir * size, c - side], [n, n, n], [skin, skin, skin])
+	var holder := Node3D.new()
+	holder.name = "StarField"
+	_rig.add_child(holder)
+	var mi := MeshInstance3D.new()
+	mi.name = "Stars"
+	mi.mesh = stars.commit()
+	mi.material_override = _glow_stone("StarOpal", Color("f4ecff"), Color("cdb8ff"), 1.1)
+	mi.skin = _body.skin
+	holder.add_child(mi)
+	mi.skeleton = mi.get_path_to(_rig)
+	return holder
+
+
+## A pair of pieces on matching bones, removed together.
+func _pair(node_name: String, bones: Array, prefix: String, build: Callable) -> Node3D:
+	var pair := Node3D.new()
+	pair.name = node_name
+	add_child(pair)
+	for bone: String in bones:
+		var mount := _bone(bone)
+		mount.name = prefix + bone.right(1)
+		build.call(mount)
+		pair.set_meta(bone, mount)
+	pair.tree_exiting.connect(func() -> void:
+		for bone: String in bones:
+			var mount: Node = pair.get_meta(bone)
+			if is_instance_valid(mount):
+				mount.queue_free()
+	)
+	return pair
