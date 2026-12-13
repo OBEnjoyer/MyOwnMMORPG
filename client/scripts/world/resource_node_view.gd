@@ -9,6 +9,8 @@ const Nature := preload("res://assets/nature/harvest.gd")
 
 var node_id := ""
 var kind := "tree"
+## The look: the kind, or a tier item with its own model (willow, rowan, yew, tin, ...).
+var model := "tree"
 var tile := Vector2i.ZERO
 var ready_state := true
 var hovered := false
@@ -39,7 +41,7 @@ func setup(p_id: String, p_kind: String, p_tile: Vector2i, is_ready: bool, item 
 	_spent = Node3D.new()
 	add_child(_full)
 	add_child(_spent)
-	var model := item if item in ["willow", "tin", "rowan", "sunstone"] else kind
+	model = item if item in ["willow", "tin", "rowan", "sunstone", "yew", "shale"] else kind
 	Nature.place(_full, model, seed_value, false)
 	Nature.place(_spent, model, seed_value, true)
 	_ring = MeshInstance3D.new()
@@ -99,6 +101,8 @@ func _process(delta: float) -> void:
 func ray_distance(origin: Vector3, dir: Vector3, cleared: Callable = Callable()) -> float:
 	var best := INF
 	var height := 3.52 if kind == "tree" else 0.94
+	if model == "yew":
+		height = 2.65   # a low, broad crown
 	var leafy := kind in ["tree", "willow", "rowan"]   # rocks and ore never dither away
 	if not ready_state:
 		height = 0.32
@@ -111,7 +115,9 @@ func ray_distance(origin: Vector3, dir: Vector3, cleared: Callable = Callable())
 		if leafy and cleared.is_valid() and cleared.call(touch):
 			continue
 		var distance := touch.distance_to(p)
-		if kind == "tree" and ready_state and above >= 1.82:
+		if kind == "tree" and ready_state and model == "yew" and above >= 0.9:
+			distance *= 0.45   # the yew spreads wide from low on its leaders
+		elif kind == "tree" and ready_state and above >= 1.82:
 			# The lower branches extend beyond the trunk on either side.
 			distance *= 0.50 if above < 3.18 else 0.68
 		best = minf(best, distance)

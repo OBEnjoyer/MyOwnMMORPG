@@ -610,6 +610,48 @@ func test_activities_clear_the_identity_card_in_the_scene() -> void:
 	t.root.size = Vector2i(1600, 900)
 
 
+func test_lowmere_resources_in_the_scene() -> void:
+	var server = MockServer.new()
+	t.eq(server.start(), OK, "fixture listens")
+	t.root.size = Vector2i(1600, 900)
+	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	main.config = ClientConfig.from_args(PackedStringArray(["--name=Fern", "--url=ws://127.0.0.1:%d/ws" % server.port]))
+	t.root.add_child(main)
+	t.check(await _pump(server, 400, func() -> bool: return server.received.size() >= 1), "hello sent")
+	var s := MockServer.state(5, "Fern", 10, 22)
+	s.map = {"width": 33, "height": 29, "region": "lowmere",
+		"gate": {"x": 29, "y": 6, "id": "starwell", "quest": "lantern", "open": false},
+		"south_gate": {"x": 10, "y": 17, "id": "lowmere", "quest": "soundings", "open": true}}
+	var blocked: Array = []
+	for p: Vector2i in Grid.permanent_solids():
+		blocked.append({"x": p.x, "y": p.y})
+	s.blocked = blocked + [{"x": 29, "y": 6}]
+	s.nodes = [{"id": "t6", "kind": "tree", "x": 5, "y": 20, "ready": true, "name": "Bog yew", "skill": "woodcutting", "item": "yew", "level": 4, "xp": 70, "steps": 20},
+		{"id": "r6", "kind": "rock", "x": 26, "y": 20, "ready": true, "name": "Blue shale", "skill": "mining", "item": "shale", "level": 4, "xp": 70, "steps": 22}]
+	s.activities = [{"id": "pool4", "name": "Lantern eel", "skill": "fishing", "item": "eel", "x": 15, "y": 26, "ready": true, "level": 4, "xp": 70, "steps": 22},
+		{"id": "herbs4", "name": "Bog myrtle", "skill": "foraging", "item": "myrtle", "x": 6, "y": 26, "ready": true, "level": 4, "xp": 70, "steps": 18}]
+	s.skills = [{"id": "woodcutting", "name": "Woodcutting", "xp": 90, "level": 2, "floor": 83, "next": 174, "perk": ""}]
+	s.inventory = {"wood": 0, "ore": 0, "yew": 2, "shale": 1, "eel": 3, "myrtle": 1}
+	server.send_all(s)
+	await _pump(server, 300, func() -> bool: return main.state.has_state)
+	await _pump(server, 3)
+	t.eq(main.hud.region_name(), "Lowmere", "HUD names Lowmere")
+	t.check(main.state.south_gate_open() and not main.state.blocked_tiles().has(Grid.SOUTH_GATE), "the earned south gate is open")
+	t.eq(main.node_views["t6"].model, "yew", "the bog yew stands at (5, 20)")
+	t.eq(main.node_views["r6"].model, "shale", "blue shale on the eastern bank")
+	t.eq(main.activity_views["pool4"].item, "eel", "lantern eels below the bridge")
+	t.check(not main.activity_views["pool4"].has_own_pond(), "they live in the river itself")
+	t.eq(main.activity_views["herbs4"].item, "myrtle", "bog myrtle south of the road")
+	t.eq(main._node_title(main.node_views["t6"]), "Bog yew", "the hover title comes from the server")
+	t.check(main._resource_hint(main.state.nodes["t6"]).contains("Woodcutting level 4   +70 XP   5.00 s"), "the tier, XP and time are explained before starting")
+	t.check(not main._can_gather(main.state.nodes["t6"], Vector2i(5, 20)), "level 2 cannot start a level 4 harvest")
+	for id: String in ["yew", "shale", "eel", "myrtle"]:
+		t.eq(int(main.state.inventory.get(id, 0)), int(s.inventory[id]), "%s counts reach the satchel" % id)
+	main.free()
+	await t.process_frame
+	server.stop()
+
+
 func test_bracken_rise_in_the_scene() -> void:
 	var server = MockServer.new()
 	t.eq(server.start(), OK, "fixture listens")
