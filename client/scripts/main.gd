@@ -55,6 +55,9 @@ var strongbox_view: StrongboxView
 var _bank_on_arrival := false   # open the strongbox once the walk there ends
 var clothier_view: ClothierView
 var _clothier_on_arrival := false   # open the dye book once the walk to the window ends
+## Picks may reach this far past where the pointer ray met the ground: a
+## trunk or a pool rim stands a little behind its own base.
+const PICK_GROUND_MARGIN := 0.6
 const REGION_NEWS := {"bellwater": "You are back among the cottages of Bellwater.", "bracken": "Bracken and heather climb toward the ridge: Bracken Rise.", "starwell": "Beyond the ridge, the Starwell glimmers.", "lowmere": "Below the escarpment, mist lies on the reeds: Lowmere."}
 const GATE_NEWS := {"starwell": "The Starwell gate swings open for you.", "lowmere": "The escarpment gate swings open: the way down to Lowmere is yours."}
 const WEATHER_NEWS := {"clear": "The sky clears over Bellwater.", "cloudy": "Clouds gather over the village.", "rain": "Rain begins to fall.", "mist": "Mist rolls in from the river."}
@@ -76,6 +79,7 @@ func _ready() -> void:
 	add_child(overlay)
 	rig = CameraRig.new()
 	rig.name = "CameraRig"
+	rig.terrain_ray = world.ray_ground   # pointer hits stop at banks and hills
 	add_child(rig)
 	hud = Hud.new()
 	hud.name = "Hud"
@@ -1204,9 +1208,16 @@ func _pick_node(screen_pos: Vector2) -> ResourceNodeView:
 	var dir := rig.camera.project_ray_normal(screen_pos)
 	var best: ResourceNodeView = null
 	var best_d := 0.45
+	var ground := INF
+	var measured := false   # march the terrain only once something is near the ray
 	for nid: String in node_views:
 		var nv: ResourceNodeView = node_views[nid]
-		var d := nv.ray_distance(origin, dir, world.occlusion.cleared)   # never through the see-through channel
+		if nv.ray_distance(origin, dir, world.occlusion.cleared) >= best_d:
+			continue
+		if not measured:
+			ground = world.ray_ground(origin, dir) + PICK_GROUND_MARGIN
+			measured = true
+		var d := nv.ray_distance(origin, dir, world.occlusion.cleared, ground)   # never through the see-through channel or the ground
 		if d < best_d:
 			best_d = d
 			best = nv
@@ -1413,9 +1424,16 @@ func _pick_activity(screen_pos: Vector2) -> ActivityView:
 	var dir := rig.camera.project_ray_normal(screen_pos)
 	var best: ActivityView = null
 	var best_d := 0.45
+	var ground := INF
+	var measured := false
 	for aid: String in activity_views:
 		var av: ActivityView = activity_views[aid]
-		var d := av.ray_distance(origin, dir)
+		if av.ray_distance(origin, dir) >= best_d:
+			continue
+		if not measured:
+			ground = world.ray_ground(origin, dir) + PICK_GROUND_MARGIN
+			measured = true
+		var d := av.ray_distance(origin, dir, ground)
 		if d < best_d:
 			best_d = d
 			best = av

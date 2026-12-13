@@ -168,7 +168,8 @@ lie beyond the fence. The harvest sites are inside it.
 After **Beneath the Ferry Wake**, open **J** and accept
 [The Cold Light Below](docs/screenshots/bellwater-coldlight.png).
 Train each gathering skill to level 4 (180 XP). You can use lower-tier
-resources to get there. Then follow the lights across Lowmere.
+resources to get there. Look for the myrtle’s broad leaves near the
+western fence and the blue eel rolling in the water south of the bridge.
 
 | On the way | Action | Skill |
 | --- | --- | --- |
@@ -258,6 +259,8 @@ challenging the Veilfin for practice and loot.
 Hover over a resource for its level requirement, duration and XP. Click
 to approach it. The progress bar starts once you’re in range. Press **Esc**
 or move away to cancel. You receive the item and XP only when work ends.
+From a low angle, a hillside can hide a resource. Move around the slope
+or raise the camera to see the tree, rock or fishing spot before clicking.
 
 ![Fern fishing beside the bridge, with line, float and a live timer](docs/screenshots/bellwater-fishing.png)
 

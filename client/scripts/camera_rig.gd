@@ -23,6 +23,8 @@ var yaw := DEFAULT_YAW
 var pitch := DEFAULT_PITCH
 var distance := DEFAULT_DIST
 var camera: Camera3D
+## (origin, dir) -> distance to the terrain along the ray, or INF.
+var terrain_ray: Callable
 
 var _yaw_goal := DEFAULT_YAW
 var _pitch_goal := DEFAULT_PITCH
@@ -154,10 +156,16 @@ func _apply(t: float) -> void:
 		camera.rotate_object_local(Vector3.RIGHT, deg_to_rad(look_up()))
 
 
-## Projects the mouse onto the ground plane (y = 0). Returns null when missed.
+## Projects the mouse onto the ground: the terrain where terrain_ray is set
+## (so a click on a bank lands on the bank, not on a tile behind it), else
+## the plane y = 0. Returns null when missed.
 func ground_point(screen_pos: Vector2) -> Variant:
 	var origin := camera.project_ray_origin(screen_pos)
 	var dir := camera.project_ray_normal(screen_pos)
+	if terrain_ray.is_valid():
+		var hit: float = terrain_ray.call(origin, dir)
+		if not is_inf(hit):
+			return origin + dir * hit
 	if absf(dir.y) < 1e-4:
 		return null
 	var t := -origin.y / dir.y

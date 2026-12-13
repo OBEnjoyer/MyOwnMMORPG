@@ -47,6 +47,33 @@ func _view(yaw: float, pitch: float, distance: float, tag: String) -> void:
 	await _shot(tag)
 
 
+## From the west road a low camera sees the bank first. Aim at two
+## real village objects behind it using the same camera as the player.
+func _bank_picks() -> void:
+	scene.rig._yaw_goal = 0.0
+	scene.rig._pitch_goal = 6.0
+	scene.rig._dist_goal = 2.5
+	await create_timer(1.5).timeout
+	var camera: Camera3D = scene.rig.camera
+	for id in ["t1", "herbs"]:
+		var target = scene.node_views[id] if id == "t1" else scene.activity_views[id]
+		var at := camera.unproject_position(target.global_position + Vector3.UP * 0.15)
+		if not root.get_visible_rect().has_point(at) or scene.hud.is_over_ui(at):
+			_fail("test target outside play area " + id)
+			return
+		var ray := camera.project_ray_normal(at)
+		if target.ray_distance(camera.project_ray_origin(at), ray) >= 0.45:
+			_fail("test ray missed " + id)
+			return
+		var hit: Variant = scene.rig.ground_point(at)
+		if hit == null or not Grid.is_escarpment(Grid.world_to_tile(hit)):
+			_fail("not stopped at escarpment " + id)
+			return
+		if scene._pick_node(at) == target or scene._pick_activity(at) == target:
+			_fail("picked a hidden village target " + id)
+			return
+
+
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var locked := args.has("--unearned")
@@ -98,6 +125,7 @@ func _initialize() -> void:
 	scene._request_move(Vector2i(4, 23))
 	await _wait_for(func(): return _at(4, 23), "western marsh")
 	await _view(106.0, 17.0, 7.1, "marsh")
+	await _bank_picks()
 	scene._request_move(Vector2i(15, 23))
 	await _wait_for(func(): return _at(15, 23), "south bridge")
 	await _view(142.0, 24.0, 7.4, "lowmere")

@@ -324,7 +324,7 @@ stage of the story. New encounters in Lowmere are pending.
   were 5.53 and 6.67 ms in the square, 3.53 and 4.34 ms looking south
   from the Lowmere riverbank. The seven other players stayed in the
   square. Distant trees still use simple silhouettes. Some views from
-  Lowmere show hover text for a target behind terrain.
+  Lowmere can show a hint for a creature hidden behind terrain.
 - Ten runs of gear, merchant and monster tests covered six skill gates,
   one copy per character, failed saves, two clients, a version 12
   upgrade, reconnect, restart and combat effects. The [earned set](server/gear_test.go)
@@ -371,6 +371,12 @@ stage of the story. New encounters in Lowmere are pending.
   were clear. The camera now fades trunks and branches as well as leaves.
   Pointer rays at Fern’s chest missed the hidden trees by the mine,
   strongbox and south path. Visible branches retain some grain.
+  Clicks on the ground and resource picks now follow the height of the
+  terrain. The [Lowmere client](tools/tests/lowmere_loop.gd) aimed at
+  village alder and herbs from (4,23). Both rays reached the escarpment
+  first. Neither selected a resource through the bank.
+  The [river test](tools/tests/marsh_loop.gd) checks that the
+  blue lantern eel surfaces during the cast.
 - During the long walk to an alder, the [reconnect check](server/integration_test.go)
   now reads both sockets. The observer sees the same position and stump
   without gaining wood or XP. Slow-reader limits remain unchanged.

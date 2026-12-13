@@ -80,7 +80,7 @@ func _work(id: String, item: String, skill: String, ticks: int, start: Vector2i,
 	var before: int = state.xp[skill]
 	scene.rig._yaw_goal = yaw
 	scene.rig._pitch_goal = 24.0
-	scene.rig._dist_goal = 5.4
+	scene.rig._dist_goal = 4.3 if item == "eel" or item == "myrtle" else 5.4
 	scene._request_move(start)
 	await _wait(func(): return _at(start), "walk to " + item)
 	await create_timer(1.1).timeout
@@ -96,6 +96,13 @@ func _work(id: String, item: String, skill: String, ticks: int, start: Vector2i,
 	if state.local_player().gather.steps != ticks or state.inventory[item] != 0 or state.xp[skill] != before:
 		_fail("early payout or wrong duration " + id)
 		return
+	if item == "eel":
+		# Wait for the live animation to crest while the line is still in.
+		var eel: Node3D = view._fish
+		await _wait(func(): return eel.visible and eel.position.y > 0.03 or state.inventory.eel > 0, "eel surfacing")
+		if state.inventory.eel > 0:
+			_fail("eel never surfaced during the cast")
+			return
 	await _shot(item)
 	await _wait(func(): return state.inventory.get(item) == 1, "finish " + item)
 	if state.xp[skill] != before + 70 or view.ready_state:
