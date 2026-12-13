@@ -82,9 +82,13 @@ func _process(_delta: float) -> void:
 	if _view == null:
 		return
 	var busy: bool = _view.get("action") == "gather" and not _view.call("is_moving")
+	var held := ""
 	for id: String in HAND_ITEMS:
 		if _pieces.has(id):
 			_pieces[id].visible = not busy
+			held = id
+	if _view.get("carry") != held:
+		_view.set("carry", held)   # CharacterView poses the arm for what is held
 
 
 func _retint() -> void:
@@ -173,7 +177,8 @@ func _blade() -> Node3D:
 	return mount
 
 
-## The reedglass staff, held upright at the middle.
+## The reedglass staff, gripped across the fist (bone Z) so a forward forearm
+## holds it upright like a walking staff, its foot near the ground.
 func _staff() -> Node3D:
 	var mount := _bone("WristR")
 	mount.name = "ReedStaff"
@@ -183,9 +188,9 @@ func _staff() -> Node3D:
 	var shaft := CylinderMesh.new()
 	shaft.top_radius = 0.014
 	shaft.bottom_radius = 0.018
-	shaft.height = 1.5
+	shaft.height = 1.7
 	shaft.radial_segments = 10
-	_mesh(holder, shaft, CharacterView._material("Handle", Color("7a5236")), Vector3(0, 0.0, 0))
+	_mesh(holder, shaft, CharacterView._material("Handle", Color("7a5236")), Vector3(0, 0, -0.15), Vector3(PI * 0.5, 0, 0))
 	var orb := SphereMesh.new()
 	orb.radius = 0.045
 	orb.height = 0.09
@@ -196,7 +201,7 @@ func _staff() -> Node3D:
 	glass.emission = Color(0.55, 0.75, 1.0)
 	glass.emission_energy_multiplier = 0.6
 	glass.roughness = 0.1
-	_mesh(holder, orb, glass, Vector3(0, 0.79, 0))   # bone +Y is up the arm
+	_mesh(holder, orb, glass, Vector3(0, 0, 0.74))   # the head of the staff
 	return mount
 
 

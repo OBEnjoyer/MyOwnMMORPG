@@ -22,6 +22,7 @@ var gather_kind := "tree"
 
 var guarding := false
 var running := false
+var carry := ""   # hand item shown by GearView (tidebrand, reed_staff) for carry poses
 var _technique := ""
 var _strike := 0.0
 var _recovery := 0
@@ -456,6 +457,19 @@ func _pose(gathering: bool) -> void:
 				bend_l = -0.62
 				lean = 0.17
 				nod = 0.05
+	elif carry == "reed_staff":
+		# A walking staff: forearm forward, the shaft kept upright and planted
+		# with the opposite foot, so it does not swing like a pendulum.
+		right = -0.24 - 0.2 * stride
+		bend_r = -1.16 + 0.1 * stride - 0.06 * breath
+		wrist = clampf(-PI * 0.5 - (lean + right + bend_r), -0.7, 0.7)
+		twist *= 0.7
+	elif carry == "tidebrand":
+		# A blade held loosely, point down and forward, clear of the leg;
+		# the sword arm swings less than the free one.
+		right = -0.08 - 0.26 * stride
+		bend_r = -0.42 - 0.3 * _speed
+		wrist = -0.04 + 0.04 * breath
 
 	var pelvis: int = _joints["Pelvis"]
 	var rest := _rig.get_bone_rest(pelvis).origin
@@ -466,7 +480,8 @@ func _pose(gathering: bool) -> void:
 	_rotate("Chest", lean, twist, 0.022 * sway)
 	_rotate("Head", nod - 0.62 * lean, gaze - 0.65 * twist, -0.025 * sway)
 	_rotate("Mantle", 0.05 - 0.74 * lean + 0.22 * _speed + 0.047 * sin(_clock * 3.3), -twist * 0.6)
-	_rotate("ArmR", right, 0.18 * reach, -0.058 + 0.02 * breath)
+	var abduct := -0.08 if carry == "tidebrand" and not gathering and action != "duel" else 0.0
+	_rotate("ArmR", right, 0.18 * reach, -0.058 + abduct + 0.02 * breath)
 	_rotate("ArmL", left, -reach, 0.135 - 0.02 * breath)
 	_rotate("ElbowR", bend_r, reach, 0.0)
 	_rotate("ElbowL", bend_l, -reach, 0.0)
