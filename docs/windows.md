@@ -11,7 +11,9 @@ milestone. The current server listens only on the same computer.
    build is unsigned. Use a build you trust and check its published SHA-256
    when available.
 2. Run **Play Bellwater.cmd** once. Leave the village console running while
-   you play. The game connects as Fern and resumes that character.
+   you play. Choose Bellwater 1 and enter a name. Use that name to
+   resume the same character or pick a fresh name to start over. Leave the
+   guide checked for a short introduction. Press **H** to replay it.
 3. Press **J** to accept the first quest. Click a resource and wait for
    your character to finish the action. Press **B** to open the workshop,
    reed sprite challenge and shared ferry bell. See the [controls](../client/README.md).

@@ -3,7 +3,7 @@ extends Node3D
 ## Elevated orbit camera that follows a target. Close zoom frames the 1.82 m
 ## villager at chest height and allows a low pitch for material close-ups.
 ##   Right- or middle-drag: rotate and tilt.   Wheel / + -: zoom.
-##   Q/E or Left/Right: rotate.   R/F or Up/Down: tilt.   Home: reset view.
+##   Q/E: rotate.   R/F: tilt.   Home: reset view.
 
 const MIN_DIST := 2.2
 const MAX_DIST := 26.0
@@ -97,16 +97,19 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	var field := get_viewport().gui_get_focus_owner()
+	if field is LineEdit or field is TextEdit:
+		return
 	var turn := 0.0
-	if Input.is_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_LEFT):
+	if Input.is_key_pressed(KEY_Q):
 		turn += 1.0
-	if Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_RIGHT):
+	if Input.is_key_pressed(KEY_E):
 		turn -= 1.0
 	_yaw_goal += turn * 90.0 * delta
 	var tilt := 0.0
-	if Input.is_key_pressed(KEY_R) or Input.is_key_pressed(KEY_UP):
+	if Input.is_key_pressed(KEY_R):
 		tilt += 1.0
-	if Input.is_key_pressed(KEY_F) or Input.is_key_pressed(KEY_DOWN):
+	if Input.is_key_pressed(KEY_F):
 		tilt -= 1.0
 	_pitch_goal = clampf(_pitch_goal + tilt * 50.0 * delta, MIN_PITCH, MAX_PITCH)
 	if target != null and is_instance_valid(target):

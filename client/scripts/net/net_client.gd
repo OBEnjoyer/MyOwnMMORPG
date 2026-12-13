@@ -43,6 +43,16 @@ func is_open() -> bool:
 	return status == Status.OPEN
 
 
+func send_step(step: Vector2i) -> bool:
+	if absi(step.x) + absi(step.y) != 1:
+		return false
+	return _send(Protocol.encode_step(step))
+
+
+func send_run(enabled: bool) -> bool:
+	return _send(Protocol.encode_run(enabled))
+
+
 func send_move(tile: Vector2i) -> bool:
 	return _send(Protocol.encode_move(tile))
 

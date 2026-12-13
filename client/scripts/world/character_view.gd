@@ -21,6 +21,7 @@ var gather_target := Vector3.ZERO
 var gather_kind := "tree"
 
 var guarding := false
+var running := false
 var _technique := ""
 var _strike := 0.0
 var _recovery := 0
@@ -273,7 +274,7 @@ func _process(delta: float) -> void:
 	if flat.length() > SNAP_DISTANCE:
 		position = target
 		flat = Vector2.ZERO
-	var travel := flat.limit_length(delta * 1.15 / STEP_SECONDS)
+	var travel := flat.limit_length(delta * (2.3 if running else 1.15) / STEP_SECONDS)
 	position += Vector3(travel.x, 0, travel.y)
 	position.y = lerpf(position.y, target.y, 1.0 - exp(-delta * 10.0))
 	_speed = move_toward(_speed, 1.0 if travel.length() > 0.001 else 0.0, delta * 7.0)
@@ -287,7 +288,7 @@ func _process(delta: float) -> void:
 		_props[kind].visible = gathering and kind == gather_kind
 	_clock += delta
 	_activity_time += delta
-	_stride = fmod(_stride + travel.length() * TAU / 2.45, TAU)
+	_stride = fmod(_stride + travel.length() * TAU / (3.38 if running else 2.45), TAU)
 	_weight = 1.0 - exp(-delta * 19.0)
 	_pose(gathering)
 	_fishing_line(gathering and gather_kind == "fish")
@@ -303,7 +304,7 @@ func _pose(gathering: bool) -> void:
 	var breath := sin(_clock * 2.35)
 	var stride := sin(_stride) * _speed
 	var sway := sin(_clock * 1.35)
-	var lean := 0.018 + 0.014 * breath + 0.14 * _speed
+	var lean := 0.018 + 0.014 * breath + (0.28 if running else 0.14) * _speed
 	var twist := 0.17 * stride + 0.025 * sway
 	var gaze := sin(1.1 * _clock) * 0.16 * (1.0 - _speed)
 	var nod := 0.035 * breath

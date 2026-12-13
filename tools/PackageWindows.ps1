@@ -92,7 +92,7 @@ try {
         'title Bellwater - Local village',
         'echo Keep this window open while playing. Press Ctrl+C here to close the village.',
         'echo Your save lives in your Windows profile under Bellwater.',
-        'start "Bellwater" "%~dp0Bellwater.exe" -- --name=Fern --url=ws://127.0.0.1:18787/ws',
+        'start "Bellwater" "%~dp0Bellwater.exe" -- --title --url=ws://127.0.0.1:18787/ws',
         '"%~dp0Village.exe" -port 18787 -save "%LOCALAPPDATA%\Bellwater\village.db"',
         'if errorlevel 1 pause'
     )
@@ -102,7 +102,7 @@ try {
         "Source revision $commit",
         '',
         'Extract the entire ZIP and open Play Bellwater.cmd. Keep the server console open while playing.',
-        'The first character is Fern. Close the game, then press Ctrl+C in the server console.',
+        'Choose a character name. Use the same name to resume. Close the game, then press Ctrl+C in the server console.',
         'The village is saved in %LOCALAPPDATA%\Bellwater\village.db. Keep a backup between versions.',
         'This build is for one PC. It does not host a network session for other computers.',
         '',

@@ -2,11 +2,16 @@ extends Node3D
 ## Bellwater client entry point: builds the scene, connects to the server and
 ## renders authoritative state. Input becomes intents (move, gather, stop).
 
+const Welcome := preload("res://scripts/ui/welcome.gd")
+const Introduction := preload("res://scripts/ui/introduction.gd")
 const MonsterView := preload("res://scripts/world/monster_view.gd")
 const Encounter := preload("res://scripts/ui/encounter.gd")
 const Workshop := preload("res://scripts/ui/workshop.gd")
 const ReedSprite := preload("res://scripts/world/reed_sprite.gd")
 
+var welcome: Welcome
+var introduction := Introduction.new()
+var _guide_requested := false
 var combat := Encounter.new()
 var monster_views := {}
 var workshop := Workshop.new()
@@ -26,6 +31,7 @@ var _reward: Label3D
 var _gather_target := ""
 var _hovered_node: ResourceNodeView
 var _press_pos := Vector2.ZERO
+var _step_tick := -1
 var _elapsed := 0.0
 var _captured := false
 var _ever_connected := false
@@ -57,10 +63,16 @@ func _ready() -> void:
 	hud.minimap.state = state
 	hud.minimap.path_tiles = world.path_tiles
 	hud.minimap_clicked.connect(_request_move)
+	hud.run_toggled.connect(_request_run)
 	hud.accept_requested.connect(func(id: String) -> void: _send_quest("accept", id))
 	hud.complete_requested.connect(func(id: String) -> void: _send_quest("complete", id))
 	hud.set_counts({}, {})
 	hud.journal.get_parent().add_child(workshop)
+	hud.journal.get_parent().add_child(introduction)
+	combat.visibility_changed.connect(func() -> void:
+		if combat.visible:
+			introduction.hide()
+	)
 	workshop.order.connect(_order)
 	hud.journal.get_parent().add_child(combat)
 	combat.order.connect(_order)
@@ -78,7 +90,30 @@ func _ready() -> void:
 	net.status_changed.connect(_on_status)
 	net.state_received.connect(_on_state)
 	net.server_error.connect(_on_server_error)
-	net.start(config.url, config.player_name)
+	if config.show_title:
+		get_window().title = "Bellwater"
+		hud.hide()
+		rig.set_process_unhandled_input(false)
+		rig.set_process(false)
+		welcome = Welcome.new()
+		welcome.player.text = config.player_name
+		welcome.enter.connect(_enter_village)
+		add_child(welcome)
+	else:
+		_enter_village(config.player_name, false)
+
+
+func _enter_village(chosen: String, show_guide: bool) -> void:
+	if welcome != null:
+		welcome.queue_free()
+		welcome = null
+	config.player_name = chosen
+	_guide_requested = show_guide
+	hud.show()
+	rig.set_process(true)
+	rig.set_process_unhandled_input(true)
+	hud.set_player_name(chosen)
+	net.start(config.url, chosen)
 	get_window().title = "Bellwater \u2014 %s" % config.player_name
 
 
@@ -94,7 +129,10 @@ func _process(delta: float) -> void:
 		_capture.call_deferred()
 	if config.quit_after > 0.0 and _elapsed >= config.quit_after:
 		_quit(0)
+	if welcome != null:
+		return
 	_run_auto(delta)
+	_keyboard_move()
 	_update_hover()
 	_update_peer_targets()
 
@@ -159,6 +197,7 @@ func _on_status(status: String, detail: String) -> void:
 			if lost:
 				hud.log_event("Connection lost. Your progress is kept by the server.", "warn")
 			state.reset()
+			_step_tick = -1
 			workshop.refresh(state)
 			sprite.refresh({})
 			_sync_monsters()
@@ -197,6 +236,9 @@ func _on_state(s: Dictionary) -> void:
 		match e.type:
 			"first_state":
 				_ever_connected = true
+				if _guide_requested:
+					introduction.replay()
+					_guide_requested = false
 				hud.set_connection("connected", "Connected")
 				hud.show_banner("")
 				hud.set_player_name(state.you)
@@ -244,6 +286,7 @@ func _on_state(s: Dictionary) -> void:
 	_sync_activities()
 	_sync_characters()
 	_sync_monsters()
+	hud.set_running(state.local_player().get("running", false))
 	hud.set_equipment({"trinket": state.local_player().get("equipped", "")})
 	hud.set_quests(state.quests, state.skills)
 	hud.set_peers(state.players.size())
@@ -294,6 +337,7 @@ func _sync_characters() -> void:
 			if pname == state.you:
 				rig.target = view
 		view.set_server_state(Vector2i(p.x, p.y), p.action)
+		view.running = p.get("running", false)
 		view.set_work(p.gather, p.craft_id)
 		var monster: Dictionary = state.monsters.get(p.monster_id, {})
 		view.set_technique(p.technique, monster.get("recovery", 0))
@@ -439,6 +483,18 @@ func _update_action_text() -> void:
 # --- Input -------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
+	if welcome != null or _editing_text():
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_W, KEY_UP:
+				_keyboard_step(Vector2.UP)
+			KEY_S, KEY_DOWN:
+				_keyboard_step(Vector2.DOWN)
+			KEY_A, KEY_LEFT:
+				_keyboard_step(Vector2.LEFT)
+			KEY_D, KEY_RIGHT:
+				_keyboard_step(Vector2.RIGHT)
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			_press_pos = event.position
@@ -451,6 +507,11 @@ func _unhandled_input(event: InputEvent) -> void:
 					overlay.clear_route()
 					_gather_target = ""
 					hud.log_event("Stopped.")
+			KEY_H:
+				if introduction.visible:
+					introduction.hide()
+				elif not combat.visible:
+					introduction.replay()
 			KEY_M:
 				combat.toggle(state)
 			KEY_1, KEY_2, KEY_3, KEY_4:
@@ -591,6 +652,10 @@ func _pick_node(screen_pos: Vector2) -> ResourceNodeView:
 
 func _update_hover() -> void:
 	var mouse := get_viewport().get_mouse_position()
+	if introduction.visible and introduction.get_global_rect().has_point(mouse):
+		hud.hide_tooltip()
+		overlay.hide_hover()
+		return
 	if (combat.visible and combat.get_global_rect().has_point(mouse)) or workshop.contains(mouse) or hud.is_over_ui(mouse) or rig.camera == null:
 		_set_hovered(null)
 		overlay.hide_hover()
@@ -794,3 +859,53 @@ func _pick_monster(screen_pos: Vector2) -> String:
 		if model.visible and offset.dot(dir) > 0 and offset.cross(dir).length() < 0.55:
 			return id
 	return ""
+
+
+func _editing_text() -> bool:
+	var field := get_viewport().gui_get_focus_owner()
+	return field is LineEdit or field is TextEdit
+
+
+func _keyboard_move() -> void:
+	if not state.has_state or _step_tick == state.tick or _editing_text() or not get_window().has_focus():
+		return
+	var direction := Vector2.ZERO
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		direction.y -= 1
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		direction.y += 1
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		direction.x -= 1
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		direction.x += 1
+	if direction != Vector2.ZERO:
+		_keyboard_step(direction)
+
+
+func _keyboard_step(direction: Vector2) -> void:
+	if not state.has_state or _step_tick == state.tick or Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_ALT):
+		return
+	var me := state.local_player()
+	if me.is_empty():
+		return
+	_step_tick = state.tick
+	var world_dir := direction.rotated(-deg_to_rad(rig.yaw))
+	var step := Vector2i(signi(roundi(world_dir.x)), 0) if absf(world_dir.x) > absf(world_dir.y) else Vector2i(0, signi(roundi(world_dir.y)))
+	var goal := Vector2i(me.x, me.y) + step
+	if not Grid.is_walkable(goal, state.blocked_tiles()):
+		overlay.pulse(goal, TileOverlay.BLOCKED)
+		return
+	if me.has("running"):
+		if net.send_step(step):
+			_gather_target = ""
+			overlay.clear_route()
+	else:
+		# An older server still owns the destination and all collision checks.
+		_request_move(goal)
+
+
+func _request_run(on: bool) -> void:
+	var me := state.local_player()
+	if not me.has("running") or not net.send_run(on):
+		hud.set_running(me.get("running", false))
+		hud.log_event("Run is unavailable on this server.", "warn")
