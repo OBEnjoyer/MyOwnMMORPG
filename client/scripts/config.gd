@@ -15,6 +15,11 @@ extends RefCounted
 ##                          server time for captures only
 ##   --quality=high         graphics preset low|medium|high|ultra for this run
 ##                          (otherwise the level saved in user://graphics.cfg)
+##   --account=wss://host:port/ws  account sign-in screen (Bellwater 1). Only wss;
+##                          names and passwords are typed on every launch, never
+##                          passed here, saved or sent before the certificate checks out
+##   --account-host=name    certificate name to verify (default: the URL's host)
+##   --account-ca=path.crt  trusted certificate chain for a QA harness (PEM)
 
 const DEFAULT_URL := "ws://127.0.0.1:8787/ws"
 const DEFAULT_NAME := "Fern"
@@ -28,6 +33,9 @@ var quit_after := 0.0
 var auto_steps: PackedStringArray = []
 var report_path := ""
 var warnings: PackedStringArray = []
+var account_url := ""
+var account_host := ""
+var account_ca := ""
 
 
 static func from_args(args: PackedStringArray) -> ClientConfig:
@@ -35,7 +43,7 @@ static func from_args(args: PackedStringArray) -> ClientConfig:
 	cfg.show_title = args.is_empty()
 	for raw: String in args:
 		if not raw.begins_with("--"):
-			cfg.warnings.append("Ignored argument '%s'" % raw)
+			cfg.warnings.append("Ignored an argument without --; its text is not shown")   # it could be a secret typed by mistake
 			continue
 		var eq := raw.find("=")
 		var key := raw.substr(2) if eq < 0 else raw.substr(2, eq - 2)
@@ -74,6 +82,17 @@ static func from_args(args: PackedStringArray) -> ClientConfig:
 			"quality":
 				if not Quality.valid(value):
 					cfg.warnings.append("Unknown quality '%s'; use low, medium, high or ultra" % value)
+			"account":
+				if value.to_lower().begins_with("wss://"):
+					cfg.account_url = value
+				else:
+					cfg.warnings.append("Accounts need a wss:// address; account sign-in is off")
+			"account-host":
+				cfg.account_host = value
+			"account-ca":
+				cfg.account_ca = value
+			"password", "pass", "pw":
+				cfg.warnings.append("Passwords are never accepted on the command line; ignored")
 			"sky":
 				pass   # --sky=minute,weather QA preview, read by Atmosphere
 			_:

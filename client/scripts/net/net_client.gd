@@ -33,6 +33,20 @@ func start(p_url: String, p_name: String) -> void:
 	_open()
 
 
+## Account mode: carry on over the verified socket AccountGate signed in on.
+## No hello and no automatic reconnect; reconnecting would need the password
+## again, so a drop returns the player to manual sign-in.
+func adopt(ws: WebSocketPeer, p_url: String, you: String, first_state: Dictionary) -> void:
+	_ws = ws
+	url = p_url
+	player_name = you
+	auto_reconnect = false
+	failures = 0
+	status = Status.OPEN
+	status_changed.emit("open", url)
+	state_received.emit(first_state)
+
+
 func shutdown() -> void:
 	auto_reconnect = false
 	if _ws != null:
