@@ -572,7 +572,9 @@ restart. A [second restore drill](docs/account-pilot.md#reopening-the-checkpoint
 checks the backup against a separate test database. It refuses an old
 copy after a reset or an interrupted session. In a [process exit test](docs/account-pilot.md#the-village-process-exits-mid-harvest),
 Fern kept her first quest reward and had to restart the unfinished willow
-cut. There is no player recovery screen.
+cut. When the process [exited before commit](docs/account-pilot.md#exiting-before-commit),
+the original login and unclaimed quest survived. A retry paid the
+reward once. There is no player recovery screen.
 
 Only automated tests use the account screen. The ordinary local game
 has no passwords and cannot host friends on other computers. No public

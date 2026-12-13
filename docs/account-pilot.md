@@ -201,6 +201,23 @@ This covers a worker exit after committed writes on one PC. The
 parent and private working directory must survive. Loss of the index,
 power failure and interruption during a disk write remain untested.
 
+### Exiting before commit
+
+Run `go test ./server -run '^TestAccountCheckpointBeforeCommit$' -count=1`.
+Each case starts with a generated account, one recovery code and both
+objectives of **A Frame for the Bell** complete. Fern has yet to claim
+the reward. The child opens the private working copy directly and
+reads back one of two changes inside a bbolt write transaction.
+
+| Change staged in the child | What the parent verifies after restart |
+| --- | --- |
+| Replace the verifier and rotate the recovery code | The original login still works. The proposed password fails. The original code can reset the password once. |
+| Mark the story complete and award XP | Fern still has the log, ore and progress. The first successful claim raises the three skills to 20, 20 and 10 XP. A second claim fails. |
+
+The child exits before the transaction can commit. The parent validates
+the same file and tests the retries over encrypted loopback. The drill
+does not interrupt a disk write or simulate machine loss.
+
 The public client, certificate provisioning and renewal, multi-source
 abuse controls, player-facing recovery, operational backups, security review and a
 separate-PC test are outstanding. There is no public listener or deployment.

@@ -368,6 +368,12 @@ for process termination, validates that copy and checkpoints it before
 resuming play. This assumes the working directory remains trusted and
 the parent survives. The protocol is confined to automated tests.
 
+The [pre-commit cases](docs/account-pilot.md#exiting-before-commit)
+use the same parent and a child running the record writers directly.
+After reading the changed records inside a writable transaction the
+child exits without returning from `Update`. The parent reopens the
+committed state and checks both retries through encrypted loopback.
+
 The editor integration harness passes the account endpoint and temporary
 public root directly to the test. Each attempt begins on a fresh verified
 connection. The panel requires an explicit choice and clears secrets

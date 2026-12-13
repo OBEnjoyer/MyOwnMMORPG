@@ -65,6 +65,10 @@ The supervising test still held the index lock. It validated the working
 file and prepared a new checkpoint. The old backup, old password, spent
 code and second quest claim all failed. Fern kept 20 Woodcutting,
 20 Mining and 10 Crafting XP. Restarting the cut earned 25 Woodcutting XP.
+Two more runs [interrupted a write before commit](docs/account-pilot.md#exiting-before-commit).
+One staged a password reset and one staged the first story reward.
+In each case the original login, unused recovery code, completed tasks
+and both gathered items survived. A retry granted the reward only once.
 Both processes ran on the same PC. Losing the supervisor or the machine
 still requires a separate recovery plan.
 
