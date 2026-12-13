@@ -1,7 +1,7 @@
 extends SceneTree
 ## Run on a new test village with a second client already in the square.
 ## Feed actual pointer events through Godot and inspect authoritative results.
-## Optional --screenshot captures the running viewport after both harvests.
+## Optional --screenshot captures harvesting, the journal and both villagers.
 
 var game
 var deadline: int
@@ -21,7 +21,7 @@ func _initialize() -> void:
 	game.config = config
 	root.add_child(game)
 	current_scene = game
-	deadline = Time.get_ticks_msec() + 45000
+	deadline = Time.get_ticks_msec() + 60000
 
 
 func _fail(reason: String) -> void:
@@ -32,8 +32,13 @@ func _fail(reason: String) -> void:
 func _click(tile: Vector2i, height := 0.0) -> void:
 	var pos: Vector2 = game.rig.camera.unproject_position(Grid.tile_to_world(tile) + Vector3.UP * height)
 	if not root.get_visible_rect().has_point(pos) or game.hud.is_over_ui(pos):
-		_fail("tile outside playable viewport " + str(tile) + " at " + str(pos))
+		_fail("tile outside playable viewport " + str(tile) + " at " + str(pos) + " viewport " + str(root.get_visible_rect()) + " HUD " + str(game.hud.is_over_ui(pos)))
 		return
+	_pointer(pos)
+	print("Clicked ", tile, " at ", pos)
+
+
+func _pointer(pos: Vector2) -> void:
 	for pressed in [true, false]:
 		var click := InputEventMouseButton.new()
 		click.position = pos
@@ -41,7 +46,6 @@ func _click(tile: Vector2i, height := 0.0) -> void:
 		click.button_index = MOUSE_BUTTON_LEFT
 		click.pressed = pressed
 		root.push_input(click, true)
-	print("Clicked ", tile, " at ", pos)
 
 
 func _later(name: String, delay: int) -> void:
@@ -49,17 +53,30 @@ func _later(name: String, delay: int) -> void:
 	next_ms = Time.get_ticks_msec() + delay
 
 
-func _journal() -> void:
+func _key(code: Key) -> void:
 	for down in [true, false]:
 		var key := InputEventKey.new()
-		key.keycode = KEY_J
+		key.keycode = code
 		key.pressed = down
 		root.push_input(key, true)
 
 
-func _portrait_camera() -> void:
+func _journal() -> void:
+	_key(KEY_J)
+
+
+func _zoom_out() -> void:
+	for i in range(9):
+		var zoom := InputEventMouseButton.new()
+		zoom.button_index = MOUSE_BUTTON_WHEEL_DOWN
+		zoom.position = root.get_visible_rect().size * 0.5
+		zoom.pressed = true
+		root.push_input(zoom, true)
+
+
+func _portrait_camera(turns := 16, orbit := 60.0) -> void:
 	var center := root.get_visible_rect().size * 0.5
-	for i in range(16):
+	for i in range(turns):
 		var wheel := InputEventMouseButton.new()
 		wheel.button_index = MOUSE_BUTTON_WHEEL_UP
 		wheel.position = center
@@ -71,7 +88,7 @@ func _portrait_camera() -> void:
 	drag.pressed = true
 	root.push_input(drag, true)
 	var motion := InputEventMouseMotion.new()
-	motion.relative = Vector2(60, -105)
+	motion.relative = Vector2(orbit, -105)
 	motion.position = center + motion.relative
 	motion.button_mask = MOUSE_BUTTON_MASK_RIGHT
 	root.push_input(motion, true)
@@ -80,7 +97,7 @@ func _portrait_camera() -> void:
 	root.push_input(drag, true)
 
 
-func _quest_click(want: String) -> void:
+func _quest_click(want: String, after: String) -> void:
 	var button: Button = game.hud.journal.action_button()
 	if button == null or button.disabled or button.text != want or not button.is_visible_in_tree():
 		_fail("missing journal action " + want)
@@ -93,14 +110,8 @@ func _quest_click(want: String) -> void:
 			_later(step, 70)
 			return
 		parent = parent.get_parent()
-	for down in [true, false]:
-		var click := InputEventMouseButton.new()
-		click.button_index = MOUSE_BUTTON_LEFT
-		click.position = pos
-		click.global_position = pos
-		click.pressed = down
-		root.push_input(click, true)
-	step = "accepted" if want == "Accept quest" else "completed"
+	_pointer(pos)
+	step = after
 
 
 func _process(_delta: float) -> bool:
@@ -121,16 +132,11 @@ func _process(_delta: float) -> bool:
 					return false
 				# Zoom out through the same input handler a player uses so
 				# the quarry stays visible from the alder on narrow screens.
-				for i in range(5):
-					var zoom := InputEventMouseButton.new()
-					zoom.button_index = MOUSE_BUTTON_WHEEL_DOWN
-					zoom.position = root.get_visible_rect().size * 0.5
-					zoom.pressed = true
-					root.push_input(zoom, true)
+				_zoom_out()
 				_journal()
 				_later("accept", 700)
 		"accept":
-			_quest_click("Accept quest")
+			_quest_click("Accept quest", "accepted")
 		"accepted":
 			if game.state.quest("frame").get("status") == "active":
 				_journal()
@@ -140,16 +146,33 @@ func _process(_delta: float) -> bool:
 			step = "arrive"
 		"arrive":
 			if tile == Vector2i(9, 9):
-				_later("tree", 800)
+				_portrait_camera(9, 150.0)
+				_later("alder view", 1200)
+		"alder view":
+			step = "saving alder"
+			_harvest_view.call_deferred("alder", "tree")
 		"tree":
-			_click(Vector2i(7, 7), 0.8)
+			_click(Vector2i(7, 7), 2.3)
 			step = "wood"
 		"wood":
 			if game.state.inventory.wood == 1 and game.state.xp.woodcutting == 10:
-				_later("rock", 500)
+				_later("to quarry", 500)
+		"to quarry":
+			_click(Vector2i(10, 8))
+			step = "near quarry"
+		"near quarry":
+			if tile == Vector2i(10, 8):
+				_later("rock", 900)
 		"rock":
 			_click(Vector2i(12, 6), 0.3)
-			step = "ore"
+			_portrait_camera(16, -220.0)
+			step = "mining"
+		"mining":
+			if me.action == "gather":
+				_later("ore view", 420)
+		"ore view":
+			step = "saving ore"
+			_harvest_view.call_deferred("ore", "ore")
 		"ore":
 			if game.state.inventory.ore == 1 and game.state.xp.mining == 10:
 				_later("return", 700)
@@ -161,7 +184,7 @@ func _process(_delta: float) -> bool:
 				_journal()
 				_later("complete", 700)
 		"complete":
-			_quest_click("Complete quest")
+			_quest_click("Complete quest", "completed")
 		"completed":
 			if game.state.quest("frame").get("status") == "complete":
 				if game.state.quest("survey").get("status") != "available" or game.state.xp.mining != 20:
@@ -177,7 +200,60 @@ func _process(_delta: float) -> bool:
 		"finish":
 			step = "saving"
 			_finish.call_deferred()
+		"select survey":
+			for button: Button in game.hud.journal.find_children("*", "Button", true, false):
+				if button.text.begins_with("Where the Water Turns"):
+					_pointer(button.get_global_rect().get_center())
+					_later("accept survey", 350)
+					return false
+			_fail("missing second story")
+		"accept survey":
+			_quest_click("Accept quest", "survey active")
+		"survey active":
+			if game.state.quest("survey").get("status") == "active":
+				_journal()
+				_later("approach river", 450)
+		"approach river":
+			_click(Vector2i(12, 9))
+			step = "river bank"
+		"river bank":
+			if tile == Vector2i(12, 9):
+				_later("pool", 900)
+		"pool":
+			_click(Vector2i(15, 10), 0.1)
+			step = "fish"
+		"fish":
+			if game.state.inventory.fish == 1 and game.state.xp.fishing == 10:
+				_later("herbs", 500)
+		"herbs":
+			_click(Vector2i(6, 10), 0.15)
+			step = "forage"
+		"forage":
+			if game.state.inventory.herbs == 1 and game.state.xp.foraging == 10:
+				_journal()
+				_later("complete survey", 400)
+		"complete survey":
+			_quest_click("Complete quest", "check survey")
+		"check survey":
+			if game.state.quest("survey").get("status") == "complete":
+				if game.hud.journal.action_button() != null or game.state.xp.foraging != 25 or game.state.xp.fishing != 25 or game.state.quest("echo").get("status") != "available":
+					_fail("incorrect survey rewards")
+					return false
+				print("PASS two character views, four activities, two quests and level 2")
+				quit(0)
 	return false
+
+
+func _harvest_view(subject: String, after: String) -> void:
+	if capture != "":
+		await RenderingServer.frame_post_draw
+		var frame := root.get_texture().get_image()
+		if frame == null or frame.save_png(capture.get_basename() + "-" + subject + ".png") != OK:
+			_fail("harvest capture failed")
+			return
+	_key(KEY_HOME)
+	_zoom_out()
+	_later(after, 800)
 
 
 func _after_quest() -> void:
@@ -202,5 +278,7 @@ func _finish() -> void:
 		if frame == null or frame.save_png(capture) != OK:
 			_fail("viewport capture failed")
 			return
-	print("PASS two character views, click movement, both harvests, quest completion and level 2")
-	quit(0)
+	_key(KEY_HOME)
+	_zoom_out()
+	_journal()
+	_later("select survey", 600)
