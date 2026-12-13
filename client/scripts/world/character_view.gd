@@ -32,6 +32,19 @@ var shield := false   # a guard on the left forearm (GearView), for its carry po
 var carry := ""   # hand item shown by GearView (tidebrand, reed_staff, rain_staff) for carry poses
 var dye := "home"
 var _body: MeshInstance3D
+var _model: Node3D
+## MOTION-14: a harvest that may have finished, waiting for the server's word.
+const HARVEST_CONFIRM := 0.1   # seconds: main confirms in the same snapshot
+var _harvest_node := ""
+var _harvest_wait := 9.0
+## Eased leg inputs, in order: foot_r, foot_l, lift_r, lift_l, toe_r, toe_l,
+## sink, shift_x, shift_z, crouch, bob.
+const LEG_SINK := 6
+const LEG_SHIFT_X := 7
+const LEG_SHIFT_Z := 8
+const LEG_CROUCH := 9
+const LEG_BOB := 10
+var _leg_in := PackedFloat32Array()   # eased leg and pelvis inputs, solved exactly each frame
 var _seed := 0
 var _technique := ""
 var _technique_time := 9.0   # seconds since the latest confirmed move (CombatMotion)
@@ -117,6 +130,7 @@ func setup(p_name: String, p_local: bool, p_tile: Vector2i) -> void:
 	_clock = float(seed_value % 200) * 0.09
 	var model := VILLAGER.instantiate()
 	add_child(model)
+	_model = model
 	_rig = model.find_children("*", "Skeleton3D", true, false)[0]
 	for index in _rig.get_bone_count():
 		_joints[_rig.get_bone_name(index)] = index
@@ -142,7 +156,13 @@ func set_server_state(p_tile: Vector2i, p_action: String) -> void:
 		var done := action == "gather" and p_action == "idle" and _duration > 0.0 and _progress() >= 0.88
 		# MOTION-13: with a staff or blade, GearView puts it back in the hand at
 		# once, so the tool is stowed with it rather than held in the same grip.
-		_finish_time = 0.0 if done and GatherMotion.FEET.has(gather_kind) and not _last_work.is_empty() and carry == "" else 9.0
+		# MOTION-14: a stop one tick early also reports idle, so the settle
+		# waits for confirm_harvest (the node went unready, as a real harvest
+		# does); without it this is a cancel and the tool goes at once.
+		_finish_time = 9.0
+		var settles := done and GatherMotion.FEET.has(gather_kind) and not _last_work.is_empty() and carry == ""
+		_harvest_node = _work_id if settles else ""
+		_harvest_wait = 0.0
 		_finish_kind = gather_kind
 		_activity_time = 0.0
 		_impact_index = -1
@@ -510,7 +530,21 @@ func _process(delta: float) -> void:
 		flat = Vector2.ZERO
 	var travel := flat.limit_length(delta * (2.3 if running else 1.15) / STEP_SECONDS)
 	position += Vector3(travel.x, 0, travel.y)
-	position.y = lerpf(position.y, target.y, 1.0 - exp(-delta * 10.0))
+	# MOTION-14: the body always stands on the surface under it, even when a
+	# run skips the bridge tile. The root follows that surface while moving and
+	# settles on the server tile's height at rest; the body offset makes up
+	# the difference, so the feet never see it.
+	var surface := ground_height(position)
+	if travel.length() > 0.001:
+		position.y = surface
+	else:
+		position.y = lerpf(position.y, target.y, 1.0 - exp(-delta * 10.0))
+	var lift := surface - position.y
+	if absf(_model.position.y - lift) > 0.0001:   # only when it changes: each write re-dirties the skeleton
+		_model.position.y = lift
+	_harvest_wait += delta
+	if _harvest_wait > HARVEST_CONFIRM:
+		_harvest_node = ""
 	_speed = move_toward(_speed, 1.0 if travel.length() > 0.001 else 0.0, delta * 7.0)
 	var gathering := action == "gather" and _speed < 0.3
 	# A move still finishes after the fight ends on it (standing still);
@@ -567,6 +601,40 @@ func _process(delta: float) -> void:
 
 
 ## Starts a gesture now (tests and scripted moments); "" stops one.
+## MOTION-14: the node a harvest may just have finished on, while it can
+## still be confirmed ("" otherwise). main reads it in the same snapshot.
+func harvest_node() -> String:
+	return _harvest_node
+
+
+## done: the node is no longer ready, as only a completed harvest leaves it.
+## A stop or disconnect leaves it ready and the tool simply goes away.
+func confirm_harvest(done: bool) -> void:
+	if _harvest_node != "" and done:
+		_finish_time = 0.0
+	_harvest_node = ""
+
+
+## MOTION-14: walking surface height under a world point: the ground, the
+## arched oak decks of both bridges and their abutment caps (as built by
+## Buildings.bridge: span 2.9 m, 0.12 m arch, 1.4 m deck, caps 3 cm proud).
+static func ground_height(p: Vector3) -> float:
+	if absf(p.x - Grid.BRIDGE.x) >= 2.2 and absf(p.x - Grid.SOUTH_BRIDGE.x) >= 2.2:
+		return 0.0   # far from both bridges: plain ground
+	var h := 0.0
+	for b: Vector2i in [Grid.BRIDGE, Grid.SOUTH_BRIDGE]:
+		var dx := absf(p.x - b.x)
+		var dz := absf(p.z - b.y)
+		if dz <= 0.78:
+			if dx >= 1.05 and dx <= 2.05:
+				h = maxf(h, 0.03)
+			elif dx > 2.05 and dx < 2.2:
+				h = maxf(h, 0.03 * (2.2 - dx) / 0.15)   # ease off the cap edge
+		if dz <= 0.7 and dx <= 1.45:
+			h = maxf(h, Grid.BRIDGE_HEIGHT - 0.12 * pow(dx / 1.45, 2.0))
+	return h
+
+
 ## MOTION-11: hand goods or coin across a merchant's counter. Plays when a
 ## trade action is seen; main can also call it when its sale is confirmed,
 ## since the server settles a trade within one tick.
@@ -623,10 +691,10 @@ func _update_gesture(delta: float, calm: bool) -> void:
 		play_gesture(pool[_gesture_rng.randi() % pool.size()])
 
 
-func _rotate(joint: String, pitch: float, yaw := 0.0, roll := 0.0) -> void:
+func _rotate(joint: String, pitch: float, yaw := 0.0, roll := 0.0, blend := -1.0) -> void:
 	var index: int = _joints[joint]
 	var goal := Quaternion.from_euler(Vector3(pitch, yaw, roll))
-	_rig.set_bone_pose_rotation(index, _rig.get_bone_pose_rotation(index).slerp(goal, _weight))
+	_rig.set_bone_pose_rotation(index, _rig.get_bone_pose_rotation(index).slerp(goal, _weight if blend < 0.0 else blend))
 
 
 func _pose(gathering: bool, fighting := false, finishing := false, settling := false) -> void:
@@ -839,7 +907,7 @@ func _pose(gathering: bool, fighting := false, finishing := false, settling := f
 	if m.is_empty() and action in ["idle", "trade"] and not gathering:
 		var poise := clampf(1.0 - _speed * 2.0, 0.0, 1.0) * (1.0 - (g if gid == "weight" else 0.0))
 		if poise > 0.0:
-			_stance = {"shift_x": -0.03 * poise, "foot_l": 0.07 * poise, "lift_l": 0.022 * poise, "toe_l": 0.3 * poise}
+			_stance = {"shift_x": -0.03 * poise, "foot_l": 0.07 * poise, "lift_l": 0.04 * poise, "toe_l": 0.2 * poise}
 			hip_roll = -0.05 * poise
 			chest_roll = 0.035 * poise
 	if g > 0.0:
@@ -928,11 +996,24 @@ func _pose(gathering: bool, fighting := false, finishing := false, settling := f
 
 	var pelvis: int = _joints["Pelvis"]
 	var rest := _rig.get_bone_rest(pelvis).origin
-	var bob := (-0.061 + 0.027 * cos(2.0 * _stride)) * _speed
-	var sink: float = _stance.get("sink", 0.0) + rx.get("sink", 0.0)
-	var drive: float = _stance.get("shift_z", 0.0) + rx.get("shift_z", 0.0)
-	var shift := Vector3(0.026 * stride + hip + _stance.get("shift_x", 0.0), bob - sink + 0.004 * breath - 0.84 * (1.0 - cos(crouch * 0.5)), -0.08 * crouch + drive)
-	_rig.set_bone_pose_position(pelvis, _rig.get_bone_pose_position(pelvis).lerp(rest + shift, _weight))
+	var bob := (-0.061 + 0.027 * cos(2.0 * _stride)) * _speed   # eased below, as the old blend softened it
+	# MOTION-14: ease what the legs are asked for and solve them exactly each
+	# frame. Blending the solved angles instead let a deep kneel or crouch drop
+	# the pelvis faster than the knees folded, pushing the soles underground.
+	var goals := PackedFloat32Array([
+		_stance.get("foot_r", 0.0), _stance.get("foot_l", 0.0), _stance.get("lift_r", 0.0), _stance.get("lift_l", 0.0),
+		_stance.get("toe_r", 0.0), _stance.get("toe_l", 0.0), _stance.get("sink", 0.0), _stance.get("shift_x", 0.0),
+		_stance.get("shift_z", 0.0), crouch, bob])
+	if _leg_in.size() != goals.size():
+		_leg_in = goals.duplicate()
+	for i in goals.size():
+		_leg_in[i] = lerpf(_leg_in[i], goals[i], _weight)
+	var bend: float = _leg_in[LEG_CROUCH]
+	bob = _leg_in[LEG_BOB]
+	var sink: float = _leg_in[LEG_SINK] + rx.get("sink", 0.0)
+	var drive: float = _leg_in[LEG_SHIFT_Z] + rx.get("shift_z", 0.0)
+	var shift := Vector3(0.026 * stride + hip + _leg_in[LEG_SHIFT_X], bob - sink + 0.004 * breath - 0.84 * (1.0 - cos(bend * 0.5)), -0.08 * bend + drive)
+	_rig.set_bone_pose_position(pelvis, rest + shift)
 	_rotate("Pelvis", 0.0, -stride * 0.085 + hip_yaw, stride * 0.035 + 0.4 * bank + hip_roll)
 	_rotate("Chest", lean, twist, 0.022 * sway + 0.6 * bank + chest_roll)
 	_rotate("Head", nod - 0.62 * lean, gaze - 0.65 * twist, -0.025 * sway)
@@ -950,13 +1031,13 @@ func _pose(gathering: bool, fighting := false, finishing := false, settling := f
 	_rotate("WristL", wrist_l, 0.0, -0.04 * beat)
 	# Planted feet keep their ground spot while the pelvis drives over them.
 	# In a fight the crouch is solved with the feet, so bent legs stay grounded.
-	var leg_crouch := crouch
+	var leg_crouch := bend
 	var leg_bob := bob - sink
 	if not _stance.is_empty():
-		leg_bob -= 0.84 * (1.0 - cos(crouch * 0.5))
+		leg_bob -= 0.84 * (1.0 - cos(bend * 0.5))
 		leg_crouch = 0.0
-	_leg("R", _stride, leg_crouch, leg_bob, _stance.get("foot_r", 0.0) - drive, _stance.get("lift_r", 0.0), _stance.get("toe_r", 0.0))
-	_leg("L", _stride + PI, leg_crouch, leg_bob, _stance.get("foot_l", 0.0) - drive, _stance.get("lift_l", 0.0), _stance.get("toe_l", 0.0))
+	_leg("R", _stride, leg_crouch, leg_bob, _leg_in[0] - drive, _leg_in[2], _leg_in[4])   # foot, lift, toe
+	_leg("L", _stride + PI, leg_crouch, leg_bob, _leg_in[1] - drive, _leg_in[3], _leg_in[5])
 
 
 func _leg(side: String, phase: float, crouch: float, bob: float, plant := 0.0, raise := 0.0, toe := 0.0) -> void:
@@ -970,6 +1051,6 @@ func _leg(side: String, phase: float, crouch: float, bob: float, plant := 0.0, r
 	var length_ratio := clampf(Vector2(reach, drop).length() / LEG, 0.0, 1.0)
 	var knee := maxf(0.0, 2.0 * acos(length_ratio) - 0.11) + crouch
 	var thigh := -atan2(reach, drop) - 0.5 * knee
-	_rotate("Hip" + side, thigh)
-	_rotate("Knee" + side, knee)
-	_rotate("Ankle" + side, -thigh - knee + (0.32 * lift - 0.12 * sin(phase)) * _speed + toe)   # toe > 0 lifts the heel
+	_rotate("Hip" + side, thigh, 0.0, 0.0, 1.0)   # solved exactly from eased inputs
+	_rotate("Knee" + side, knee, 0.0, 0.0, 1.0)
+	_rotate("Ankle" + side, -thigh - knee + (0.32 * lift - 0.12 * sin(phase)) * _speed + toe, 0.0, 0.0, 1.0)   # toe > 0 lifts the heel

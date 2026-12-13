@@ -99,7 +99,7 @@ func _run() -> void:
 	jump = maxf(jump, _step_jump(v, CombatMotion.VICTORY - 0.55 + 0.4))
 	_check(not v._won, "the settle ends on its own")
 	_check(jump < 0.05, "no snap from settle to idle (worst %.3f m a frame)" % jump)
-	var calm := _villager("Moss", Vector2i(14, 8), "", false, "idle")
+	var calm := _villager("Moss", Vector2i(6, 8), "", false, "idle")
 	var gap := 0.0
 	for j: String in JOINTS:
 		gap = maxf(gap, _at(v, j).distance_to(_at(calm, j)))

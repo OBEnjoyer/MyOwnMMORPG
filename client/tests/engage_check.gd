@@ -68,7 +68,7 @@ func _run() -> void:
 	var v := _villager("Fern", Vector2i(10, 8), "", false, "idle")
 	var foot := _at(v, "AnkleL")
 	var hand := _at(v, "WristR")
-	var ready := _villager("Moss", Vector2i(14, 8), "", false, "duel")
+	var ready := _villager("Moss", Vector2i(6, 8), "", false, "duel")
 	var goal_foot := _at(ready, "AnkleL")
 	var goal_hand := _at(ready, "WristR")
 	v.set_server_state(v.tile, "duel")

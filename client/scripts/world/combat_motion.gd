@@ -284,7 +284,7 @@ const REST := {
 		"left": 0.06, "bend_l": -0.18, "roll_l": 0.0, "wrist_l": 0.06,
 		"aim": -PI * 0.5, "twist": 0.0, "lean": 0.018, "nod": 0.0, "reach": 0.0,
 		"crouch": 0.0, "sink": 0.0, "shift_z": 0.0, "shift_x": -0.03, "hip_yaw": 0.0,
-		"foot_r": 0.0, "foot_l": 0.07, "lift_r": 0.0, "lift_l": 0.022, "toe_l": 0.3,
+		"foot_r": 0.0, "foot_l": 0.07, "lift_r": 0.0, "lift_l": 0.04, "toe_l": 0.2,
 	},
 	"tidebrand": {"right": -0.08, "bend_r": -0.42, "wrist": -0.04},
 	"reed_staff": {"right": -0.24, "bend_r": -1.16},
@@ -336,7 +336,7 @@ static func engage(fight: Dictionary, carry: String, shield: bool, t: float) -> 
 	var out := fight.duplicate()
 	for ch: String in from:
 		out[ch] = lerpf(from[ch], fight.get(ch, 0.0), legs if LEG_CHANNELS.has(ch) else arms)
-	out.lift_l += 0.045 * sin(clampf(t / 0.24, 0.0, 1.0) * PI)   # the lead foot's step
+	out.lift_l += 0.085 * sin(clampf(t / 0.24, 0.0, 1.0) * PI)   # the lead foot's step
 	out.sink += 0.015 * sin(clampf(t / 0.32, 0.0, 1.0) * PI)
 	out.gaze = -0.9 * out.hip_yaw - 0.3 * out.twist
 	return out

@@ -54,7 +54,7 @@ func _run() -> void:
 	for id: String in GatherMotion.CRAFT_FAMILY:
 		var fam: String = GatherMotion.CRAFT_FAMILY[id]
 		var a := _crafter("Fern", Vector2i(10, 8), id)
-		var b := _crafter("Fern", Vector2i(14, 8), fam)
+		var b := _crafter("Fern", Vector2i(6, 8), fam)
 		var gap := _path_gap(a, b, 90)
 		_check(gap < 0.002, "%s works like %s (%.4f m apart)" % [id, fam, gap])
 		a.free()

@@ -187,9 +187,11 @@ func _completion_and_repeat() -> void:
 	for i in roundi(2.0 / DT):
 		v._process(DT)
 	var working := _at(v, "WristR")
-	# The server completes the harvest: idle, no work.
+	# The server completes the harvest: idle, no work, and the tree goes
+	# unready in the same snapshot (main confirms it, MOTION-14).
 	v.set_server_state(v.tile, "idle")
 	v.set_work({}, "")
+	v.confirm_harvest(true)
 	v._process(DT)
 	_check(v._props.tree.visible, "finish: the axe stays in hand while the harvest settles")
 	for i in roundi(0.45 / DT):
@@ -233,6 +235,7 @@ func _gear_finish() -> void:
 	_check(v._props.tree.visible and not staff.visible, "gear: chopping with the staff slung")
 	v.set_server_state(v.tile, "idle")
 	v.set_work({}, "")
+	v.confirm_harvest(true)   # confirmed, yet the staff carrier still skips the settle
 	var both := false
 	var worst := 0.0
 	var last := _at(v, "WristR")
@@ -326,6 +329,7 @@ func _fishing() -> void:
 	var landed := v.rod_tip()
 	v.set_server_state(v.tile, "idle")
 	v.set_work({}, "")
+	v.confirm_harvest(true)   # the pool goes unready: a catch
 	for i in roundi(0.4 / DT):
 		v._process(DT)
 	_check(v._props.fish.visible and not v._float.visible, "fish: the catch is landed, the rod held a moment")
