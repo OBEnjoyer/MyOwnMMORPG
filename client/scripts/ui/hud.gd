@@ -766,6 +766,7 @@ func set_equipment(slots: Dictionary) -> void:
 		cell.tooltip_text = worn_text if item != "" else "%s: empty" % slot.capitalize()
 		cell.set_meta("item", item)
 		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if item != "" else Control.CURSOR_ARROW
+		(cell.find_child("Ghost", true, false) as Control).visible = item == ""
 
 
 func _slot_style(filled: bool) -> StyleBoxFlat:
@@ -799,6 +800,14 @@ func _gear_slot(slot: String) -> PanelContainer:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cell.add_child(v)
+	# A faint ghost of what belongs here while the slot is empty, in the
+	# icon's place, so empty slots name themselves and nothing jumps on equip.
+	var server_slot: Variant = SERVER_SLOTS.find_key(slot)
+	var ghost := Glyph.new(str(SLOT_GLYPHS.get(server_slot if server_slot != null else slot, "bell")), 26)
+	ghost.name = "Ghost"
+	ghost.modulate = EMPTY_GHOST
+	ghost.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(ghost)
 	var icon := Glyph.new("bell", 26)
 	icon.name = "Icon"
 	icon.visible = false
@@ -1078,6 +1087,8 @@ func is_typing() -> bool:
 const MODAL_PASS := [KEY_J, KEY_ENTER, KEY_KP_ENTER, KEY_F1, KEY_F2, KEY_F3, KEY_F4]
 ## The centre windows, front first: an open exchange hides the others.
 const CENTRE_ORDER := ["exchange", "bank", "trader", "gear_panel", "clothier"]
+## An empty gear slot's ghost icon: faint river green, clearly not worn.
+const EMPTY_GHOST := Color(0.62, 0.8, 0.72, 0.3)
 
 
 ## The modal HUD surface that is open now ("journal"), or "". While it is

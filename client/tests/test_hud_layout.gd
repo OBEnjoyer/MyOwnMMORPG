@@ -383,3 +383,32 @@ func test_warning_banner_has_a_shape() -> void:
 	t.check(not banner.visible, "an empty message hides it")
 	hud.free()
 	t.root.size = Vector2i(1600, 900)
+
+
+func test_empty_gear_slots_show_a_ghost() -> void:
+	t.root.size = Vector2i(1024, 600)
+	var hud := Hud.new()
+	t.root.add_child(hud)
+	await _frames()
+	hud.side_panel.select("gear")
+	hud.set_equipment({})
+	await _frames()
+	var expect := {"Weapon": "blade", "Body": "coat", "Head": "circlet", "Shield": "shield", "Boots": "boots", "Trinket": "bell"}
+	for slot: String in expect:
+		var cell: Control = hud._gear_box.get_node(slot)
+		var ghost: Glyph = cell.find_child("Ghost", true, false)
+		var icon: Glyph = cell.find_child("Icon", true, false)
+		t.check(ghost.visible and not icon.visible and ghost.kind == expect[slot], "an empty %s slot shows a %s ghost" % [slot, expect[slot]])
+		t.check(ghost.modulate.a < 0.5, "and it reads as not worn")
+		t.check(cell.get_global_rect().encloses(ghost.get_global_rect()), "the %s ghost sits inside its slot" % slot)
+	var weapon: Control = hud._gear_box.get_node("Weapon")
+	var caption: Label = weapon.find_child("Caption", true, false)
+	var empty_at := caption.get_global_rect().position.y
+	hud.set_equipment({"weapon": "tidebrand"})
+	await _frames()
+	t.check(not (weapon.find_child("Ghost", true, false) as Control).visible and (weapon.find_child("Icon", true, false) as Control).visible, "wearing a piece swaps the ghost for its icon")
+	t.check(absf(caption.get_global_rect().position.y - empty_at) < 0.5, "the caption does not jump on equip")
+	hud.set_equipment({})
+	t.check((weapon.find_child("Ghost", true, false) as Control).visible, "removing it brings the ghost back")
+	hud.free()
+	t.root.size = Vector2i(1600, 900)
