@@ -111,6 +111,8 @@ func _draw() -> void:
 			_veil(c, p, ink, u, str(fight.get("rhythm", "swell")))
 		"weaver":
 			_weaver(c, p, ink, u, str(fight.get("rhythm", "toll")))
+		"racehob":
+			_racehob(c, p, ink, u, str(fight.get("rhythm", "knock3")))
 	if st.phase == "warded":
 		_warded(c, u)
 	elif hot:
@@ -175,6 +177,41 @@ func _weaver(c: Vector2, p: float, ink: Color, u: float, rhythm: String) -> void
 		var on := k < lit
 		var col: Color = beat[1] if on else Color(ink, 0.35)
 		_pip(q, 6.0 * u, str(beat[0]), col, on)
+
+
+## DEV-040 Racehob: a row of knock marks raps in turn through the warning;
+## the open slot after them is the missing knock, where the pulse lands.
+func _racehob(c: Vector2, p: float, ink: Color, u: float, rhythm: String) -> void:
+	var knocks := knock_count(rhythm)
+	var slots := knocks + 1
+	var gap := 16.0 * u
+	var left := c + Vector2(-gap * (slots - 1) * 0.5, -48.0 * u)
+	var rapped := clampi(int(p * knocks + 0.0001), 0, knocks)
+	for k: int in knocks:
+		var q := left + Vector2(gap * k, 0)
+		var on := k < rapped
+		var col := Color("e9c38a") if on else Color(ink, 0.35)
+		var r := Rect2(q - Vector2(3.0, 7.0) * u, Vector2(6.0, 14.0) * u)
+		if on:
+			draw_rect(r, col)
+		draw_rect(r, col, false, 1.5 * u)
+	var miss := left + Vector2(gap * knocks, 0)
+	var hot := p >= 0.999 or rapped >= knocks
+	draw_arc(miss, 8.0 * u, 0.0, TAU, 20, ink if hot else Color(ink, 0.45), 2.0 * u, true)
+	if hot:
+		for k: int in 6:
+			var a := TAU * k / 6.0
+			draw_line(miss + Vector2(cos(a), sin(a)) * 10.0 * u, miss + Vector2(cos(a), sin(a)) * 14.0 * u, ink, 2.0 * u, true)
+	var font := ThemeDB.fallback_font
+	var fs := maxi(12, ceili(13.0 / screen_scale()))
+	var word := "%d knock%s" % [knocks, "" if knocks == 1 else "s"]
+	draw_string_outline(font, c + Vector2(-40.0 * u, 52.0 * u), word, HORIZONTAL_ALIGNMENT_CENTER, 80.0 * u, fs, 4, Color(0, 0, 0, 0.7))
+	draw_string(font, c + Vector2(-40.0 * u, 52.0 * u), word, HORIZONTAL_ALIGNMENT_CENTER, 80.0 * u, fs, ink)
+
+
+## knock1..knock3 -> 1..3 (3 for anything else).
+static func knock_count(rhythm: String) -> int:
+	return clampi(int(rhythm.trim_prefix("knock")), 1, 3) if rhythm.begins_with("knock") else 3
 
 
 func _pip(q: Vector2, r: float, shape: String, col: Color, filled: bool) -> void:
