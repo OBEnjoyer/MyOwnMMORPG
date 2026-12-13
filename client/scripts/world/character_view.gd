@@ -53,6 +53,13 @@ var _mend_time := 9.0
 var _final_hold := false
 var exertion := 0.0          # 0 rested .. 1 winded
 var _breath_phase := 0.0
+## MOTION-04: locomotion that leans into turns, shifts weight on starting and
+## stopping, and carries gear differently at a run.
+var _turn_rate := 0.0
+var _last_yaw := 0.0
+var _surge := 0.0
+var _last_speed := 0.0
+var _run_blend := 0.0
 var _line_tension := 0.0
 var _line_sag := 0.0
 var _recovery := 0
@@ -479,6 +486,13 @@ func _process(delta: float) -> void:
 		flat = Vector2(facing.x, facing.z)
 	if flat.length() > 0.001:
 		rotation.y = lerp_angle(rotation.y, atan2(flat.x, flat.y), 1.0 - exp(-delta * 14.0))
+	if delta > 0.0:
+		var follow := 1.0 - exp(-delta * 10.0)
+		_turn_rate = lerpf(_turn_rate, wrapf(rotation.y - _last_yaw, -PI, PI) / delta, follow)
+		_surge = lerpf(_surge, (_speed - _last_speed) / delta, follow)
+	_last_yaw = rotation.y
+	_last_speed = _speed
+	_run_blend = move_toward(_run_blend, 1.0 if running and _speed > 0.05 else 0.0, delta * 4.0)
 	for kind: String in _props:
 		_props[kind].visible = (gathering and kind == gather_kind) or (finishing and kind == _finish_kind)
 	_clock += delta
@@ -549,9 +563,11 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 	var twist := 0.17 * stride + 0.025 * sway
 	var gaze := sin(1.1 * _clock) * 0.16 * (1.0 - _speed)
 	var nod := 0.035 * breath + 0.03 * exertion * breath
-	var right := -0.51 * stride + 0.06
-	var left := 0.51 * stride + 0.06
-	var bend_r := -0.18 - 0.74 * _speed
+	# Running arms swing wider and fold nearer a right angle.
+	var swing := 0.51 + 0.2 * _run_blend
+	var right := -swing * stride + 0.06
+	var left := swing * stride + 0.06
+	var bend_r := -0.18 - (0.74 + 0.5 * _run_blend) * _speed
 	var bend_l := bend_r
 	var reach := 0.0
 	var crouch := 0.0
@@ -670,19 +686,25 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 		bend_r = -1.16 + 0.1 * stride - 0.06 * breath
 		wrist = clampf(-PI * 0.5 - (lean + right + bend_r), -0.7, 0.7)
 		twist *= 0.7
+		if _run_blend > 0.0:
+			# At a run the staff is no longer planted: it trails low at the
+			# side, shaft forward and nearly level, and barely swings.
+			right = lerpf(right, -0.12 - 0.12 * stride, _run_blend)
+			bend_r = lerpf(bend_r, -0.62, _run_blend)
+			wrist = lerpf(wrist, clampf(-0.35 - (lean + right + bend_r), -1.2, 1.2), _run_blend)
 	elif carry == "rain_staff":
 		# DEV-034: shouldered, the hand low at the chest and the shaft rising
 		# back over the right shoulder; it barely swings while walking.
-		right = RAIN_CARRY.x - 0.06 * stride
+		right = RAIN_CARRY.x - 0.06 * stride * (1.0 - 0.5 * _run_blend)   # steadied at a run
 		bend_r = RAIN_CARRY.y - 0.03 * breath
 		wrist = RAIN_CARRY.z
 		twist *= 0.8
 	elif carry == "tidebrand":
 		# A blade held loosely, point down and forward, clear of the leg;
 		# the sword arm swings less than the free one.
-		right = -0.08 - 0.26 * stride
-		bend_r = -0.42 - 0.3 * _speed
-		wrist = -0.04 + 0.04 * breath
+		right = -0.08 - (0.26 - 0.08 * _run_blend) * stride
+		bend_r = -0.42 - (0.3 + 0.25 * _run_blend) * _speed   # drawn in tighter at a run
+		wrist = -0.04 + 0.04 * breath + 0.1 * _run_blend
 	if not m.is_empty():
 		# One full-body pose: joints here, pelvis and planted feet via _stance.
 		right = m.get("right", right)
@@ -744,8 +766,15 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 	if shield and not gathering and not fighting and not finishing and action != "duel" and not action in ["craft", "inlay", "trade"]:
 		# A buckler rides the left forearm, carried a little forward and
 		# across the body; that arm swings far less than a free one.
-		left = -0.2 + 0.12 * stride
-		bend_l = -1.02 + 0.04 * breath
+		left = -0.2 + 0.12 * stride * (1.0 - 0.35 * _run_blend)
+		bend_l = -1.02 + 0.04 * breath - 0.2 * _run_blend   # tucked in at a run
+	# Walking and running: lean into a turn and let the weight lead a start
+	# and rock back on a stop.
+	var bank := 0.0
+	if m.is_empty() and not action in ["craft", "inlay", "trade"]:
+		bank = clampf(-_turn_rate * 0.05, -0.14, 0.14) * _speed
+		lean += clampf(_surge * 0.02, -0.07, 0.11)
+
 	# Confirmed contacts layer over whatever the body is doing.
 	var rx := CombatMotion.reaction(_react_kind, _react_time, _react_power)
 	var mend := CombatMotion.reaction("mend", _mend_time, 1.0)
@@ -768,8 +797,8 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 	var drive: float = _stance.get("shift_z", 0.0) + rx.get("shift_z", 0.0)
 	var shift := Vector3(0.026 * stride + hip + _stance.get("shift_x", 0.0), bob - sink + 0.004 * breath - 0.84 * (1.0 - cos(crouch * 0.5)), -0.08 * crouch + drive)
 	_rig.set_bone_pose_position(pelvis, _rig.get_bone_pose_position(pelvis).lerp(rest + shift, _weight))
-	_rotate("Pelvis", 0.0, -stride * 0.085 + hip_yaw, stride * 0.035)
-	_rotate("Chest", lean, twist, 0.022 * sway)
+	_rotate("Pelvis", 0.0, -stride * 0.085 + hip_yaw, stride * 0.035 + 0.4 * bank)
+	_rotate("Chest", lean, twist, 0.022 * sway + 0.6 * bank)
 	_rotate("Head", nod - 0.62 * lean, gaze - 0.65 * twist, -0.025 * sway)
 	# The mantle trails the chest, so a fast turn or lunge leaves it settling.
 	var trail := 1.0 - exp(-_frame * 9.0)
