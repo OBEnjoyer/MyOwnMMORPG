@@ -21,6 +21,9 @@ var gather_target := Vector3.ZERO
 var gather_kind := "tree"
 
 var guarding := false
+var _technique := ""
+var _strike := 0.0
+var _recovery := 0
 var _recipe := ""
 var _work_id := ""
 var _duration := 0.0
@@ -253,7 +256,17 @@ func _prop(grip: Node3D, kind: String) -> Node3D:
 	return prop
 
 
+func set_technique(id: String, recovery: int) -> void:
+	if recovery > _recovery:
+		_strike = 1.0
+		_technique = id
+	_recovery = recovery
+	if id.is_empty():
+		_strike = 0.0
+
+
 func _process(delta: float) -> void:
+	_strike = maxf(0.0, _strike - delta / (0.62 if _technique == "power" else 0.43))
 	var target := Grid.tile_to_world(tile)
 	var offset := target - position
 	var flat := Vector2(offset.x, offset.z)
@@ -362,6 +375,25 @@ func _pose(gathering: bool) -> void:
 		twist = 0.05 if guarding else pulse * 0.28
 		reach = 0.48 if guarding else 0.16
 		crouch = 0.54 if guarding else 0.33
+		var swing := sin(_strike * PI)
+		if not guarding:
+			match _technique:
+				"quick":
+					right -= 0.8 * swing
+					bend_r += 0.62 * swing
+					twist -= 0.36 * swing
+					lean += 0.19 * swing
+				"power":
+					right -= 1.68 * swing
+					twist += sin(_strike * TAU) * 0.68
+					crouch += 0.39 * swing
+					lean += 0.32 * swing
+				"spark":
+					right -= 0.97 * swing
+					left -= 0.97 * swing
+					reach += 0.33 * swing
+					wrist = 0.79 * swing
+					nod = -0.14 * swing
 	elif action in ["craft", "inlay", "trade"]:
 		var sweep := cos(_activity_time * 5.1)
 		lean = 0.31
