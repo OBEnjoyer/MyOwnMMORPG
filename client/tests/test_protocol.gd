@@ -8,7 +8,7 @@ const SAMPLE := '{"type":"state","v":1,"tick":1,"you":"Fern","players":[{"name":
 func test_names() -> void:
 	for ok_name in ["Fern", "a", "Ab_9", "Abcdefghijklmnop"]:
 		t.check(Protocol.is_valid_name(ok_name), "valid name %s" % ok_name)
-	for bad in ["", "9ab", "_ab", "Abcdefghijklmnopq", "Fé", "a b", "a-b"]:
+	for bad in ["", "9ab", "_ab", "Abcdefghijklmnopq", "F\u00e9", "a b", "a-b"]:
 		t.check(not Protocol.is_valid_name(bad), "invalid name '%s'" % bad)
 
 
