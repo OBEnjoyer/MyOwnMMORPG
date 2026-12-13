@@ -1,13 +1,18 @@
 extends Sfx
-## Replace the scene's Sfx with this subclass and connect the encounter's
-## confirmed impact_cue signal. Inherits Sound, the Master bus and quit path.
+## Inherits Sound, the Master bus and quit path. The detailed impact
+## path aligns with the rig. impact_cue remains available for direct use.
 
 const TAKES := 4
 const VOICES := 4
+const MAX_PENDING := 16
 const LENGTH := {"quick": 0.14, "power": 0.26, "ward": 0.32, "spark": 0.36, "hurt": 0.22}
 # Even four coincident peaks at maximum gain sum to less than 0.64.
 const TRIM_DB := {"quick": -18.0, "power": -16.0, "ward": -18.0, "spark": -19.0, "hurt": -17.0}
 
+var _tick := -1
+var _index := -1
+var _barrier := 0.0
+var _pending: Array[Dictionary] = []
 var _impacts: Array[AudioStreamPlayer] = []
 var _bank := {}
 var _previous := {}
@@ -16,10 +21,61 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	super()
+	set_process(false)
 	for i in VOICES:
 		var voice := AudioStreamPlayer.new()
 		add_child(voice)
 		_impacts.append(voice)
+
+
+## Connect Encounter.impact here instead of also connecting impact_cue.
+## The server resolves the hit. Encounter supplies any animation delay.
+## Keep ticks independent, but preserve splash order within a tick.
+func confirmed_impact(info: Dictionary) -> void:
+	if not enabled or not is_inside_tree():
+		return
+	var tick: int = info.get("tick", -1)
+	var index: int = info.get("index", -1)
+	var kind: String = info.get("kind", "")
+	var amount: int = info.get("amount", -1)
+	var wait: float = info.get("contact", 0.0)
+	if tick < 0 or tick < _tick or index < 0 or index >= 32 or not LENGTH.has(kind):
+		return
+	if not is_finite(wait) or wait < 0.0 or wait > 0.5 or amount < 0 or (amount == 0) != (kind == "ward"):
+		return
+	if tick != _tick:
+		_tick = tick
+		_index = -1
+		_barrier = 0.0
+	if index <= _index:
+		return
+	_index = index
+	_barrier = maxf(_barrier, wait)
+	var mine: bool = info.get("mine", false)
+	var local_target := mine and kind in ["hurt", "ward"]
+	if _barrier == 0.0:
+		impact_cue(kind, amount, local_target)
+		return
+	# Two server batches can overlap. Keep room for a local pair.
+	if _pending.size() >= (MAX_PENDING if mine else MAX_PENDING - 2):
+		return
+	_pending.append({"left": _barrier, "kind": kind, "amount": amount, "local": local_target})
+	set_process(true)
+
+
+func _process(delta: float) -> void:
+	_barrier = maxf(0.0, _barrier - delta)
+	var keep := 0
+	for hit: Dictionary in _pending:
+		hit.left -= delta
+		if hit.left <= 0.0:
+			impact_cue(hit.kind, hit.amount, hit.local)
+		else:
+			_pending[keep] = hit
+			keep += 1
+	_pending.resize(keep)
+	if keep == 0:
+		set_process(false)
 
 
 func impact_cue(kind: String, amount: int, local_target: bool) -> void:
@@ -54,6 +110,11 @@ func impact_cue(kind: String, amount: int, local_target: bool) -> void:
 
 
 func stop_all() -> bool:
+	set_process(false)
+	_pending.clear()
+	_tick = -1
+	_index = -1
+	_barrier = 0.0
 	var sounding := super()
 	for voice in _impacts:
 		if voice.playing:
