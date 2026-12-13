@@ -554,12 +554,12 @@ func test_cairnweaver_rhythm_chain_and_loot() -> void:
 	t.root.add_child(strip)
 	strip.refresh(ws)
 	t.check(strip.visible and strip._timing.text.contains("Aftertone") and strip._timing.text.contains("Chain full"), "the strip reads the beat and the chain (%s)" % strip._timing.text)
-	t.eq(strip.buttons.quick.text, "1  Quick +6", "a full chain marks the counter on Quick")
+	t.eq(strip.buttons.quick.bonus, "+6", "a full chain marks the counter on Quick")
 	ws.players = {}   # the fixture villager is not a full snapshot row
 	ws.apply(_state(7, ',"monsters":[%s]' % (WEAVER % ["duel", 9, 12, "toll", ',"ward_chain":1'])))
 	ws.players = {"Fern": {"name": "Fern", "x": 40, "y": 23, "action": "idle", "monster_id": "weaver"}}
 	strip.refresh(ws)
-	t.eq(strip.buttons.quick.text, "1  Quick", "and clears once it is spent or broken")
+	t.eq(strip.buttons.quick.bonus, "", "and clears once it is spent or broken")
 	# DEV-033: under a chime mantle, the last two steps before a pulse are named.
 	ws.players = {}
 	ws.apply(_state(8, ',"monsters":[%s]' % (WEAVER % ["duel", 2, 12, "toll", ""])))
@@ -576,17 +576,17 @@ func test_cairnweaver_rhythm_chain_and_loot() -> void:
 	ws.apply(_state(10, ',"monsters":[%s]' % (WEAVER % ["duel", 9, 12, "toll", ',"rain_notes":1'])))
 	ws.players = {"Fern": {"name": "Fern", "x": 40, "y": 23, "action": "idle", "monster_id": "weaver", "gear": {"hand": "rain_staff"}}}
 	strip.refresh(ws)
-	t.check(ws.monsters.weaver.rain_notes == 1 and strip._timing.text.contains("Rain notes 1/2") and strip.buttons.spark.text == "4  Spark", "one note held (%s)" % strip._timing.text)
+	t.check(ws.monsters.weaver.rain_notes == 1 and strip._timing.text.contains("Rain notes 1/2") and strip.buttons.spark.bonus == "", "one note held (%s)" % strip._timing.text)
 	ws.players = {}
 	ws.apply(_state(11, ',"monsters":[%s]' % (WEAVER % ["duel", 9, 12, "toll", ',"rain_notes":2'])))
 	ws.players = {"Fern": {"name": "Fern", "x": 40, "y": 23, "action": "idle", "monster_id": "weaver", "gear": {"hand": "rain_staff"}}}
 	strip.refresh(ws)
-	t.check(strip._timing.text.contains("Next Spark +6") and strip.buttons.spark.text == "4  Spark +6", "two notes mark the third Spark (%s)" % strip.buttons.spark.text)
+	t.check(strip._timing.text.contains("Next Spark +6") and strip.buttons.spark.bonus == "+6", "two notes mark the third Spark (%s)" % strip.buttons.spark.tooltip_text)
 	ws.players = {}
 	ws.apply(_state(12, ',"monsters":[%s]' % (WEAVER % ["duel", 9, 12, "toll", ""])))
 	ws.players = {"Fern": {"name": "Fern", "x": 40, "y": 23, "action": "idle", "monster_id": "weaver", "gear": {"hand": "rain_staff"}}}
 	strip.refresh(ws)
-	t.check(strip._timing.text.contains("Rain notes 0/2") and strip.buttons.spark.text == "4  Spark", "spent, the count starts again")
+	t.check(strip._timing.text.contains("Rain notes 0/2") and strip.buttons.spark.bonus == "", "spent, the count starts again")
 	strip.free()
 	for item: String in ["chitin", "star_opal"]:
 		t.check(Hud.ITEM_NAMES.has(item) and Hud.ITEM_GLYPHS.has(item) and Hud.TIER_TINTS.has(item), "%s is named with a tinted icon" % item)
@@ -624,8 +624,8 @@ func test_crowded_duel_strip_fits_small_windows() -> void:
 			t.check(not box.intersects(other), "the strip clears %s at %s (%s / %s)" % [name, res, box, other])
 		t.check(box.size.x <= 560.0, "the strip stays compact at %s (%.0f wide)" % [res, box.size.x])
 		var spark: Button = strip.buttons.spark
-		var need := spark.get_theme_font("font").get_string_size(spark.text, HORIZONTAL_ALIGNMENT_LEFT, -1, spark.get_theme_font_size("font_size")).x
-		t.check(spark.text == "4  Spark +6" and need <= spark.size.x, "Spark +6 is not cut off at %s" % res)
+		var icon_box: Rect2 = spark.get_global_rect()
+		t.check(spark.bonus == "+6" and spark.size.x >= 56.0 and box.encloses(icon_box), "the Spark +6 icon is whole at %s (%s)" % [res, icon_box])
 		hud.free()
 		await t.process_frame
 	t.root.size = Vector2i(1600, 900)

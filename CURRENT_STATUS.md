@@ -145,7 +145,8 @@ their own lines. Item tooltips include exact stack counts.
 
 DEV-014 adds [Glimmer moth and Mireback](COMBAT_DESIGN.md#creatures-of-the-crossing)
 encounters. Press **M** or click either creature. Quick, Power, Ward and Spark
-train Attack, Strength, Defence and Magic on victory.
+train Attack, Strength, Defence and Magic on victory. [Playfield controls](README.md#creatures-of-the-crossing)
+let you fight by clicking the opponent and pressing Space to Ward.
 
 DEV-015 adds [Nella Vey’s shop](docs/screenshots/bellwater-trader.png).
 Sell one item at a time from 25 kinds of goods. Spend 12 marks on the
@@ -296,13 +297,22 @@ the story leaves the board and rivets in the bag.
 
 ## Verification
 
+- In the [two-client playfield test](tools/tests/field_loop.gd) Fern
+  won with clicks, Shift, Ctrl and Space. Fern and Milo saw the same
+  six contacts in order, including a missed block, a successful Ward
+  and the finishing hit. The sound signal fired once per contact.
+  Fern gained one dust and 10 XP each in Attack, Strength, Defence and
+  Magic. Milo gained neither loot nor XP. A second route beat the
+  moth and Mireback without using the move buttons.
+
 - [Combat motion](client/scripts/world/combat_motion.gd) passed 80
   checks of foot placement, transitions, Ward and equipment variants.
   [Independent server checks](tools/tests/qa_battle_test.go) passed
   twelve runs covering cancellation, failed victory saves, hit order
   and private rewards. The gathering check intermittently reported
   two audio objects at exit on the previous and current client.
-  Live finishing strikes and visual review remain pending.
+  The finishing splash passed. The final pose, sound mix and
+  rendered review are still open.
 
 - The [tower test](server/measure_test.go) migrated a format 26 save
   in local and account modes. Running from (14,8) to (16,8) counted
@@ -315,9 +325,14 @@ the story leaves the board and rivets in the bag.
 - [Playfield input](client/tests/qa_battle.gd) and [combat sound](client/tests/combat_audio.gd)
   were tested headlessly with the compact HUD. At both 1024×576 and
   3440×1440, a click engaged the moth once and a double press of **1**
-  issued one Quick. A click in an ongoing duel issued no technique.
+  issued one Quick. A click in an ongoing duel now issues Quick.
   The sound generator passed 256 requests, the four-voice limit, mute
-  and shutdown in isolation. The game has yet to connect it to impacts.
+  and shutdown in isolation. The live test checked the connection
+  with a silent audio driver. Pressing **1** over the open journal
+  leaves the moth unharmed. Held movement and clicks outside the
+  journal still need a guard. At distant camera angles two simultaneous
+  labels can overlap. Rejoining at the same tick as the last move
+  can suppress the first input.
   The [design bible](docs/design-bible.md) sets the playtest goals.
 
 - DEV-039 added [ordered combat impacts](TECHNICAL_ARCHITECTURE.md#confirmed-impacts).
@@ -686,8 +701,8 @@ the story leaves the board and rivets in the bag.
 
 ## Next integration
 
-Verify a complete playfield fight with confirmed effects for both
-players. Check the market window and the offers The Long Measure opens.
+Check the market window and the offers The Long Measure opens.
+Retest overlapping labels and input across reconnects.
 Recovery UI, notifications, independent protection for checkpoints
 and further equipment animations are pending.
 No public access or deployment.

@@ -1,0 +1,324 @@
+extends SceneTree
+## Deterministic combat presentation checks, no server or window needed.
+##   godot --headless --path client --script res://tests/combat_check.gd
+## Covers DEV-039 impact parsing, once-only presentation per connection,
+## tick and index, the impact_cue contract, direct duel controls, ability
+## icon states and hit splash stacking.
+
+const Encounter := preload("res://scripts/ui/encounter.gd")
+const HitSplats := preload("res://scripts/combat/hit_splats.gd")
+const MovePlan := preload("res://scripts/combat/move_plan.gd")
+
+const MOTH := '{"id":"glimmer","name":"Glimmer moth","x":3,"y":12,"max_hp":12,"player_max_hp":12,"pulse_steps":10,"guard_steps":4,"damage":3,"common":"dust","rare":"moon_glass","rare_one_in":100000,"xp":10,"locked":false,"charged":false,"guard_ready":false,"phase":"%s","opponent":"%s","hp":%d,"player_hp":%d,"pulse_in":%d,"guarding":%s,"recovery":%d,"rest_ms":0}'
+const STATE := '{"type":"state","v":1,"tick":%d,"you":"%s","players":[{"name":"Fern","x":3,"y":11,"action":"duel","monster_id":"glimmer","technique":"%s"},{"name":"Wren","x":5,"y":12,"action":"idle"}],"nodes":[],"inventory":{},"xp":{},"monsters":[%s]%s}'
+const HIT := '{"tick":%d,"monster_id":"glimmer","player":"%s","kind":"%s","amount":%d,"absorbed":%d,"healed":%d,"final":%s,"x":3,"y":11}'
+
+var failures := 0
+var checks := 0
+
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("FAIL ", what)
+
+
+## Any engine or script error while drawing or running counts as a failure.
+class Errors:
+	extends Logger
+	var count := 0
+	func _log_error(_f: String, _file: String, _line: int, code: String, rationale: String, _n: bool, error_type: int, _bt: Array[ScriptBacktrace]) -> void:
+		if error_type != Logger.ERROR_TYPE_WARNING:
+			count += 1
+			printerr("ENGINE ERROR ", rationale if rationale != "" else code)
+	func _log_message(_m: String, _e: bool) -> void:
+		pass
+
+
+var errors := Errors.new()
+
+
+func _initialize() -> void:
+	OS.add_logger(errors)
+	_run.call_deferred()
+
+
+func _run() -> void:
+	test_parse()
+	test_motion_frames_carry_no_impacts()
+	test_world_state()
+	test_cues_once_in_order()
+	test_no_inference_without_impacts()
+	test_observer_and_reconnect()
+	await test_direct_controls()
+	test_icons()
+	test_splats()
+	await test_drawing()
+	check(errors.count == 0, "no engine errors (%d)" % errors.count)
+	OS.remove_logger(errors)
+	print("%d checks, %d failed" % [checks, failures])
+	quit(1 if failures > 0 else 0)
+
+
+func _moth(hp: int, player_hp: int, pulse_in: int, recovery := 0, guarding := false, opponent := "Fern", phase := "duel") -> String:
+	return MOTH % [phase, opponent, hp, player_hp, pulse_in, "true" if guarding else "false", recovery]
+
+
+func _hit(tick: int, kind: String, amount: int, absorbed := 0, healed := 0, final := false, player := "Fern") -> String:
+	return HIT % [tick, player, kind, amount, absorbed, healed, "true" if final else "false"]
+
+
+func _state(tick: int, monster: String, hits: Array = [], you := "Fern", technique := "") -> Dictionary:
+	var extra := ',"impacts":[%s]' % ",".join(hits) if not hits.is_empty() else ""
+	var r := Protocol.parse(STATE % [tick, you, technique, monster, extra])
+	check(r.ok, "state %d parses" % tick)
+	return r.get("state", {})
+
+
+func test_parse() -> void:
+	var s := _state(10, _moth(8, 12, 5), [_hit(10, "power", 4), _hit(10, "hurt", 2, 1)])
+	check(s.impacts.size() == 2, "two contacts kept")
+	check(s.impacts[0].kind == "power" and s.impacts[0].amount == 4 and s.impacts[0].index == 0, "first contact and its index")
+	check(s.impacts[1].kind == "hurt" and s.impacts[1].absorbed == 1 and s.impacts[1].index == 1, "second contact keeps order")
+	check(not _state(11, _moth(8, 12, 5)).has("impacts"), "absent list means none")
+	var bad := [
+		_hit(99, "quick", 2),                       # another tick
+		_hit(12, "ward", 3, 3),                     # a ward never takes health
+		_hit(12, "ward", 0, 3, 0, true),            # nor ends a fight
+		_hit(12, "kick", 2),                        # unknown kind
+		_hit(12, "quick", -1),                      # negative amount
+		_hit(12, "quick", 2, 0, 2),                 # only a ward heals
+		'{"tick":12,"monster_id":"glimmer","player":"Fern","kind":"quick","amount":2}',   # missing keys
+		'"quick"',
+		_hit(12, "quick", 2).replace('"glimmer"', '"dragon"'),
+		_hit(12, "spark", 3),                       # the one valid entry, at index 9
+	]
+	var mixed := _state(12, _moth(8, 12, 5), bad)
+	check(mixed.impacts.size() == 1 and mixed.impacts[0].kind == "spark" and mixed.impacts[0].index == 9, "malformed contacts are dropped without shifting indices")
+
+
+func test_motion_frames_carry_no_impacts() -> void:
+	var base: Dictionary = JSON.parse_string(STATE % [20, "Fern", "", _moth(8, 12, 5), ',"impacts":[%s]' % _hit(20, "quick", 2)])
+	var frame := {"type": "motion", "v": 1, "you": "Fern", "base": 20, "tick": 21, "players": base.players, "world": {}}
+	var rebuilt := Protocol.rebuild_motion(base, frame)
+	check(not rebuilt.is_empty() and not rebuilt.has("impacts"), "a motion frame never repeats the baseline's contacts")
+
+
+func test_world_state() -> void:
+	var ws := WorldState.new()
+	ws.apply(_state(30, _moth(10, 12, 5), [_hit(30, "quick", 2)]))
+	check(ws.impacts.size() == 1, "contacts stored for their tick")
+	ws.apply(_state(30, _moth(10, 12, 5), [_hit(30, "quick", 2)]))
+	check(ws.tick == 30 and ws.impacts.size() == 1, "a duplicate tick is ignored")
+	ws.apply(_state(31, _moth(10, 12, 4)))
+	check(ws.impacts.is_empty(), "omission clears")
+	ws.apply(_state(32, _moth(8, 12, 3), [_hit(32, "quick", 2)]))
+	ws.reset()
+	check(ws.impacts.is_empty(), "reset clears")
+
+
+class Sink:
+	var cues: Array = []
+	var infos: Array = []
+	func cue(kind: String, amount: int, local: bool) -> void:
+		cues.append([kind, amount, local])
+	func info(i: Dictionary) -> void:
+		infos.append(i)
+
+
+func _panel() -> Array:
+	var panel: Control = Encounter.new()
+	root.add_child(panel)
+	var sink := Sink.new()
+	panel.impact_cue.connect(sink.cue)
+	panel.impact.connect(sink.info)
+	return [panel, sink]
+
+
+func test_cues_once_in_order() -> void:
+	var made := _panel()
+	var panel: Control = made[0]
+	var sink: Sink = made[1]
+	var ws := WorldState.new()
+	ws.apply(_state(40, _moth(12, 12, 2)))
+	panel.refresh(ws)
+	ws.apply(_state(41, _moth(8, 10, 10), [_hit(41, "power", 4), _hit(41, "hurt", 2, 1)], "Fern", "power"))
+	panel.refresh(ws)
+	panel.refresh(ws)   # the same snapshot shown again
+	panel.toggle(ws)
+	check(sink.cues == [["power", 4, false], ["hurt", 2, true]], "strike before pulse, once each (%s)" % [sink.cues])
+	ws.apply(_state(41, _moth(8, 10, 10), [_hit(41, "power", 4)]))   # stale frame
+	panel.refresh(ws)
+	check(sink.cues.size() == 2, "a stale frame shows nothing again")
+	ws.apply(_state(45, _moth(8, 12, 10, 1), [_hit(45, "ward", 0, 3, 2)]))
+	panel.refresh(ws)
+	check(sink.cues[-1] == ["ward", 0, true], "a ward cue carries 0 and is local")
+	check(sink.infos[-1].absorbed == 3 and sink.infos[-1].healed == 2 and sink.infos[-1].target == "player", "the ward keeps absorbed and healed")
+	ws.apply(_state(50, _moth(0, 12, 6, 0, false, "", "rest"), [_hit(50, "quick", 3, 0, 0, true)]))
+	panel.refresh(ws)
+	check(sink.cues[-1] == ["quick", 3, false] and sink.infos[-1].final, "overkill shows only the HP actually lost, marked final")
+	panel.free()
+
+
+func test_no_inference_without_impacts() -> void:
+	var made := _panel()
+	var panel: Control = made[0]
+	var sink: Sink = made[1]
+	var ws := WorldState.new()
+	ws.apply(_state(60, _moth(12, 12, 1)))
+	panel.refresh(ws)
+	ws.apply(_state(61, _moth(6, 9, 10), [], "Fern", "power"))   # an older server: health moved, no list
+	panel.refresh(ws)
+	ws.apply(_state(62, _moth(0, 9, 9, 0, false, "", "rest")))
+	panel.refresh(ws)
+	check(sink.cues.is_empty() and sink.infos.is_empty(), "health changes alone never make a splash or a cue")
+	panel.free()
+
+
+func test_observer_and_reconnect() -> void:
+	var made := _panel()
+	var panel: Control = made[0]
+	var sink: Sink = made[1]
+	var ws := WorldState.new()
+	ws.apply(_state(70, _moth(12, 12, 5), [_hit(70, "spark", 3), _hit(70, "hurt", 3)], "Wren"))
+	panel.refresh(ws)
+	check(sink.cues == [["spark", 3, false], ["hurt", 3, false]], "an observer hears both, never as the local target")
+	check(not sink.infos[0].mine and sink.infos[1].player == "Fern", "observer contacts are marked as someone else's")
+	check(not panel.visible, "an observer gets no duel strip")
+	# Disconnect, then a new connection replays the same tick number.
+	ws.reset()
+	panel.refresh(ws)
+	ws.apply(_state(70, _moth(12, 12, 5), [_hit(70, "spark", 3)], "Wren"))
+	panel.refresh(ws)
+	check(sink.cues.size() == 3, "a new connection starts its own sequence")
+	panel.free()
+
+
+func test_direct_controls() -> void:
+	var made := _panel()
+	var panel: Control = made[0]
+	var sent: Array = []
+	panel.order.connect(func(kind: String, id: String) -> void: sent.append([kind, id]))
+	var ws := WorldState.new()
+	ws.apply(_state(80, _moth(12, 12, 8, 0, false, "Wren")))
+	panel.refresh(ws)
+	check(not panel.strike(false, false) and not panel.ward(), "no duel: clicks and Space fall through")
+	ws.apply(_state(81, _moth(12, 12, 8)))
+	panel.refresh(ws)
+	check(panel.engaged() == "glimmer", "the duel is engaged")
+	check(panel.strike(false, false) and sent == [["technique", "quick"]], "click on the creature: Quick")
+	check(panel.strike(true, false) and sent.size() == 1, "one move per tick")
+	ws.apply(_state(82, _moth(12, 12, 7)))
+	panel.refresh(ws)
+	panel.strike(true, false)
+	ws.apply(_state(83, _moth(12, 12, 6)))
+	panel.refresh(ws)
+	panel.strike(false, true)
+	check(sent == [["technique", "quick"], ["technique", "power"], ["technique", "spark"]], "Shift: Power, Ctrl: Spark (%s)" % [sent])
+	ws.apply(_state(84, _moth(12, 12, 6)))
+	panel.refresh(ws)
+	panel.ward()
+	check(sent.size() == 3, "Space before the tell sends nothing")
+	ws.apply(_state(85, _moth(12, 12, 4)))
+	panel.refresh(ws)
+	check(panel.ward() and sent[-1] == ["technique", "ward"], "Space during the tell: Ward")
+	ws.apply(_state(86, _moth(12, 12, 3, 2)))
+	panel.refresh(ws)
+	panel.strike(false, false)
+	check(sent.size() == 4, "recovery blocks every move")
+	await process_frame
+	panel.free()
+
+
+func test_icons() -> void:
+	var made := _panel()
+	var panel: Control = made[0]
+	var ws := WorldState.new()
+	ws.apply(_state(90, _moth(12, 12, 6)))
+	panel.refresh(ws)
+	var b: Dictionary = panel.buttons
+	check(b.power.risky and not b.quick.risky, "Power at 6 steps would miss the Ward; Quick would not")
+	check(b.ward.disabled and not b.ward.tell, "Ward waits for the tell")
+	ws.apply(_state(91, _moth(12, 12, 4)))
+	panel.refresh(ws)
+	check(b.ward.tell and not b.ward.disabled and b.spark.risky, "the tell opens Ward and flags Spark")
+	ws.apply(_state(92, _moth(10, 12, 3, 2, true), [], "Fern", "quick"))
+	panel.refresh(ws)
+	check(b.quick.disabled and b.quick.cooldown > 0.9 and not b.power.risky, "recovering: swept and nothing risky once warded")
+	check(is_equal_approx(MovePlan.sweep({"recovery": 2}, "quick", 0.125), 0.75), "the sweep eases between ticks")
+	check(MovePlan.sweep({"recovery": 1}, "quick", 2.0) > 0.0, "but stays shaded until the server frees it")
+	var chain := _moth(12, 12, 8).replace('"phase"', '"ward_chain":3,"phase"')
+	ws.apply(_state(93, chain))
+	panel.refresh(ws)
+	check(b.quick.bonus == "+6" and b.quick.tooltip_text.contains("+6") and b.quick.tooltip_text.contains("click the creature"), "a full chain marks Quick, hover help names the pointer")
+	for id: String in Encounter.MOVES:
+		check(b[id].text == "" and b[id].custom_minimum_size.x <= 64.0, "%s is a compact icon, not a text button" % id)
+	panel.free()
+
+
+func test_splats() -> void:
+	var layer: Control = HitSplats.new()
+	root.add_child(layer)
+	var base := {"tick": 100, "index": 0, "monster_id": "glimmer", "player": "Fern", "kind": "quick", "amount": 2, "absorbed": 0, "healed": 0, "final": false, "mine": true}
+	layer.add_impact(base)
+	layer.add_impact(base.duplicate())
+	check(layer.live_count() == 1, "one contact, one splash")
+	for i: int in 6:
+		var next := base.duplicate()
+		next.index = i + 1
+		layer.add_impact(next)
+	check(layer.live_count("creature:glimmer") == HitSplats.MAX_PER_TARGET, "rapid hits stay capped per target")
+	var slots: Array = layer._live.map(func(s: Dictionary) -> int: return s.slot)
+	check(slots.max() > 0 and layer._live[0].lift > layer._live[-1].lift, "they fan out and older ones rise")
+	var ward := base.duplicate()
+	ward.merge({"index": 20, "kind": "ward", "amount": 0, "absorbed": 3, "healed": 2}, true)
+	layer.add_impact(ward)
+	check(layer.live_count("player:Fern") == 1, "a ward lands on the villager, not the creature")
+	check(HitSplats.label(ward) == "3", "the ward shows the blocked pulse")
+	check(HitSplats.label({"kind": "power", "amount": 5, "final": true}) == "5  Felled", "a finishing blow shows its real amount")
+	check(HitSplats.label({"kind": "hurt", "amount": 1, "final": true}) == "1  Down", "a defeat is marked")
+	layer.clear()
+	layer.add_impact(base)
+	check(layer.live_count() == 1, "after a disconnect the same index can show on the new connection")
+	layer.free()
+
+
+## Draws every icon state and every splash kind for a few frames, so a
+## shape that cannot triangulate shows up as an engine error.
+func test_drawing() -> void:
+	var AbilityIcon := load("res://scripts/combat/ability_icon.gd")
+	var box := HBoxContainer.new()
+	root.add_child(box)
+	for id: String in Encounter.MOVES:
+		for share: float in [0.0, 0.004, 0.25, 0.5, 0.75, 0.999, 1.0]:
+			var icon: Button = AbilityIcon.new(id, "1", "")
+			icon.cooldown = share
+			icon.risky = share == 0.0
+			icon.tell = id == "ward"
+			icon.disabled = share > 0.6
+			icon.set_bonus("+6" if share == 0.5 else "")
+			box.add_child(icon)
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.make_current()
+	var layer: Control = HitSplats.new()
+	root.add_child(layer)
+	layer.camera = cam
+	layer.anchor = func(_i: Dictionary) -> Variant: return Vector3(0, 0, -4)
+	var n := 0
+	for kind: String in ["quick", "power", "spark", "hurt", "ward"]:
+		for final: bool in [false, true]:
+			if kind == "ward" and final:
+				continue
+			layer.add_impact({"tick": 200, "index": n, "monster_id": "glimmer", "player": "Fern", "kind": kind, "amount": 0 if kind == "ward" else 4,
+				"absorbed": 2, "healed": 2 if kind == "ward" else 0, "final": final, "mine": n % 2 == 0})
+			n += 1
+	check(layer.screen_point(layer._live[0]) != null, "a splash finds its anchor on screen")
+	layer.anchor = func(_i: Dictionary) -> Variant: return null
+	check(layer.screen_point(layer._live[0]) != null, "a finishing splash stays where its target was")
+	for frame: int in 20:
+		await process_frame
+	box.free()
+	layer.free()
+	cam.free()

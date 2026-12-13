@@ -6,6 +6,7 @@ const Welcome := preload("res://scripts/ui/welcome.gd")
 const Introduction := preload("res://scripts/ui/introduction.gd")
 const MonsterView := preload("res://scripts/world/monster_view.gd")
 const Encounter := preload("res://scripts/ui/encounter.gd")
+const HitSplats := preload("res://scripts/combat/hit_splats.gd")
 const Workshop := preload("res://scripts/ui/workshop.gd")
 const ReedSprite := preload("res://scripts/world/reed_sprite.gd")
 
@@ -19,6 +20,7 @@ const GAIN_SOUNDS := {"fish": "splash", "perch": "splash", "dace": "splash", "ee
 var introduction := Introduction.new()
 var _guide_requested := false
 var combat := Encounter.new()
+var splats := HitSplats.new()
 var monster_views := {}
 var workshop := Workshop.new()
 var sprite := ReedSprite.new()
@@ -119,8 +121,13 @@ func _ready() -> void:
 			introduction.hide()
 	)
 	workshop.order.connect(_order)
+	hud.journal.get_parent().add_child(splats)
+	hud.journal.get_parent().move_child(splats, 0)   # splashes sit under every panel
+	splats.camera = rig.camera
+	splats.anchor = _impact_anchor
 	hud.journal.get_parent().add_child(combat)
 	combat.order.connect(_order)
+	combat.impact.connect(splats.add_impact)
 	hud.journal.visibility_changed.connect(func() -> void:
 		if hud.journal.visible:
 			workshop.close()
@@ -137,7 +144,9 @@ func _ready() -> void:
 	net = NetClient.new()
 	net.name = "Net"
 	add_child(net)
-	sfx = Sfx.new()
+	var effects := preload("res://scripts/audio/combat_sfx.gd").new()
+	sfx = effects
+	combat.impact_cue.connect(effects.impact_cue)
 	add_child(sfx)
 	sfx.set_enabled(Sfx.load_enabled(), false)
 	hud.set_sound(sfx.enabled)
@@ -329,6 +338,7 @@ func _on_status(status: String, detail: String) -> void:
 			_step_tick = -1
 			workshop.refresh(state)
 			sprite.refresh({})
+			splats.clear()
 			_sync_monsters()
 			_show_progress({})
 			for actor: CharacterView in characters.values():
@@ -369,6 +379,7 @@ func _on_state(s: Dictionary) -> void:
 		match e.type:
 			"first_state":
 				_ever_connected = true
+				combat.reset_impacts()   # DEV-039: a new connection starts its own contacts
 				hud.journal.reset_selection()   # a fresh reconnect opens on the active quest
 				if _guide_requested:
 					introduction.replay()
@@ -1044,7 +1055,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.pressed:
 			_press_pos = event.position
 		elif _press_pos.distance_to(event.position) < 8.0:
-			_click(event.position)
+			_click(event.position, event.shift_pressed, event.ctrl_pressed)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_ESCAPE:
@@ -1064,7 +1075,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_B:
 				workshop.toggle()
 			KEY_SPACE:
-				workshop.guard()
+				if not combat.ward():   # Ward in a creature duel, otherwise the reed sprite guard
+					workshop.guard()
 			KEY_J:
 				hud.toggle_journal()
 			KEY_G:
@@ -1114,7 +1126,7 @@ func _order(kind: String, id: String) -> void:
 	overlay.pulse(goal, Hud.GOLD)
 
 
-func _click(screen_pos: Vector2) -> void:
+func _click(screen_pos: Vector2, shift := false, ctrl := false) -> void:
 	if workshop.contains(screen_pos):
 		return
 	if not state.has_state:
@@ -1132,6 +1144,9 @@ func _click(screen_pos: Vector2) -> void:
 		open_clothier()
 		return
 	var mid := _pick_monster(screen_pos)
+	if mid != "" and mid == combat.engaged():
+		combat.strike(shift, ctrl)   # Quick, Shift: Power, Ctrl: Spark
+		return
 	if mid != "":
 		var sealed := Encounter.locked_hint(state.monsters[mid], state)
 		if sealed != "":
@@ -1259,6 +1274,8 @@ func _update_hover() -> void:
 		overlay.hide_hover()
 		var m: Dictionary = state.monsters[mid]
 		var hint: String = "Challenge " + m.name if m.phase == "ready" else m.name + " vs " + m.opponent
+		if mid == combat.engaged():
+			hint = "Click: Quick   Shift+click: Power   Ctrl+click: Spark   Space: Ward"
 		var sealed := Encounter.locked_hint(m, state)
 		if sealed != "":
 			hint = sealed
@@ -1546,3 +1563,16 @@ func _request_run(on: bool) -> void:
 	if not me.has("running") or not net.send_run(on):
 		hud.set_running(me.get("running", false))
 		hud.log_event("Run is unavailable on this server.", "warn")
+
+
+## DEV-039: where a confirmed contact's splash belongs. A creature's aim
+## point, or the villager at their contact tile (a defeat moves them home).
+func _impact_anchor(info: Dictionary) -> Variant:
+	if info.get("target") == "creature":
+		var model: MonsterView = monster_views.get(info.monster_id)
+		return model.aim_point() if model != null else null   # still placed while it rests unseen
+	var contact := Grid.tile_to_world(Vector2i(info.x, info.y))
+	var actor: CharacterView = characters.get(info.player)
+	if actor != null and Vector2(actor.global_position.x - contact.x, actor.global_position.z - contact.z).length() < 1.2:
+		return actor.global_position + Vector3.UP * 2.0
+	return contact + Vector3.UP * 2.0

@@ -255,7 +255,7 @@ func _ensemble(state: WorldState) -> void:
 	_click(panel.buttons.ward)
 	await _wait(func(): return state.monsters.weaver.get("ward_chain", 0) == 3, "late Ward")
 	await _wait(func(): return not panel.buttons.spark.disabled, "release")
-	if not panel.buttons.quick.text.contains("+6") or not panel.buttons.spark.text.contains("+6"):
+	if panel.buttons.quick.bonus != "+6" or panel.buttons.spark.bonus != "+6":
 		_fail("two counters")
 		return
 	var hp: int = state.monsters.weaver.hp
@@ -368,7 +368,7 @@ func _initialize() -> void:
 			beats[m.rhythm] = true
 			await _shot(m.rhythm)
 		if not counter and m.get("ward_chain", 0) == 3 and m.recovery == 0:
-			if not scene.combat.buttons.quick.text.contains("+6") or scene.combat.buttons.quick.disabled:
+			if scene.combat.buttons.quick.bonus != "+6" or scene.combat.buttons.quick.disabled:
 				_fail("missing playable counter")
 				return
 			counter = true

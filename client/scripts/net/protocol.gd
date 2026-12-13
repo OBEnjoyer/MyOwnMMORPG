@@ -148,6 +148,7 @@ static func rebuild_motion(baseline: Dictionary, frame: Dictionary) -> Dictionar
 	full.tick = frame.tick
 	full.players = players
 	full.world = frame.world
+	full.erase("impacts")   # DEV-039: contacts belong to their own full frame only
 	return full
 
 
@@ -342,7 +343,52 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 		state["skills"] = _parse_skills(msg.get("skills"))
 	if msg.has("activities"):
 		state["activities"] = _parse_activities(msg.get("activities"))
+	# DEV-039: confirmed contacts of this tick, in resolution order. Absent
+	# means none; a malformed entry is dropped without shifting the others.
+	var hits := _parse_impacts(msg.get("impacts"), state.tick)
+	if not hits.is_empty():
+		state["impacts"] = hits
 	return {"ok": true, "type": "state", "state": state}
+
+
+const IMPACT_KINDS := ["quick", "power", "spark", "hurt", "ward"]
+const MAX_IMPACTS := 32
+const MAX_IMPACT_HP := 9999
+
+## DEV-039 state.impacts. Each kept entry carries every contract key plus
+## "index", its position in the server's list, so a client can show each
+## (connection, tick, index) once. Entries from another tick are rejected.
+static func _parse_impacts(raw: Variant, tick: int) -> Array:
+	var out: Array = []
+	if not raw is Array:
+		return out
+	var list: Array = raw
+	for i: int in mini(list.size(), MAX_IMPACTS):
+		var e: Variant = list[i]
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = e
+		var ok := _is_integral(d.get("tick")) and int(d.tick) == tick
+		ok = ok and typeof(d.get("monster_id")) == TYPE_STRING and d.monster_id in MONSTER_IDS
+		ok = ok and typeof(d.get("player")) == TYPE_STRING and is_valid_name(d.player)
+		ok = ok and typeof(d.get("kind")) == TYPE_STRING and d.kind in IMPACT_KINDS
+		ok = ok and d.get("final") is bool
+		for key: String in ["amount", "absorbed", "healed", "x", "y"]:
+			ok = ok and _is_integral(d.get(key))
+		if not ok:
+			continue
+		var amount := int(d.amount)
+		var absorbed := int(d.absorbed)
+		var healed := int(d.healed)
+		if amount < 0 or absorbed < 0 or healed < 0 or amount > MAX_IMPACT_HP or absorbed > MAX_IMPACT_HP or healed > MAX_IMPACT_HP:
+			continue
+		if d.kind == "ward" and (amount != 0 or d.final):
+			continue   # a block takes no health and ends no fight
+		if d.kind != "ward" and healed != 0:
+			continue
+		out.append({"index": i, "tick": tick, "monster_id": d.monster_id, "player": d.player, "kind": d.kind,
+			"amount": amount, "absorbed": absorbed, "healed": healed, "final": d.final, "x": int(d.x), "y": int(d.y)})
+	return out
 
 
 ## Shared clock and weather. Returns {} unless minute is a valid number.
