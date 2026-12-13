@@ -135,8 +135,13 @@ changing clothes nor earning equipment opens a completed quest.
 | An Answer in the Reeds (`echo`) | Win a duel against the reed sprite | 30 Harmony XP and 10 crafting XP |
 | A Lantern for the Ridge (`lantern`) | Cut rowan, weave sailcloth and defeat a Glimmer moth | 35 Woodcutting, 25 Weaving and 30 Mining XP plus personal access to Starwell |
 | A Thread of Night (`thread`) | Catch dace, gather hill heather and defeat the Veilfin | 45 Fishing, 45 Foraging and 30 Magic XP |
+| A Colour for the Crossing (`colours`) | Pick river sage, tend the flax beds twice and weave sailcloth | 15 Foraging, 20 Gardening and 25 Weaving XP plus Kingfisher blue |
 
-Finish each story to unlock the next. Progress survives logout, including
+The first five stories follow one another. Finishing the survey also
+opens [the clothier's side story](README.md#a-colour-for-the-crossing).
+You can take it alongside another quest. Each successful activity counts
+toward every active objective that calls for it. Buying or trading the
+item earns no progress. Progress survives logout, including
 partly finished objectives. Quest XP is added to practice XP in the same
 save as completion. There is no second claim or reset. Repeat the activities
 freely without reopening the story.

@@ -57,8 +57,14 @@ The gate leaves the village, ferry and main road open to everyone.
 The fifth story, A Thread of Night, brings the hill pond and heather
 meadow into the same journey as the Veilfin over the Starwell mosaic.
 Its changing rhythm rewards attention and leaves time for a Ward.
-A quest can teach
-an activity without restricting future practice. Create original settings,
+
+The river survey also opens **A Colour for the Crossing**. Iven Pell
+is weaving new coats for the ferrymakers. Gather river sage, tend two
+beds of flax and weave sailcloth to learn Kingfisher blue. The character
+keeps that colour for life. Other colours cost ferry marks once.
+Changing colours has no effect on gathering, combat or skill levels.
+
+A quest can teach an activity without restricting future practice. Create original settings,
 characters, dialogue and rules. Document all licensed inputs. Other games
 inform broad progression principles only.
 

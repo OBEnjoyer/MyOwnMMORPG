@@ -48,6 +48,10 @@ var stories = []Quest{
 		Description: "A shape stirs over the mosaic. The keeper needs a dace, a sprig of heather and the gleam of a Veilfin scale to mend the night sky in stone.",
 		Objectives:  []Objective{{"dace", "Catch a dace in the hill pond", 0, 1}, {"heather", "Gather hill heather", 0, 1}, {"veil", "Defeat the Veilfin in Starwell", 0, 1}},
 		Rewards:     map[string]int{"fishing": 45, "foraging": 45, "magic": 30}},
+	{ID: "colours", Title: "A Colour for the Crossing", Requires: "survey",
+		Description: "Iven needs a sample for the ferrymakers' new coats. Bring the scent of river sage to the loom and unlock Kingfisher blue.",
+		Objectives:  []Objective{{"sage", "Gather river sage", 0, 1}, {"flax", "Tend the flax beds twice", 0, 2}, {"cloth", "Weave sailcloth", 0, 1}},
+		Rewards:     map[string]int{"gardening": 20, "weaving": 25, "foraging": 15}},
 }
 
 func story(id string) (Quest, bool) {

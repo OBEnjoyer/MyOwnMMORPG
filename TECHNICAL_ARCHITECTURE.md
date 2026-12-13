@@ -195,7 +195,7 @@ commits both. A failed write discards the copy. A retry sees either an
 active quest with no reward or a completed quest with all rewards.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 17 upgrades formats 1 through 16 in a transaction. Characters
+Save format 18 upgrades formats 1 through 17 in a transaction. Characters
 without a friend list start with an empty one. The upgrade retains shared
 monster rest deadlines and preserves
 timers, items, XP, journals and ferry contributions. A character on ground
@@ -291,7 +291,7 @@ offer in the same transaction as any payout. The server picks one of
 four equally likely items when it creates the offer. The saved choice
 of wood, ore, fish or herbs stays private until acceptance. A full
 stack leaves the offer open. Dismissal grants nothing. A gift never
-counts as practice or a quest objective. The five permanent stories
+counts as practice or a quest objective. The six permanent stories
 remain separate from these repeatable opportunities.
 
 ## Nella's counter
@@ -315,6 +315,26 @@ can own one of each. Moving one into `players[].gear` removes it from
 inventory and vice versa. `gear.hand` holds the staff and `gear.trinket`
 mirrors the legacy `equipped` field. An empty slot is an empty string.
 Other players see the worn items but cannot inspect the satchel.
+
+## Iven's clothier window
+
+The private `state.clothier` includes `name`, `x`, `y` and `options`.
+Each option supplies `id`, `name`, `price`, `owned` and an optional
+`requires` quest ID. Only the selected `players[].dye` is public.
+At (12,4), an idle character can issue either command.
+
+| Command | Result |
+| --- | --- |
+| `{"type":"buy_dye","id":"madder"}` | Pay five satchel marks for permanent ownership, leaving the current outfit alone |
+| `{"type":"wear_dye","id":"kingfisher"}` | Wear an unlocked colour for free |
+
+`home` restores the original colours. `saffron` costs nine marks.
+The [server](server/game/clothier.go) derives `kingfisher` ownership
+from the completed `colours` record. Completion and all three XP awards
+share a transaction. There is no separate grant to replay. Save upgrades
+preserve bank balances and gear. Old saves start in the original colours
+and cannot contain later unlocks. Selecting a locked colour, repurchasing
+one or drawing on stored marks fails without a debit.
 
 ## Personal strongbox
 

@@ -118,7 +118,7 @@ func TestRidgePatternsFromScratchAndRestart(t *testing.T) {
 		a.Players[0].Gear.Head != "" || a.Players[0].Gear.Shield != "" || a.Players[0].Gear.Trinket != "badge" {
 		t.Fatal("lost progress or granted gear on migration")
 	}
-	for _, q := range a.Quests {
+	for _, q := range a.Quests[:5] {
 		if q.Status != "complete" {
 			t.Fatal("lost quest", q.ID)
 		}

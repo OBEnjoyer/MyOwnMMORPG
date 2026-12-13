@@ -15,7 +15,7 @@ const (
 	Regrowth    = 8 * time.Second
 	HarvestXP   = 10
 	MaxSlots    = 256
-	SaveVersion = 17
+	SaveVersion = 18
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
@@ -87,7 +87,8 @@ type XP struct {
 	Magic        int `json:"magic"`
 }
 type Character struct {
-	Name string `json:"name"`
+	Wardrobe Wardrobe `json:"wardrobe"`
+	Name     string   `json:"name"`
 	Tile
 	Bank      Bank      `json:"bank"`
 	Inventory Inventory `json:"inventory"`
@@ -129,7 +130,7 @@ func (s Save) Validate() error {
 			return err
 		}
 		if !validName.MatchString(c.Name) || strings.ToLower(c.Name) != k || !c.Quests.walkable(c.Tile) ||
-			!c.validItems() || !c.validBank() || !c.Happenings.valid() {
+			!c.validItems() || !c.validBank() || !c.validDye() || !c.Happenings.valid() {
 			return errors.New("invalid character in save")
 		}
 	}
@@ -302,6 +303,8 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 	var goal func(Tile) bool
 	var next plan
 	switch cmd.Type {
+	case "buy_dye", "wear_dye":
+		return w.dyeOrder(key, cmd)
 	case "deposit", "withdraw", "deposit_all":
 		return w.transfer(key, cmd)
 	case "buy", "sell":
@@ -641,6 +644,7 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 }
 
 type Player struct {
+	Dye     string `json:"dye"`
 	Name    string `json:"name"`
 	Running bool   `json:"running"`
 	Tile
@@ -659,6 +663,7 @@ type Node struct {
 }
 type State struct {
 	ExchangesEnabled bool           `json:"exchanges_enabled"`
+	Clothier         Clothier       `json:"clothier"`
 	Exchange         *ExchangeView  `json:"exchange,omitempty"`
 	ExchangeReceipt  string         `json:"exchange_receipt,omitempty"`
 	Type             string         `json:"type"`
@@ -698,6 +703,7 @@ func (w *World) Snapshot(key string, now time.Time) State {
 	}
 	s.Map = me.mapView()
 	s.Bank = BankView{bankCounter, me.Bank}
+	s.Clothier = me.clothier()
 	s.Exchange = w.exchangeView(key)
 	s.ExchangesEnabled = true
 	s.ExchangeReceipt = w.receipts[key].token
@@ -714,6 +720,7 @@ func (w *World) Snapshot(key string, now time.Time) State {
 		c := w.save.Slots[k]
 		view := w.active[k].player(c)
 		view.Running = w.running[k]
+		view.Dye = c.dyeID()
 		s.Players = append(s.Players, view)
 	}
 	for _, r := range activities {

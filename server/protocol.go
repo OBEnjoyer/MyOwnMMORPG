@@ -107,7 +107,7 @@ func decode(data []byte) (game.Command, error) {
 		if len(fields) != 2 || !game.ValidName(cmd.ID) {
 			return cmd, invalid
 		}
-	case "hello", "gather", "craft", "equip", "unequip", "challenge", "fish", "forage", "accept", "complete", "contribute", "engage", "technique", "event_accept", "event_dismiss", "buy", "sell":
+	case "hello", "gather", "craft", "equip", "unequip", "challenge", "fish", "forage", "accept", "complete", "contribute", "engage", "technique", "event_accept", "event_dismiss", "buy", "sell", "buy_dye", "wear_dye":
 		field := "id"
 		if cmd.Type == "hello" {
 			field = "name"

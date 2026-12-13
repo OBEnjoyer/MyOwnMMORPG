@@ -46,11 +46,17 @@ grass and lighting. Measurements include the distant landscape in
 clear daylight and a rainy night, plus a separate eight-player run
 with the HUD on one GPU. The horizon is scenery.
 
-DEV-010 and DEV-012 add [three permanent quests and 15 skills](SKILL_PROGRESSION.md)
-to the game. Successful actions advance only active quests. A single
-character transaction commits terminal status and all XP. Save format 15
-migrates formats 1 through 14. Existing quests, equipment, items, timers and XP
+The [six permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
+share one character. Successful actions advance only active quests.
+Completion and all quest XP commit together. Save format 18 migrates
+formats 1 through 17. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
+
+DEV-026 adds [A Colour for the Crossing](README.md#a-colour-for-the-crossing).
+After the survey, earn Kingfisher blue by gathering sage, tending flax
+and weaving cloth. Both this route and the reed duel can be active.
+The journal and rewards work in Godot. The clothier window, paid dyes
+and switching colours currently have server support only.
 
 Press **B** for [Village activities](docs/screenshots/bellwater-workshop.png).
 The workshop, badge controls, nine trade recipes and timed reed sprite
@@ -156,7 +162,7 @@ confirm the latest offers. Invite a player by clicking their tile.
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 83.7% server and 93.7% game coverage. `go vet ./...` and
+  passed with 83.7% server and 93.8% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
@@ -269,7 +275,7 @@ confirm the latest offers. Invite a player by clicking their tile.
   one copy per character, failed saves, two clients, a version 12
   upgrade, reconnect, restart and combat effects. The [earned set](server/gear_test.go)
   route starts empty, dismisses gifts and needs no rare drops. A
-  16-player starting snapshot including the strongbox occupied 17,593 bytes.
+  16-player starting snapshot including the strongbox and wardrobe occupied 18,629 bytes.
 - The [outfit test](docs/screenshots/bellwater-outfit.png) joined an
   earned save, verified the first six crafted items plus the badge, and
   inspected both the front and [back](docs/screenshots/bellwater-cape.png).
@@ -331,6 +337,14 @@ confirm the latest offers. Invite a player by clicking their tile.
   matching receipts for one ore in return for two logs, with unchanged
   XP and quests. A separate server test ensures an immediate invitation
   from a third player cannot hide either receipt.
+- A [second live check](client/tests/exchange_loop.gd) traded two logs for two
+  ore, then declined the next invitation with balances unchanged.
+- [Clothier tests](server/clothier_test.go) covered version 17 upgrades,
+  local and encrypted test accounts, separate unlocks, payment, restart
+  and replay rejection. Failed saves left marks, XP and colours intact.
+  In [Godot](tools/tests/colours_loop.gd), Fern claimed the side story
+  with the duel still available. The journal removed the claim control.
+  Foraging, Gardening and Weaving reached 75, 50 and 45 XP, respectively.
 - The original seven live checks in `TestClientLoop` passed together at 1600×900,
   including the extended workshop route through all four deliveries.
 - One earlier rendered gathering run failed the combined willow animation and
@@ -342,6 +356,6 @@ confirm the latest offers. Invite a player by clicking their tile.
 ## Next integration
 
 Keep trunks and branches clear of the player during camera turns.
-Test the clothier's side story alongside the main quest line.
+Test purchases and visible changes at the east cottage with two clients.
 Account recovery and further equipment animations are pending.
 No public access or deployment.

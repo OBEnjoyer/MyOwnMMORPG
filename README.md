@@ -93,7 +93,25 @@ for chopping, mining, fishing, foraging, trades, crafting and leveling.
 The server saves completion and all quest XP in one transaction.*
 
 Activities can be repeated. **Every quest is once per character.**
-You can play [five stories and train 19 independent skills](SKILL_PROGRESSION.md).
+You can play [six stories and train 19 independent skills](SKILL_PROGRESSION.md).
+
+### A Colour for the Crossing
+
+After **Where the Water Turns**, the journal offers two paths.
+You can help Iven Pell with a batch of coats before or after the
+reed sprite duel. Each story has its own progress.
+
+![Fern ready to finish the clothier's story while the reed duel remains available](docs/screenshots/bellwater-colours.png)
+
+1. Accept **A Colour for the Crossing** in **J**. Gather river sage
+   southeast of the bridge at (17,12). The survey gives enough
+   Foraging XP to pick it.
+2. Put two river mint in your satchel. In **B**, tend the flax beds
+   twice, then weave sailcloth. The recipes take you to each site.
+3. [Finish the story](docs/screenshots/bellwater-dyebook.png) in **J**
+   for 15 Foraging, 20 Gardening and 25 Weaving XP. This also unlocks
+   Kingfisher blue permanently on the server. The clothier's shop
+   and visible colour changes still need client controls.
 
 ### Take the east road
 
@@ -411,6 +429,7 @@ The guide adds `-guide-trader.png` and `-guide-gear.png`.
 The strongbox check saves `-strongbox.png`, `-bank.png` and `-stored.png`.
 The exchange check saves `-invite.png`, `-revised.png`, `-exchange.png`
 and `-receipt.png`.
+The side story check saves `-colours.png` and `-dyebook.png`.
 The eastern route adds `-bracken.png`, `-lantern.png`, `-starwell.png` and `-rowan.png`.
 The fifth story adds `-starlight.png`, `-veilfin.png`, `-rush.png`, `-thread.png` and `-dace.png`.
 The optional [crowd test](docs/performance.md) saves `-square.png`.
