@@ -590,6 +590,11 @@ connected to one village. Distant trees still have simple silhouettes.*
 
 ## Direction
 
+The [design bible](docs/design-bible.md) sets the visual target for the
+ferry landing and the timing of a first fight. Its opening illustration
+is an AI-generated concept painting. The playable views in this README
+come from running the game.
+
 The [roadmap](DEVELOPMENT_ROADMAP.md) covers gear-specific animation, more shops,
 connected regions and quest-gated dungeons. Larkcross is open for
 exploration. A story at the bell tower and a buyer for workshop
@@ -678,6 +683,16 @@ Changes to inventory, quest progress and combat can require
 more data.
 
 ## Art and verification
+
+Two [combat checks](COMBAT_DESIGN.md#playfield-and-sound-checks) run
+after the normal client import. The first exercises the input path.
+The second tests the sound generator with a signal fixture. Live combat
+audio is still in development.
+
+```sh
+godot --headless --path client --script res://tests/qa_battle.gd
+godot --headless --audio-driver Dummy --path client --script res://tests/combat_audio.gd
+```
 
 The [villager](client/assets/characters/README.md) has a 16-joint skeleton
 and animated walking, idle and work poses. It currently has one body and

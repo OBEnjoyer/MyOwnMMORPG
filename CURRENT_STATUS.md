@@ -289,6 +289,14 @@ times are pending. Existing captures predate those changes.
 
 ## Verification
 
+- [Playfield input](client/tests/qa_battle.gd) and [combat sound](client/tests/combat_audio.gd)
+  were tested headlessly with the compact HUD. At both 1024×576 and
+  3440×1440, a click engaged the moth once and a double press of **1**
+  issued one Quick. A click in an ongoing duel issued no technique.
+  The sound generator passed 256 requests, the four-voice limit, mute
+  and shutdown in isolation. The game has yet to connect it to impacts.
+  The [design bible](docs/design-bible.md) sets the playtest goals.
+
 - DEV-039 added [ordered combat impacts](TECHNICAL_ARCHITECTURE.md#confirmed-impacts).
   Four fights resolved eight contacts in one tick. All sixteen players
   saw them in the same order. The largest test frame was 26,253 bytes.
