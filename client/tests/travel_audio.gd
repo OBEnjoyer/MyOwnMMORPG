@@ -191,10 +191,31 @@ func _surfaces() -> void:
 	var peak := 0
 	var bytes := 0
 	var cost := 0
-	for key: String in Travel.MATERIALS:
+	_frame([_player("Fern", 14, 8)])
+	engine._process(1.0 / 60.0)
+	_check(engine._bake == null and engine._bank.is_empty(), "no preparation while muted")
+	engine.set_enabled(true)
+	engine.observe(world, characters)
+	engine._process(1.0 / 60.0)
+	_check(engine._bake.cursor == Travel.BLOCK, "one bounded block")
+	engine.set_enabled(false)
+	_check(engine._bake == null and not engine.is_processing(), "mute drops partial PCM")
+	engine.set_enabled(true)
+	engine.observe(world, characters)
+	_frame([_player("Fern", 16, 8, true)])
+	for i in 15:
+		characters.Fern._process(1.0 / 24.0)
 		var start := Time.get_ticks_usec()
-		var clip := Travel._render(key)
+		engine._process(1.0 / 24.0)
 		cost = maxi(cost, Time.get_ticks_usec() - start)
+		_check(engine._bank.size() == floori((i + 1) / 3.0), "one clip per three frames")
+		if i == 2:
+			_check(engine._bank.has("timber"), "prepare listener's material first")
+			_check(engine._voices[0].playing and engine._voices[0].stream == engine._bank.timber,
+				"cold deck start meets first running contact at 24 fps")
+	_check(not engine.is_processing() and engine._bake == null, "idle after warmup")
+	for key: String in Travel.MATERIALS:
+		var clip: AudioStreamWAV = engine._bank[key]
 		var data := clip.data
 		_check(clip.loop_mode == AudioStreamWAV.LOOP_DISABLED, "one shot")
 		_check(data.decode_s16(0) == 0 and data.decode_s16(data.size() - 2) == 0, "taper")
@@ -206,7 +227,7 @@ func _surfaces() -> void:
 		peak = maxi(peak, high)
 		hashes[hash(data)] = true
 	_check(hashes.size() == 5 and bytes <= 20 * 1024, "distinct bounded material bank")
-	print("Travel PCM %d bytes, max sample %d, slowest bake %d us" % [bytes, peak, cost])
+	print("Travel PCM %d bytes, max sample %d, slowest block %d us" % [bytes, peak, cost])
 
 
 func _peak(capture: AudioEffectCapture, duration: float) -> float:
