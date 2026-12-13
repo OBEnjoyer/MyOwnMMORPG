@@ -257,6 +257,7 @@ func _process(delta: float) -> void:
 	_run_auto(delta)
 	_keyboard_move()
 	_update_hover()
+	_npc_attend(delta)
 	_update_peer_targets()
 
 
@@ -1743,3 +1744,18 @@ func _sync_millrace() -> void:
 		world.millrace.apply(stage)
 	if clothier_view != null and clothier_view.millrace_stage != stage:
 		clothier_view.set_millrace(stage)
+
+
+## Traders turn toward a villager who comes close (NpcAttention).
+func _npc_attend(delta: float) -> void:
+	var villagers: Array[Vector3] = []
+	for view: Variant in characters.values():
+		if is_instance_valid(view) and view is Node3D:
+			villagers.append((view as Node3D).global_position)
+	var figures: Array = [merchant_view.figure if merchant_view != null else null, clothier_view.figure if clothier_view != null else null]
+	for view: Node3D in other_merchant_views.values():
+		if is_instance_valid(view):
+			figures.append(view.get("figure"))
+	for figure: Variant in figures:
+		if figure is CharacterView:
+			NpcAttention.attend(figure, villagers, delta)
