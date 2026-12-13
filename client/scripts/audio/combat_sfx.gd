@@ -5,6 +5,8 @@ extends Sfx
 ## Full local emphasis during the windup and on contact. Observers only
 ## lower the soundscape when a voice actually plays, scaled by proximity.
 signal combat_focus(strength: float)
+## Connect location-dependent layers' stop_all before their next observation.
+signal listener_returned
 
 const Render := preload("res://scripts/audio/pcm_render.gd")
 const TAKES := 4
@@ -18,6 +20,7 @@ const TRIM_DB := {"quick": -18.0, "power": -16.0, "ward": -18.0, "spark": -19.0,
 
 var _spatial := false
 var _ear := DETACHED
+var _listener_tick := -1
 var _bake: Render
 var _warming := false
 var _next := 0
@@ -47,6 +50,29 @@ func set_listener(tile: Vector2i) -> void:
 	_ear = tile if Grid.in_bounds(tile) else DETACHED
 
 
+## Call after WorldState.apply, before refreshing ambience or consuming hits.
+## On defeat the player is already home, but the last hit is still at the duel.
+## Clear only older contacts. The current packet still plays in server order.
+func observe_listener(state: WorldState) -> void:
+	var me := state.local_player()
+	if not state.has_state or me.is_empty():
+		stop_all()
+		return
+	if state.tick <= _listener_tick:
+		return
+	_listener_tick = state.tick
+	set_listener(Vector2i(me.x, me.y))
+	# The isolated pre-encounter client has no impacts property.
+	var hits: Variant = state.get("impacts")
+	if not hits is Array:
+		return
+	for hit: Dictionary in hits:
+		if hit.tick == state.tick and hit.player == state.you and hit.kind == "hurt" and hit.final:
+			_clear_impacts()
+			listener_returned.emit()
+			return
+
+
 func _reach(source: Vector2i) -> float:
 	if _ear == DETACHED or not Grid.in_bounds(source):
 		return 0.0
@@ -69,7 +95,7 @@ func confirmed_impact(info: Dictionary) -> void:
 	var kind: String = info.get("kind", "")
 	var amount: int = info.get("amount", -1)
 	var wait: float = info.get("contact", 0.0)
-	if tick < 0 or tick < _tick or index < 0 or index >= 32 or not LENGTH.has(kind):
+	if tick < 0 or tick < _listener_tick or tick < _tick or index < 0 or index >= 32 or not LENGTH.has(kind):
 		return
 	if not is_finite(wait) or wait < 0.0 or wait > 0.5 or amount < 0 or (amount == 0) != (kind == "ward"):
 		return
@@ -194,22 +220,28 @@ func _play_impact(kind: String, amount: int, local_target: bool, reach: float) -
 		return
 
 
-func stop_all() -> bool:
-	_ear = DETACHED
-	set_process(false)
+func _clear_impacts() -> bool:
 	_pending.clear()
-	_bake = null
-	_next = 0
-	_warming = false
-	_tick = -1
-	_index = -1
 	_barrier = 0.0
-	var sounding := super()
+	set_process(_warming)
+	var sounding := false
 	for voice in _impacts:
 		if voice.playing:
 			sounding = true
 			voice.stop()
 	return sounding
+
+
+func stop_all() -> bool:
+	_ear = DETACHED
+	_listener_tick = -1
+	_bake = null
+	_next = 0
+	_warming = false
+	_tick = -1
+	_index = -1
+	var sounding := super()
+	return _clear_impacts() or sounding
 
 
 func _exit_tree() -> void:

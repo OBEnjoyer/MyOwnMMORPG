@@ -196,6 +196,96 @@ func _observer(panel: Control, splats: Control) -> void:
 	print("Observer real encounter at 1/5/8 tiles, splash delay API ", splats.has_method("delay_of"))
 
 
+func _deliver(panel: Control, packet: Dictionary) -> void:
+	var parsed := Protocol.parse(JSON.stringify(packet))
+	_check(parsed.ok, "return packet parses")
+	var state := WorldState.new()
+	state.apply(parsed.state)
+	fx.observe_listener(state)
+	panel.call("consume_impacts", state)
+
+
+func _return_home(panel: Control, splats: Control) -> void:
+	var down := _packet("hurt", true, false)
+	down.tick = 22
+	down.impacts[0].tick = 22
+	down.players[0].x = Grid.SPAWN.x
+	down.players[0].y = Grid.SPAWN.y
+	var returns := []
+	var record := func() -> void: returns.append(fx._ear)
+	fx.listener_returned.connect(record)
+	fx.stop_all()
+	panel.call("reset_impacts")
+	splats.call("clear")
+	var prior := _packet("power", false, false)
+	_deliver(panel, prior)
+	fx._process(0.25)
+	fx.impact_cue("ward", 0, true)
+	_check(_voices() == 1 and fx._pending.size() == 1, "old contact and windup active")
+	_deliver(panel, down)
+	_deliver(panel, down)
+	_check(returns == [Grid.SPAWN], "one local return even on replay")
+	_check(fx._pending.is_empty() and _voices() == 1, "only the final hurt survives")
+	_check(fx._impacts[0].stream == fx._bank["hurt" + str(fx._previous.hurt)], "last hurt replaces old ward")
+	fx._process(0.41)
+	_check(_voices() == 1 and not fx.is_processing(), "no late power after return")
+	# A stale state must not move the listener back into the duel.
+	var stale := WorldState.new()
+	stale.apply(Protocol.parse(JSON.stringify(prior)).state)
+	fx.observe_listener(stale)
+	_check(fx._ear == Grid.SPAWN, "older listener rejected")
+	for tile in [Vector2i(3, 12), Grid.SPAWN]:
+		fx.stop_all()
+		panel.call("reset_impacts")
+		splats.call("clear")
+		down.you = "Wren"
+		down.players = [down.players[0], {"name": "Wren", "x": tile.x, "y": tile.y, "action": "idle"}]
+		_deliver(panel, down)
+		_check(_voices() == (0 if tile == Grid.SPAWN else 1), "bystander hears the original duel tile")
+		_check(returns.size() == 1, "peer defeat preserves listener")
+	fx.stop_all()
+	panel.call("reset_impacts")
+	_deliver(panel, _packet("quick", true, false))
+	_check(returns.size() == 1 and _voices() == 1, "victory keeps the listener")
+	fx.observe_listener(WorldState.new())
+	_check(_voices() == 0 and fx._ear == Effects.DETACHED, "disconnect clears contacts")
+	fx.listener_returned.disconnect(record)
+	print("Return final hurt once, prior windup cleared, two observers and victory checked")
+
+
+func _mouth(panel: Control, splats: Control) -> void:
+	var packet := _packet("power", false, true)
+	packet.you = "Wren"
+	packet.players[0].x = 40
+	packet.players[0].y = 23
+	packet.players[0].monster_id = "weaver"
+	packet.players.append({"name": "Wren", "x": 34, "y": 23, "action": "walk"})
+	for hit: Dictionary in packet.impacts:
+		hit.x = 40
+		hit.y = 23
+		hit.monster_id = "weaver"
+	var levels := []
+	for destination in [34, 33, 32]:
+		fx.stop_all()
+		panel.call("reset_impacts")
+		splats.call("clear")
+		_deliver(panel, packet)
+		_check(fx._pending.size() == 2, "both contacts waiting inside Hollow")
+		fx._process(0.25)
+		var move := packet.duplicate(true)
+		move.tick += 1
+		move.players[1].x = destination
+		move.players[1].running = true
+		move.erase("impacts")
+		_deliver(panel, move)
+		fx._process(0.16)
+		_check(_voices() == (0 if destination == 32 else 2), "distance resampled at contact")
+		if destination != 32:
+			levels.append(fx._impacts[2].volume_db)
+	_check(levels[1] < levels[0] - 10.0, "pair muffled through the mouth")
+	print("Crossing delayed pair inside %.2f dB, mouth %.2f dB, outside silent" % levels)
+
+
 func _combined() -> void:
 	var path := "res://scripts/combat/hit_splats.gd"
 	if not ResourceLoader.exists(path):
@@ -262,6 +352,8 @@ func _combined() -> void:
 				await process_frame
 	print("Contact rig and splash %d cases, slowest dispatch %d us" % [runs, slowest])
 	_observer(panel, splats)
+	_return_home(panel, splats)
+	_mouth(panel, splats)
 	fx.stop_all()
 	panel.free()
 	splats.free()
