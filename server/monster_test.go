@@ -16,7 +16,7 @@ func TestMonsterSocketMigrationAndRewards(t *testing.T) {
 	err = db.Update(func(tx *bolt.Tx) error {
 		return tx.Bucket(bucket).Put(key, []byte(`{
     "version":7,
-    "slots":{"fern":{"name":"Fern","x":4,"y":12,"inventory":{"willow":1},"equipped":"badge",
+    "slots":{"fern":{"name":"Fern","x":3,"y":12,"inventory":{"willow":1},"equipped":"badge",
       "xp":{"woodcutting":45,"mining":20,"crafting":10},
       "quests":{"frame":{"status":"complete","counts":{"tree":1,"rock":1}}}}},
     "ready_at":{},"contributors":{"board":"fern"}
@@ -35,7 +35,10 @@ func TestMonsterSocketMigrationAndRewards(t *testing.T) {
 		start.Project.Parts[0].Contributor != "Fern" || start.Players[0].Equipped != "badge" {
 		t.Fatal("incomplete migration", start.Monsters)
 	}
-	for _, bad := range []string{`{"type":"engage","id":"glimmer","hp":1}`, `{"type":"technique","id":"spark","rare":true}`, `{"type":"technique","id":"power"}`} {
+	if start.Players[0].X != 4 || start.Players[0].Y != 12 {
+		t.Fatal("did not relocate a character on a creature tile")
+	}
+	for _, bad := range []string{`{"type":"move","x":3,"y":12}`, `{"type":"move","x":18,"y":11}`, `{"type":"engage","id":"glimmer","hp":1}`, `{"type":"technique","id":"spark","rare":true}`, `{"type":"technique","id":"power"}`} {
 		a.send(bad)
 		a.until(func(r response) bool { return r.Code == "invalid" })
 	}

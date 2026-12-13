@@ -11,7 +11,7 @@ takes priority. This document cannot authorize development.
 
 Bellwater is a classless human sandbox in development. The current build
 is local only. Gathering uses skill-only timing, visible interruptible
-progress and level-gated resource tiers. Monster controls, larger regions,
+progress and level-gated resource tiers. Larger regions,
 scalable quality and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
@@ -36,8 +36,8 @@ GPU performance has yet to be measured.
 
 DEV-010 and DEV-012 add [three permanent quests and 15 skills](SKILL_PROGRESSION.md)
 to the game. Successful actions advance only active quests. A single
-character transaction commits terminal status and all XP. Save format 8
-migrates formats 1 through 7. Existing quests, equipment, items, timers and XP
+character transaction commits terminal status and all XP. Save format 9
+migrates formats 1 through 8. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 Press **B** for [Village activities](docs/screenshots/bellwater-workshop.png).
@@ -57,17 +57,20 @@ Progress and the target are visible to other villagers. Only the matching
 skill changes gathering duration. The new round minimap sits above separate
 inventory and skills panels. At 1600×900 all 19 skill cells are visible
 with the starter inventory. Larger inventories have independent scrolling.
-The run toggle and gear display still need their client connections.
+The Gear tab shows the equipped badge. Running is still pending.
 
 DEV-014 adds [Glimmer moth and Mireback](COMBAT_DESIGN.md#creatures-of-the-crossing)
-encounters to the server. Quick, power, ward and spark train Attack,
-Strength, Defence and Magic on victory. The creature controls are pending.
+encounters. Press **M** or click either creature. Quick, Power, Ward and Spark
+train Attack, Strength, Defence and Magic on victory.
 
 ## Verification
 
-- Go 1.27.5 and Godot 4.8 stable on Windows. With `GODOT_BIN` and
-  client integration run separately, `go test -cover -count=3 ./...` passed
-  with 74.6% server and 92.2% game coverage. `go vet ./...` and `go mod verify` passed.
+- Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=1 ./...`
+  passed with 74.5% server and 91.7% game coverage. `go vet ./...` passed.
+- A real [Godot run](client/tests/monster_loop.gd) beat the
+  [Glimmer moth](docs/screenshots/bellwater-glimmer.png) and
+  [Mireback](docs/screenshots/bellwater-mire.png), checked the panel bounds,
+  used all four skills and earned both common drops.
 - `go test ./... -run Monster -count=10` passed, including timing,
   balance, simultaneous claims, all possible drop rolls, a failed
   victory write and two real sockets with a version 7 upgrade and restart.
@@ -105,6 +108,6 @@ Strength, Defence and Magic on victory. The creature controls are pending.
 
 ## Next integration
 
-Verify creature controls and run speed in the client. Test account
+Verify keyboard controls and run speed in the client. Test account
 isolation and encrypted sign-in before considering any remote access.
 No public access or deployment.

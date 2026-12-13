@@ -99,26 +99,34 @@ func (p plan) workSteps(info GatherInfo) int {
 	return info.Steps
 }
 
-// Relocate only characters standing on ground newly occupied by a resource.
-// Ordinary invalid tiles must still fail validation instead of being repaired.
-func (s *Save) MigrateGathering() error {
-	for k, c := range s.Slots {
+// Only cells newly occupied since this save was written are eligible.
+// Ordinary invalid tiles must still fail validation.
+func (s *Save) MigrateOccupancy() error {
+	occupied := make(map[Tile]bool)
+	if s.Version < 7 {
 		for _, id := range []string{"t4", "r4", "herbs", "herbs2"} {
 			r, ok := resource(id)
 			if !ok {
 				return errors.New("missing migration resource")
 			}
-			if c.Tile != r.Tile {
-				continue
-			}
-			path, ok := route(c.Tile, Tile.open)
-			if !ok || len(path) == 0 {
-				return errors.New("cannot relocate occupied tile")
-			}
-			c.Tile = path[0]
-			s.Slots[k] = c
-			break
+			occupied[r.Tile] = true
 		}
+	}
+	if s.Version < 9 {
+		for _, m := range monsters {
+			occupied[m.Tile] = true
+		}
+	}
+	for k, c := range s.Slots {
+		if !occupied[c.Tile] {
+			continue
+		}
+		path, ok := route(c.Tile, Tile.open)
+		if !ok || len(path) == 0 {
+			return errors.New("cannot relocate occupied tile")
+		}
+		c.Tile = path[0]
+		s.Slots[k] = c
 	}
 	return nil
 }

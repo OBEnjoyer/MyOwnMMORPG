@@ -42,8 +42,8 @@ save failure, a forged damage field, victory and reloading a resting sprite.
 
 ## Creatures of the crossing
 
-These encounters are playable through the local server protocol. Godot
-controls are being built. The Glimmer moth flares over the meadow. A
+Open **M** or click a creature. **1–4** select Quick, Power, Ward and
+Spark. **Esc** retreats. The Glimmer moth flares over the meadow. A
 Mireback near the eastern bank sends out stronger, more frequent pulses.
 Each accepts one challenger. The reed sprite remains independent.
 
