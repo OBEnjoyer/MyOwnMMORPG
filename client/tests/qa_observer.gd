@@ -14,6 +14,8 @@ var cues := {FIGHTER: [], WATCHER: []}
 var reports := {FIGHTER: [], WATCHER: []}
 var shown := {FIGHTER: [], WATCHER: []}
 var active := {FIGHTER: [], WATCHER: []}
+var popups := {FIGHTER: [], WATCHER: []}
+var gains := {FIGHTER: [], WATCHER: []}
 var failed := false
 var observer_xp := {}
 var observer_bag := {}
@@ -53,6 +55,15 @@ func _connect_player(who: String, url: String) -> void:
 	scene.combat.impact_cue.connect(func(kind, amount, local): cues[who].append([kind, amount, local]))
 	# Main has already consumed the snapshot by the time this handler runs.
 	scene.net.state_received.connect(_snapshot.bind(who))
+	# Observe creation, including brief labels gone by the next snapshot.
+	scene.world.child_entered_tree.connect(func(node):
+		if node is Label3D and (" XP" in node.text or "Glimmer dust" in node.text or "Moon glass" in node.text):
+			popups[who].append(node.text)
+	)
+	scene.hud._log.child_entered_tree.connect(func(node):
+		if node is Label and (" xp (" in node.text or "Glimmer dust" in node.text or "Moon glass" in node.text):
+			gains[who].append(node.text)
+	)
 
 
 func _snapshot(state: Dictionary, who: String) -> void:
@@ -71,6 +82,8 @@ func _snapshot(state: Dictionary, who: String) -> void:
 	for hit: Dictionary in state.get("impacts", []):
 		var i: int = contacts[who].size()
 		_check(hit.tick == state.tick and hit.player == FIGHTER and hit.monster_id == TARGET, "wrong contact")
+		for field in ["xp", "loot", "reward", "inventory", "drops"]:
+			_check(not hit.has(field), "private field in public hit " + field)
 		_check(not contacts[who].has(hit), "contact replayed")
 		contacts[who].append(hit.duplicate())
 		if i >= reports[who].size() or i >= cues[who].size():
@@ -210,10 +223,17 @@ func _fight(fern, oak) -> void:
 		return
 	if not await _until(func(): return shown[FIGHTER].size() == expected.size() and shown[WATCHER].size() == expected.size(), "some splashes never appeared"):
 		return
+	var rewards: Array = popups[FIGHTER].duplicate()
+	var log_lines: Array = gains[FIGHTER].duplicate()
+	_check(rewards.size() == 1 and "+1 Glimmer dust" in rewards[0] and "+30 XP" in rewards[0], "missing fighter popup " + str(rewards))
+	_check(log_lines.size() == 3, "expected one gain per rewarded skill " + str(log_lines))
 	await _journal(oak)
 	await _rejoin(oak, WATCHER, expected.size())
 	await _rejoin(fern, FIGHTER, expected.size())
 	_check(contacts[FIGHTER] == contacts[WATCHER], "observer replayed contacts")
+	_check(popups[WATCHER].is_empty() and gains[WATCHER].is_empty(), "spectator saw private rewards")
+	_check(rewards == popups[FIGHTER] and log_lines == gains[FIGHTER], "replayed private rewards")
+	print("Fighter popup ", rewards, " XP log rows ", log_lines.size(), " spectator rows ", gains[WATCHER].size())
 	print("Observer ", actual, " | shown ", shown[WATCHER].size(), " | post-rejoin cues ", cues[WATCHER].size())
 
 
