@@ -1,11 +1,11 @@
 extends SceneTree
-## Walk a server-authorized character across the south pass and back.
+## Check the southern pass and the open road to the new town.
 var scene
 var capture := ""
 
 
 func _fail(detail: String) -> void:
-	printerr("FAIL Lowmere ", detail)
+	printerr("FAIL travel ", detail)
 	quit(1)
 
 
@@ -76,6 +76,8 @@ func _bank_picks() -> void:
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
+	var town := args.has("--town")
+	args.erase("--town")
 	var locked := args.has("--unearned")
 	args.erase("--unearned")
 	var cfg := ClientConfig.from_args(args)
@@ -91,7 +93,10 @@ func _initialize() -> void:
 	current_scene = scene
 	var state: WorldState = scene.state
 	await _wait_for(func(): return state.has_state and scene.characters.has("Fern"), "join")
-	if state.map.height != 29 or state.map.width != 43 or state.south_gate_open() == locked or state.gate_open():
+	if town:
+		await _visit_town(state)
+		return
+	if state.map.height != 29 or state.map.width != 56 or state.south_gate_open() == locked or state.gate_open():
 		_fail("map size or wrong gate")
 		return
 	var route := Grid.find_path(Vector2i(10, 15), Vector2i(21, 23), state.blocked_tiles())
@@ -148,4 +153,50 @@ func _initialize() -> void:
 	scene.queue_free()
 	await create_timer(0.3).timeout
 	print("PASS Lowmere, two banks, bridge, reconnect, and return")
+	quit(0)
+
+
+func _visit_town(state: WorldState) -> void:
+	if state.map.width != 56 or state.map.height != 29 or state.gate_open() or state.hollow_gate_open() or state.south_gate_open():
+		_fail("town map or fresh gates")
+		return
+	var blocked := state.blocked_tiles()
+	var preview := Grid.find_path(Vector2i(10, 8), Vector2i(55, 8), blocked)
+	if preview.size() != 45 or not preview.has(Vector2i(33, 8)) or not preview.has(Vector2i(15, 8)):
+		_fail("east road preview")
+		return
+	for tile: Vector2i in [Vector2i(33, 3), Vector2i(29, 4), Vector2i(41, 12), Vector2i(44, 17), Vector2i(41, 23)]:
+		if not Grid.find_path(Vector2i(44, 8), tile, blocked).is_empty():
+			_fail("town shortcut " + str(tile))
+			return
+	scene.hud._run_button.button_pressed = true
+	await _wait_for(func(): return state.local_player().running, "run")
+	scene._request_move(Vector2i(32, 8))
+	await _wait_for(func(): return _at(32, 8) and state.region() == "bracken", "end of Bracken Rise")
+	await _view(-90.0, 17.0, 5.7, "east-road")
+	scene._request_move(Vector2i(44, 8))
+	await _wait_for(func(): return _at(44, 8) and state.region() == "larkcross", "town crossing")
+	await _view(42.0, 33.0, 8.7, "larkcross")
+	scene._request_move(Vector2i(41, 11))
+	await _wait_for(func(): return _at(41, 11), "bell tower approach")
+	await _view(151.0, 15.0, 5.4, "belfry")
+	scene.net._ws.close(1000, "Town reconnect")
+	await _wait_for(func(): return not state.has_state, "drop")
+	await _wait_for(func(): return state.has_state and _at(41, 11), "rejoin")
+	if state.region() != "larkcross" or state.local_player().running or state.gate_open() or state.hollow_gate_open():
+		_fail("changed access or pace")
+		return
+	scene._request_move(Vector2i(50, 8))
+	await _wait_for(func(): return _at(50, 8), "east market")
+	await _view(83.0, 13.0, 5.2, "market-street")
+	scene.hud._run_button.button_pressed = true
+	await _wait_for(func(): return state.local_player().running, "run home")
+	scene._request_move(Vector2i(10, 8))
+	await _wait_for(func(): return _at(10, 8) and state.region() == "bellwater", "return")
+	if scene.net.motion_fallbacks != 0 or scene.net.dropped_messages != 0 or scene.net.motion_frames < 3:
+		_fail("town movement packets")
+		return
+	scene.queue_free()
+	await create_timer(0.3).timeout
+	print("PASS Larkcross road, tower, reconnect and return")
 	quit(0)

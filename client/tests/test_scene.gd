@@ -126,7 +126,9 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	server.send_all(many)
 	await _pump(server, 100, func() -> bool: return main.state.tick == 8)
 	await _pump(server, 3)
+	main.hud._show_pack_tab("Skills")   # one side panel page at a time
 	main.hud._fit_satchel()
+	await _pump(server, 2)
 	var col: Control = main.hud._root.get_node("RightColumn")
 	t.check(col.get_combined_minimum_size().y <= 900.0, "right column fits 900px (%.0f)" % col.get_combined_minimum_size().y)
 	var skills_box: Control = main.hud._root.find_child("SkillsScroll", true, false)
@@ -712,7 +714,7 @@ func test_lowmere_resources_in_the_scene() -> void:
 		cam.global_position = Vector3(aim.x, 0.9, 20.0)
 		cam.look_at(aim, Vector3.UP)
 		t.check(not picks.call(who, cam.unproject_position(aim)), "%s behind the escarpment is not picked" % who)
-		cam.global_position = aim + (Vector3(3.0, 2.5, 4.0) if who == "veil" else Vector3(-3.0, 2.5, 3.0))   # Nella's cart stands just west of a cottage
+		cam.global_position = aim + (Vector3(3.0, 3.5, 4.0) if who == "veil" else Vector3(-3.0, 2.5, 3.0))   # from Larkcross, over the corner of its wall; Nella's cart stands just west of a cottage
 		cam.look_at(aim, Vector3.UP)
 		t.check(picks.call(who, cam.unproject_position(aim)), "%s in plain view is still picked" % who)
 	var rig: CameraRig = main.rig
@@ -882,7 +884,7 @@ func test_bracken_rise_in_the_scene() -> void:
 		t.check(maxf(absf(box.position.x), absf(box.end.x)) < 0.56 and maxf(absf(box.position.z), absf(box.end.z)) < 0.56, "the bank stays on its tile (%s)" % box)
 		t.check(box.end.y > 0.35 and box.end.y < 0.8, "reeds stand knee high (%.2f m)" % box.end.y)
 	t.check(not main.activity_views["herbs3"].has_own_pond(), "heather is a meadow patch")
-	t.eq(main.state.scenery.size(), 79, "78 permanent solids plus the locked gate")
+	t.eq(main.state.scenery.size(), 208, "207 permanent solids plus the locked gate")
 	s.tick = 4
 	s.map = {"width": 33, "height": 17, "region": "starwell", "gate": {"x": 29, "y": 6, "id": "starwell", "quest": "lantern", "open": true}}
 	s.blocked = blocked

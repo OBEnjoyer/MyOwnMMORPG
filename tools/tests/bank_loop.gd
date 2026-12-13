@@ -113,7 +113,7 @@ func _initialize() -> void:
 	await _press("AmountAll")
 	await _press("deposit_willow")
 	await _wait(func(): return panel.revision == 3, "move all willow")
-	await _point(scene.hud._pack_tabs.Satchel.get_global_rect().get_center())
+	await _point(scene.hud.side_panel.tab("bag").get_global_rect().get_center())
 	await create_timer(0.6).timeout
 	if state.inventory.marks != 1 or state.bank.items.marks != 5 or state.bank.items.willow != 3 or not root.get_visible_rect().encloses(panel.get_global_rect()):
 		_fail("visible quantities")
@@ -148,7 +148,7 @@ func _initialize() -> void:
 	if state.bank != saved or state.inventory.marks != 6 or state.inventory.wood != 1 or state.xp != xp or state.quest("frame").status != "complete":
 		_fail("changed after reconnect")
 		return
-	await _click(scene.hud._pack_tabs.Gear.get_global_rect().get_center())
+	await _click(scene.hud.side_panel.tab("gear").get_global_rect().get_center())
 	await _click(scene.hud._gear_box.get_node("Trinket").get_global_rect().get_center())
 	await _wait(func(): return state.inventory.badge == 1, "taking off badge")
 	scene.open_strongbox()

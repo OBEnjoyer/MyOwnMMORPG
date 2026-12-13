@@ -178,7 +178,7 @@ func _initialize() -> void:
 	if not scene.characters.Fern.get_node("Gear").pieces().has("reed_staff"):
 		_fail("missing carried staff")
 		return
-	await _click(scene.hud._pack_tabs.Gear.get_global_rect().get_center())
+	await _click(scene.hud.side_panel.tab("gear").get_global_rect().get_center())
 	await create_timer(2.5).timeout
 	await _shot("staff")
 	await _carry("reed_staff", "staff-walk")
@@ -223,7 +223,7 @@ func _gear_route() -> void:
 	if scene.state.gear_recipes.size() != 9:
 		_fail("expected nine gear recipes")
 		return
-	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
+	await _click(hud.side_panel.tab("gear").get_global_rect().get_center())
 	await _click(hud._craft_gear_button.get_global_rect().get_center())
 	await create_timer(0.4).timeout
 	var panel: Control = hud.gear_panel
@@ -233,7 +233,7 @@ func _gear_route() -> void:
 		_fail("level gate")
 		return
 	await _click(panel.find_child("Close", true, false).get_global_rect().get_center())
-	await _click(hud._pack_tabs.Satchel.get_global_rect().get_center())
+	await _click(hud.side_panel.tab("bag").get_global_rect().get_center())
 	for i in 2:
 		await _wait_for(func(): return scene.state.activities.herbs.ready, "mint regrowth")
 		scene._request_activity(scene.activity_views.herbs)
@@ -243,7 +243,7 @@ func _gear_route() -> void:
 	if scene.state.xp.weaving != 20 or scene.state.inventory.flax != 1:
 		_fail("weaving unlock")
 		return
-	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
+	await _click(hud.side_panel.tab("gear").get_global_rect().get_center())
 	await _click(hud._craft_gear_button.get_global_rect().get_center())
 	await _wait_for(func(): return panel.visible and not craft.disabled, "recipe available")
 	await create_timer(2.5).timeout
@@ -260,14 +260,14 @@ func _gear_route() -> void:
 		_fail("cost, XP or ownership")
 		return
 	await _click(panel.find_child("Close", true, false).get_global_rect().get_center())
-	await _click(hud._pack_tabs.Satchel.get_global_rect().get_center())
+	await _click(hud.side_panel.tab("bag").get_global_rect().get_center())
 	await _click(hud._items_box.get_node("Item_reed_coat").get_global_rect().get_center())
 	await _wait_for(func(): return scene.state.local_player().gear.body == "reed_coat", "wear")
 	await _return_to_square()
 	if local_gear.part_color("Coat") != Color("7c8a4a") or local_gear.part_color("Coat") == base:
 		_fail("coat not shown on avatar")
 		return
-	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
+	await _click(hud.side_panel.tab("gear").get_global_rect().get_center())
 	await create_timer(2.5).timeout
 	await _shot("coat")
 	await _click(hud._gear_box.get_node("Body").get_global_rect().get_center())
@@ -312,7 +312,7 @@ func _rain_route() -> void:
 	await _click(hud._items_box.get_node("Item_rain_staff").get_global_rect().get_center())
 	await _wait_for(func(): return state.local_player().gear.hand == "rain_staff", "Rainchord equip")
 	await _return_to_square()
-	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
+	await _click(hud.side_panel.tab("gear").get_global_rect().get_center())
 	scene.rig._yaw_goal = -60.0
 	scene.rig._pitch_goal = 11.0
 	scene.rig._dist_goal = 3.9
@@ -328,7 +328,7 @@ func _rain_route() -> void:
 	await _click(combat.hunts.mire.get_global_rect().get_center())
 	await _wait_for(func(): return state.monsters.mire.phase == "duel", "Mireback")
 	var motion := InputEventMouseMotion.new()
-	motion.position = hud._pack_tabs.Gear.get_global_rect().get_center()
+	motion.position = hud.side_panel.tab("gear").get_global_rect().get_center()
 	root.push_input(motion, true)
 	var notes: Image
 	var health := [26, 22, 13, 9, 5]
@@ -371,7 +371,7 @@ func _mantle_route() -> void:
 	if state.xp.weaving != 180 or state.inventory.chitin != 1 or state.inventory.bellwork != 1 or state.inventory.cloth != 8:
 		_fail("expected earned mantle supplies")
 		return
-	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
+	await _click(hud.side_panel.tab("gear").get_global_rect().get_center())
 	await _click(hud._craft_gear_button.get_global_rect().get_center())
 	var panel: GearPanel = hud.gear_panel
 	await _wait_for(func(): return panel.visible and panel.find_child("gear_chime_mantle", true, false) != null, "mantle pattern")
@@ -391,7 +391,7 @@ func _mantle_route() -> void:
 		return
 	var xp := state.xp.duplicate()
 	await _click(panel.find_child("Close", true, false).get_global_rect().get_center())
-	await _click(hud._pack_tabs.Satchel.get_global_rect().get_center())
+	await _click(hud.side_panel.tab("bag").get_global_rect().get_center())
 	var item: Control = hud._items_box.get_node_or_null("Item_chime_mantle")
 	if item == null or not item.tooltip_text.contains("Chime mantle"):
 		_fail("mantle satchel item")
@@ -405,7 +405,7 @@ func _mantle_route() -> void:
 	if not gear.pieces().has("chime_mantle"):
 		_fail("missing mantle on model")
 		return
-	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
+	await _click(hud.side_panel.tab("gear").get_global_rect().get_center())
 	scene.rig._yaw_goal = -24.0
 	scene.rig._pitch_goal = 13.0
 	scene.rig._dist_goal = 3.8
@@ -425,7 +425,7 @@ func _mantle_route() -> void:
 	await _click(combat.hunts.mire.get_global_rect().get_center())
 	await _wait_for(func(): return state.monsters.mire.phase == "duel" and state.monsters.mire.player_hp < 12, "first pulse")
 	var motion := InputEventMouseMotion.new()
-	motion.position = hud._pack_tabs.Gear.get_global_rect().get_center()
+	motion.position = hud.side_panel.tab("gear").get_global_rect().get_center()
 	root.push_input(motion, true)
 	var hp: int = state.monsters.mire.player_hp
 	await _wait_for(func(): return state.monsters.mire.pulse_in == 2 and not combat.buttons.ward.disabled, "late ward")
@@ -467,7 +467,7 @@ func _ridge_route() -> void:
 		_fail("expected five stories and nine patterns")
 		return
 	var panel: GearPanel = hud.gear_panel
-	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
+	await _click(hud.side_panel.tab("gear").get_global_rect().get_center())
 	await _click(hud._craft_gear_button.get_global_rect().get_center())
 	await _wait_for(func(): return panel.visible and panel.find_child("gear_bracken_guard", true, false) != null, "ridge patterns")
 	await create_timer(0.5).timeout
@@ -489,7 +489,7 @@ func _ridge_route() -> void:
 			_fail("duplicate available")
 			return
 	await _click(panel.find_child("Close", true, false).get_global_rect().get_center())
-	await _click(hud._pack_tabs.Satchel.get_global_rect().get_center())
+	await _click(hud.side_panel.tab("bag").get_global_rect().get_center())
 	for id: String in ["dusk_circlet", "bracken_guard"]:
 		var item: Control = hud._items_box.get_node("Item_" + id)
 		hud._satchel_scroll.ensure_control_visible(item)
@@ -504,7 +504,7 @@ func _ridge_route() -> void:
 	if state.xp.carpentry != 135 or state.xp.engraving != 125 or state.inventory.plate != 3 or state.inventory.veil_scale != 0 or state.inventory.rowan != 0:
 		_fail("costs or XP")
 		return
-	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
+	await _click(hud.side_panel.tab("gear").get_global_rect().get_center())
 	scene.rig._yaw_goal = -29.0
 	scene.rig._pitch_goal = 12.0
 	scene.rig._dist_goal = 3.9
@@ -569,7 +569,7 @@ func _carry(item: String, tag: String) -> void:
 	scene.rig._dist_goal = 4.1
 	await create_timer(1.2).timeout
 	var motion := InputEventMouseMotion.new()
-	motion.position = scene.hud._pack_tabs.Gear.get_global_rect().get_center()
+	motion.position = scene.hud.side_panel.tab("gear").get_global_rect().get_center()
 	root.push_input(motion, true)
 	scene._request_move(Vector2i(14, 8))
 	await _wait_for(func(): return fern.is_moving() and fern.tile.x >= 12, "walk east")
@@ -594,7 +594,7 @@ func _inspect_outfit() -> void:
 	if worn.part_color("Coat") != Color("7c8a4a") or worn.part_color("Cape") != Color("2a5873") or worn.part_color("Hide") != Color("5a5236"):
 		_fail("wrong fabric on equipped character")
 		return
-	await _click(scene.hud._pack_tabs.Gear.get_global_rect().get_center())
+	await _click(scene.hud.side_panel.tab("gear").get_global_rect().get_center())
 	await create_timer(0.7).timeout
 	await _shot("outfit")
 	scene.rig._yaw_goal = -135.0

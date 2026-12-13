@@ -94,6 +94,7 @@ func TestClientLoop(t *testing.T) {
 			"-idle-stretch", "-idle-trader", "-idle-carry",
 			"-rain-shop", "-rain-staff", "-rain-walk", "-rain-notes", "-rain-win",
 			"-ensemble", "-ensemble-cast",
+			"-east-road", "-larkcross", "-belfry", "-market-street", "-town", "-town-low",
 		} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
@@ -177,6 +178,7 @@ func TestClientLoop(t *testing.T) {
 	t.Run("crowd", func(t *testing.T) { probe(t, "square") })
 	t.Run("shore", func(t *testing.T) { probe(t, "shore", earnMarshRanks) })
 	t.Run("cave", func(t *testing.T) { probe(t, "cave", earnHollow) })
+	t.Run("town", func(t *testing.T) { probe(t, "town") })
 	t.Run("arrival", func(t *testing.T) {
 		scene(t, realtimeVillage(t), filepath.Join(testDir, "arrival_loop.gd"), "PASS local title, guide, shared scenery, run, keyboard and bridge")
 	})
@@ -264,6 +266,9 @@ func TestClientLoop(t *testing.T) {
 	})
 	t.Run("marsh", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnMarshRanks), filepath.Join(testDir, "marsh_loop.gd"), "PASS four Lowmere harvests, progress, rewards and reconnect")
+	})
+	t.Run("larkcross", func(t *testing.T) {
+		scene(t, realtimeVillage(t), filepath.Join(testDir, "lowmere_loop.gd"), "PASS Larkcross road, tower, reconnect and return", "--town")
 	})
 	t.Run("hollow", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnHollow), filepath.Join(testDir, "hollow_loop.gd"), "PASS Bellglass Hollow, three beats, counter, reconnect and return")

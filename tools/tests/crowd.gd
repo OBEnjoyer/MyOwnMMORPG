@@ -18,7 +18,7 @@ func _initialize() -> void:
 			site = arg.trim_prefix("--probe=")
 			args.erase(arg)
 			break
-	if site not in ["square", "shore", "cave"]:
+	if site not in ["square", "shore", "cave", "town"]:
 		printerr("Unknown location")
 		quit(1)
 		return
@@ -43,10 +43,13 @@ func _initialize() -> void:
 		await process_frame
 	until = Time.get_ticks_msec() + 12000
 	if site != "square":
-		scene.rig._yaw_goal = 149.0 if site == "shore" else -88.0
-		scene.rig._pitch_goal = 18.0 if site == "shore" else 27.0
-		scene.rig._dist_goal = 6.8 if site == "shore" else 4.5
-		scene._request_move(Vector2i(14, 26) if site == "shore" else Vector2i(37, 23))
+		var poses := {"shore": Vector3(149, 18, 6.8), "cave": Vector3(-88, 27, 4.5), "town": Vector3(42, 33, 8.7)}
+		var pose: Vector3 = poses[site]
+		var targets := {"shore": Vector2i(14, 26), "cave": Vector2i(37, 23), "town": Vector2i(44, 8)}
+		scene.rig._yaw_goal = pose.x
+		scene.rig._pitch_goal = pose.y
+		scene.rig._dist_goal = pose.z
+		scene._request_move(targets[site])
 		while not _on_site(scene.state, site):
 			if Time.get_ticks_msec() > until:
 				printerr("Could not reach " + site)
@@ -74,6 +77,8 @@ func _initialize() -> void:
 
 func _on_site(state: WorldState, site: String) -> bool:
 	var p := state.local_player()
+	if site == "town":
+		return state.region() == "larkcross" and p.get("x") == 44 and p.get("y") == 8 and p.get("action") == "idle"
 	if site == "cave":
 		return state.region() == "hollow" and p.get("x") == 37 and p.get("y") == 23 and p.get("action") == "idle"
 	return state.region() == "lowmere" and p.get("x") == 14 and p.get("y") == 26 and p.get("action") == "idle"

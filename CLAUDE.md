@@ -33,9 +33,11 @@ Development defaults to **paused**. Read the shared agreement above and
 [CURRENT_STATUS.md](CURRENT_STATUS.md) before acting. If the import is unavailable,
 read [AGENTS.md](AGENTS.md) directly. Never treat the source brief as a start signal.
 
-You own client work only when assigned. Client & QA owns the world, input,
-gameplay and motion. Bellwater UI works in its own checkout on the assigned
-panels, map, original glyphs and layout checks. Agree on any shared lines
+You own client work only when assigned. Follow the [role table](AGENTS.md#one-integration-branch)
+for world, UI, combat, animation, audio, QA and story work. Use separate
+branches and small integration commits for shared hooks. Confirmed hits
+drive combat cues. Preserve keyboard and pointer input without interfering
+with chat or other text fields. Agree on any shared lines
 in HUD hooks or tests via the private notes. Keep the owner's running game
 untouched. Use headless checks during play.
 

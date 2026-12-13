@@ -7,6 +7,13 @@ animation. Old School RuneScape informs independent skills and practical
 interface organization. Design all layouts, high-resolution sprites and
 icons, characters, lore, sounds and models for this world.
 
+The [design bible](docs/design-bible.md) connects visual detail to play.
+At the ferry, a strip of cloth on a worn rope can point toward the
+dyer's work. In a fight, wing movement should tell the player when to
+react. The [ferry concept](docs/art-direction/first-crossing.md)
+illustrates this direction. It is separate from the game assets and
+the runtime evidence in the [README](README.md).
+
 At dawn the river carries a sound the village has almost forgotten. The
 ferry bell has fallen silent, but a reed sprite still answers its call.
 Learn a trade, meet the people who depend on the crossing, and decide how
@@ -142,6 +149,12 @@ requires both villagers to confirm again. Equipment stays personal.
 An exchange gives neither quest credit nor practice XP.
 
 Give other towns distinct wares and magic staves.
+
+Larkcross extends the road through Bracken Rise. A first-day traveller
+can walk from the village square to the bell tower without completing
+a story. The tower faces the east road. The two main streets stay open
+to runners. The ridge wall still protects the northern secret and
+the road offers no shortcut to the Hollow.
 
 Connect biomes and cities with roads, NPC shops and places to change
 clothes. Permanent quest completions can open dungeons and secret areas.

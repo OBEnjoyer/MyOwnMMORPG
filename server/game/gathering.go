@@ -169,6 +169,9 @@ func (s *Save) MigrateOccupancy() error {
 		}
 	}
 	for k, c := range s.Slots {
+		if s.Version < 26 && c.Tile.larkcross() {
+			return errors.New("Larkcross position before expansion")
+		}
 		if s.Version < 25 && (c.Hand == "rain_staff" || c.Inventory.RainStaff != 0 || c.Bank.Items.RainStaff != 0) {
 			return errors.New("unexpected early Rainchord staff")
 		}

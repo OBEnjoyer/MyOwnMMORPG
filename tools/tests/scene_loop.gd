@@ -146,15 +146,39 @@ func _process(_delta: float) -> bool:
 				# Zoom out through the same input handler a player uses so
 				# the quarry stays visible from the alder on narrow screens.
 				_zoom_out()
-				_journal()
-				_later("accept", 700)
+				_later("show quests", 400)
+		"show quests":
+			if game.hud.side_panel.badge_text("quests") != "1":
+				_fail("expected one available story")
+				return false
+			_key(KEY_F4)
+			_later("open first row", 350)
+		"open first row":
+			var row: Button = game.hud.quest_summary.get_node("Row_frame")
+			if not row.is_visible_in_tree() or game.hud.side_panel.current != "quests":
+				_fail("F4 did not show the quest list")
+				return false
+			_pointer(row.get_global_rect().get_center())
+			_later("accept", 700)
 		"accept":
 			_quest_click("Accept quest", "accepted")
 		"accepted":
 			if game.state.quest("frame").get("status") == "active":
 				_journal()
-				_later("walk", 400)
+				_later("fold quests", 300)
+		"fold quests":
+			_key(KEY_F4)
+			_later("open skills", 300)
+		"open skills":
+			if not game.hud.side_panel.collapsed:
+				_fail("same tab key did not fold the list")
+				return false
+			_key(KEY_F3)
+			_later("walk", 400)
 		"walk":
+			if not game.hud.skills_panel.is_visible_in_tree() or game.hud.side_panel.current != "skills":
+				_fail("F3 did not restore the panel")
+				return false
 			_click(Vector2i(9, 9))
 			step = "arrive"
 		"arrive":
@@ -171,6 +195,10 @@ func _process(_delta: float) -> bool:
 			if game.state.inventory.wood == 1 and game.state.xp.woodcutting == 10:
 				_later("to quarry", 500)
 		"to quarry":
+			if game.hud.side_panel.badge_text("bag") != "+" or game.hud.skills_panel.row_text("woodcutting") != "Lv 1|10 xp":
+				_fail("hidden bag or visible woodcutting progress")
+				return false
+			_key(KEY_F1)
 			_click(QUARRY_APPROACH)
 			step = "near quarry"
 		"near quarry":
@@ -190,6 +218,9 @@ func _process(_delta: float) -> bool:
 			if game.state.inventory.ore == 1 and game.state.xp.mining == 10:
 				_later("return", 700)
 		"return":
+			if game.hud.side_panel.current != "bag" or game.hud.side_panel.badge_text("bag") != "" or game.hud.quest_summary.ready_count != 1:
+				_fail("bag badge or first quest completion hint")
+				return false
 			_click(Vector2i(9, 9))
 			step = "square"
 		"square":
@@ -303,6 +334,7 @@ func _after_quest() -> void:
 			_fail("journal capture failed")
 			return
 	_journal()
+	_key(KEY_F3)
 	_portrait_camera()
 	_later("finish", 1250)
 

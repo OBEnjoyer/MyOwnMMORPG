@@ -19,6 +19,7 @@ func BenchmarkVillageRoutes(b *testing.B) {
 		{"locked", Tile{29, 4}, false, nil},
 		{"lowmere", Tile{32, 28}, true, lowmereJournal(false, true)},
 		{"hollow", Tile{42, 27}, true, hollowJournal(false)},
+		{"larkcross", Tile{55, 8}, true, nil},
 	} {
 		b.Run(test.name, func(b *testing.B) {
 			b.ReportAllocs()
@@ -75,7 +76,7 @@ func TestRouteMatchesDirectAccess(t *testing.T) {
 		for stage, journal := range []Journal{lowmereJournal(star, false), lowmereJournal(star, true), hollowJournal(star)} {
 			allowed := func(p Tile) bool {
 				return p.unoccupied() && (star || !p.beyondGate()) &&
-					(stage >= 1 || !p.southern()) && (stage == 2 || p.X < ValleyWidth)
+					(stage >= 1 || !p.southern()) && (stage == 2 || p.X < ValleyWidth || p.Y <= 16)
 			}
 			reference := referenceRoutes(start, allowed)
 			for y := range Height {

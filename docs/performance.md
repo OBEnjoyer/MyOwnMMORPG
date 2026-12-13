@@ -122,7 +122,7 @@ The shorter searches have less work to save. The single step cost about
 
 ### Bellglass Hollow
 
-The larger map fits a 43 × 29 rectangle and leaves the corners outside
+Before Larkcross, the map fit a 43 × 29 rectangle and left the corners outside
 the eastern chamber unused. The same command measured median time in
 microseconds across three runs on the same machine. The first column
 uses the expanded map before either optimization. The middle one
@@ -167,6 +167,25 @@ column includes the padded grid. Heap bytes stayed the same.
 Copying the grid cost a little time on a single step. Longer searches
 benefited from skipping repeated checks. The server still advances
 the game once every 250 ms and rechecks each step as the player moves.
+
+### Larkcross routes
+
+With the open town, the grid spans 56 × 29 cells. The server and
+[reference search](../server/game/routes_test.go) agreed on all 9,744
+destinations across six gate combinations, including the gaps outside
+the map. Each successful route used one allocation for its result.
+These are medians of three runs with `-benchtime=500ms` on Windows
+with an i9-9900K. The release check ran on the same machine during
+sampling. These times measure server route planning only.
+
+| Destination from (10,8) | Time in µs | Heap bytes |
+| --- | ---: | ---: |
+| One step | 0.215 | 16 |
+| East road to (32,8) | 7.51 | 352 |
+| Locked Starwell tile | 11.94 | 0 |
+| Lowmere corner | 18.03 | 704 |
+| Hollow corner | 21.33 | 896 |
+| Market Street to (55,8) | 11.41 | 768 |
 
 ## Server traffic
 

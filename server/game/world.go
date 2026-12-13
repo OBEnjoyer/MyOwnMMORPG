@@ -15,7 +15,7 @@ const (
 	Regrowth    = 8 * time.Second
 	HarvestXP   = 10
 	MaxSlots    = 256
-	SaveVersion = 25
+	SaveVersion = 26
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
@@ -199,6 +199,8 @@ func (p plan) action() string {
 }
 
 type World struct {
+	impacts     []Impact
+	joinedAt    map[string]uint64
 	exchanges   map[string]*exchange
 	inviteAfter map[string]uint64
 	receipts    map[string]exchangeReceipt
@@ -217,7 +219,8 @@ func New(s Save, commit func(Save) error) (*World, error) {
 	}
 	return &World{
 		save: s, commit: commit,
-		active: make(map[string]plan), running: make(map[string]bool),
+		joinedAt: make(map[string]uint64),
+		active:   make(map[string]plan), running: make(map[string]bool),
 		exchanges:   make(map[string]*exchange),
 		inviteAfter: make(map[string]uint64),
 		receipts:    make(map[string]exchangeReceipt),
@@ -274,6 +277,7 @@ func (w *World) join(name string, account bool, create func(Save) error) (string
 		}
 	}
 	w.active[k] = plan{}
+	w.joinedAt[k] = w.tick
 	return k, nil
 }
 
@@ -281,6 +285,7 @@ func (w *World) Leave(key string) {
 	w.cancelExchange(key)
 	delete(w.receipts, key)
 	delete(w.active, key)
+	delete(w.joinedAt, key)
 	delete(w.running, key)
 }
 
@@ -496,6 +501,9 @@ type Notice struct{ Key, Message string }
 // characters and nodes in one transaction before any snapshot is emitted.
 func (w *World) Advance(now time.Time) ([]Notice, error) {
 	w.tick++
+	// Already queued frames own their original slice. Never reuse it.
+	w.impacts = nil
+	var hits []Impact
 	for k, e := range w.exchanges {
 		if e.expires <= w.tick {
 			w.cancelExchange(k)
@@ -556,7 +564,7 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 			}
 			changed = true
 		} else if p.battle.id != "" {
-			durable, msg := w.playBattle(k, &p, &c, &next, now)
+			durable, msg := w.playBattle(k, &p, &c, &next, now, &hits)
 			if msg != "" {
 				notices = append(notices, Notice{k, msg})
 			}
@@ -648,6 +656,7 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 		}
 		w.save = next
 	}
+	w.impacts = hits
 	return notices, nil
 }
 
@@ -670,6 +679,7 @@ type Node struct {
 	Ready bool `json:"ready"`
 }
 type State struct {
+	Impacts          []Impact       `json:"impacts,omitempty"`
 	MotionSupported  bool           `json:"motion_supported"`
 	ExchangesEnabled bool           `json:"exchanges_enabled"`
 	Clothier         Clothier       `json:"clothier"`
@@ -739,6 +749,9 @@ func (w *World) snapshot(key string, now time.Time, players []Player) State {
 	s := State{Type: "state", Version: 1, Tick: w.tick, You: me.Name, Inventory: me.Inventory, XP: me.XP, Workshop: workshop}
 	s.Encounter = w.encounter(now)
 	s.Monsters = w.opponents(now, me.Quests)
+	if w.joinedAt[key] < w.tick {
+		s.Impacts = w.impacts
+	}
 	s.World = w.sky
 	if s.World.ID == "" {
 		s.World = skyAt(now, w.tick)

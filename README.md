@@ -1,5 +1,10 @@
 # MyOwnMMORPG · Bellwater
 
+**Build note.** The east road now leads to [Larkcross](#larkcross).
+The [controls](#getting-around) describe the new tabbed panel on main.
+The screenshots show earlier runs, before the panel, town, corrected
+village spire and new paving. Updated captures and frame times are pending.
+
 ![Two connected players in Bellwater wearing textured clothing](docs/screenshots/bellwater-villagers.png)
 
 *Fern and Milo in the village square, captured in the running Godot client.
@@ -68,6 +73,9 @@ on this computer. Use `--name=Fern` to skip the selector during testing.
 | [Look up at the sky](docs/screenshots/bellwater-sky.png) | Zoom in close and hold F. Press Home to reset |
 | Replay the [optional guide](docs/screenshots/bellwater-guide.png) | H |
 | Focus chat or leave the text field | Enter or Esc |
+| Open Bag, Gear, Skills or Quests | Click a tab under the map or press **F1**, **F2**, **F3** or **F4** respectively |
+| Fold the open page | Choose its tab or shortcut again |
+| Read a story or claim its reward | Open **F4** and choose a title, or open the full journal with **J** |
 | Adjust graphics | Click **Graphics** in the top left to cycle Low, Medium, High and Ultra |
 | Toggle effects | Click **Sound** in the top left. The title has a separate music switch |
 | Stop moving or gathering, or leave an encounter | Esc |
@@ -78,6 +86,11 @@ The seven-page guide includes [selling loot](docs/screenshots/bellwater-guide-tr
 and [crafting gear](docs/screenshots/bellwater-guide-gear.png).
 The client synthesizes [seven original effects](client/scripts/audio/sfx.gd)
 for chopping, mining, fishing, foraging, trades, crafting and leveling.
+
+If you gather while viewing another page, a **+** on Bag signals new
+items. Check Skills to see each activity's level and XP. The number on
+Quests counts available stories and those ready to finish. A star marks
+a story ready to claim. You can leave the panel folded while you travel.
 
 Leave your character still for a few seconds. Villagers look around,
 shift their weight, stretch, rub their hands or scratch their heads.
@@ -289,6 +302,18 @@ their own skills and sell for four marks apiece.*
 sunstone seam glows amber inside the drystone wall. The lantern gate
 is the only way through.*
 
+### Larkcross
+
+Follow the east road past the Starwell turn. You can reach Larkcross
+on your first day. The road stays straight from the edge of Bracken
+Rise to the far end of town. Seven buildings flank the two main streets.
+The belfry has four clock faces that follow village time.
+
+At the crossing (44,8), turn south and look west for the bell tower.
+The steps are at (41,11). Follow Market Street east to (55,8), or
+head west for the bridge back to Bellwater. The town has no quest
+requirement. The ridge wall keeps the Starwell gate intact.
+
 ### Creatures of the crossing
 
 Press **M** to open the field guide. Hover over a creature to check the
@@ -297,6 +322,11 @@ Use **1** Quick, **2** Power or **4** Spark when ready. Watch the pulse
 bar and press **3** Ward during the warning. **Esc** retreats.
 The Veilfin guards Starwell. The [Cairnweaver](#bellglass-hollow) waits
 under the eastern hill in Lowmere. Both require personal quest progress.
+
+The server now reports [each impact](TECHNICAL_ARCHITECTURE.md#confirmed-impacts)
+in order, including the final hit, blocked damage and actual healing.
+The illustrated combat controls, new animations and synchronized sound
+are still in development. The images below show the existing controls.
 
 ![The Glimmer moth signals its pulse while Fern prepares a ward](docs/screenshots/bellwater-glimmer.png)
 
@@ -560,10 +590,15 @@ connected to one village. Distant trees still have simple silhouettes.*
 
 ## Direction
 
+The [design bible](docs/design-bible.md) sets the visual target for the
+ferry landing and the timing of a first fight. Its opening illustration
+is an AI-generated concept painting. The playable views in this README
+come from running the game.
+
 The [roadmap](DEVELOPMENT_ROADMAP.md) covers gear-specific animation, more shops,
-connected regions and quest-gated dungeons. The next prototype extends
-the east road to a market town called Larkcross
-beyond Bracken Rise. The playable east road still ends at column 32.
+connected regions and quest-gated dungeons. Larkcross is open for
+exploration. A story at the bell tower and a buyer for workshop
+goods are in development.
 See the [world playtest checklist](docs/world-experience.md) for the
 planned sign-in, exploration and progression tests.
 
@@ -649,6 +684,16 @@ more data.
 
 ## Art and verification
 
+Two [combat checks](COMBAT_DESIGN.md#playfield-and-sound-checks) run
+after the normal client import. The first exercises the input path.
+The second tests the sound generator with a signal fixture. Live combat
+audio is still in development.
+
+```sh
+godot --headless --path client --script res://tests/qa_battle.gd
+godot --headless --audio-driver Dummy --path client --script res://tests/combat_audio.gd
+```
+
 The [villager](client/assets/characters/README.md) has a 16-joint skeleton
 and animated walking, idle and work poses. It currently has one body and
 hairstyle with color variations. Clothing can intersect at extreme angles.
@@ -715,6 +760,8 @@ The Lowmere route adds `-lock.png`, `-pass.png`, `-marsh.png`, `-lowmere.png`
 and `-hills.png`. Harvesting in Lowmere adds `-yew.png`, `-shale.png`,
 `-myrtle.png`, `-eel.png`, `-stored-yew.png`, `-shale-sale.png`,
 `-coldlight.png`, `-coldlight-done.png` and `-hollow-sealed.png`.
+The [town route](tools/tests/lowmere_loop.gd) saves `-east-road.png`,
+`-larkcross.png`, `-belfry.png` and `-market-street.png`.
 The [Hollow test](tools/tests/hollow_loop.gd) saves `-hollow-gate.png`,
 `-hollow-fade.png`, `-hollow-wall.png`, `-hollow-pillar.png`, `-hollow.png`,
 `-toll.png`, `-echo.png`, `-aftertone.png`, `-counter.png` and `-weaver-loot.png`.
@@ -750,6 +797,8 @@ try {
 This [headless test](server/package_windows_test.go) runs two release
 clients and a village with temporary settings and a fresh save. It checks
 movement, harvesting, quest XP and recovery from an offline copy.
+While Fern finishes the first story, Pip walks to the Larkcross tower.
+After recovery, Pip must return at the tower with no rewards or open gates.
 After the restore it checks all three gates and attempts to enter Lowmere
 without the required story. The village must refuse that move.
 The restored server must still offer local mode, nine journal entries,

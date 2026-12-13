@@ -192,12 +192,12 @@ func test_lowmere_south_gate_and_region() -> void:
 
 
 func test_hollow_gate_and_region() -> void:
-	var sealed := ',"map":{"width":43,"height":29,"region":"lowmere","south_gate":{"x":10,"y":17,"id":"lowmere","quest":"soundings","open":true},"hollow_gate":{"x":33,"y":23,"id":"hollow","quest":"coldlight","open":false}},"blocked":[{"x":33,"y":23},{"x":33,"y":22},{"x":36,"y":21},{"x":34,"y":8}]'
+	var sealed := ',"map":{"width":43,"height":29,"region":"lowmere","south_gate":{"x":10,"y":17,"id":"lowmere","quest":"soundings","open":true},"hollow_gate":{"x":33,"y":23,"id":"hollow","quest":"coldlight","open":false}},"blocked":[{"x":33,"y":23},{"x":33,"y":22},{"x":36,"y":21},{"x":34,"y":18}]'
 	var s := _state(1, sealed)
 	t.eq(s.map.width, 43, "the reported width reaches Bellglass Hollow")
 	t.eq(s.map.hollow_gate, {"x": 33, "y": 23, "open": false, "id": "hollow", "quest": "coldlight"}, "hollow gate parsed")
-	t.eq(s.blocked, [Vector2i(33, 23), Vector2i(33, 22), Vector2i(36, 21)], "blocked tiles in the hollow are kept; (34, 8) is off the grid")
-	t.check(not _state(2, ',"map":{"width":43,"height":29,"hollow_gate":{"x":40,"y":10,"open":true}}').map.has("hollow_gate"), "a hollow gate outside the spur is dropped")
+	t.eq(s.blocked, [Vector2i(33, 23), Vector2i(33, 22), Vector2i(36, 21)], "blocked tiles in the hollow are kept; (34, 18) is off the grid")
+	t.check(not _state(2, ',"map":{"width":43,"height":29,"hollow_gate":{"x":40,"y":17,"open":true}}').map.has("hollow_gate"), "a hollow gate outside the spur is dropped")
 	var ws := WorldState.new()
 	ws.apply(s)
 	t.check(not ws.hollow_gate_open() and ws.blocked_tiles().has(Grid.HOLLOW_GATE), "a sealed mouth blocks the preview")

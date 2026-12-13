@@ -11,6 +11,29 @@ import (
 	"github.com/OBEnjoyer/MyOwnMMORPG/server/game"
 )
 
+func TestImpactForcesFullStateThenClears(t *testing.T) {
+	stream := motionStream{enabled: true}
+	s := game.State{MotionSupported: true, Type: "state", Tick: 10}
+	stream.packet(s)
+	// Isolate just the impact field. Both arrival and removal must
+	// invalidate the compact baseline even with no other changes.
+	for _, contact := range []bool{true, true, false} {
+		s.Tick++
+		s.Impacts = nil
+		if contact {
+			s.Impacts = []game.Impact{{Tick: s.Tick, Player: "Fern", MonsterID: "mire", Kind: "quick", Amount: 2}}
+		}
+		out, ok := stream.packet(s).(game.State)
+		if !ok || !reflect.DeepEqual(out, s) {
+			t.Fatal("stale contact", s.Tick)
+		}
+	}
+	s.Tick++
+	if _, ok := stream.packet(s).(motionFrame); !ok {
+		t.Fatal("stuck in full mode")
+	}
+}
+
 func TestMotionFramesReconstructFullState(t *testing.T) {
 	w, err := game.New(game.NewSave(), func(s game.Save) error { return s.Validate() })
 	if err != nil {

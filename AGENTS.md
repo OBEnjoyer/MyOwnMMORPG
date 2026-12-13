@@ -88,9 +88,14 @@ Keep the raw brief, local paths, private chat and credentials out of GitHub.
 | Role | Private note | Branch | Assigned work |
 | --- | --- | --- | --- |
 | Codex | `Codex.md` | `main` | Server, persistence, shared contracts, integration tests, roadmap, README, runtime evidence and publication |
-| Claude Client & QA | `Claude.md` | `codex/mmorpg-client` | Client, world, motion, gameplay, client tests and independent review |
-| Bellwater UI | `UI.md` | `codex/bellwater-ui` | Assigned panels, minimap, original icons and layout tests |
-| Desktop | `Desktop.md` | `codex/bellwater-materials` | Assigned packaging, launcher, Windows guide and player checklist |
+| Claude Client & QA | `Claude.md` | `codex/mmorpg-client` | World, navigation, merchants, speech bubbles and related tests |
+| Bellwater UI | `UI.md` | `codex/bellwater-ui` | Common HUD, tabs, journal, minimap, original icons and layout tests |
+| Combat | `Combat.md` | `codex/bellwater-combat` | Encounter panel, playfield input, impact parsing and effects, focused tests |
+| Animation | `Animation.md` | `codex/bellwater-motion` | Human poses, motion helpers and pose checks |
+| Audio | `Audio.md` | `codex/bellwater-audio` | Original combat sounds and sound tests |
+| QA | `QA.md` | `codex/bellwater-qa` | Standalone checks, independent reproductions and multiplayer findings |
+| Story | `Story.md` | `codex/bellwater-story` | Narrative proposals in `docs/stories/` and dedicated test fixtures |
+| Desktop | `Desktop.md` | `codex/bellwater-materials` | Design bible, packaging, launcher, Windows guide and player checklist |
 
 - Orca panes can share a workspace. Allow one writer per checkout. Review the
   other checkout read-only. For concurrent edits use separate worktrees
@@ -99,7 +104,13 @@ Keep the raw brief, local paths, private chat and credentials out of GitHub.
 - Coordinate any overlapping HUD hooks and test assertions by line before
   integration. Preserve world sizing, input and public HUD methods. Check
   both sets of tests on the merged tree. Keep the owner's playtest window,
-  processes and saves untouched. Avoid foreground tests during play.
+  processes and saves untouched. Use headless tests and disposable saves
+  during play. Isolate shared file changes such as `main.gd` hooks in
+  separate commits. The role list grants no authority to start a worker.
+- For combat, start with one complete Glimmer moth fight. Keep input
+  on the playfield, with readable anticipation, timing and recovery.
+  Use the server's [confirmed impacts](TECHNICAL_ARCHITECTURE.md#confirmed-impacts)
+  for hit effects and sound. Never estimate damage from a key press.
 - Use the private `myownmmorpg/handoffs/` folder under the Git common
   directory. Before each checkpoint, read all active peers' latest notes and
   check their branch logs. Replace only your own note with the current

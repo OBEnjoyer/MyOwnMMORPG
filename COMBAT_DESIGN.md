@@ -42,6 +42,33 @@ save failure, a forged damage field, victory and reloading a resting sprite.
 
 ## Creatures of the crossing
 
+The first playfield combat pass focuses on the Glimmer moth. Read the
+wing flare, choose a technique and watch the response at the target.
+The planned controls keep the opponent visible during each windup,
+contact and recovery. Compact illustrated hotkeys should work without
+selecting a text row. Locally generated motions can anticipate an action.
+Only [confirmed impacts](TECHNICAL_ARCHITECTURE.md#confirmed-impacts)
+can show damage, a successful block, a heal or the finishing blow.
+
+### Playfield and sound checks
+
+The [first combat playtest](docs/design-bible.md#combat-should-be-readable-in-the-creature)
+starts with the Glimmer moth. The [input check](client/tests/qa_battle.gd)
+routes real pointer and keyboard events through a test scene with an
+isolated peer. One click on an idle moth must request one encounter.
+Two Quick presses in the same tick must request only one move. The
+script also prints what a click during the duel actually sends.
+
+The [audio check](client/tests/combat_audio.gd) drives a test signal.
+The [sound generator](client/scripts/audio/combat_sfx.gd) has four
+variations for each of five effects. One of four voices stays available
+for the local player's Ward or damage response. Overflow drops sounds
+instead of playing a late hit. Verify actual encounter cues, startup
+cost and the mix with the game before marking the feature playable.
+Reprise in the design bible is a proposal only.
+
+### Current controls
+
 Open **M** or click a creature. **1–4** select Quick, Power, Ward and
 Spark. **Esc** retreats. The Glimmer moth flares over the meadow. A
 Mireback near the eastern bank sends out stronger, more frequent pulses.

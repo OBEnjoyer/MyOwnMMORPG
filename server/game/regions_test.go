@@ -45,7 +45,7 @@ func TestStarwellPathsAndPersonalGate(t *testing.T) {
 	c.Quests = reachedRidge()
 	w.save.Slots[k] = c
 	before := w.Snapshot(k, epoch)
-	if before.Map.Width != 43 || before.Map.Height != 29 || before.Map.Region != "bracken" || before.Map.Gate.Open || len(before.Blocked) != 81 || !slices.Contains(before.Blocked, starwellDoor) {
+	if before.Map.Width != 56 || before.Map.Height != 29 || before.Map.Region != "bracken" || before.Map.Gate.Open || len(before.Blocked) != 210 || !slices.Contains(before.Blocked, starwellDoor) {
 		t.Fatal("locked view", before.Map)
 	}
 	before.Blocked[0] = Tile{-1, -1}

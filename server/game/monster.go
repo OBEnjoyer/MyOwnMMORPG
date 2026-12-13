@@ -31,6 +31,20 @@ var monsters = []Monster{
 	{"weaver", "Cairnweaver", Tile{41, 23}, 60, 12, 12, 4, 8, "chitin", "star_opal", 625, 65},
 }
 
+// Impact captures the actual contact tile and HP changes before a
+// terminal turn clears the opponent or sends the player back to safety.
+type Impact struct {
+	Tick      uint64 `json:"tick"`
+	MonsterID string `json:"monster_id"`
+	Player    string `json:"player"`
+	Kind      string `json:"kind"`
+	Amount    int    `json:"amount"`
+	Absorbed  int    `json:"absorbed"`
+	Healed    int    `json:"healed"`
+	Final     bool   `json:"final"`
+	Tile
+}
+
 type MonsterState struct {
 	Monster
 	Requires   string `json:"requires,omitempty"`
@@ -205,7 +219,7 @@ const monsterRest = 15 * time.Second
 
 // Return true only for durable outcomes. A player's input resolves before
 // the pulse, so a ward sent on the final warning tick still protects them.
-func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time.Time) (bool, string) {
+func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time.Time, hits *[]Impact) (bool, string) {
 	b := &p.battle
 	m, ok := beast(b.id)
 	if !ok || !c.Tile.adjacent(m.Tile) || c.Quests.restricted(m.Tile) != nil {
@@ -236,6 +250,8 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 	if b.recovery > 0 {
 		b.recovery--
 	}
+	contact := Impact{Tick: w.tick, MonsterID: m.ID, Player: c.Name, Tile: c.Tile}
+	priorHP := b.hp
 	if b.pending != "" {
 		b.last, b.pending = b.pending, ""
 		switch b.last {
@@ -292,11 +308,18 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 			b.recovery = 1
 		}
 	}
+	if b.hp <= 0 && !m.space(c.Inventory) {
+		*p = plan{}
+		return false, "Make space for the reward."
+	}
+	if b.hp < priorHP {
+		strike := contact
+		strike.Kind = b.last
+		strike.Amount = priorHP - max(0, b.hp)
+		strike.Final = b.hp <= 0
+		*hits = append(*hits, strike)
+	}
 	if b.hp <= 0 {
-		if !m.space(c.Inventory) {
-			*p = plan{}
-			return false, "Make space for the reward."
-		}
 		roll := w.roll
 		if roll == nil {
 			roll = rand.IntN
@@ -308,11 +331,15 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 	}
 	b.pulseIn--
 	if b.pulseIn == 0 {
+		before := b.playerHP
 		if b.guarding {
 			b.usedWard = true
 			if b.mend {
 				b.playerHP = min(m.PlayerMaxHP, b.playerHP+2)
 			}
+			contact.Kind = "ward"
+			contact.Absorbed = m.Damage
+			contact.Healed = b.playerHP - before
 			// A single stored charge. Unused charges disappear with the duel.
 			b.charged = c.Head == "dusk_circlet"
 			if m.ID == "weaver" {
@@ -331,8 +358,14 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 				protection += 2
 				b.guardReady = false
 			}
-			b.playerHP -= max(1, m.Damage-protection)
+			damage := max(1, m.Damage-protection)
+			b.playerHP -= damage
+			contact.Kind = "hurt"
+			contact.Amount = min(before, damage)
+			contact.Absorbed = m.Damage - damage
+			contact.Final = b.playerHP <= 0
 		}
+		*hits = append(*hits, contact)
 		b.guarding, b.mend = false, false
 		b.beat++
 		_, b.pulseIn = m.rhythm(b.beat)

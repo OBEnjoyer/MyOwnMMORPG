@@ -418,7 +418,7 @@ static func bell_tower(parent: Node3D, pos: Vector3) -> Node3D:
 		b.box(Vector3(2.2, 0.9, 0.12), Vector3(0, 7.15, s * 1.12), mats.masonry)
 		b.box(Vector3(0.12, 0.9, 2.2), Vector3(s * 1.12, 7.15, 0), mats.masonry)
 	b.box(Vector3(2.9, 0.16, 2.9), Vector3(0, 9.1, 0), mats.timber)
-	b.cylinder(0.0, 2.15, 3.6, Vector3(0, 10.98, 0), slate, Vector3(0, 45, 0), 4)
+	b.cylinder(2.15, 0.0, 3.6, Vector3(0, 10.98, 0), slate, Vector3(0, 45, 0), 4)   # broad over the belfry, rising to the finial
 	b.cylinder(0.03, 0.03, 0.9, Vector3(0, 13.1, 0), mats.brass, Vector3.ZERO, 8)
 	b.cylinder(0.11, 0.11, 0.05, Vector3(0, 12.95, 0), mats.brass, Vector3.ZERO, 12)
 	b.beam(Vector3(-1.0, 8.5, 0), Vector3(1.0, 8.5, 0), 0.16, mats.timber)
@@ -435,6 +435,136 @@ static func bell_tower(parent: Node3D, pos: Vector3) -> Node3D:
 	bb.cylinder(0.07, 0.07, 0.1, Vector3(0, -0.92, 0), mats.iron, Vector3.ZERO, 10)
 	bb.commit(pivot, "Bell")
 	return root
+
+
+## DEV-035 Larkcross belfry: a 2.6 m ashlar shaft with pale quoins on a
+## 3 m footing, an arched oak door on local +Z, a clock on each face, a
+## louvred bell stage and an octagonal slate spire with a lark weathervane.
+## Returns the root; its "Bell" child swings and set_clock() turns the hands.
+const BELFRY_TOP := 13.5   # vane tip above the footing
+const BELFRY_HALF := 1.3   # half the shaft width
+
+static func town_belfry(parent: Node3D, pos: Vector3, yaw: float) -> Node3D:
+	var mats := _m()
+	var root := Node3D.new()
+	root.name = "TownBelfry"
+	root.position = pos
+	root.rotation_degrees.y = yaw
+	parent.add_child(root)
+	var b := Pbr.Batch.new()
+	var ashlar := Pbr.material("masonry", Color(0.8, 0.76, 0.68))
+	var quoin := Pbr.material("masonry", Color(0.99, 0.97, 0.92))
+	var slate := Pbr.material("slate", Color(0.62, 0.66, 0.72))
+	var dial_paint := Pbr.plain(Color(0.9, 0.86, 0.74), 0.55)
+	var h := BELFRY_HALF
+	b.box(Vector3(2.98, 0.8, 2.98), Vector3(0, 0.0, 0), mats.masonry)
+	b.box(Vector3(2.6, 6.5, 2.6), Vector3(0, 3.65, 0), ashlar)
+	for y in [2.4, 4.9, 6.85]:
+		b.box(Vector3(2.74, 0.14, 2.74), Vector3(0, y, 0), quoin)
+	# quoins: long and short blocks alternating up each corner
+	for sx in [-1, 1]:
+		for sz in [-1, 1]:
+			for k in 12:
+				var long: bool = (k % 2 == 0) == (sx * sz > 0)
+				var size := Vector3(0.5 if long else 0.32, 0.46, 0.32 if long else 0.5)
+				b.box(size, Vector3(sx * (h - size.x * 0.5 + 0.03), 0.66 + k * 0.52, sz * (h - size.z * 0.5 + 0.03)), quoin)
+	# round-headed oak door in a stone arch with a keystone
+	b.box(Vector3(1.0, 2.1, 0.24), Vector3(0, 1.45, h + 0.01), mats.oak)
+	b.cylinder(0.5, 0.5, 0.24, Vector3(0, 2.5, h + 0.01), mats.oak, Vector3(90, 0, 0), 16)
+	b.cylinder(0.72, 0.72, 0.16, Vector3(0, 2.5, h + 0.03), quoin, Vector3(90, 0, 0), 16)
+	for s in [-1, 1]:
+		b.box(Vector3(0.22, 2.1, 0.16), Vector3(s * 0.61, 1.45, h + 0.03), quoin)
+	b.box(Vector3(0.24, 0.34, 0.2), Vector3(0, 3.18, h + 0.05), quoin)
+	b.box(Vector3(0.06, 0.06, 0.06), Vector3(0.3, 1.45, h + 0.15), mats.iron)
+	for f in 4:
+		var n := Vector3(sin(f * PI * 0.5), 0, cos(f * PI * 0.5)).round()
+		var u := Vector3(n.z, 0, -n.x)
+		var frame := Basis(u, Vector3.UP, n)   # x along the face, z out of it
+		# a slit window with sill and head
+		var slit := n * h + Vector3(0, 4.1, 0)
+		_face_box(b, mats.glass, frame, Vector3(0.2, 0.8, 0.05), slit)
+		for s in [-1, 1]:
+			_face_box(b, quoin, frame, Vector3(0.42, 0.08, 0.1), slit + Vector3(0, s * 0.46, 0))
+		# clock dial with twelve marks, set in a quoin ring
+		var dial := n * (h + 0.02) + Vector3(0, 5.85, 0)
+		var disc := frame * Basis(Vector3.RIGHT, PI * 0.5)   # cylinder axis out of the face
+		b.add(_disc_mesh(0.62, 0.06), Transform3D(disc, dial), quoin)
+		b.add(_disc_mesh(0.52, 0.07), Transform3D(disc, dial + n * 0.01), dial_paint)
+		for m in 12:
+			var a := m * TAU / 12.0
+			var mark := BoxMesh.new()
+			mark.size = Vector3(0.04, 0.1 if m % 3 == 0 else 0.06, 0.02)
+			b.add(mark, Transform3D(frame * Basis(Vector3.BACK, -a), dial + frame * Vector3(sin(a) * 0.44, cos(a) * 0.44, 0.05)), mats.iron)
+		var pivot := Node3D.new()
+		pivot.name = "Clock%d" % f
+		pivot.basis = frame
+		pivot.position = dial + n * 0.06
+		root.add_child(pivot)
+		for hand in 2:
+			var arm := Node3D.new()
+			arm.name = "Hour" if hand == 0 else "Minute"
+			pivot.add_child(arm)
+			var hb := Pbr.Batch.new()
+			var length := 0.28 if hand == 0 else 0.42
+			hb.box(Vector3(0.05 if hand == 0 else 0.032, length, 0.016), Vector3(0, length * 0.5 - 0.05, hand * 0.014), mats.iron)
+			hb.commit(arm, arm.name, false)
+		# louvred bell opening between the corner piers, slats shedding outward
+		for k in 4:
+			_face_box(b, mats.timber, frame, Vector3(1.5, 0.05, 0.26), n * (h - 0.16) + Vector3(0, 7.45 + k * 0.36, 0), 30.0)
+		_face_box(b, quoin, frame, Vector3(1.7, 0.22, 0.3), n * (h - 0.1) + Vector3(0, 8.95, 0))
+	for sx in [-1, 1]:
+		for sz in [-1, 1]:
+			b.box(Vector3(0.5, 2.2, 0.5), Vector3(sx * 1.05, 8.0, sz * 1.05), ashlar)
+	b.box(Vector3(3.0, 0.22, 3.0), Vector3(0, 9.2, 0), quoin)
+	b.cylinder(1.62, 0.04, 3.5, Vector3(0, 9.31 + 1.75, 0), slate, Vector3(0, 22.5, 0), 8)
+	b.cylinder(0.035, 0.03, 0.62, Vector3(0, 13.05, 0), mats.brass, Vector3.ZERO, 8)
+	b.cylinder(0.09, 0.09, 0.12, Vector3(0, 12.95, 0), mats.brass, Vector3.ZERO, 12)
+	# the lark: body, tail fan and swept wings, a flat brass silhouette
+	b.box(Vector3(0.36, 0.08, 0.025), Vector3(0.02, 13.3, 0), mats.brass)
+	b.box(Vector3(0.12, 0.1, 0.02), Vector3(-0.2, 13.32, 0), mats.brass, Vector3(0, 0, 18))
+	b.box(Vector3(0.14, 0.05, 0.02), Vector3(0.24, 13.33, 0), mats.brass, Vector3(0, 0, -12))
+	b.box(Vector3(0.2, 0.025, 0.18), Vector3(0.04, 13.35, 0), mats.brass, Vector3(0, 0, -8))
+	b.commit(root, "TownBelfry")
+	var bell := Node3D.new()
+	bell.name = "Bell"
+	bell.position = Vector3(0, 8.75, 0)
+	root.add_child(bell)
+	var bb := Pbr.Batch.new()
+	bb.cylinder(0.42, 0.17, 0.62, Vector3(0, -0.4, 0), mats.brass, Vector3.ZERO, 28)
+	bb.cylinder(0.45, 0.45, 0.07, Vector3(0, -0.73, 0), mats.brass, Vector3.ZERO, 28)
+	bb.cylinder(0.18, 0.18, 0.1, Vector3(0, -0.05, 0), mats.brass, Vector3.ZERO, 16)
+	bb.beam(Vector3(-0.95, 0.06, 0), Vector3(0.95, 0.06, 0), 0.14, mats.timber)
+	bb.commit(bell, "Bell")
+	return root
+
+
+## Turns every clock on a belfry to a time of day in minutes (0..1440).
+static func set_clock(belfry: Node3D, minute: float) -> void:
+	for f in 4:
+		var pivot := belfry.get_node_or_null("Clock%d" % f)
+		if pivot == null:
+			continue
+		(pivot.get_node("Hour") as Node3D).rotation.z = -TAU * fmod(minute, 720.0) / 720.0
+		(pivot.get_node("Minute") as Node3D).rotation.z = -TAU * fmod(minute, 60.0) / 60.0
+
+
+## A box laid out on a wall: size along the face, up and out of it, tilted
+## about the face axis so its outer edge drops by tilt_deg.
+static func _face_box(b: Pbr.Batch, mat: Material, frame: Basis, size: Vector3, pos: Vector3, tilt_deg := 0.0) -> void:
+	var m := BoxMesh.new()
+	m.size = size
+	b.add(m, Transform3D(frame * Basis(Vector3.RIGHT, deg_to_rad(tilt_deg)), pos), mat)
+
+
+## A flat disc along local Y (a short cylinder), for dials.
+static func _disc_mesh(radius: float, thickness: float) -> CylinderMesh:
+	var m := CylinderMesh.new()
+	m.top_radius = radius
+	m.bottom_radius = radius
+	m.height = thickness
+	m.radial_segments = 28
+	m.rings = 1
+	return m
 
 
 ## Watermill: a two-storey house whose wheel turns at its back (local -Z),

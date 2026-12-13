@@ -51,7 +51,7 @@ func test_rejects_bad_progression_entries() -> void:
 	var r := Protocol.parse(_state({
 		"quests": [{"id": "x", "title": "X", "status": "finished"}, {"id": "y", "status": "available", "objectives": [{"label": "a", "current": -1, "required": 2}]}],
 		"skills": [{"id": "mining", "name": "Mining", "xp": 5, "level": 1, "floor": 0}],
-		"activities": [{"id": "far", "name": "Far", "x": 40, "y": 1, "skill": "fishing", "ready": true}],
+		"activities": [{"id": "far", "name": "Far", "x": 40, "y": 18, "skill": "fishing", "ready": true}],
 	}))
 	t.eq(r.state.quests.size(), 1, "unknown status dropped")
 	t.eq(r.state.quests[0].objectives.size(), 0, "negative objective dropped")
