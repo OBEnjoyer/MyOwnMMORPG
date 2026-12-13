@@ -78,9 +78,13 @@ func (c Character) validGear() bool {
 			return false
 		}
 	}
-	for _, id := range []string{"reed_staff", "tidebrand", "reed_coat", "toll_amulet", "fen_boots", "kiln_gloves", "wake_cape", "dusk_circlet", "bracken_guard"} {
+	for _, id := range bankItems {
+		slot := c.slot(id)
+		if slot == nil {
+			continue
+		}
 		n := *c.Inventory.stack(id)
-		if n < 0 || n > 1 || n == 1 && *c.slot(id) == id {
+		if n < 0 || n > 1 || n == 1 && *slot == id {
 			return false
 		}
 	}

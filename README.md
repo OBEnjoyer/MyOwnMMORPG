@@ -96,6 +96,9 @@ Press **J** to return to your selected story. The journal scrolls to
 its title when it opens. Activities can be repeated. **Every quest is
 once per character.**
 You can play [eight stories and train 19 independent skills](SKILL_PROGRESSION.md).
+If saving a claim fails, the story stays active. You can try again
+without losing your progress. The [claim test](server/game/claim_test.go)
+checks each story before and after a reload.
 
 ### A Colour for the Crossing
 

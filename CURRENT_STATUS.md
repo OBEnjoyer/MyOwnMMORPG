@@ -263,6 +263,14 @@ stage of the story. New encounters in Lowmere are pending.
   11 and left [fishing](docs/screenshots/bellwater-fishing.png) at 16.
   The willow gave 25 XP. Server tests checked all four level 2 gates, gear and
   ferry independence, interruption, failed saves, migration and restart.
+- The [claim test](server/game/claim_test.go) supplies each story’s
+  objective events and checks the claim separately from its playthrough.
+  Across 16 reloads, an interrupted save preserved the active objectives.
+  Retrying saved the completion and XP together. Duplicate requests
+  failed even after reopening the village. Pip’s progress stayed separate.
+- The [save validation test](server/game/catalog_bounds_test.go)
+  checks every item in both the satchel and strongbox, including the
+  single-copy limits for worn gear. It also checks all 19 XP balances.
 - `go test ./... -run 'Quest|Journal|Skill|Trade'` covers the quest chain, 15
   independent curves, replay attempts, failed writes, separate characters,
   an existing save, a mid-quest disconnect and a post-reward restart.
