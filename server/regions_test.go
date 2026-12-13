@@ -170,17 +170,7 @@ func crossRidge(t *testing.T, account bool) {
 	join, stop := launch()
 	a, start := join("Fern")
 	b, seen := join("Pip")
-	// Read both streams throughout the accelerated simulation. A client
-	// that never consumes updates will be disconnected by the server.
-	paired := func(ok func(response) bool) response {
-		t.Helper()
-		return a.until(func(r response) bool {
-			if r.Type == "state" && seen.Tick < r.Tick {
-				seen = b.until(func(s response) bool { return s.Tick >= r.Tick })
-			}
-			return ok(r)
-		})
-	}
+	paired := a.withObserver(b, &seen)
 	if start.Map.Gate.Open || start.Map.Region != "bellwater" || start.Quests[3].Status != "available" ||
 		start.Players[0].Gear.Body != "reed_coat" || start.Inventory.Marks != 4 ||
 		!slices.Equal(start.Friends, []string{"Pip"}) || len(seen.Friends) != 0 {

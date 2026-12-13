@@ -15,7 +15,7 @@ The grid has 33 columns and 17 rows, indexed from zero. Tile centers map to
 Godot (x, 0, y). East increases x, south increases y. Spawn at (10,8) or a
 nearby free tile. River column 15 has a single crossing at row 8. The two
 houses occupy columns 3–5 and 9–11 on rows 3–5. Resource tiles remain solid
-during regrowth. The Glimmer moth and Mireback cells also remain solid.
+during regrowth. Creature tiles remain solid even while resting.
 `state.blocked` contains solid scenery cells in row order. `TestClientLoop`
 compares the 29 permanent cells with the Godot manifest. Both cottages
 occupy 18 cells in total. The other 11 are the ridge along x=27 from
@@ -175,6 +175,14 @@ damage, pulse interval, guard window, XP, common item, rare item and
 `opponent`, `hp`, `player_hp`, `player_max_hp`, `pulse_in`, `guard_steps`,
 `guarding`, `recovery` and `rest_ms`. During a creature duel the player
 entry includes `monster_id` and the last resolved `technique` if any.
+
+`locked` reports whether this character can challenge the creature.
+The Veilfin requires `lantern`. Its `requires` and `rhythm` fields are
+specific to the encounter. The current `pulse_steps` matches `swell`
+(10) or `rush` (7). At each pulse the server changes the rhythm and
+resets the countdown to that interval. Reconnecting ends the fight.
+Access and earned items survive it.
+
 The [encounter contract](COMBAT_DESIGN.md#creatures-of-the-crossing)
 accepts one pending move per player. Targets and earned skill flags remain
 transient. Only the server chooses items, damage, XP and rest timers.
@@ -187,7 +195,7 @@ commits both. A failed write discards the copy. A retry sees either an
 active quest with no reward or a completed quest with all rewards.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 14 upgrades formats 1 through 13 in a transaction. Characters
+Save format 15 upgrades formats 1 through 14 in a transaction. Characters
 without a friend list start with an empty one. The upgrade retains shared
 monster rest deadlines and preserves
 timers, items, XP, journals and ferry contributions. A character on ground
@@ -283,7 +291,7 @@ offer in the same transaction as any payout. The server picks one of
 four equally likely items when it creates the offer. The saved choice
 of wood, ore, fish or herbs stays private until acceptance. A full
 stack leaves the offer open. Dismissal grants nothing. A gift never
-counts as practice or a quest objective. The four permanent stories
+counts as practice or a quest objective. The five permanent stories
 remain separate from these repeatable opportunities.
 
 ## Nella's counter

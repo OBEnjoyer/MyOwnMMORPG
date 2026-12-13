@@ -66,6 +66,24 @@ func _button(caption: String) -> Button:
 	return b
 
 
+## DEV-024: why a sealed creature cannot be faced yet, or "" when it can.
+static func locked_hint(m: Dictionary, state: WorldState) -> String:
+	if not m.get("locked", false):
+		return ""
+	var title: String = state.quest(m.get("requires", "")).get("title", "")
+	return "Finish %s to face the %s." % [title if title != "" else "an earlier quest", m.name]
+
+
+## A short cue for a creature that changes its pulse rhythm, or "".
+static func rhythm_cue(m: Dictionary) -> String:
+	match m.get("rhythm", ""):
+		"swell":
+			return "Swell: slow pulse every %d steps" % m.pulse_steps
+		"rush":
+			return "Rush: quick pulse every %d steps" % m.pulse_steps
+	return ""
+
+
 func toggle(state: WorldState) -> void:
 	_guide = not visible
 	refresh(state)
@@ -111,6 +129,8 @@ func refresh(state: WorldState) -> void:
 			cue = "Incoming pulse!   [3] Ward"
 		if m.recovery > 0:
 			cue += "    •    Recovery %d" % m.recovery
+		if m.has("rhythm"):
+			cue = rhythm_cue(m) + "    \u2022    " + cue
 		_timing.text = cue
 		_timing.modulate = Color("ffae69") if warning and not m.guarding else Color("ddece3")
 		for key: String in buttons:
@@ -128,12 +148,17 @@ func refresh(state: WorldState) -> void:
 				rows.add_child(b)
 			var btn: Button = hunts[id]
 			btn.show()
-			btn.disabled = row.phase != "ready"
+			var sealed := locked_hint(row, state)
+			btn.disabled = row.phase != "ready" or sealed != ""
 			var status := "%d health" % row.max_hp
 			if row.phase == "duel":
 				status = "Facing " + row.opponent
 			elif row.phase == "rest":
 				status = "Resting %ds" % ceili(row.rest_ms / 1000.0)
+			if sealed != "":
+				status = "Sealed"
 			btn.text = "%s   •   %s" % [row.name, status]
-			btn.tooltip_text = "%s   •   %s  1 in %d" % [row.common.capitalize(), row.rare.capitalize(), row.rare_one_in]
+			btn.tooltip_text = "%s   \u2022   %s  1 in %d" % [Hud.ITEM_NAMES.get(row.common, row.common.capitalize()), Hud.ITEM_NAMES.get(row.rare, row.rare.capitalize()), row.rare_one_in]
+			if sealed != "":
+				btn.tooltip_text = sealed + "\n" + btn.tooltip_text
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 14)

@@ -24,7 +24,8 @@ func TestMerchantSocketsMigrationAndRestart(t *testing.T) {
 	url, stop := village(t, path)
 	a, b := dial(t, url), dial(t, url)
 	first := a.hello("Fern")
-	b.hello("Pip")
+	seen := b.hello("Pip")
+	paired := a.withObserver(b, &seen)
 	if first.Merchant.ID != "nella" || first.Players[0].Tile == first.Merchant.Tile || first.Merchant.Tile != (game.Tile{X: 8, Y: 4}) ||
 		first.Inventory.Marks != 0 || len(first.Merchant.Offers) < 5 || first.Players[0].Equipped != "badge" {
 		t.Fatal("incomplete upgrade", first.Merchant)
@@ -41,18 +42,17 @@ func TestMerchantSocketsMigrationAndRestart(t *testing.T) {
 		a.until(func(r response) bool { return r.Code == "invalid" })
 	}
 	a.send(`{"type":"move","x":13,"y":8}`)
-	a.until(func(r response) bool { return len(r.Players) == 2 && r.Players[0].X == 13 && r.Players[0].Y == 8 })
+	paired(func(r response) bool { return len(r.Players) == 2 && r.Players[0].X == 13 && r.Players[0].Y == 8 })
 	a.send(`{"type":"sell","id":"peat"}`)
-	a.until(func(r response) bool { return r.Inventory.Marks == 7 && r.Inventory.Peat == 0 })
+	paired(func(r response) bool { return r.Inventory.Marks == 7 && r.Inventory.Peat == 0 })
 	for _, want := range []int{10, 13} {
 		a.send(`{"type":"sell","id":"dust"}`)
-		a.until(func(r response) bool { return r.Inventory.Marks == want })
+		paired(func(r response) bool { return r.Inventory.Marks == want })
 	}
 	a.send(`{"type":"buy","id":"reed_staff"}`)
-	a.until(func(r response) bool { return r.Inventory.ReedStaff == 1 && r.Inventory.Marks == 1 })
+	paired(func(r response) bool { return r.Inventory.ReedStaff == 1 && r.Inventory.Marks == 1 })
 	a.send(`{"type":"equip","id":"reed_staff"}`)
-	own := a.until(func(r response) bool { return r.Players[0].Gear.Hand == "reed_staff" })
-	seen := b.until(func(r response) bool { return r.Tick >= own.Tick })
+	own := paired(func(r response) bool { return r.Players[0].Gear.Hand == "reed_staff" })
 	if own.Inventory.ReedStaff != 0 || own.Inventory.Marks != 1 || own.Inventory.Dust != 0 || own.Players[0].Gear.Trinket != "badge" ||
 		seen.Players[0].Gear != own.Players[0].Gear || seen.Inventory != (game.Inventory{}) || seen.Players[1].Gear.Hand != "" {
 		t.Fatal("currency or ownership changed for wrong player")

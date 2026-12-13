@@ -27,10 +27,14 @@ type Monster struct {
 var monsters = []Monster{
 	{"glimmer", "Glimmer moth", Tile{3, 12}, 12, 12, 10, 4, 3, "dust", "moon_glass", 100000, 10},
 	{"mire", "Mireback", Tile{18, 11}, 30, 12, 8, 4, 5, "peat", "heartwood", 5000, 25},
+	{"veil", "Veilfin", Tile{31, 4}, 48, 12, 10, 4, 7, "veil_scale", "night_pearl", 1250, 45},
 }
 
 type MonsterState struct {
 	Monster
+	Requires string `json:"requires,omitempty"`
+	Locked   bool   `json:"locked"`
+	Rhythm   string `json:"rhythm,omitempty"`
 	Phase    string `json:"phase"`
 	Opponent string `json:"opponent"`
 	HP       int    `json:"hp"`
@@ -46,6 +50,7 @@ type battle struct {
 	hp, playerHP, pulseIn, recovery, inactive int
 	pending, last                             string
 	guarding                                  bool
+	rushing                                   bool
 	usedQuick, usedPower, usedWard, usedSpark bool
 }
 
@@ -79,10 +84,24 @@ func (m Monster) facing(c Character) Monster {
 	return m
 }
 
-func (w *World) opponents(now time.Time) []MonsterState {
+// A Veilfin alternates a slow swell and a short rush. Advertise the
+// actual interval for the current pulse, including to spectators.
+func (m Monster) interval(rushing bool) int {
+	if m.ID == "veil" && rushing {
+		return 7
+	}
+	return m.PulseSteps
+}
+
+func (w *World) opponents(now time.Time, journal Journal) []MonsterState {
 	out := make([]MonsterState, 0, len(monsters))
 	for _, m := range monsters {
 		view := MonsterState{Monster: m, Phase: "ready", HP: m.MaxHP}
+		if m.ID == "veil" {
+			view.Requires = "lantern"
+			view.Locked = !journal.starwell()
+			view.Rhythm = "swell"
+		}
 		if left := w.save.MonsterReadyAt[m.ID] - now.UnixMilli(); left > 0 {
 			view.Phase = "rest"
 			view.RestMS = left
@@ -90,6 +109,10 @@ func (w *World) opponents(now time.Time) []MonsterState {
 		} else if k := w.fighter(m.ID); k != "" {
 			b := w.active[k].battle
 			view.Monster = m.facing(w.save.Slots[k])
+			if b.rushing {
+				view.Rhythm = "rush"
+				view.PulseSteps = m.interval(true)
+			}
 			view.Phase = "duel"
 			view.Opponent = w.save.Slots[k].Name
 			view.HP = b.hp
@@ -159,7 +182,7 @@ const monsterRest = 15 * time.Second
 func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time.Time) (bool, string) {
 	b := &p.battle
 	m, ok := beast(b.id)
-	if !ok || !c.Tile.adjacent(m.Tile) {
+	if !ok || !c.Tile.adjacent(m.Tile) || (m.Tile.beyondGate() && !c.Quests.starwell()) {
 		*p = plan{}
 		return false, "Move within reach first."
 	}
@@ -247,7 +270,10 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 			b.playerHP -= max(1, m.Damage-protection)
 		}
 		b.guarding = false
-		b.pulseIn = m.PulseSteps
+		if m.ID == "veil" {
+			b.rushing = !b.rushing
+		}
+		b.pulseIn = m.interval(b.rushing)
 		if b.playerHP <= 0 {
 			c.Tile = Tile{10, 8}
 			*p = plan{}

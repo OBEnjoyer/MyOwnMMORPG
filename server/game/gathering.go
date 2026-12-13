@@ -126,6 +126,16 @@ func (s *Save) MigrateOccupancy() error {
 	if s.Version < 12 {
 		occupied[nella.Tile] = true
 	}
+	if s.Version < 15 {
+		m, ok := beast("veil")
+		if !ok {
+			return errors.New("missing migration creature")
+		}
+		occupied[m.Tile] = true
+		if _, ok := s.MonsterReadyAt[m.ID]; ok {
+			return errors.New("unexpected Veilfin timer")
+		}
+	}
 	if s.Version < 14 {
 		for id := range s.ReadyAt {
 			if r, ok := resource(id); ok && r.X >= 21 {
@@ -134,6 +144,12 @@ func (s *Save) MigrateOccupancy() error {
 		}
 	}
 	for k, c := range s.Slots {
+		if s.Version < 15 {
+			_, hasThread := c.Quests["thread"]
+			if hasThread || c.Inventory.VeilScale != 0 || c.Inventory.NightPearl != 0 {
+				return errors.New("unexpected Veilfin progress")
+			}
+		}
 		if s.Version < 14 {
 			_, hasLantern := c.Quests["lantern"]
 			b := c.Inventory

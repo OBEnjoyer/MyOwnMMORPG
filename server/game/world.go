@@ -15,7 +15,7 @@ const (
 	Regrowth    = 8 * time.Second
 	HarvestXP   = 10
 	MaxSlots    = 256
-	SaveVersion = 14
+	SaveVersion = 15
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
@@ -60,6 +60,8 @@ type Inventory struct {
 	Sunstone   int `json:"sunstone"`
 	Heather    int `json:"heather"`
 	Dace       int `json:"dace"`
+	VeilScale  int `json:"veil_scale"`
+	NightPearl int `json:"night_pearl"`
 }
 type XP struct {
 	Woodcutting  int `json:"woodcutting"`
@@ -323,6 +325,9 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 		m, ok := beast(cmd.ID)
 		if !ok {
 			return errors.New("Unknown creature.")
+		}
+		if m.Tile.beyondGate() && !c.Quests.starwell() {
+			return errors.New("Finish A Lantern for the Ridge to enter Starwell.")
 		}
 		if w.active[key].battle.id == m.ID {
 			return nil
@@ -651,7 +656,7 @@ func (w *World) Snapshot(key string, now time.Time) State {
 	me := w.save.Slots[key]
 	s := State{Type: "state", Version: 1, Tick: w.tick, You: me.Name, Inventory: me.Inventory, XP: me.XP, Workshop: workshop}
 	s.Encounter = w.encounter(now)
-	s.Monsters = w.opponents(now)
+	s.Monsters = w.opponents(now, me.Quests)
 	s.World = w.sky
 	if s.World.ID == "" {
 		s.World = skyAt(now, w.tick)

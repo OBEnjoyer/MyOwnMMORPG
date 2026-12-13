@@ -51,6 +51,14 @@ Each accepts one challenger. The reed sprite remains independent.
 | --- | --- | ---: | --- | --- | --- | ---: |
 | Glimmer moth (`glimmer`) | (3,12) | 12 | 3 every 10 ticks | Dust | Moon glass, 1 in 100,000 | 10 |
 | Mireback (`mire`) | (18,11) | 30 | 5 every 8 ticks | Peat | Heartwood, 1 in 5,000 | 25 |
+| Veilfin (`veil`) | (31,4) | 48 | 7 alternating every 10 and 7 ticks | Veil scale | Night pearl, 1 in 1,250 | 45 |
+
+Finish **A Lantern for the Ridge** before approaching the Veilfin.
+Its first swell lasts 2.5 seconds, followed by a rush of 1.75 seconds.
+It alternates between these rhythms for the rest of the encounter.
+Watch the warning before choosing a move with a long recovery.
+Every observer sees the same countdown. The gate checks each
+character’s journal independently.
 
 Send `{"type":"engage","id":"glimmer"}`. The server approaches a
 neighboring tile. When the creature names you as its opponent and
@@ -64,7 +72,8 @@ another move. A tick is 250 ms. There is no automatic attack.
 | `spark` | 3 damage, or 5 with a Reedglass staff | 3 | Magic |
 | `ward` | Absorb the next pulse during its last four ticks | 1 | Defence |
 
-Nella Vey buys dust for 3 marks and peat for 7. Four Glimmer moth
+Nella Vey pays 3 marks for dust, 7 for peat, 12 for a Veil scale
+and 240 for a Night pearl. Four Glimmer moth
 victories earn enough for her 12-mark staff. Equip it from the satchel.
 It adds two damage to Spark at every level and leaves recovery unchanged.
 You can wear the badge at the same time.

@@ -54,6 +54,9 @@ The fourth story takes the east road to Bracken Rise. A lantern of
 rowan, sailcloth and moth light reveals a way through the ridge.
 Starwell opens permanently for the character who finished the story.
 The gate leaves the village, ferry and main road open to everyone.
+The fifth story, A Thread of Night, brings the hill pond and heather
+meadow into the same journey as the Veilfin over the Starwell mosaic.
+Its changing rhythm rewards attention and leaves time for a Ward.
 A quest can teach
 an activity without restricting future practice. Create original settings,
 characters, dialogue and rules. Document all licensed inputs. Other games

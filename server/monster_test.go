@@ -30,7 +30,7 @@ func TestMonsterSocketMigrationAndRewards(t *testing.T) {
 	a, b := dial(t, url), dial(t, url)
 	start := a.hello("Fern")
 	b.hello("Milo")
-	if len(start.Monsters) != 2 || start.Monsters[0].RareOneIn != 100000 || start.Monsters[1].RareOneIn != 5000 ||
+	if len(start.Monsters) != 3 || !start.Monsters[2].Locked || start.Monsters[2].RareOneIn != 1250 || start.Monsters[0].RareOneIn != 100000 || start.Monsters[1].RareOneIn != 5000 ||
 		start.Inventory.Willow != 1 || start.XP.Woodcutting != 45 || start.Quests[0].Status != "complete" ||
 		start.Project.Parts[0].Contributor != "Fern" || start.Players[0].Equipped != "badge" {
 		t.Fatal("incomplete migration", start.Monsters)

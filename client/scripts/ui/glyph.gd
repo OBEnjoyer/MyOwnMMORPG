@@ -5,7 +5,7 @@ extends Control
 
 ## Every drawable kind; anything else draws a neutral dot.
 const KINDS := ["wood", "ore", "axe", "pick", "connected", "connecting", "offline", "fish", "herb", "bell",
-	"crafting", "harmony", "cooking", "gardening", "weaving", "carpentry", "smithing", "engraving", "boatbuilding", "navigation", "restoration", "walk", "run", "attack", "strength", "defence", "magic", "sun", "moon", "cloudy", "rain", "mist", "coin", "dust",
+	"crafting", "harmony", "cooking", "gardening", "weaving", "carpentry", "smithing", "engraving", "boatbuilding", "navigation", "restoration", "walk", "run", "attack", "strength", "defence", "magic", "sun", "moon", "cloudy", "rain", "mist", "coin", "dust", "scale", "pearl",
 	"blade", "coat", "amulet", "boots", "gloves", "cape"]
 
 var kind := "wood":
@@ -215,6 +215,25 @@ func _draw() -> void:
 				var mp := c + Vector2(cos(a), sin(a)) * rr
 				_circle(mp, s * (0.07 - k * 0.006), Color(0.86, 0.93, 1.0, 0.95))
 			_circle(c, s * 0.08, Color(1, 1, 1))
+		"scale":
+			# a single overlapping fin scale: indigo with a pale luminous rim
+			var pts := PackedVector2Array()
+			for k in 13:
+				var a := PI * 0.15 + k * PI * 0.7 / 12.0
+				pts.append(c + Vector2(cos(a) * s * 0.34, sin(a) * s * 0.36 - s * 0.1))
+			pts.append(c + Vector2(0, -s * 0.34))
+			draw_colored_polygon(pts, Color("2e3a6e"))
+			var rim := pts.slice(0, 13)
+			_polyline(rim, Color(0.55, 0.95, 1.0, 0.95), 2.0)
+			_line(c + Vector2(0, -s * 0.28), c + Vector2(0, s * 0.2), Color(0.42, 0.62, 0.9, 0.8), 1.2)
+			_circle(c + Vector2(-s * 0.08, -s * 0.02), s * 0.04, Color(0.7, 1.0, 1.0, 0.9))
+		"pearl":
+			# a dark pearl with a cool sheen and a pinpoint highlight
+			_circle(c + Vector2(s * 0.03, s * 0.05), s * 0.3, Color(0.05, 0.05, 0.1, 0.5))
+			_circle(c, s * 0.3, Color("2a2d48"))
+			_circle(c + Vector2(-s * 0.04, -s * 0.04), s * 0.22, Color("454c7a"))
+			_arc(c, s * 0.3, PI * 0.1, PI * 0.9, 12, Color(0.6, 0.9, 1.0, 0.7), 1.6)
+			_circle(c + Vector2(-s * 0.11, -s * 0.12), s * 0.06, Color(0.95, 0.97, 1.0))
 		"sun", "moon", "cloudy", "rain", "mist":
 			_weather(c, s)
 		"blade", "coat", "amulet", "boots", "gloves", "cape":

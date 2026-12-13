@@ -70,7 +70,7 @@ func TestClientLoop(t *testing.T) {
 		if !filepath.IsAbs(capture) || filepath.Ext(capture) != ".png" {
 			t.Fatal("BELLWATER_CAPTURE must be an absolute .png path")
 		}
-		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide", "-guide-trader", "-guide-gear", "-friends", "-chat", "-valley", "-event", "-trader", "-staff", "-square", "-sky", "-patterns", "-coat", "-outfit", "-cape", "-staff-walk", "-tidebrand-walk", "-bracken", "-lantern", "-starwell"} {
+		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide", "-guide-trader", "-guide-gear", "-friends", "-chat", "-valley", "-event", "-trader", "-staff", "-square", "-sky", "-patterns", "-coat", "-outfit", "-cape", "-staff-walk", "-tidebrand-walk", "-bracken", "-lantern", "-starwell", "-veilfin", "-rush", "-thread", "-dace"} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
 			}
@@ -86,12 +86,15 @@ func TestClientLoop(t *testing.T) {
 		if filepath.Base(script) == "market_loop.gd" {
 			args = append(args, "--camera=10,8,43,25,6.2")
 		}
-		if capture != "" && slices.Contains([]string{"market_loop.gd", "scene_loop.gd", "starwell_loop.gd"}, filepath.Base(script)) {
-			// Hold daylight for before/after material comparisons. Server
-			// time, inventory and player poses remain live.
-			args = append(args, "--sky=630,clear")
-		}
 		if capture != "" {
+			// Use dusk at the gate and daylight for material comparisons.
+			// The server clock, inventory and player poses remain live.
+			switch filepath.Base(script) {
+			case "market_loop.gd", "scene_loop.gd", "veil_loop.gd":
+				args = append(args, "--sky=630,clear")
+			case "starwell_loop.gd":
+				args = append(args, "--sky=1080,clear")
+			}
 			args = append(args, "--screenshot="+capture)
 		}
 		run(t, want, append(args, extra...)...)
@@ -184,6 +187,12 @@ func TestClientLoop(t *testing.T) {
 			}
 		}()
 		scene(t, url, filepath.Join(testDir, "market_loop.gd"), "PASS mint to flax, cloth, coat, wear and removal", "--gear")
+	})
+	t.Run("return", func(t *testing.T) {
+		scene(t, realtimeVillage(t, earnLantern), filepath.Join(testDir, "return_loop.gd"), "PASS reconnect chose newly active story")
+	})
+	t.Run("veil", func(t *testing.T) {
+		scene(t, realtimeVillage(t, prepareVeilfin), filepath.Join(testDir, "veil_loop.gd"), "PASS Veilfin, two rhythms, ward, loot and final story")
 	})
 	t.Run("starwell", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnLantern), filepath.Join(testDir, "starwell_loop.gd"), "PASS fourth quest, personal gate, sunstone and return")

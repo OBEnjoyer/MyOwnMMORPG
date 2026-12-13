@@ -92,6 +92,12 @@ func _initialize() -> void:
 	scene.rig._pitch_goal = 28.0
 	await create_timer(2.5).timeout
 	await _shot("bracken")
+	scene.combat.toggle(state)
+	await create_timer(0.4).timeout
+	if not state.monsters.has("veil") or not state.monsters.veil.get("locked", false) or not scene.combat.hunts.has("veil") or not scene.combat.hunts.veil.disabled:
+		_fail("Veilfin offered before opening the gate")
+		return
+	scene.combat.toggle(state)
 	await _journal()
 	var book: QuestJournal = scene.hud.journal
 	if book.selected != "lantern":
@@ -101,7 +107,7 @@ func _initialize() -> void:
 	await _wait(func(): return state.quest("lantern").get("status") == "complete", "reward")
 	await process_frame
 	var route := Grid.approach_path(ROAD, ROCK, state.blocked_tiles())
-	if not state.gate_open() or state.scenery.has(GATE) or not route.has(GATE) or book.action_button() != null:
+	if not state.gate_open() or state.scenery.has(GATE) or not route.has(GATE) or book.action_button() != null or state.monsters.veil.locked:
 		_fail("gate, preview or re-claim")
 		return
 	if state.xp.mining != 125 or state.xp.weaving != 45 or state.xp.woodcutting != 175:

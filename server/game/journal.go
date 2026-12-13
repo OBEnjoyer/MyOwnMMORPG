@@ -44,6 +44,10 @@ var stories = []Quest{
 		Description: "The keeper of Starwell needs a rowan handle, sailcloth shade and a spark of mothlight. Help her reopen the ridge passage.",
 		Objectives:  []Objective{{"rowan", "Cut rowan on Bracken Rise", 0, 1}, {"cloth", "Weave a length of sailcloth", 0, 1}, {"glimmer", "Defeat the Glimmer moth", 0, 1}},
 		Rewards:     map[string]int{"woodcutting": 35, "weaving": 25, "mining": 30}},
+	{ID: "thread", Title: "A Thread of Night", Requires: "lantern",
+		Description: "A shape stirs over the mosaic. The keeper needs a dace, a sprig of heather and the gleam of a Veilfin scale to mend the night sky in stone.",
+		Objectives:  []Objective{{"dace", "Catch a dace in the hill pond", 0, 1}, {"heather", "Gather hill heather", 0, 1}, {"veil", "Defeat the Veilfin in Starwell", 0, 1}},
+		Rewards:     map[string]int{"fishing": 45, "foraging": 45, "magic": 30}},
 }
 
 func story(id string) (Quest, bool) {

@@ -5,8 +5,8 @@
 *Fern and Milo in the village square, captured in the running Godot client.
 The characters wear textured clothing and move on an original animated
 mesh. The round map shows the crossing. Satchel and Gear sit above the
-skill grid. This view and the gear comparisons use the client’s clear
-daylight setting, as do the Bracken Rise images. The clock and weather
+skill grid. The square, gear, pond and Veilfin captures use clear
+daylight. The ridge gate and sunstone captures use dusk. The clock and weather
 icon still follow the server.*
 
 Bellwater is an original, classless human sandbox MMORPG in development.
@@ -90,14 +90,14 @@ for chopping, mining, fishing, foraging, trades, crafting and leveling.
 The server saves completion and all quest XP in one transaction.*
 
 Activities can be repeated. **Every quest is once per character.**
-You can play [four stories and train 19 independent skills](SKILL_PROGRESSION.md).
+You can play [five stories and train 19 independent skills](SKILL_PROGRESSION.md).
 
 ### Take the east road
 
 After the sprite duel, finish the third story and accept **A Lantern
 for the Ridge**. Follow the bridge road east to Bracken Rise.
 
-![The east road below the Starwell gate](docs/screenshots/bellwater-bracken.png)
+![The east road below the lanterns at the Starwell gate at dusk](docs/screenshots/bellwater-bracken.png)
 
 1. Train Woodcutting to level 3. Three willow logs after the first
    story will get you there. Cut a rowan on the north side of the road.
@@ -134,6 +134,24 @@ train Attack, Strength, Defence and Magic in one encounter.*
 *The Mireback hits harder and more frequently. Try Quick between wards.
 The [encounter guide](COMBAT_DESIGN.md#creatures-of-the-crossing) lists
 damage, timing and the odds of moon glass and heartwood.*
+
+### A Thread of Night
+
+After opening Starwell, accept the fifth story in **J**. Catch a dace
+in the [hill pond](docs/screenshots/bellwater-dace.png) and gather hill
+heather south of the road. Train Fishing and Foraging to level 3 first.
+Return through the gate and select **Veilfin** in **M**.
+
+![Veilfin hovering over the Starwell mosaic](docs/screenshots/bellwater-veilfin.png)
+
+*The Veilfin’s slow swell lasts 2.5 seconds. The [rush](docs/screenshots/bellwater-rush.png)
+that follows lasts 1.75 seconds. Watch the pulse bar and use Ward during
+the warning. Try Spark between pulses.*
+
+A victory earns a Veil scale and a 1 in 1,250 chance of a Night pearl.
+[Finish the story](docs/screenshots/bellwater-thread.png) for 45 Fishing,
+45 Foraging and 30 Magic XP. After that you can keep gathering and
+challenging the Veilfin for practice and loot.
 
 ### Gathering at your own pace
 
@@ -270,7 +288,7 @@ interface organization. Bellwater uses its own world, stories and layout.
 Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
 origins. Names are local slots without passwords. Keep the prototype on
 loopback. Stop the server with Ctrl+C. Back up `data/bellwater.db` while
-the server is stopped before changing versions. Older formats 1–13 upgrade
+the server is stopped before changing versions. Older formats 1–14 upgrade
 on open. To run a separate village use `go run ./server -port 8791 -save data/second.db`.
 
 ## Art and verification
@@ -321,6 +339,7 @@ there and adds `-alder.png`, `-ore.png`, `-journal.png`, `-workshop.png`
 The rendered valley and sky tests save `-valley.png` and `-sky.png`.
 The guide adds `-guide-trader.png` and `-guide-gear.png`.
 The eastern route adds `-bracken.png`, `-lantern.png` and `-starwell.png`.
+The fifth story adds `-veilfin.png`, `-rush.png`, `-thread.png` and `-dace.png`.
 The optional [crowd test](docs/performance.md) saves `-square.png`.
 The gear routes add `-outfit.png`, `-cape.png`,
 `-staff-walk.png` and `-tidebrand-walk.png`. Extended checks add

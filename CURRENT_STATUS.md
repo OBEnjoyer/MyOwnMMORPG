@@ -43,8 +43,8 @@ with the HUD on one GPU. The horizon is scenery.
 
 DEV-010 and DEV-012 add [three permanent quests and 15 skills](SKILL_PROGRESSION.md)
 to the game. Successful actions advance only active quests. A single
-character transaction commits terminal status and all XP. Save format 14
-migrates formats 1 through 13. Existing quests, equipment, items, timers and XP
+character transaction commits terminal status and all XP. Save format 15
+migrates formats 1 through 14. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 Press **B** for [Village activities](docs/screenshots/bellwater-workshop.png).
@@ -71,7 +71,7 @@ encounters. Press **M** or click either creature. Quick, Power, Ward and Spark
 train Attack, Strength, Defence and Magic on victory.
 
 DEV-015 adds [Nella Vey’s shop](docs/screenshots/bellwater-trader.png).
-Sell one item at a time from 17 kinds of goods. Spend 12 marks on the
+Sell one item at a time from 19 kinds of goods. Spend 12 marks on the
 [Reedglass staff](docs/screenshots/bellwater-staff.png). Equipping it
 adds two damage to Spark. The staff appears in the hand and Gear tab.
 Open [Gear crafting](docs/screenshots/bellwater-patterns.png) with **G**.
@@ -117,10 +117,16 @@ area. The stones look separated in places, but the ridge blocks
 movement except at the gate. Rowan and sunstone reuse earlier models.
 Larger cities and underground dungeons are still planned.
 
+DEV-024 adds the [Veilfin](docs/screenshots/bellwater-veilfin.png)
+and the fifth story, [A Thread of Night](README.md#a-thread-of-night).
+Only characters who have opened Starwell can engage. A successful
+technique earns 45 XP in its skill on victory. Practice and loot are
+repeatable. The story reward is permanent.
+
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 82.5% server and 93.2% game coverage. `go vet ./...` and
+  passed with 82.7% server and 93.1% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
@@ -139,6 +145,20 @@ Larger cities and underground dungeons are still planned.
   normal play at accelerated ticks. Godot clicks the journal reward,
   checks the route preview, [mines sunstone](docs/screenshots/bellwater-starwell.png)
   and walks back through the passage at normal speed.
+- The [return test](tools/tests/return_loop.gd) disconnected a local
+  client, completed the fourth story and accepted the fifth in a second
+  client, then reconnected the first. Its journal selected the new story.
+- The [Veilfin test](tools/tests/veil_loop.gd) used field guide and
+  combat button clicks to defeat the creature. It checked both rhythms,
+  earned one scale, confirmed Magic and Defence XP, finished the story
+  and caught another dace without a second story award.
+- [Server simulations](server/game/veil_test.go) checked spectator timing,
+  defeat, victory, rest, guaranteed loot, rare odds, sales, restart and
+  failed storage. The [socket test](server/veil_test.go) migrated a
+  character off the new creature tile and verified progress after restart.
+- A larger snapshot exposed a stalled observer during the merchant test.
+  Both sockets now read throughout the trade and 30 reruns passed. The
+  server still disconnects slow readers.
 - A real [Godot run](client/tests/monster_loop.gd) beat the
   [Glimmer moth](docs/screenshots/bellwater-glimmer.png) and
   [Mireback](docs/screenshots/bellwater-mire.png), checked the panel bounds,
@@ -239,6 +259,6 @@ Larger cities and underground dungeons are still planned.
 
 ## Next integration
 
-Expand encounters and equipment beyond the original village.
+Test equipment earned from ridge materials and Veilfin scales.
 Account recovery and further equipment animations are pending.
 No public access or deployment.

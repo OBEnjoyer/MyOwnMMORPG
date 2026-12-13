@@ -126,6 +126,7 @@ changing clothes nor earning equipment opens a completed quest.
 | Where the Water Turns (`survey`) | Catch a silverfin and pick river mint | 15 XP each in fishing and foraging |
 | An Answer in the Reeds (`echo`) | Win a duel against the reed sprite | 30 Harmony XP and 10 crafting XP |
 | A Lantern for the Ridge (`lantern`) | Cut rowan, weave sailcloth and defeat a Glimmer moth | 35 Woodcutting, 25 Weaving and 30 Mining XP plus personal access to Starwell |
+| A Thread of Night (`thread`) | Catch dace, gather hill heather and defeat the Veilfin | 45 Fishing, 45 Foraging and 30 Magic XP |
 
 Finish each story to unlock the next. Progress survives logout, including
 partly finished objectives. Quest XP is added to practice XP in the same
@@ -137,7 +138,7 @@ then open **B** to challenge the [reed sprite](COMBAT_DESIGN.md). Guard with
 **Space** or the button when it glows gold. A victory and the story award
 give 55 Harmony XP together. Later wins give 25 XP each.
 
-Run `go test ./... -run 'Quest|Journal|Skill|Trade|Lantern|Starwell|Bracken'` to check the rules.
+Run `go test ./... -run 'Quest|Journal|Skill|Trade|Lantern|Starwell|Bracken|Veilfin'` to check the rules.
 The [client checks](README.md#art-and-verification) include a separate
 workshop run through the first three stories. The ridge test starts
 from earned objectives and uses the journal to open the gate.

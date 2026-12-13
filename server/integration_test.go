@@ -69,6 +69,20 @@ func (c client) until(ok func(response) bool) response {
 	}
 }
 
+// Read both streams during long routes. Sending snapshots to a client
+// that does not consume updates eventually triggers a slow-reader drop.
+func (c client) withObserver(observer client, seen *response) func(func(response) bool) response {
+	return func(done func(response) bool) response {
+		c.t.Helper()
+		return c.until(func(r response) bool {
+			if r.Type == "state" && seen.Tick < r.Tick {
+				*seen = observer.until(func(s response) bool { return s.Tick >= r.Tick })
+			}
+			return done(r)
+		})
+	}
+}
+
 func (c client) hello(name string) response {
 	c.t.Helper()
 	c.send(`{"type":"hello","name":"` + name + `"}`)
@@ -87,12 +101,16 @@ func village(t *testing.T, path string) (string, func()) {
 }
 
 func runVillage(t *testing.T, s *store, h *hub, ts *httptest.Server) func() {
+	return runVillageAt(t, s, h, ts, 15*time.Millisecond)
+}
+
+func runVillageAt(t *testing.T, s *store, h *hub, ts *httptest.Server, period time.Duration) func() {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		// Exercise the same advance code at a higher frequency for test speed.
-		tick := time.NewTicker(15 * time.Millisecond)
+		tick := time.NewTicker(period)
 		defer tick.Stop()
 		for {
 			select {
