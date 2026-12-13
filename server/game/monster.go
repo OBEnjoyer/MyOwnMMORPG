@@ -29,6 +29,14 @@ var monsters = []Monster{
 	{"mire", "Mireback", Tile{18, 11}, 30, 12, 8, 4, 5, "peat", "heartwood", 5000, 25},
 	{"veil", "Veilfin", Tile{31, 4}, 48, 12, 10, 4, 7, "veil_scale", "night_pearl", 1250, 45},
 	{"weaver", "Cairnweaver", Tile{41, 23}, 60, 12, 12, 4, 8, "chitin", "star_opal", 625, 65},
+	{"racehob", "Racehob", Tile{15, 1}, 28, 12, 12, 4, 4, "perch", "heartwood", 10000, 20},
+}
+
+func (m Monster) access(j Journal) error {
+	if m.ID == "racehob" && j["millrace"].Counts["den"] == 0 {
+		return errors.New("Find the den in A Knock in the Millrace first.")
+	}
+	return j.restricted(m.Tile)
 }
 
 // Impact captures the actual contact tile and HP changes before a
@@ -132,6 +140,8 @@ func (m Monster) pulseDamage(c Character, guardReady bool) int {
 // The server resolves the same beat the player and spectators see.
 func (m Monster) rhythm(beat int) (string, int) {
 	switch m.ID {
+	case "racehob":
+		return [...]string{"knock3", "knock2", "knock3", "knock1"}[beat%4], [...]int{12, 9, 12, 6}[beat%4]
 	case "veil":
 		if beat%2 == 1 {
 			return "rush", 7
@@ -158,8 +168,13 @@ func (w *World) opponents(now time.Time, journal Journal) []MonsterState {
 			view.Requires = "lantern"
 		case "weaver":
 			view.Requires = "coldlight"
+		case "racehob":
+			view.Requires = "colours"
+			if journal["colours"].Status == "complete" {
+				view.Requires = "millrace"
+			}
 		}
-		view.Locked = journal.restricted(m.Tile) != nil
+		view.Locked = m.access(journal) != nil
 		view.Rhythm, view.PulseSteps = m.rhythm(0)
 		if left := w.save.MonsterReadyAt[m.ID] - now.UnixMilli(); left > 0 {
 			view.Phase = "rest"
@@ -247,7 +262,7 @@ const monsterRest = 15 * time.Second
 func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time.Time, hits *[]Impact) (bool, string) {
 	b := &p.battle
 	m, ok := beast(b.id)
-	if !ok || !c.Tile.adjacent(m.Tile) || c.Quests.restricted(m.Tile) != nil {
+	if !ok || !c.Tile.adjacent(m.Tile) || m.access(c.Quests) != nil {
 		*p = plan{}
 		return false, "Move within reach first."
 	}

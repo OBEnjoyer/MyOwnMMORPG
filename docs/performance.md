@@ -261,13 +261,13 @@ try {
 ### Large village snapshots
 
 The [server test](../server/game/crowded_test.go) constructs 16
-online characters with full outfits, ten completed stories, large
-bank and bag stacks and 120,000 XP in each skill. Four players fight
-different creatures and twelve gather wood. The server resolves
-eight impacts on the same tick. One character has 50 offline friends.
+online characters with full outfits, eleven completed stories, large
+bank and bag stacks and 120,000 XP in each skill. Five players fight
+different creatures and eleven gather wood. The server resolves
+ten impacts on the same tick. One character has 50 offline friends.
 The other 15 frames must omit their names.
 
-The largest JSON message including the newline was **32,110 bytes**.
+The largest JSON message including the newline was **33,288 bytes**.
 This includes the next unwarded pulse damage for each fight.
 This is one measured case. The [Godot decoder](../tools/tests/crowded_check.gd)
 checked that the player list, work in progress, contacts, quests,

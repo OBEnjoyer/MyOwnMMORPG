@@ -87,6 +87,8 @@ func _initialize() -> void:
 		await process_frame
 		root.size = Vector2i(1600, 900)
 	var args := OS.get_cmdline_user_args()
+	var receipt := args.has("--receipt")
+	args.erase("--receipt")
 	var tamsin := args.has("--tamsin")
 	args.erase("--tamsin")
 	var gear := args.has("--gear")
@@ -113,6 +115,9 @@ func _initialize() -> void:
 	root.add_child(scene)
 	current_scene = scene
 	await _wait_for(func(): return scene.state.has_state and scene.merchant_view != null, "merchant")
+	if receipt:
+		await _receipt_route()
+		return
 	if tamsin:
 		await _tamsin_route()
 		return
@@ -303,6 +308,35 @@ func _gear_route() -> void:
 	scene.queue_free()
 	await create_timer(0.15).timeout
 	print("PASS mint to flax, cloth, coat, wear and removal")
+	quit(0)
+
+
+func _receipt_route() -> void:
+	await _harvest("t1", "wood")
+	var state: WorldState = scene.state
+	var figure: Node3D = scene.merchant_view.figure
+	scene.hud.trader.open(state.merchant, state.inventory, scene._kept_gear())
+	scene._trade("sell", "wood")
+	# A new task interrupts the walk to Nella. This second log changes
+	# the same stack as the abandoned order, without any payment.
+	await _harvest("t2", "wood")
+	if state.inventory.marks != 0 or state.inventory.wood != 2 or figure.has_node("SpeechBubble"):
+		_fail("unrelated harvest thanked as a sale")
+		return
+	scene.hud.trader.open(state.merchant, state.inventory, scene._kept_gear())
+	await create_timer(0.3).timeout
+	await _trade("sell", "wood", 1)
+	var bubble := figure.get_node_or_null("SpeechBubble") as SpeechBubble
+	if state.inventory.wood != 1 or bubble == null or not bubble.text in NpcLines.THANKS.nella:
+		_fail("no thanks for the confirmed sale")
+		return
+	await create_timer(0.65).timeout
+	if not is_instance_valid(bubble) or figure.get_node_or_null("SpeechBubble") != bubble:
+		_fail("thanks repeated on the following tick")
+		return
+	scene.queue_free()
+	await create_timer(0.3).timeout
+	print("PASS canceled sale, unrelated gather, one confirmed thank you")
 	quit(0)
 
 

@@ -7,18 +7,20 @@ import (
 	"testing"
 )
 
-func TestImpactFourEncounters(t *testing.T) {
+func TestImpactFiveEncounters(t *testing.T) {
 	w := memory(t)
 	var keys []string
 	for i := range 16 {
 		k := enter(t, w, "VillagerLongTag"+string(rune('A'+i)))
 		keys = append(keys, k)
-		if i >= 4 {
+		if i >= len(monsters) {
 			continue
 		}
 		m := monsters[i]
 		c := w.save.Slots[k]
 		c.Quests = hollowJournal(true)
+		c.Quests["colours"] = Progress{"complete", map[string]int{"sage": 1, "flax": 2, "cloth": 1}}
+		c.Quests["millrace"] = Progress{"active", map[string]int{"thread": 1, "den": 1}}
 		for _, p := range m.Tile.neighbors() {
 			if c.Quests.walkable(p) {
 				c.Tile = p
@@ -37,7 +39,7 @@ func TestImpactFourEncounters(t *testing.T) {
 	maxBytes := 0
 	for _, key := range keys {
 		s := w.Snapshot(key, epoch)
-		if len(s.Impacts) != 8 || reference != nil && !slices.Equal(reference, s.Impacts) {
+		if len(s.Impacts) != 10 || reference != nil && !slices.Equal(reference, s.Impacts) {
 			t.Fatal("impact order varied", key, s.Impacts)
 		}
 		reference = s.Impacts
@@ -55,7 +57,7 @@ func TestImpactFourEncounters(t *testing.T) {
 		}
 		seen[a.MonsterID] = true
 	}
-	t.Log("16 players, four encounters, eight impacts, largest frame bytes", maxBytes)
+	t.Log("16 players, five encounters, ten impacts, largest frame bytes", maxBytes)
 }
 
 func TestImpactOrderAndExpiry(t *testing.T) {

@@ -65,6 +65,7 @@ func _run() -> void:
 	await test_bonus_marks()
 	await test_label_avoidance()
 	await test_tiny_window()
+	test_racehob_guide()
 	check(errors.count == 0, "no engine errors (%d)" % errors.count)
 	OS.remove_logger(errors)
 	print("%d checks, %d failed" % [checks, failures])
@@ -452,7 +453,7 @@ func test_tell_drawing() -> void:
 	cam.make_current()
 	var overlay: Control = Tell.new()
 	root.add_child(overlay)
-	var rows := [["glimmer", ""], ["mire", ""], ["veil", "swell"], ["veil", "rush"], ["weaver", "toll"], ["weaver", "echo"], ["weaver", "aftertone"]]
+	var rows := [["glimmer", ""], ["mire", ""], ["veil", "swell"], ["veil", "rush"], ["weaver", "toll"], ["weaver", "echo"], ["weaver", "aftertone"], ["racehob", "knock1"], ["racehob", "knock2"], ["racehob", "knock3"]]
 	for row: Array in rows:
 		for state: Array in [[6, false], [4, false], [2, false], [1, false], [2, true]]:
 			overlay.show_fight({"id": row[0], "x": 3, "y": 12, "pulse_in": state[0], "guard_steps": 4, "guarding": state[1], "rhythm": row[1]}, 0.05)
@@ -660,3 +661,22 @@ func test_tiny_window() -> void:
 	layer.free()
 	panel.free()
 	root.size = before_size
+
+
+## DEV-040 Racehob: its knock rhythm is named in the duel and the guide, and
+## while its story is under way the guide names the step that unlocks it.
+func test_racehob_guide() -> void:
+	var Tell := load("res://scripts/combat/tell_overlay.gd")
+	check(Tell.knock_count("knock1") == 1 and Tell.knock_count("knock2") == 2 and Tell.knock_count("knock3") == 3 and Tell.knock_count("swell") == 3, "knock counts")
+	check(Encounter.rhythm_cue({"rhythm": "knock2", "pulse_steps": 9}) == "Two knocks: pulse on the missing knock, every 9 steps", "the duel names the knocks (%s)" % Encounter.rhythm_cue({"rhythm": "knock2", "pulse_steps": 9}))
+	check(Encounter.rhythm_cue({"rhythm": "knock1", "pulse_steps": 6}).begins_with("One knock:"), "one knock")
+	check(Encounter.guide_rhythm({"rhythm": "knock3"}) == "Rhythm: knocks, the pulse on the missing knock", "the guide names the Racehob rhythm")
+	check(Encounter.guide_rhythm({"rhythm": "rush"}).contains("swell") and Encounter.guide_rhythm({"rhythm": "echo"}).contains("toll") and Encounter.guide_rhythm({}) == "", "and the others, steady pulses say nothing")
+	var ws := WorldState.new()
+	var row := {"name": "Racehob", "locked": true, "requires": "millrace"}
+	ws.quests = [{"id": "millrace", "title": "A Knock in the Millrace", "status": "active", "objectives": [{"label": "Follow the thread", "current": 1, "required": 1}, {"label": "Find the den", "current": 0, "required": 1}, {"label": "Defeat the racehob", "current": 0, "required": 1}]}]
+	check(Encounter.locked_hint(row, ws) == "Find the den to face the Racehob.", "an active story names its next step (%s)" % Encounter.locked_hint(row, ws))
+	ws.quests[0].status = "available"
+	check(Encounter.locked_hint(row, ws) == "Finish A Knock in the Millrace to face the Racehob.", "a story not begun still names the story")
+	row.locked = false
+	check(Encounter.locked_hint(row, ws) == "", "unlocked says nothing")

@@ -57,6 +57,11 @@ var merchant_view: MerchantView
 ## DEV-037: views of the other traders by id: a ShopView for one serving from a
 ## window inside a building, otherwise a MerchantView with a cart.
 var other_merchant_views := {}
+## World speech: the next line per trader and kind, when each trader last
+## greeted, and the tick of the last trade receipt a trader thanked for.
+var _npc_turn := {}
+var _npc_greeted := {}
+var _thanked_tick := -1
 var strongbox_view: StrongboxView
 var _bank_on_arrival := false   # open the strongbox once the walk there ends
 var clothier_view: ClothierView
@@ -250,6 +255,7 @@ func _process(delta: float) -> void:
 	_run_auto(delta)
 	_keyboard_move()
 	_update_hover()
+	_npc_attend(delta)
 	_update_peer_targets()
 
 
@@ -483,6 +489,8 @@ func _on_state(s: Dictionary) -> void:
 	_sync_bank()
 	hud.exchange.refresh(state.exchange, state.inventory, state.tick)
 	_sync_clothier()
+	_sync_millrace()
+	_thank_for_receipt()
 	_sync_gear()
 	workshop.refresh(state)
 	sprite.refresh(state.encounter)
@@ -610,6 +618,7 @@ func _wear(kind: String, id: String) -> void:
 func _trade(kind: String, id: String) -> void:
 	if state.merchant_by_id(hud.trader.merchant_id).is_empty() or not net.send_intent(kind, id):
 		hud.log_event("The trader can't hear you right now.", "warn")
+		return
 
 
 func _sync_merchant() -> void:
@@ -771,6 +780,7 @@ func _sync_clothier() -> void:
 
 func _open_dye_book() -> void:
 	hud.clothier.open(state.clothier, int(state.inventory.get("marks", 0)), _my_dye(), state.at_clothier(), _quest_titles())
+	_npc_say("iven", "greet")
 
 
 func _my_dye() -> String:
@@ -1200,6 +1210,7 @@ func _click(screen_pos: Vector2, shift := false, ctrl := false) -> void:
 	var trader_id := _merchant_at(screen_pos)
 	if trader_id != "":
 		hud.trader.open(state.merchant_by_id(trader_id), state.inventory, _kept_gear())
+		_npc_say(trader_id, "greet")
 		return
 	if _pick_strongbox(screen_pos):
 		open_strongbox()
@@ -1677,3 +1688,79 @@ func _impact_anchor(info: Dictionary) -> Variant:
 	if actor != null and Vector2(actor.global_position.x - contact.x, actor.global_position.z - contact.z).length() < 1.2:
 		return actor.global_position + Vector3.UP * 2.0
 	return contact + Vector3.UP * 2.0
+
+
+# --- World speech: what traders say overhead ---------------------------------
+
+func _now() -> float:
+	return Time.get_ticks_msec() * 0.001
+
+
+## The figure a trader speaks from: Nella's cart, a shop window or Iven.
+func _npc_figure(id: String) -> Node3D:
+	if merchant_view != null and merchant_view.merchant_id == id:
+		return merchant_view.figure
+	var view: Node3D = other_merchant_views.get(id)
+	if view != null and is_instance_valid(view):
+		return view.get("figure")
+	if id == "iven" and clothier_view != null:
+		return clothier_view.figure
+	return null
+
+
+## Shows a trader's next line of a kind over their head; a greeting comes at
+## most once per NpcLines.GREET_EVERY for each trader.
+func _npc_say(id: String, kind: String) -> void:
+	if kind == "greet" and _now() - float(_npc_greeted.get(id, -INF)) < NpcLines.GREET_EVERY:
+		return
+	var figure := _npc_figure(id)
+	var key := kind + ":" + id
+	var text := NpcLines.line(kind, id, int(_npc_turn.get(key, 0)))
+	# DEV-040: Iven greets with the local character's millrace stage instead.
+	var stage := NpcLines.millrace_key(state.quest("millrace"), MillraceTrail.is_night(float(state.world.get("minute", 720.0)))) if id == "iven" and kind == "greet" else ""
+	if stage != "":
+		key = "millrace:" + stage
+		text = NpcLines.millrace_line(stage, int(_npc_turn.get(key, 0)))
+	if figure == null or text == "":
+		return
+	_npc_turn[key] = int(_npc_turn.get(key, 0)) + 1
+	if kind == "greet":
+		_npc_greeted[id] = _now()
+	SpeechBubble.say_all(figure, NpcLines.parts(text))
+
+
+## DEV-040: the millrace trail and Iven's window show the local character's
+## own stage of A Knock in the Millrace, from their journal entry.
+func _sync_millrace() -> void:
+	var stage := MillraceTrail.stage_of(state.quest("millrace"))
+	if world.millrace != null and world.millrace.stage != stage:
+		world.millrace.apply(stage)
+	if clothier_view != null and clothier_view.millrace_stage != stage:
+		clothier_view.set_millrace(stage)
+
+
+## Traders turn toward a villager who comes close (NpcAttention).
+func _npc_attend(delta: float) -> void:
+	var villagers: Array[Vector3] = []
+	for view: Variant in characters.values():
+		if is_instance_valid(view) and view is Node3D:
+			villagers.append((view as Node3D).global_position)
+	var figures: Array = [merchant_view.figure if merchant_view != null else null, clothier_view.figure if clothier_view != null else null]
+	for view: Node3D in other_merchant_views.values():
+		if is_instance_valid(view):
+			figures.append(view.get("figure"))
+	for figure: Variant in figures:
+		if figure is CharacterView:
+			NpcAttention.attend(figure, villagers, delta)
+
+
+## A trader thanks the customer only for a trade the server settled: its
+## private state.merchant_receipt, once per receipt. Nothing is inferred from
+## the satchel, so an unrelated harvest or a cancelled walk never earns thanks,
+## and an older server without receipts gets none.
+func _thank_for_receipt() -> void:
+	var receipt := state.merchant_receipt
+	if receipt.is_empty() or int(receipt.tick) == _thanked_tick:
+		return
+	_thanked_tick = int(receipt.tick)
+	_npc_say(str(receipt.merchant), "thanks")

@@ -16,6 +16,10 @@ const LARK_MAX := Vector2(55.5, 16.5)
 const TOWN_SQUARE_MIN := Vector2(38.6, 5.7)
 const TOWN_SQUARE_MAX := Vector2(49.4, 10.4)
 const POND := Vector2(-5.0, 11.0)
+## DEV-040: the sluice gate across the race below the watermill, at river tile
+## (15, 1), and the height of its cross beam, where the Racehob lies.
+const SLUICE := Vector2(15.0, 1.0)
+const SLUICE_TOP := 0.12
 const MARSH_POOL := Vector2(-4.6, 23.0)   # DEV-029: a reedy pool in the marsh west of Lowmere
 ## Reedy pools of the marsh, all off the grid: west of Lowmere and south of its fence.
 const MARSH_POOLS := [MARSH_POOL, Vector2(4.0, 33.6), Vector2(-2.6, 32.2)]
@@ -69,6 +73,8 @@ var hollow: Hollow
 var wildlife: Wildlife
 ## Meadows, tree belts and mountains beyond the terrain.
 var horizon: Horizon
+## DEV-040: reeds, threads, basket and night eyes of A Knock in the Millrace.
+var millrace: MillraceTrail
 ## Lantern positions of the street lamps, lit at dusk by Atmosphere.
 var lamps: Array[Vector3] = []
 var splat: Image
@@ -488,6 +494,8 @@ func set_world(world: Dictionary) -> void:
 	if town_belfry != null and world.has("minute"):
 		Buildings.set_clock(town_belfry, float(world.minute))   # the Larkcross clocks keep server time
 	set_mist_weather(str(world.get("weather", "clear")))
+	if millrace != null and world.has("minute"):
+		millrace.set_minute(float(world.minute))
 
 
 ## Eases the marsh mist toward the density for the server's weather; the
@@ -725,6 +733,25 @@ func _build_water() -> void:
 	for c: Vector2 in MARSH_POOLS:
 		_ring_reeds(b, c, 90, r)
 	b.commit(self, "Pond")
+	_build_sluice()
+	millrace = MillraceTrail.new()
+	add_child(millrace)
+	millrace.build(height_at)
+
+
+## A small sluice across the race: two wet oak posts standing in the water, a
+## cross beam and a gate board hanging into the current on the downstream side.
+## All of it stays inside the river tile, so the banks at (14, 1) and (16, 1)
+## stay clear for walking and for a challenge from either side.
+func _build_sluice() -> void:
+	var b := Pbr.Batch.new()
+	var oak := Pbr.material("timber", Color("8a6f52"))
+	var wet := Pbr.material("timber", Color("564536"))
+	for sx: float in [-0.42, 0.42]:
+		b.box(Vector3(0.11, 0.9, 0.11), Vector3(SLUICE.x + sx, SLUICE_TOP - 0.45, SLUICE.y), wet)
+	b.box(Vector3(0.95, 0.09, 0.15), Vector3(SLUICE.x, SLUICE_TOP - 0.045, SLUICE.y), oak)
+	b.box(Vector3(0.72, 0.36, 0.04), Vector3(SLUICE.x, SLUICE_TOP - 0.3, SLUICE.y + 0.1), wet, Vector3(-6, 0, 0))
+	b.commit(self, "Sluice")
 
 
 ## Reeds standing round a pool's bank.

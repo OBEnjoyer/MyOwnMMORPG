@@ -109,10 +109,10 @@ grass and lighting. Measurements include the distant landscape in
 clear daylight and a rainy night, plus a separate eight-player run
 with the HUD on one GPU. The horizon is scenery.
 
-The [ten permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
+The [eleven permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
 share one character. Successful actions advance only active quests.
-Completion and all quest XP commit together. Save format 28 migrates
-formats 1 through 27. Existing quests, equipment, items, timers and XP
+Completion and all quest XP commit together. Save format 29 migrates
+formats 1 through 28. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 DEV-026 adds [A Colour for the Crossing](README.md#a-colour-for-the-crossing).
@@ -310,11 +310,28 @@ after the Chime mantle in **G**. Each uses one rare material. You can
 exchange the material, craft one piece, wear it or keep it in the
 strongbox. No story needs a rare drop.
 
+DEV-040 adds [A Knock in the Millrace](README.md#a-knock-in-the-millrace)
+and the Racehob. Completing Iven’s colour story opens the new journal
+entry. Discovery belongs to each character. The creature rests for
+everyone after a victory. Traders turn towards visitors and speak
+overhead. Iven offers a clue for the current stage of the story.
+
 ## Verification
 
+- The [Millrace route](tools/tests/millrace_loop.gd) used two headless
+  clients. The field guide showed the first step after acceptance.
+  Fern discovered the den, saw the rhythm and odds, won with Spark and
+  Ward and completed the story. The patched cloth, basket, XP and loot
+  survived reconnect. Milo saw the same knocks and rest period but kept
+  his own unresolved trail. [Migration checks](server/millrace_test.go)
+  cover both save modes, two restarts and denied repeat claims.
+- In the [market test](tools/tests/market_loop.gd), another harvest
+  canceled the walk to sell a log. Nella said nothing about the extra
+  wood. The next sale produced one thank you. [Three-player tests](tools/tests/qa_receipts_test.go)
+  also checked failed writes and receipts after rejoining.
 - The [crowded frame check](docs/performance.md#large-village-snapshots)
-  measured 32,110 bytes for a character with 50 private friends
-  in a village with four fights and twelve harvests. Godot parsed
+  measured 33,288 bytes for a character with 50 private friends
+  in a village with five fights and eleven harvests. Godot parsed
   the full frame and accepted a padded version of exactly 65,536
   bytes. One byte more failed the size check.
 - The [contact audio check](client/tests/combat_contact_audio.gd)
@@ -364,14 +381,14 @@ strongbox. No story needs a rare drop.
   passed 13 and 36 checks. They cover turning, changing pace, carrying
   different equipment, kneeling to forage and standing at the bench.
   The [reaction test](client/tests/reaction_check.gd) passes 22 pose
-  checks in isolation. Connecting these reactions to live hits is pending.
+  checks in isolation. The two-client fight also verifies the reactions.
 
 - [Fixed materials](server/rare_gear_test.go) in a format 27 test village
   covered a two-player exchange, four crafts, storage, equip and two
   server restarts in local and test account modes. [Rule tests](server/game/rare_gear_test.go)
   checked both roll boundaries, a low skill, cancellation on the final
   tick, failed writes and combat effects. The 16-player test with
-  eight simultaneous impacts now peaks at 28,114 bytes.
+  ten simultaneous impacts now peaks at 29,352 bytes.
   Ten live headless routes passed together after waiting for the gear
   page to finish laying out before clicking. They included both field
   routes, the coat, ridge pieces, mantle, rare pieces, Rainchord,
@@ -386,15 +403,17 @@ strongbox. No story needs a rare drop.
   combat techniques. The duel tests set the headless viewport after
   startup so a 64×64 dummy window cannot distort pointer targeting.
 
-- [Interaction checks](client/tests/combat_check.gd) passed 339 cases.
+- [Interaction checks](client/tests/combat_check.gd) passed 362 cases.
   At four window sizes, the [two labels](client/tests/combat_scene_check.gd)
   stayed apart even with their targets projected within a pixel.
   The first move after reconnect worked on a reused tick. Duplicate
   input on that same tick stayed blocked. The smallest move tiles
   measure at least 46 pixels with a 14-pixel minimum key font.
   The [camera test](client/tests/qa_camera.gd) measured terrain
-  clearance and 250 skinned sole vertices. At minimum distance and
-  low pitch, Power can still lift a wrist outside the view.
+  clearance and 250 skinned sole vertices. At both window sizes, all
+  264 views cleared the ground by at least 0.63 m. The moving Hollow
+  turn cleared it by 1.46 m. Power kept both wrists in all 90 close
+  samples after the elbow and reach changes.
 
 - The [ground checks](client/tests/ground_check.gd) sample idle,
   equipped and working poses and both bridge decks. The deepest
@@ -827,8 +846,7 @@ strongbox. No story needs a rare drop.
 ## Next integration
 
 Check the finishing pose and peer reaction timing in a rendered fight.
-The [camera test](client/tests/qa_camera.gd) found the close camera
-below ground in 12 of 264 views in the Hollow, by up to 2.095 m.
+Review the Hollow camera turn and bridge footing in a rendered scene.
 Connect the [harvest result](TECHNICAL_ARCHITECTURE.md#timed-gathering)
 to the worker's follow-through. The trade pose and pre-pulse stance
 also have isolated tests and still need live connections.
@@ -844,4 +862,5 @@ game module. Each passed three runs and `go vet`. From each story
 directory, run `go test -cover -count=3 ./...`. The keeping fixture
 covered 93.6% of its statements and millrace covered 90.5%. Their
 sample characters and combat rules have no effect on village saves.
-Neither story appears in the current client.
+The playable Millrace story uses the village server and its own
+loot table. Where the Rain Stands remains a standalone prototype.

@@ -103,6 +103,7 @@ func TestClientLoop(t *testing.T) {
 			"-east-road", "-larkcross", "-belfry", "-market-street", "-town", "-town-low",
 			"-measure", "-measure-tower", "-measure-done",
 			"-tamsin", "-town-sales", "-tower-orders",
+			"-millrace", "-millrace-fight", "-millrace-done",
 		} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
@@ -220,6 +221,9 @@ func _initialize() -> void:
 		}
 		scene(t, realtimeVillage(t), filepath.Join(testDir, "event_loop.gd"), "PASS two village events, one gift, no XP and clean dismissal")
 	})
+	t.Run("shopreceipt", func(t *testing.T) {
+		scene(t, realtimeVillage(t), filepath.Join(testDir, "market_loop.gd"), "PASS canceled sale, unrelated gather, one confirmed thank you", "--receipt")
+	})
 	t.Run("market", func(t *testing.T) {
 		if !extended {
 			t.Skip("set BELLWATER_FULL_TRADES=1 for a full trading run")
@@ -233,6 +237,8 @@ func _initialize() -> void:
 		driver, flag := "gear_witness.gd", mode
 		if mode == "--field" {
 			driver, flag = "field_loop.gd", "--watch"
+		} else if mode == "--millrace" {
+			driver, flag = "millrace_loop.gd", "--watch"
 		}
 		witness := exec.CommandContext(ctx, bin, "--headless", "--path", project, "--script", filepath.Join(testDir, driver), "--", "--url="+url, "--name=Milo", flag)
 		var output bytes.Buffer
@@ -253,6 +259,8 @@ func _initialize() -> void:
 		script := "market_loop.gd"
 		if mode == "--field" {
 			script = "field_loop.gd"
+		} else if mode == "--millrace" {
+			script = "millrace_loop.gd"
 		}
 		if mode == "--wardrobe" {
 			script = "colours_loop.gd"
@@ -376,6 +384,9 @@ func _initialize() -> void:
 	})
 	t.Run("measure", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnMeasureSupplies), filepath.Join(testDir, "soundings_loop.gd"), "PASS workshop, bridge stride, tower and one claim", "--measure")
+	})
+	t.Run("millrace", func(t *testing.T) {
+		gearRoute(t, realtimeVillage(t, earnMillraceAccess), "--millrace", "PASS Millrace discovery, knock cycle, practice, journal, rewards and rejoin", "PASS observer saw the knocks, shared rest and private trail after rejoin")
 	})
 	t.Run("tamsin", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnTowerGoods), filepath.Join(testDir, "market_loop.gd"), "PASS Tamsin, workshop sales and return to Nella", "--tamsin")

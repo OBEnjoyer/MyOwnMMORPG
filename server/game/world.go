@@ -15,7 +15,7 @@ const (
 	Regrowth    = 8 * time.Second
 	HarvestXP   = 10
 	MaxSlots    = 256
-	SaveVersion = 28
+	SaveVersion = 29
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
@@ -378,7 +378,7 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 		if !ok {
 			return errors.New("Unknown creature.")
 		}
-		if err := c.Quests.restricted(m.Tile); err != nil {
+		if err := m.access(c.Quests); err != nil {
 			return err
 		}
 		if w.active[key].battle.id == m.ID {
@@ -578,7 +578,7 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 			// A runner can cross a landmark without ending a tick on it.
 			// Only credit steps after checking the whole stride.
 			for _, cell := range p.path[:stride] {
-				c.visit(cell)
+				c.visit(cell, now)
 			}
 			c.Tile = p.path[stride-1]
 			p.path = p.path[stride:]
@@ -664,6 +664,9 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 					c.record(r.Kind)
 				} else {
 					c.record(info.Item)
+					if info.Item == "perch" && c.Quests["millrace"].Counts["thread"] > 0 {
+						c.record("den")
+					}
 				}
 				// Everyone harvesting in this step uses the same prior bell state.
 				next.ReadyAt[r.ID] = now.Add(w.save.regrowth()).UnixMilli()

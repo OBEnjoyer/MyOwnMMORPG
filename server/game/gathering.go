@@ -113,6 +113,9 @@ func (p plan) workSteps(info GatherInfo) int {
 // Only cells newly occupied since this save was written are eligible.
 // Ordinary invalid tiles must still fail validation.
 func (s *Save) MigrateOccupancy() error {
+	if _, present := s.MonsterReadyAt["racehob"]; s.Version < 29 && present {
+		return errors.New("unexpected early Racehob rest time")
+	}
 	occupied := make(map[Tile]bool)
 	if s.Version < 7 {
 		for _, id := range []string{"t4", "r4", "herbs", "herbs2"} {
@@ -169,6 +172,9 @@ func (s *Save) MigrateOccupancy() error {
 		}
 	}
 	for k, c := range s.Slots {
+		if _, present := c.Quests["millrace"]; s.Version < 29 && present {
+			return errors.New("unexpected early millrace quest")
+		}
 		if s.Version < 28 {
 			for _, id := range []string{"moon_pendant", "briar_boots", "pearl_gloves", "star_cape"} {
 				if *c.slot(id) == id || *c.Inventory.stack(id) != 0 || *c.Bank.Items.stack(id) != 0 {

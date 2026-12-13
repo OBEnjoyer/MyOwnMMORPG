@@ -317,7 +317,7 @@ comes from finishing the workshop recipe. The claim adds 40 Attack,
 40 Defence and 55 Restoration XP in one write. No new command is needed.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 28 upgrades formats 1 through 27 in a transaction. The
+Save format 29 upgrades formats 1 through 28 in a transaction. The
 journal determines southern access without a separate unlock flag.
 Saves through format 19 cannot contain a position south of row 16.
 Format 20 characters standing on a new tree, rock or myrtle tile move to
@@ -464,8 +464,28 @@ retreat has no contact of its own. New contacts stay private to the
 simulation until any required save succeeds. On failure the entire
 batch is discarded. No events are stored in the save. An impact and
 its removal each force a full snapshot before motion frames can resume.
-The [four-fight test](server/game/impact_test.go) checks eight contacts
-for sixteen observers, including their order, across the four creatures.
+The [five-fight test](server/game/impact_test.go) checks ten contacts
+for sixteen connections, including their order, across five creatures.
+
+### Millrace discovery
+
+The eleventh story, `millrace`, requires `colours`. Ordered counters
+`thread`, `den` and `racehob` belong to each character. Entering
+(14,1) on an active story records the thread. A visit at minute
+1260 or later or before minute 300 also reveals the den. Catching
+a perch at `pool2` after the thread records the same discovery on the
+tick that commits the fish and XP. The server rejects old saves
+with premature story progress or a Racehob rest timer.
+
+The fifth creature uses `racehob` at (15,1). A player needs the
+den counter to engage, including after walking to the bank.
+The field guide uses `requires` to choose a clue. It names `colours`
+until that story is complete and `millrace` afterwards. The first
+unfinished objective then identifies the next step of the trail.
+The server cycles through `knock3`, `knock2`, `knock3` and `knock1`
+with 12, 9, 12 and 6 ticks between pulses. The client reads the
+knocks from `pulse_in` at three-tick intervals. Rest is shared.
+The den stays open after the [once-only claim](server/millrace_test.go).
 
 ## Shared sky and movement
 
@@ -536,7 +556,7 @@ offer in the same transaction as any payout. The server picks one of
 four equally likely items when it creates the offer. The saved choice
 of wood, ore, fish or herbs stays private until acceptance. A full
 stack leaves the offer open. Dismissal grants nothing. A gift never
-counts as practice or a quest objective. The ten permanent stories
+counts as practice or a quest objective. The eleven permanent stories
 remain separate from these repeatable opportunities.
 
 ## Nella's counter

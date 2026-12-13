@@ -4,6 +4,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"time"
 )
 
 // Stable IDs are permanent save keys. A completed record is never retired,
@@ -68,10 +69,19 @@ var stories = []Quest{
 		Description: "Linn is marking the road to Larkcross. Make a survey board and fasteners. Pace the route from the village bridge to the bell tower.",
 		Objectives:  []Objective{{"board", "Plane an alder board", 0, 1}, {"rivets", "Forge copper rivets", 0, 1}, {"bridge", "Step onto the village bridge", 0, 1}, {"tower", "Visit the tower steps at (41,11)", 0, 1}},
 		Rewards:     map[string]int{"carpentry": 25, "smithing": 25, "navigation": 20}},
+	{ID: "millrace", Title: "A Knock in the Millrace", Requires: "colours",
+		Description: "Iven's blue cloth keeps unravelling. Follow the loose thread upriver. Look for its owner after dark or catch a perch by the mill.",
+		Objectives:  []Objective{{"thread", "Follow the blue thread to (14,1)", 0, 1}, {"den", "Visit at night or catch a river perch", 0, 1}, {"racehob", "Drive off the Racehob", 0, 1}},
+		Rewards:     map[string]int{"fishing": 25, "defence": 35, "attack": 20}},
 }
 
-func (c *Character) visit(cell Tile) {
+func (c *Character) visit(cell Tile, now time.Time) {
 	switch cell {
+	case Tile{14, 1}:
+		c.record("thread")
+		if minute := skyAt(now, 0).Minute; minute >= 1260 || minute < 300 {
+			c.record("den")
+		}
 	case Tile{15, 8}:
 		c.record("bridge")
 	case Tile{41, 11}:
@@ -127,6 +137,9 @@ func (j Journal) validate() error {
 			if v < 0 || v > o.Required || (p.Status == "complete" && v != o.Required) {
 				return errors.New("bad objective progress")
 			}
+		}
+		if id == "millrace" && (p.Counts["racehob"] > p.Counts["den"] || p.Counts["den"] > p.Counts["thread"]) {
+			return errors.New("millrace objectives out of order")
 		}
 		if known != len(p.Counts) {
 			return errors.New("unknown objective")

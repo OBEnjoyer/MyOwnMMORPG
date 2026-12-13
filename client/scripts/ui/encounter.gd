@@ -106,8 +106,28 @@ func _button(caption: String) -> Button:
 static func locked_hint(m: Dictionary, state: WorldState) -> String:
 	if not m.get("locked", false):
 		return ""
-	var title: String = state.quest(m.get("requires", "")).get("title", "")
+	var quest: Dictionary = state.quest(m.get("requires", ""))
+	var title: String = quest.get("title", "")
+	# A story under way can gate the fight on one of its own steps (the
+	# Racehob's den): name that step, since the story cannot end first.
+	if quest.get("status", "") == "active":
+		for o: Dictionary in quest.get("objectives", []):
+			if int(o.get("current", 0)) < int(o.get("required", 1)):
+				return "%s to face the %s." % [str(o.get("label", "Keep going")), m.name]
 	return "Finish %s to face the %s." % [title if title != "" else "an earlier quest", m.name]
+
+
+## The whole rhythm a creature keeps, for the field guide, or "" for a
+## steady pulse. Read from the rhythm the server names on its row.
+static func guide_rhythm(m: Dictionary) -> String:
+	var r := str(m.get("rhythm", ""))
+	if r in ["swell", "rush"]:
+		return "Rhythm: a slow swell, then a quick rush"
+	if r in ["toll", "echo", "aftertone"]:
+		return "Rhythm: toll, echo, aftertone"
+	if r.begins_with("knock"):
+		return "Rhythm: knocks, the pulse on the missing knock"
+	return ""
 
 
 ## A short cue for a creature that changes its pulse rhythm, or "".
@@ -123,6 +143,10 @@ static func rhythm_cue(m: Dictionary) -> String:
 			return "Echo: answering pulse every %d steps" % m.pulse_steps
 		"aftertone":
 			return "Aftertone: quick pulse every %d steps" % m.pulse_steps
+		"knock1", "knock2", "knock3":
+			# DEV-040 Racehob: the pulse lands on the missing knock.
+			var n := TellOverlay.knock_count(str(m.rhythm))
+			return "%s: pulse on the missing knock, every %d steps" % [["One knock", "Two knocks", "Three knocks"][n - 1], m.pulse_steps]
 	return ""
 
 
@@ -361,6 +385,9 @@ func refresh(state: WorldState) -> void:
 				status = "Sealed"
 			btn.text = "%s   •   %s" % [row.name, status]
 			btn.tooltip_text = "%s   \u2022   %s  1 in %d" % [Hud.ITEM_NAMES.get(row.common, row.common.capitalize()), Hud.ITEM_NAMES.get(row.rare, row.rare.capitalize()), row.rare_one_in]
+			var beat := guide_rhythm(row)
+			if beat != "":
+				btn.tooltip_text = beat + "\n" + btn.tooltip_text
 			if sealed != "":
 				btn.tooltip_text = sealed + "\n" + btn.tooltip_text
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 14)

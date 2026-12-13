@@ -1316,6 +1316,12 @@ func test_clothier_in_the_scene() -> void:
 	await _pump(server, 200, func() -> bool: return main.state.tick == 5)
 	await _pump(server, 3)
 	t.check(main.hud.clothier.visible, "arriving opens the dye book")
+	var iven_home: float = view.figure.rotation.y
+	var to_fern: Vector3 = main.characters["Fern"].global_position - view.figure.global_position
+	for i in 40:
+		await t.process_frame
+	var turned: float = absf(angle_difference(view.figure.rotation.y, iven_home))
+	t.check(turned > 0.05 and absf(angle_difference(view.figure.rotation.y, atan2(to_fern.x, to_fern.z))) < absf(angle_difference(iven_home, atan2(to_fern.x, to_fern.z))), "Iven turns toward Fern at her window (%.2f rad)" % turned)
 	var home_coat: Variant = (main.characters["Fern"].get_node("Gear") as GearView).part_color("Coat")
 	mark = server.raw.size()
 	(main.hud.clothier.find_child("Colour_madder", true, false).get_node("Action") as Button).pressed.emit()
@@ -1429,43 +1435,61 @@ func test_tamsin_window_in_the_scene() -> void:
 	var trader: TraderPanel = main.hud.trader
 	main._click(spot)
 	t.check(trader.visible and trader.merchant_id == "tamsin", "the window opens Tamsin's counter")
+	var said := func() -> String:
+		var bubble: Node = shop.figure.get_node_or_null("SpeechBubble")
+		return (bubble as SpeechBubble).text if bubble != null and not bubble.is_queued_for_deletion() else ""
+	t.eq(said.call(), NpcLines.GREET.tamsin[0], "Tamsin greets you over the counter")
 	t.check(trader.find_child("sell_board", true, false) != null and trader.find_child("buy_reed_staff", true, false) == null, "her offers, none of Nella's")
 	t.check(trader.find_child("sell_plate", true, false) == null, "tower orders stay locked")
 	var mark: int = server.raw.size()
 	(trader.find_child("sell_board", true, false).get_node("Trade") as Button).pressed.emit()
 	await _pump(server, 200, func() -> bool: return server.raw.size() > mark)
 	t.eq(server.raw[-1], '{"type":"sell","id":"board"}', "the same sell order as at Nella's cart")
-	# Snapshots keep the chosen trader: no jump back to Nella's stock.
+	# Snapshots keep the chosen trader: no jump back to Nella's stock. An
+	# unrelated change to the satchel (another board, or a harvest on the way to the
+	# counter) is no sale: only the server's receipt earns thanks.
+	var satchel: Dictionary = s.inventory.duplicate()
 	s.tick = 4
+	s.inventory = satchel.merged({"board": int(satchel.get("board", 0)) + 1}, true)   # another board off the bench
 	server.send_all(s)
 	await _pump(server, 200, func() -> bool: return main.state.tick == 4)
 	t.eq(trader.merchant_id, "tamsin", "a snapshot keeps the counter on Tamsin")
-	# The measure is done: the server adds her tower orders.
+	t.eq(said.call(), NpcLines.GREET.tamsin[0], "no thanks for an unrelated change to the satchel")
 	s.tick = 5
+	s.inventory = {"marks": 5, "board": 0, "wood": 2}
+	s.merchant_receipt = {"merchant": "tamsin", "side": "sell", "item": "board", "price": 5, "tick": 5}
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 5)
+	t.eq(said.call(), NpcLines.THANKS.tamsin[0], "thanks once the server's receipt arrives")
+	s.erase("merchant_receipt")
+	# The measure is done: the server adds her tower orders.
+	s.tick = 6
 	tamsin.offers = counter + [{"id": "plate", "name": "Ferry crest plate", "side": "sell", "price": 5},
 		{"id": "chime", "name": "Reed chime", "side": "sell", "price": 9},
 		{"id": "bellwork", "name": "Restored bell fitting", "side": "sell", "price": 22}]
 	s.other_merchants = [tamsin]
 	server.send_all(s)
-	await _pump(server, 200, func() -> bool: return main.state.tick == 5)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 6)
 	t.check(trader.find_child("sell_bellwork", true, false) != null and trader.find_child("sell_plate", true, false) != null, "unlocked orders appear on the open counter")
 	# An empty counter says so instead of showing a blank panel.
-	s.tick = 6
+	s.tick = 7
 	tamsin.offers = []
 	s.other_merchants = [tamsin]
 	server.send_all(s)
-	await _pump(server, 200, func() -> bool: return main.state.tick == 6)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 7)
 	t.check(trader.visible and trader.find_child("EmptyStock", true, false) != null and trader.find_child("sell_board", true, false) == null, "an empty counter reads as empty")
+	t.eq(int(main._npc_turn.get("thanks:tamsin", 0)), 1, "one receipt, one thanks, however many snapshots follow")
 	# Switching to Nella shows only her stock.
 	trader.open(main.state.merchant_by_id("nella"), main.state.inventory)
 	t.check(trader.merchant_id == "nella" and trader.find_child("buy_reed_staff", true, false) != null and trader.find_child("EmptyStock", true, false) == null, "back at Nella, her stock and no stale note")
 	# Tamsin leaves the snapshot: her view goes, and her counter closes if open.
 	main._click(spot)
 	t.eq(trader.merchant_id, "tamsin", "clicking her window switches the open counter back")
-	s.tick = 7
+	t.eq(said.call(), NpcLines.THANKS.tamsin[0], "she does not greet again so soon")
+	s.tick = 8
 	s.other_merchants = []
 	server.send_all(s)
-	await _pump(server, 200, func() -> bool: return main.state.tick == 7)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 8)
 	await _pump(server, 2)
 	t.check(not trader.visible and not main.other_merchant_views.has("tamsin") and main._merchant_at(spot) == "", "a vanished trader closes her counter and stops being a target")
 	main.free()
@@ -1525,3 +1549,41 @@ func test_rare_patterns_on_the_bench() -> void:
 	hud.set_equipment({"cape": "wake_cape"})
 	t.eq(hud._gear_box.get_node("Cape").find_child("Icon", true, false).modulate, Color.WHITE, "a common cape drops the tint")
 	hud.free()
+
+
+## DEV-040: the millrace trail and Iven's window follow the local journal
+## entry from the snapshots, and nothing changes on a server without it.
+func test_millrace_follows_the_journal_in_the_scene() -> void:
+	var server = MockServer.new()
+	t.eq(server.start(), OK, "fixture listens")
+	t.root.size = Vector2i(1600, 900)
+	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	main.config = ClientConfig.from_args(PackedStringArray(["--name=Fern", "--url=ws://127.0.0.1:%d/ws" % server.port]))
+	t.root.add_child(main)
+	t.check(await _pump(server, 400, func() -> bool: return server.received.size() >= 1), "hello sent")
+	var s := MockServer.state(4, "Fern", 10, 8)
+	s.clothier = {"x": 12, "y": 4, "name": "Iven Pell", "options": [{"id": "home", "name": "Village colours", "price": 0, "owned": true}]}
+	server.send_all(s)
+	await _pump(server, 300, func() -> bool: return main.state.has_state)
+	await _pump(server, 3)
+	var trail: MillraceTrail = main.world.millrace
+	t.check(trail.stage == "" and not trail.threads.visible and main.clothier_view.millrace_stage == "", "no story on the server: the trail stays bare")
+	var steps := [[5, "active", 1, 0, 0, "open", "thread"], [6, "active", 1, 1, 0, "found", "den"], [7, "complete", 1, 1, 1, "done", "complete"]]
+	for step: Array in steps:
+		s.tick = step[0]
+		s.quests = [{"id": "millrace", "title": "A Knock in the Millrace", "description": "d", "status": step[1], "requires": "colours", "rewards": {"fishing": 25},
+			"objectives": [{"label": "Follow the blue thread upriver", "current": step[2], "required": 1}, {"label": "Find where the thread goes", "current": step[3], "required": 1}, {"label": "Drive off whatever lives there", "current": step[4], "required": 1}]}]
+		server.send_all(s)
+		await _pump(server, 200, func() -> bool: return main.state.tick == step[0])
+		await _pump(server, 3)
+		t.eq([trail.stage, main.clothier_view.millrace_stage], [step[5], step[5]], "tick %d: trail and window show %s" % [step[0], step[5]])
+		main._npc_greeted.clear()
+		main._open_dye_book()
+		var said: SpeechBubble = main.clothier_view.figure.get_node_or_null("SpeechBubble")
+		var spoken: String = NpcLines.millrace_key(main.state.quest("millrace"), MillraceTrail.is_night(float(main.state.world.get("minute", 720.0))))
+		t.check(spoken == step[6] or spoken == step[6] + "_night", "tick %d: Iven speaks to the %s stage" % [step[0], step[6]])
+		t.check(said != null and NpcLines.MILLRACE[spoken][0].begins_with(said.text), "tick %d: in Story's words (%s)" % [step[0], said.text if said != null else "silent"])
+		main.hud.clothier.hide()
+	t.check(trail.basket.visible and not trail.threads.visible and main.clothier_view._mended.visible and not main.clothier_view._stray.visible, "claimed: basket on the bank and the mended sill")
+	main.free()
+	server.stop()

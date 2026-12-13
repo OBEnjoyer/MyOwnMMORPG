@@ -62,7 +62,7 @@ func TestMonsterBalance(t *testing.T) {
 
 func TestMonsterLootOdds(t *testing.T) {
 	for _, m := range monsters {
-		expected := map[string]int{"glimmer": 100000, "mire": 5000, "veil": 1250, "weaver": 625}[m.ID]
+		expected := map[string]int{"glimmer": 100000, "mire": 5000, "veil": 1250, "weaver": 625, "racehob": 10000}[m.ID]
 		if m.RareOneIn != expected {
 			t.Fatal(m)
 		}

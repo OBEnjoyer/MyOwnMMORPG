@@ -160,8 +160,16 @@ Each accepts one challenger. The reed sprite remains independent.
 | --- | --- | ---: | --- | --- | --- | ---: |
 | Glimmer moth (`glimmer`) | (3,12) | 12 | 3 every 10 ticks | Dust | Moon glass, 1 in 100,000 | 10 |
 | Mireback (`mire`) | (18,11) | 30 | 5 every 8 ticks | Peat | Heartwood, 1 in 5,000 | 25 |
+| Racehob (`racehob`) | (15,1) | 28 | 4 every 12, 9, 12, 6 ticks | Perch | Heartwood, 1 in 10,000 | 20 |
 | Veilfin (`veil`) | (31,4) | 48 | 7 alternating every 10 and 7 ticks | Veil scale | Night pearl, 1 in 1,250 | 45 |
 | Cairnweaver (`weaver`) | (41,23) | 60 | 8 every 12, 7 and 6 ticks in turn | Bellglass chitin | Star opal, 1 in 625 | 65 |
+
+The [Racehob](README.md#a-knock-in-the-millrace) knocks at three-tick
+intervals. Follow the rhythm of its tail movements
+and watch the row of marks over the creature. The open circle is
+the missing knock. Ward before it lands. The cycle runs through
+three knocks, two, three and one. The den unlocks during the story,
+before the player can finish it.
 
 Finish **A Lantern for the Ridge** before approaching the Veilfin.
 Its first swell lasts 2.5 seconds, followed by a rush of 1.75 seconds.

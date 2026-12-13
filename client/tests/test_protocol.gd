@@ -139,3 +139,28 @@ func test_other_merchants() -> void:
 	t.eq(ws.merchants().map(func(m: Dictionary) -> String: return m.id), ["nella", "tamsin"], "Nella first, then the others")
 	t.eq(ws.merchant_by_id("tamsin").name, "Tamsin Rill", "found by id")
 	t.check(ws.merchant_by_id("nobody").is_empty() and ws.blocked_tiles().has(Vector2i(47, 11)), "unknown ids are empty; her window tile is solid")
+
+
+## state.merchant_receipt (19e9f6b): the private settlement of a trade, kept
+## only on its own tick, with every key well formed. It never carries into a
+## compact motion frame, and omission clears it in WorldState.
+func test_merchant_receipt() -> void:
+	var base := '{"type":"state","v":1,"tick":%d,"you":"Fern","players":[{"name":"Fern","x":8,"y":5,"action":"idle"}],"nodes":[],"inventory":{"marks":3},"xp":{}%s}'
+	var good := ',"merchant_receipt":{"merchant":"nella","side":"sell","item":"wood","price":3,"tick":7}'
+	var r := Protocol.parse(base % [7, good])
+	t.eq(r.state.get("merchant_receipt"), {"merchant": "nella", "side": "sell", "item": "wood", "price": 3, "tick": 7}, "a settled sale parses")
+	t.check(not Protocol.parse(base % [7, ""]).state.has("merchant_receipt"), "no receipt on a quiet tick (or an older server)")
+	for bad: String in ['{"merchant":"nella","side":"sell","item":"wood","price":3,"tick":6}', '{"merchant":"nella","side":"steal","item":"wood","price":3,"tick":7}',
+			'{"merchant":"","side":"buy","item":"wood","price":3,"tick":7}', '{"merchant":"nella","side":"buy","item":"","price":3,"tick":7}',
+			'{"merchant":"nella","side":"buy","item":"wood","price":0,"tick":7}', '{"merchant":"nella","side":"buy","item":"wood","price":2.5,"tick":7}',
+			'{"merchant":"nella","side":"buy","item":"wood","tick":7}', '"nella"']:
+		t.check(not Protocol.parse(base % [7, ',"merchant_receipt":' + bad]).state.has("merchant_receipt"), "malformed or stale receipt ignored: %s" % bad)
+	var raw: Dictionary = Protocol.decode(base % [7, good]).data
+	var frame := {"type": "motion", "v": 1, "you": "Fern", "base": 7, "tick": 8, "players": raw.players, "world": {"minute": 11.0, "weather": "clear"}}
+	var rebuilt := Protocol.rebuild_motion(raw, frame)
+	t.check(not rebuilt.is_empty() and not rebuilt.has("merchant_receipt"), "a compact frame never repeats the receipt")
+	var ws := WorldState.new()
+	ws.apply(r.state)
+	t.eq(ws.merchant_receipt.get("item"), "wood", "the state keeps this tick's receipt")
+	ws.apply(Protocol.parse(base % [8, ""]).state)
+	t.check(ws.merchant_receipt.is_empty(), "the next tick without one clears it")

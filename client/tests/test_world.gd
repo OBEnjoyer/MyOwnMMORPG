@@ -62,6 +62,8 @@ func test_scenery_keeps_roads_and_tiles_clear() -> void:
 	_check_occlusion(world)
 	_check_quality(world)
 	_check_horizon(world)
+	_check_sluice(world)
+	_check_millrace(world)
 	world.free()
 
 
@@ -309,6 +311,54 @@ func test_bracken_rise_and_the_starwell_gate() -> void:
 	t.eq(world.gate_swing(), 0.0, "and closes again")
 	t.check(WorldBuilder.map_bounds.end.x >= Grid.VALLEY_WIDTH + 8, "the minimap terrain covers Bracken Rise")
 	world.free()
+
+
+## DEV-040: the millrace trail stands on tile corners and the bank, never on a
+## tile centre, and shows only the stage the local journal gives it.
+func _check_millrace(world: WorldBuilder) -> void:
+	var trail := world.millrace
+	t.check(trail != null and trail.get_parent() == world, "the millrace trail is built")
+	for c: Vector2 in MillraceTrail.CLUMPS + [MillraceTrail.BASKET]:
+		var tile := Vector2i(roundi(c.x), roundi(c.y))
+		t.check(c.distance_to(Vector2(tile)) > 0.45, "reeds and basket keep off tile centre %s (%.2f)" % [tile, c.distance_to(Vector2(tile))])
+		t.check(world.height_at(c.x, c.y) > -0.13, "%s stands above the water" % c)
+	t.check(not trail.threads.visible and not trail.basket.visible and not trail.eyes.visible and trail.reeds.visible, "with no story only the reeds show")
+	trail.apply("open")
+	trail.set_minute(1300.0)
+	trail._time = 1.0
+	trail._update_eyes()
+	t.check(trail.threads.visible and trail.eyes.visible and not trail.basket.visible, "open at night: threads and the eyes under the sluice")
+	trail._time = 5.0
+	trail._update_eyes()
+	t.check(not trail.eyes.visible, "the eyes vanish under the paddles for a while")
+	trail._time = 1.0
+	trail.set_minute(720.0)
+	t.check(not trail.eyes.visible, "no eyes by day")
+	trail.set_minute(1300.0)
+	trail.apply("found")
+	t.check(trail.threads.visible and not trail.eyes.visible, "once the den is found the eyes are gone, the threads stay")
+	trail.apply("done")
+	t.check(trail.basket.visible and not trail.threads.visible, "complete: the basket of offcuts, no loose thread")
+	var world_state := {"minute": 30, "weather": "clear"}
+	trail.apply("open")
+	world.set_world(world_state)
+	t.check(is_equal_approx(trail.minute, 30.0) and trail.eyes.visible, "server time reaches the trail through set_world")
+	trail.apply("")
+
+
+## DEV-040: the sluice the Racehob lies on stands wholly in river tile (15, 1),
+## with its beam above the water, so both challenge banks stay clear.
+func _check_sluice(world: WorldBuilder) -> void:
+	var parts := world.find_children("Sluice*", "MeshInstance3D", false, false)
+	t.check(not parts.is_empty(), "the sluice is built")
+	for mi: MeshInstance3D in parts:
+		var box: AABB = mi.transform * mi.get_aabb()
+		t.check(box.position.x > WorldBuilder.SLUICE.x - 0.5 and box.end.x < WorldBuilder.SLUICE.x + 0.5, "sluice stays within the river tile across (%.2f..%.2f)" % [box.position.x, box.end.x])
+		t.check(box.position.z > WorldBuilder.SLUICE.y - 0.5 and box.end.z < WorldBuilder.SLUICE.y + 0.5, "sluice stays within the river tile along (%.2f..%.2f)" % [box.position.z, box.end.z])
+		t.check(is_equal_approx(box.end.y, WorldBuilder.SLUICE_TOP), "the beam top is where the Racehob lies (%.3f)" % box.end.y)
+		t.check(not _walkable_tile_hit(Vector2(box.get_center().x, box.get_center().z), 0.0) and Grid.is_river(Vector2i(WorldBuilder.SLUICE)), "the sluice stands in the river")
+	for bank: Vector2i in [Vector2i(14, 1), Vector2i(16, 1)]:
+		t.check(Grid.is_walkable(bank, {}), "challenge bank %s stays walkable" % bank)
 
 
 func _check_horizon(world: WorldBuilder) -> void:
@@ -1573,3 +1623,284 @@ func _covers(faces: PackedVector3Array, p: Vector2) -> bool:
 		if Geometry2D.point_is_inside_triangle(p, Vector2(faces[k].x, faces[k].y), Vector2(faces[k + 1].x, faces[k + 1].y), Vector2(faces[k + 2].x, faces[k + 2].y)):
 			return true
 	return false
+
+
+## World speech: a bubble sits on a plate sized to its words, draws over the
+## scene but hides with name tags behind walls, and stacks above a
+## neighbour's bubble instead of overlapping it.
+func test_speech_bubbles_read_and_stack() -> void:
+	var a := CharacterView.new()
+	var b := CharacterView.new()
+	var far := CharacterView.new()
+	for pair: Array in [[a, "Fern", Vector2i(10, 8)], [b, "Wren", Vector2i(11, 8)], [far, "Oak", Vector2i(16, 8)]]:
+		t.root.add_child(pair[0])
+		(pair[0] as CharacterView).setup(pair[1], false, pair[2])
+	var short := SpeechBubble.say(a, "Hello there")
+	t.check(short.plate != null and short.plate.mesh is QuadMesh, "the words sit on a plate")
+	t.check(short.no_depth_test and short.is_in_group(Occlusion.TAGS), "drawn over the scene, hidden whole behind walls like name tags")
+	var tag: Label3D = null
+	for c in a.get_children():
+		if c is Label3D and not c is SpeechBubble:
+			tag = c
+	t.check(short.render_priority > (short.plate.material_override as ShaderMaterial).render_priority and (short.plate.material_override as ShaderMaterial).render_priority > tag.render_priority, "words over plate over name tag")
+	var words := short.text_size()
+	t.check(short.panel_size.x > words.x and short.panel_size.y > words.y and words.x > 0.2, "the plate pads the words (%s around %s)" % [short.panel_size, words])
+	var long := SpeechBubble.say(far, "y".repeat(10) + " the ferry bell rang twice at dusk and nobody knew why it did")
+	t.check(long.panel_size.y > short.panel_size.y * 1.5, "a long line wraps onto more rows (%.2f vs %.2f m)" % [long.panel_size.y, short.panel_size.y])
+	t.check(long.panel_size.x <= SpeechBubble.WIDTH_PX * SpeechBubble.PIXEL + SpeechBubble.PAD.x * 2.0 + 0.001, "and never grows wider than its wrap width (%.2f m)" % long.panel_size.x)
+	t.check(is_equal_approx(long.position.y, SpeechBubble.HEIGHT), "a speaker standing apart is not lifted (%.3f)" % long.position.y)
+	var side := SpeechBubble.say(b, "Hi!")
+	var top := short.position.y + short.panel_size.y - SpeechBubble.PAD.y
+	var bottom := side.position.y - SpeechBubble.PAD.y - SpeechBubble.TAIL
+	t.check(bottom >= top + SpeechBubble.GAP - 0.001, "a neighbour's bubble rises above the first (bottom %.2f, first top %.2f)" % [bottom, top])
+	SpeechBubble.say(a, "Again")
+	await t.process_frame
+	t.eq(a.get_children().filter(func(n: Node) -> bool: return n is SpeechBubble).size(), 1, "a new line replaces the speaker's old bubble")
+	side.transparency = 0.4
+	side._process(0.0)
+	t.check(is_equal_approx(float((side.plate.material_override as ShaderMaterial).get_shader_parameter("fade")), 0.4), "the plate fades with the words")
+	t.eq(Shader.MODE_SPATIAL, (side.plate.material_override as ShaderMaterial).shader.get_mode(), "the plate shader compiles as a spatial shader")
+	for v in [a, b, far]:
+		v.free()
+
+
+## Trader lines are short enough for one bubble, plain ASCII and turn over in order.
+func test_trader_lines() -> void:
+	for table: Dictionary in [NpcLines.GREET, NpcLines.THANKS]:
+		for id: String in table:
+			var seen := {}
+			for s: String in table[id]:
+				t.check(s.length() > 8 and s.length() <= SpeechBubble.MAX_SHOWN and s == ChatPanel.clean(s), "%s line fits a bubble: %s" % [id, s])
+				t.check(not seen.has(s), "%s does not repeat a line" % id)
+				seen[s] = true
+				var ascii := true
+				for ch in s:
+					ascii = ascii and ch.unicode_at(0) < 128
+				t.check(ascii, "ASCII only: %s" % s)
+	t.eq(NpcLines.line("greet", "tamsin", 0), NpcLines.GREET.tamsin[0], "the first greeting first")
+	t.eq(NpcLines.line("greet", "tamsin", NpcLines.GREET.tamsin.size()), NpcLines.GREET.tamsin[0], "and round again after the last")
+	t.eq(NpcLines.line("thanks", "iven", 0), "", "Iven has no trade thanks: the window sells colours, not goods")
+	t.eq(NpcLines.line("greet", "nobody", 3), "", "unknown traders say nothing")
+
+
+## QA QUALITY-02 #2: backed against the Hollow's walls (QA's worst view was
+## (42, 27), yaw 90, pitch 22, distance 26), the spring arm used to stop at
+## its 0.8 m minimum inside the hillside. The eye must stay at least 0.3 m
+## above the ground at every bearing, with the focus still centred.
+func test_camera_never_buried_against_walls() -> void:
+	var world := _world()
+	var rig := CameraRig.new()
+	t.root.add_child(rig)
+	rig.obstruction = world.camera_reach
+	var tiles: Array[Vector2i] = [Vector2i(4, 12), Grid.BRIDGE, Grid.SOUTH_BRIDGE, Vector2i(41, 11), Vector2i(47, 10),
+		Vector2i(0, 0), Vector2i(0, 28), Vector2i(55, 0), Vector2i(55, 16)]
+	for y in range(Grid.HOLLOW.position.y, Grid.HOLLOW.end.y):
+		for x in range(Grid.HOLLOW.position.x, Grid.HOLLOW.end.x):
+			var tile := Vector2i(x, y)
+			if not Grid.is_walkable(tile):
+				continue
+			for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if not Grid.is_walkable(tile + d):
+					tiles.append(tile)   # against a wall or pillar
+					break
+	t.check(tiles.has(Vector2i(42, 27)), "QA's corner is among the wall tiles")
+	var worst := INF
+	var where := ""
+	var buried := 0
+	var drift := 0
+	var samples := 0
+	for tile: Vector2i in tiles:
+		if not Grid.is_walkable(tile):
+			continue
+		world.hollow.set_inside(Grid.HOLLOW.has_point(tile))
+		for yaw in range(0, 360, 45):
+			for orbit: Vector2 in [Vector2(6, 2.2), Vector2(42, 11), Vector2(22, 26)]:
+				rig._yaw_goal = yaw
+				rig._pitch_goal = orbit.x
+				rig._dist_goal = orbit.y
+				rig._apply(1.0)
+				rig.focus = Grid.tile_to_world(tile) + Vector3.UP * rig.focus_height()
+				rig._apply(1.0)
+				var eye := rig.camera.global_position
+				var clear := eye.y - world.height_at(eye.x, eye.z)
+				samples += 1
+				if clear < worst:
+					worst = clear
+					where = "%s yaw %d pitch %d dist %.1f eye %s" % [tile, yaw, orbit.x, orbit.y, eye]
+				if clear < 0.3:
+					buried += 1
+				if rig.camera.unproject_position(rig.focus).distance_to(rig.camera.get_viewport().get_visible_rect().get_center()) > 1.0:
+					drift += 1
+	t.eq(buried, 0, "no eye within 0.3 m of the ground over %d views (worst %.3f m at %s)" % [samples, worst, where])
+	t.eq(drift, 0, "the focus stays centred while the arm swings up")
+	rig.free()
+	world.free()
+
+
+const RACE_STATE := '{"type":"state","v":1,"tick":%d,"you":"Fern","players":[{"name":"Fern","x":14,"y":1,"action":"idle"}],"nodes":[],"inventory":{},"xp":{},"monsters":[%s]}'
+const RACEHOB := '{"id":"racehob","name":"Racehob","x":15,"y":1,"phase":"%s","hp":28,"max_hp":28,"player_hp":12,"player_max_hp":12,"pulse_in":%d,"pulse_steps":%d,"guard_steps":4,"rest_ms":0,"xp":20,"damage":4,"recovery":0,"common":"perch","rare":"heartwood","rare_one_in":%d,"locked":false,"rhythm":"%s","opponent":"Fern"}'
+
+
+func _racehob_row(phase: String, pulse_in: int, steps: int, rhythm: String, odds := 10000) -> Dictionary:
+	var parsed := Protocol.parse(RACE_STATE % [pulse_in + 1, RACEHOB % [phase, pulse_in, steps, odds, rhythm]])
+	var monsters: Array = parsed.get("state", {}).get("monsters", [])
+	return monsters[0] if monsters.size() == 1 else {}
+
+
+## DEV-040: the Racehob on its sluice. The client accepts its id and its knock
+## rhythms, as the server sends them; its tail knocks follow the server's pulse
+## countdown, one every three ticks, so the pulse lands on the missing knock.
+func test_racehob_counts_its_knocks_on_the_sluice() -> void:
+	var row := _racehob_row("duel", 12, 12, "knock3")
+	t.check(not row.is_empty() and row.id == "racehob" and row.rhythm == "knock3", "the Racehob and its knock rhythm parse")
+	t.check(row.common == "perch" and row.rare == "heartwood" and row.rare_one_in == 10000, "its perch and the server's 1 in 10000 heartwood parse")
+	t.check(_racehob_row("duel", 12, 12, "knock3", 0).is_empty(), "rare odds of 0 are refused, as for every creature")
+	t.check(not _racehob_row("duel", 12, 12, "knock4").has("rhythm"), "an unknown knock count is dropped")
+	var View := load("res://scripts/world/monster_view.gd")
+	for phrase: Array in [["knock3", 12, [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3]], ["knock2", 9, [0, 0, 0, 1, 1, 1, 2, 2, 2]], ["knock1", 6, [0, 0, 0, 1, 1, 1]]]:
+		var heard := []
+		for left in range(phrase[1], 0, -1):
+			heard.append(View.knocks_struck({"phase": "duel", "rhythm": phrase[0], "pulse_in": left}))
+		t.eq(heard, phrase[2], "%s knocks at 9/6/3 below its %d-step beat" % [phrase[0], phrase[1]])
+	t.eq(View.knocks_struck({"phase": "ready", "rhythm": "knock3", "pulse_in": 3}), 0, "no knocks outside a duel")
+	var v: Node3D = View.new()
+	t.root.add_child(v)
+	v.setup("racehob")
+	v.refresh(_racehob_row("ready", 0, 12, "knock3"), Vector3(14, 0, 1), "")
+	for i in 30:
+		v._process(0.05)
+	t.check(absf(angle_difference(v._body.rotation.y, PI * 0.5)) < 0.05, "at rest it lies along the beam")
+	var belly: float = v.global_position.y + v._body.position.y - 0.09
+	t.check(absf(belly - WorldBuilder.SLUICE_TOP) < 0.03, "it lies on the beam, not in the water (%.3f)" % belly)
+	t.check(absf(v.aim_point().y - v.global_position.y - 0.3) < 0.01, "spells aim at its low body")
+	t.check(not v._splash.visible and v.knocks == 0, "quiet before a duel")
+	v.refresh(_racehob_row("duel", 12, 12, "knock3"), Vector3(14, 0, 1), "")
+	for i in 12:
+		v._process(0.05)
+	t.check(v._tail.rotation.x > 0.8, "the tail lifts high before a knock (%.2f)" % v._tail.rotation.x)
+	var splashes := 0
+	for left in [11, 10, 9]:
+		v.refresh(_racehob_row("duel", left, 12, "knock3"), Vector3(14, 0, 1), "")
+		splashes += 1 if v._splash.visible else 0
+	t.check(splashes == 1 and v.knocks == 1, "the first knock lands at 9 with one splash ring")
+	var lowest := 9.0
+	for i in 6:
+		v._process(0.02)
+		lowest = minf(lowest, v._tail.rotation.x)
+	t.check(lowest < 0.2, "the paddle comes down on the knock (%.2f)" % lowest)
+	var ring: Vector3 = v._splash.global_position
+	t.check(absf(ring.y - (v.WATER_Y + 0.012)) < 0.001, "the splash rings the water surface")
+	t.check(ring.x > WorldBuilder.SLUICE.x + 0.2 and absf(ring.x - WorldBuilder.SLUICE.x) < 0.8, "behind it, away from Fern, still over the river (%.2f)" % ring.x)
+	for left in [8, 7, 6, 5, 4, 3]:
+		v.refresh(_racehob_row("duel", left, 12, "knock3"), Vector3(14, 0, 1), "")
+	t.check(v.knocks == 3 and v._warning, "after the third knock the Ward window is open")
+	for i in 20:
+		v._process(0.05)
+	t.check(v._tail.rotation.x < 0.5, "no fourth knock is coming: the tail stays low (%.2f)" % v._tail.rotation.x)
+	for i in 20:
+		v._process(0.05)
+	t.check(not v._splash.visible, "the ring fades")
+	v.refresh(_racehob_row("duel", 9, 9, "knock2"), Vector3(14, 0, 1), "")
+	t.check(v.knocks == 0 and v.knocks_due() == 2, "a new beat starts counting again")
+	v.free()
+
+
+## DEV-040: the millrace stage comes only from the local journal entry, and
+## Iven's window shows the stray thread, then the mended sill.
+func test_millrace_stage_from_the_journal() -> void:
+	var objectives := func(thread: int, den: int, hob: int) -> Array:
+		return [{"label": "a", "current": thread, "required": 1}, {"label": "b", "current": den, "required": 1}, {"label": "c", "current": hob, "required": 1}]
+	t.eq(MillraceTrail.stage_of({}), "", "no story on this server: no change")
+	for status: String in ["locked", "available"]:
+		t.eq(MillraceTrail.stage_of({"status": status, "objectives": objectives.call(0, 0, 0)}), "open", "%s: the clue is there for everyone" % status)
+	t.eq(MillraceTrail.stage_of({"status": "active", "objectives": objectives.call(1, 0, 0)}), "open", "thread followed, den not found")
+	t.eq(MillraceTrail.stage_of({"status": "active", "objectives": objectives.call(1, 1, 0)}), "found", "den found")
+	t.eq(MillraceTrail.stage_of({"status": "active", "objectives": objectives.call(1, 1, 1)}), "found", "beaten, not yet claimed")
+	t.eq(MillraceTrail.stage_of({"status": "complete", "objectives": objectives.call(1, 1, 1)}), "done", "claimed")
+	t.eq(MillraceTrail.stage_of({"status": "active", "objectives": [{"label": "b", "current": 0, "required": 0}, {"label": "b", "current": 0, "required": 0}]}), "open", "a zero requirement never counts as found")
+	t.eq([MillraceTrail.is_night(1259), MillraceTrail.is_night(1260), MillraceTrail.is_night(0), MillraceTrail.is_night(299), MillraceTrail.is_night(300)], [false, true, true, true, false], "night runs from 21:00 to 05:00")
+	var window := ClothierView.new()
+	t.root.add_child(window)
+	window.setup({"x": 12, "y": 4, "name": "Iven Pell"})
+	window.set_millrace("open")
+	t.check(window._stray.visible and not window._mended.visible, "open: one blue thread unravels from the drying length")
+	window.set_millrace("done")
+	t.check(not window._stray.visible and window._mended.visible, "done: a fringe on the sill and blue left on the arm")
+	window.set_millrace("")
+	t.check(not window._stray.visible and not window._mended.visible, "no story: the window is unchanged")
+	window.free()
+
+
+## DEV-040: Iven speaks to the local character's millrace stage, in Story's
+## words, and a long line is said in bubble-sized parts, never cut off.
+func test_iven_millrace_lines() -> void:
+	var entry := func(status: String, counts: Array) -> Dictionary:
+		var objectives := []
+		for c: int in counts:
+			objectives.append({"label": "x", "current": c, "required": 1})
+		return {"status": status, "objectives": objectives}
+	t.eq(NpcLines.millrace_key({}, false), "", "no story: everyday greetings")
+	t.eq(NpcLines.millrace_key(entry.call("locked", [0, 0, 0]), false), "", "not offered yet: everyday greetings")
+	t.eq(NpcLines.millrace_key(entry.call("available", [0, 0, 0]), false), "available", "offered: she complains about the blue")
+	var stages := []
+	for counts: Array in [[0, 0, 0], [1, 0, 0], [1, 1, 0], [1, 1, 1]]:
+		stages.append(NpcLines.millrace_key(entry.call("active", counts), false))
+	t.eq(stages, ["available", "thread", "den", "racehob"], "active stages follow the ordered objectives")
+	t.eq(NpcLines.millrace_key(entry.call("active", [0, 1, 1]), false), "available", "counts out of order never skip ahead")
+	t.eq([NpcLines.millrace_key(entry.call("complete", [1, 1, 1]), false), NpcLines.millrace_key(entry.call("complete", [1, 1, 1]), true)], ["complete", "complete_night"], "after the claim, a night line by night")
+	for key: String in NpcLines.MILLRACE:
+		for line: String in NpcLines.MILLRACE[key]:
+			var parts := NpcLines.parts(line)
+			t.eq(" ".join(parts), line, "%s: the parts say the whole line" % key)
+			for p: String in parts:
+				t.check(p.length() <= SpeechBubble.MAX_SHOWN and p == ChatPanel.clean(p), "%s part fits a bubble: %s" % [key, p])
+			var ascii := true
+			for ch in line:
+				ascii = ascii and ch.unicode_at(0) < 128
+			t.check(ascii, "ASCII only: %s" % line)
+	t.eq(NpcLines.parts(NpcLines.MILLRACE.thread[0]).size(), 2, "the long upriver line is said in two parts")
+	t.eq(NpcLines.millrace_line("den", 3), NpcLines.MILLRACE.den[1], "stage lines turn over in order")
+	t.eq(NpcLines.millrace_line("nothing", 0), "", "unknown stage: nothing")
+	var speaker := Node3D.new()
+	t.root.add_child(speaker)
+	var first := SpeechBubble.say_all(speaker, NpcLines.parts(NpcLines.MILLRACE.racehob[0]))
+	t.check(first.text.begins_with("You saw it?") and first._next.size() == 1, "the first part shows, one to follow")
+	first._continue()
+	var second: SpeechBubble = speaker.get_node_or_null("SpeechBubble")
+	t.check(second != null and second != first and second.text.ends_with("cross or flattered.") and second._next.is_empty(), "the next part takes its place")
+	t.check(not first.visible, "the said part steps aside")
+	t.check(SpeechBubble.say_all(speaker, [] as Array[String]) == null, "nothing to say: no bubble")
+	speaker.free()
+
+
+## Traders notice a villager who comes close: they turn toward the nearest
+## one, never further than NpcAttention.ARC from their counter, and settle
+## back when nobody is near. A walking figure keeps its own facing.
+func test_traders_turn_toward_a_nearby_villager() -> void:
+	var at := Vector3(8, 0, 4)
+	var home := 0.0   # facing +z
+	t.check(is_equal_approx(NpcAttention.goal_yaw(home, at, [] as Array[Vector3]), home), "nobody near: the counter")
+	t.check(is_equal_approx(NpcAttention.goal_yaw(home, at, [Vector3(8, 0, 9)] as Array[Vector3]), home), "beyond reach: the counter")
+	var right := NpcAttention.goal_yaw(home, at, [Vector3(9.5, 0, 5.5)] as Array[Vector3])
+	t.check(absf(right - PI * 0.25) < 0.001, "a villager off to one side is faced (%.2f)" % right)
+	var behind := NpcAttention.goal_yaw(home, at, [Vector3(8.5, 0, 2.0)] as Array[Vector3])
+	t.check(absf(behind - NpcAttention.ARC) < 0.001, "never turns its back on the counter (%.2f)" % behind)
+	var nearest := NpcAttention.goal_yaw(home, at, [Vector3(10.5, 0, 4), Vector3(7, 0, 5)] as Array[Vector3])
+	t.check(absf(nearest - atan2(-1.0, 1.0)) < 0.001, "the nearest villager wins (%.2f)" % nearest)
+	t.check(is_equal_approx(NpcAttention.goal_yaw(home, at, [Vector3(8.1, 0, 4.1)] as Array[Vector3]), home), "someone on its own spot is ignored")
+	var figure := CharacterView.new()
+	t.root.add_child(figure)
+	figure.setup("Nella Vey", false, Vector2i(8, 4))
+	figure.rotation.y = home
+	var villager: Array[Vector3] = [figure.global_position + Vector3(1.5, 0, 1.5)]
+	for i in 60:
+		NpcAttention.attend(figure, villager, 1.0 / 30.0)
+	t.check(absf(angle_difference(figure.rotation.y, PI * 0.25)) < 0.05, "she turns to the villager (%.2f)" % figure.rotation.y)
+	for i in 150:
+		NpcAttention.attend(figure, [] as Array[Vector3], 1.0 / 30.0)
+	t.check(absf(angle_difference(figure.rotation.y, home)) < 0.05, "and settles back to the counter (%.2f)" % figure.rotation.y)
+	figure.action = "walk"
+	figure.rotation.y = 1.0
+	NpcAttention.attend(figure, villager, 0.5)
+	t.check(is_equal_approx(figure.rotation.y, 1.0), "a walking figure keeps its own facing")
+	figure.free()

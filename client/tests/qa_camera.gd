@@ -51,16 +51,35 @@ func _terrain() -> void:
 					deepest = "%s yaw %d pitch %d distance %.1f eye %s" % [tile, yaw, orbit.x, orbit.y, eye]
 					clearance = height
 				samples += 1
-				# The Hollow corner is a known clipping probe. Keep the
-				# ordinary terrain assertion while measuring its incidence.
 				if height <= 0.0:
 					clipped += 1
-					_check(tile == Vector2i(42, 27), "camera underground at %s yaw %d" % [tile, yaw])
+				_check(height >= 0.299, "lost 0.30 m ground margin at %s yaw %d orbit %s" % [tile, yaw, orbit])
 				_check(camera.camera.is_position_in_frustum(camera.focus), "lost orbit focus")
 				var pixel := camera.camera.unproject_position(camera.focus)
 				_check(pixel.distance_to(root.get_visible_rect().get_center()) < 1.0, "focus drifted")
 	print("Camera ", root.size, " samples ", samples, " minimum eye clearance m ", snappedf(clearance, 0.001),
 		" buried ", clipped, " worst ", deepest)
+
+
+# Approach the southeast corner, turn against both walls, then back
+# away. The camera arm must also stay clear while easing between poses.
+func _hollow_turn() -> void:
+	world.hollow.set_inside(true)
+	var nearest := INF
+	var start := Vector2i(41, 27)
+	var corner := Vector2i(42, 27)
+	_camera_at(start, 0, 22, 26)
+	for frame in 180:
+		var weight := minf(1.0, minf(frame / 30.0, (179 - frame) / 30.0))
+		camera.focus = Grid.tile_to_world(start).lerp(Grid.tile_to_world(corner), weight) + Vector3.UP * camera.focus_height()
+		camera._yaw_goal = float(frame)
+		camera._apply(8.0 * DT)
+		var eye := camera.camera.global_position
+		var height := eye.y - world.height_at(eye.x, eye.z)
+		nearest = minf(nearest, height)
+		_check(height >= 0.299, "Hollow turn lost ground margin on frame %d" % frame)
+		_check(camera.camera.is_position_in_frustum(camera.focus), "lost focus in Hollow turn")
+	print("Hollow moving turn ", root.size, " min m ", snappedf(nearest, 0.001))
 
 
 func _joint(id: String) -> Vector3:
@@ -304,6 +323,7 @@ func _run() -> void:
 		root.size = size
 		await process_frame
 		_terrain()
+		_hollow_turn()
 		for id: String in MOVES:
 			_motion(id)
 	_work("tree", "t1", 12)

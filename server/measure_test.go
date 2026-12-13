@@ -79,7 +79,7 @@ func TestLongMeasureV26(t *testing.T) {
 		fern, start := join("Fern")
 		pip, other := join("Pip")
 		pair := fern.withObserver(pip, &other)
-		if len(start.Quests) != 10 || start.Quests[9].ID != "measure" || start.Quests[9].Status != "available" || other.Quests[9].Status != "locked" {
+		if len(start.Quests) != 11 || start.Quests[9].ID != "measure" || start.Quests[9].Status != "available" || other.Quests[9].Status != "locked" {
 			t.Fatal("incorrect upgrade")
 		}
 		fern.send(`{"type":"accept","id":"measure"}`)

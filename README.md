@@ -1,10 +1,10 @@
 # MyOwnMMORPG · Bellwater
 
-**Build note.** The east road now leads to [Larkcross](#larkcross).
-Look for [Tamsin’s window](#tamsins-window) south of Market Street.
-The screenshots show earlier runs, before the panel, town, playfield
-combat, corrected village spire and new paving. Updated captures and
-frame times are pending. Existing ZIPs keep their original controls.
+**Build note.** After Iven’s colour story, follow a loose blue thread
+upstream to [A Knock in the Millrace](#a-knock-in-the-millrace).
+The screenshots show earlier runs, before the new panels, Larkcross,
+playfield combat and the millrace. Updated captures and frame times
+are pending. Existing ZIPs keep their original controls and stories.
 
 ![Two connected players in Bellwater wearing textured clothing](docs/screenshots/bellwater-villagers.png)
 
@@ -129,7 +129,7 @@ The server saves completion and all quest XP in one transaction.*
 Press **J** to return to your selected story. The journal scrolls to
 its title when it opens. Activities can be repeated. **Every quest is
 once per character.**
-You can play [ten stories and train 19 independent skills](SKILL_PROGRESSION.md).
+You can play [eleven stories and train 19 independent skills](SKILL_PROGRESSION.md).
 If saving a claim fails, the story stays active. You can try again
 without losing your progress. The [claim test](server/game/claim_test.go)
 checks each story before and after a reload.
@@ -161,6 +161,24 @@ in your satchel for [Madder red](docs/screenshots/bellwater-madder.png)
 or nine for Saffron gold. Buying a colour adds it to the book. Choose
 **Wear** to put it on. Your Reed coat or either cape covers the cloth
 underneath. Take it off to see the selected colour again.
+
+### A Knock in the Millrace
+
+After **A Colour for the Crossing**, accept Iven’s next story in
+**J**. Someone has been pulling blue threads from the cloth.
+
+1. Follow the thread upstream to the west bank at (14,1).
+2. Visit that tile from 21:00 until just before 05:00 on the village
+   clock. For a daylight route, catch a perch after finding the
+   thread. A perch already in your bag won’t count.
+3. Open **M** and select **Racehob**. Watch its tail strike the
+   sluice. It knocks three times, then twice, then three times,
+   then once. The next beat after each group is the pulse.
+   Try Spark between warnings and Ward when the countdown opens.
+4. Finish in **J** for 25 Fishing, 35 Defence and 20 Attack XP.
+   The basket stays on the bank when you return. You can face the
+   creature again for practice and loot. Each character receives
+   the story award once.
 
 ### Beneath the Ferry Wake
 
@@ -343,6 +361,11 @@ and choose a sale. Your character walks to (47,10) to hand over one
 item. If you made a board and rivets for Linn, selling both earns
 six ferry marks. You keep your survey progress.
 
+Villagers behind the counters turn towards visitors. Click to read
+their greetings in a speech bubble. Nella and Tamsin thank you when the
+server confirms a trade. Iven’s greetings change as you follow the
+thread upstream.
+
 | When Tamsin buys | Payment per item |
 | --- | --- |
 | From the first visit | Alder board 3, copper rivets 3, sailcloth 4 |
@@ -374,6 +397,8 @@ also click the illustrated move icons.
 
 The Veilfin guards Starwell. The [Cairnweaver](#bellglass-hollow) waits
 under the eastern hill in Lowmere. Both require personal quest progress.
+The [Racehob](#a-knock-in-the-millrace) comes out of its den partway
+through Iven’s second story. Follow the thread before challenging it.
 
 The server now reports [each impact](TECHNICAL_ARCHITECTURE.md#confirmed-impacts)
 in order, including the final hit, blocked damage and actual healing.
@@ -553,6 +578,7 @@ crafting. The finished piece stays with its maker.
 | Creature | Rare material | Chance per win | What you can make |
 | --- | --- | ---: | --- |
 | Glimmer moth | Moon glass | 1 in 100,000 | Moon pendant for 2 extra Spark damage |
+| Racehob | Heartwood | 1 in 10,000 | Briar boots for 4 extra starting HP |
 | Mireback | Heartwood | 1 in 5,000 | Briar boots for 4 extra starting HP |
 | Veilfin | Night pearl | 1 in 1,250 | Pearl gloves for 1 extra Quick and 2 extra Power damage |
 | Cairnweaver | Star opal | 1 in 625 | Starfall cape to soften every missed pulse by 1 |
@@ -711,14 +737,13 @@ exploration, [Linn’s survey](#the-long-measure) and
 See the [world playtest checklist](docs/world-experience.md) for the
 planned sign-in, exploration and progression tests.
 
-### Story prototypes
+### Story drafts
 
 In [Where the Rain Stands](docs/stories/keeping/README.md), a square
-of wet grass marks the floor of a vanished byre. In
-[A Knock in the Millrace](docs/stories/millrace/README.md), a loose
-blue thread leads upstream to a creature that taps the waterwheel.
-Both are standalone design tests. The running game still has ten
-stories and four monster encounters.
+of wet grass marks the floor of a vanished byre. This remains a
+standalone design test. The [Millrace draft](docs/stories/millrace/README.md)
+records the earlier idea behind [Iven’s second story](#a-knock-in-the-millrace).
+The playable version includes a rare Heartwood roll.
 
 ### Account preview
 
@@ -862,6 +887,12 @@ The observer test checks both views after closing the journal and
 reconnecting. The defeat test drops the spectator between pulses
 and checks that the final hit stays where the fight ended.
 
+To test the clothier’s trail, the two-client encounter and canceled sales, run
+
+```powershell
+go test ./server -run 'TestClientLoop/(millrace|shopreceipt|tamsin)' -count=1 -timeout 5m -v
+```
+
 The full run includes `TestClientLoop/checks` for the standalone
 client suite, gathering, keyboard input and the local selector.
 `TestClientLoop/poses` runs 13 checks of the animated skeleton,
@@ -980,7 +1011,7 @@ While Fern finishes the first story, Pip walks to the Larkcross tower.
 After recovery, Pip must return at the tower with no rewards or open gates.
 After the restore it checks all three gates and attempts to enter Lowmere
 without the required story. The village must refuse that move.
-The restored server must still offer local mode, ten journal entries,
+The current source test expects local mode, eleven journal entries,
 19 skills and the expected dye locks. The test switches to compact
 updates and back to full snapshots with the same XP and items. Test the
 launcher and graphics separately using the [play guide](docs/windows.md).

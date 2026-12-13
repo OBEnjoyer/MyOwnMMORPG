@@ -110,16 +110,16 @@ const MOVES := {
 		"hand": {
 			"foot_l": [0.0, 0.0, 0.28, -0.04, 0.36, 0.24, 0.90, 0.24, 1.25, 0.0],
 			"lift_l": [0.0, 0.0, 0.28, 0.08, 0.35, 0.0, 0.92, 0.0, 1.05, 0.04, 1.2, 0.0],
-			"shift_z": [0.0, 0.0, 0.30, -0.08, 0.40, 0.21, 0.48, 0.23, 0.75, 0.18, 1.25, 0.0],
-			"sink": [0.0, 0.0, 0.30, 0.04, 0.40, 0.11, 0.48, 0.13, 0.75, 0.09, 1.25, 0.0],
+			"shift_z": [0.0, 0.0, 0.30, -0.08, 0.40, 0.21, 0.48, 0.21, 0.75, 0.17, 1.25, 0.0],
+			"sink": [0.0, 0.0, 0.30, 0.04, 0.40, 0.11, 0.48, 0.11, 0.75, 0.08, 1.25, 0.0],
 			"crouch": [0.0, 0.0, 0.30, 0.04, 0.40, 0.15, 0.75, 0.10, 1.25, 0.0],
 			"hip_yaw": [0.0, 0.0, 0.30, -0.15, 0.39, 0.30, 0.75, 0.25, 1.25, 0.0],
 			"twist": [0.0, 0.0, 0.30, -0.30, 0.40, 0.22, 0.48, 0.26, 0.75, 0.18, 1.25, 0.0],
-			"lean": [0.0, 0.0, 0.30, -0.16, 0.40, 0.50, 0.48, 0.56, 0.75, 0.40, 1.25, 0.0],
-			"right": [0.0, 0.0, 0.30, -2.10, 0.40, -0.25, 0.48, -0.15, 0.75, -0.10, 1.25, 0.0],
-			"bend_r": [0.0, 0.0, 0.30, 0.80, 0.40, 1.40, 0.48, 1.35, 0.75, 1.20, 1.25, 0.0],
-			"left": [0.0, 0.0, 0.30, -1.70, 0.40, 0.0, 0.48, 0.05, 0.75, 0.05, 1.25, 0.0],
-			"bend_l": [0.0, 0.0, 0.30, 0.65, 0.40, 1.15, 0.75, 1.0, 1.25, 0.0],
+			"lean": [0.0, 0.0, 0.30, -0.16, 0.40, 0.50, 0.48, 0.50, 0.75, 0.36, 1.25, 0.0],
+			"right": [0.0, 0.0, 0.30, -2.10, 0.40, -0.25, 0.48, -0.05, 0.75, 0.05, 1.25, 0.0],
+			"bend_r": [0.0, 0.0, 0.30, 0.80, 0.40, 1.40, 0.48, 0.75, 0.75, 0.85, 1.25, 0.0],
+			"left": [0.0, 0.0, 0.30, -1.70, 0.40, 0.0, 0.48, 0.15, 0.75, 0.10, 1.25, 0.0],
+			"bend_l": [0.0, 0.0, 0.30, 0.65, 0.40, 1.15, 0.48, 0.78, 0.75, 0.70, 1.25, 0.0],
 			"roll_r": [0.0, 0.0, 0.30, -0.12, 0.40, 0.22, 0.75, 0.18, 1.25, 0.0],
 			"roll_l": [0.0, 0.0, 0.30, 0.12, 0.40, -0.22, 0.75, -0.18, 1.25, 0.0],
 			"wrist": [0.0, 0.0, 0.30, -0.40, 0.40, 0.30, 1.25, 0.0],
@@ -128,7 +128,8 @@ const MOVES := {
 		},
 		# The blade cocks back over the head, then cleaves down and forward.
 		"blade": {
-			"wrist": [0.0, 0.0, 0.30, -1.20, 0.40, 0.60, 0.75, 0.55, 1.25, 0.0],
+			"wrist": [0.0, 0.0, 0.30, -1.20, 0.40, 0.60, 0.48, 0.30, 0.75, 0.25, 1.25, 0.0],
+			"bend_r": [0.0, 0.0, 0.30, 0.80, 0.40, 0.95, 0.48, 0.30, 0.75, 0.30, 1.25, 0.0],
 		},
 		# The staff head swings from behind the shoulders over and down.
 		"staff": {
@@ -408,9 +409,25 @@ static func pose(technique: String, since: float, guard_since: float, released: 
 	if released < WARD_OUT:
 		for ch: String in ABSORB:
 			out[ch] += sample(ABSORB[ch], released)
+	# Elbows never bend backwards: move offsets are authored on the open-hand
+	# stance, and a straighter gear grip would otherwise carry them past
+	# straight at contact.
+	out.bend_r = elbow_limit(out.bend_r)
+	out.bend_l = elbow_limit(out.bend_l)
 	# Eyes stay on the foe whatever the hips and chest are doing.
 	out.gaze = -0.9 * out.hip_yaw - 0.3 * out.twist
 	return out
+
+
+## Soft joint limit: unchanged up to ELBOW_SOFT before straight, then eases
+## to ELBOW_STRAIGHT with no kink, however far a sum overshoots.
+const ELBOW_STRAIGHT := -0.05
+const ELBOW_SOFT := 0.2
+static func elbow_limit(bend: float) -> float:
+	var knee := ELBOW_STRAIGHT - ELBOW_SOFT
+	if bend <= knee:
+		return bend
+	return ELBOW_STRAIGHT - ELBOW_SOFT * exp((knee - bend) / ELBOW_SOFT)
 
 
 ## Crossfade two poses channel by channel (k = 0 is a, 1 is b).

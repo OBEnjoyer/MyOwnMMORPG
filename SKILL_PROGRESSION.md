@@ -172,6 +172,7 @@ changing clothes nor earning equipment opens a completed quest.
 | The Cold Light Below (`coldlight`) | Cut bog yew, pick bog myrtle, catch a lantern eel and mine blue shale | 70 XP each in Woodcutting, Foraging, Fishing and Mining plus personal access to Bellglass Hollow |
 | The Ferryman’s Chord (`overtone`) | Win after spending a three-Ward counter against the Cairnweaver and restore a bell fitting | 40 Attack, 40 Defence and 55 Restoration XP |
 | The Long Measure (`measure`) | Plane a board, forge rivets, step on the village bridge and visit the Larkcross tower steps | 25 Carpentry, 25 Smithing and 20 Navigation XP |
+| A Knock in the Millrace (`millrace`) | Find the thread after Iven’s colour story, discover the den at night or by catching a perch, then defeat the Racehob | 25 Fishing, 35 Defence and 20 Attack XP |
 
 The first five stories follow one another. Completing the frame also
 opens [The Long Measure](README.md#the-long-measure). That survey adds three

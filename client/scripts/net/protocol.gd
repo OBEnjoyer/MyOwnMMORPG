@@ -12,7 +12,7 @@ const ACTIONS := ["idle", "walk", "gather", "fish", "forage", "craft", "duel", "
 const NODE_KINDS := ["tree", "rock"]
 const REGIONS := ["bellwater", "bracken", "starwell", "lowmere", "hollow", "larkcross"]
 const MAX_OTHER_MERCHANTS := 4
-const MONSTER_IDS := ["glimmer", "mire", "veil", "weaver"]
+const MONSTER_IDS := ["glimmer", "mire", "veil", "weaver", "racehob"]
 const QUEST_STATUSES := ["locked", "available", "active", "complete"]
 const MAX_TEXT := 400
 const MAX_MESSAGE_BYTES := 65536
@@ -150,6 +150,7 @@ static func rebuild_motion(baseline: Dictionary, frame: Dictionary) -> Dictionar
 	full.players = players
 	full.world = frame.world
 	full.erase("impacts")   # DEV-039: contacts belong to their own full frame only
+	full.erase("merchant_receipt")   # a settlement belongs to its own tick only
 	return full
 
 
@@ -360,7 +361,28 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 	var hits := _parse_impacts(msg.get("impacts"), state.tick)
 	if not hits.is_empty():
 		state["impacts"] = hits
+	# The private settlement of a trade on this tick (19e9f6b); absent on older
+	# servers and on every tick without a sale or purchase.
+	var receipt := _parse_merchant_receipt(msg.get("merchant_receipt"), state.tick)
+	if not receipt.is_empty():
+		state["merchant_receipt"] = receipt
 	return {"ok": true, "type": "state", "state": state}
+
+
+## state.merchant_receipt {merchant, side, item, price, tick}: kept only when
+## every key is well formed and it belongs to this very tick.
+static func _parse_merchant_receipt(raw: Variant, tick: int) -> Dictionary:
+	if not raw is Dictionary:
+		return {}
+	var merchant := _as_text(raw.get("merchant"), "")
+	var item := _as_text(raw.get("item"), "")
+	if merchant == "" or merchant.length() > 32 or item == "" or item.length() > 32 or not raw.get("side") in ["sell", "buy"]:
+		return {}
+	if not _is_integral(raw.get("price")) or int(raw.price) <= 0 or int(raw.price) > 1000000:
+		return {}
+	if not _is_integral(raw.get("tick")) or int(raw.tick) != tick:
+		return {}
+	return {"merchant": merchant, "side": str(raw.side), "item": item, "price": int(raw.price), "tick": tick}
 
 
 const IMPACT_KINDS := ["quick", "power", "spark", "hurt", "ward"]
@@ -919,7 +941,7 @@ static func _parse_monsters(raw: Array) -> Array:
 			m.locked = row.locked
 		if typeof(row.get("requires")) == TYPE_STRING and row.requires != "":
 			m.requires = _as_text(row.requires, "").left(32)
-		if row.get("rhythm") in ["swell", "rush", "toll", "echo", "aftertone"]:
+		if row.get("rhythm") in ["swell", "rush", "toll", "echo", "aftertone", "knock1", "knock2", "knock3"]:
 			m.rhythm = row.rhythm
 		# DEV-031: the Cairnweaver's ward chain, 0..3 (omitted at 0).
 		if _is_integral(row.get("ward_chain")) and int(row.ward_chain) >= 0 and int(row.ward_chain) <= 3:

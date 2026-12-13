@@ -274,6 +274,53 @@ func _run() -> void:
 	s.guarding = false
 	_step(s, 0.6, gear)
 
+	# Elbows never bend backwards, whatever the move, grip or guard.
+	var straightest := -9.0
+	var where := ""
+	for id: String in ["quick", "power", "spark"]:
+		for carry: String in ["", "tidebrand", "reed_staff"]:
+			for guard: bool in [false, true]:
+				for i in 70:
+					var sample := CombatMotion.pose(id, i * 0.02, -1.0, 9.0, carry, guard, 0.0)
+					if maxf(sample.bend_r, sample.bend_l) > straightest:
+						straightest = maxf(sample.bend_r, sample.bend_l)
+						where = "%s '%s' at %.2f s" % [id, carry, i * 0.02]
+	_check(straightest <= CombatMotion.ELBOW_STRAIGHT + 0.0001, "no elbow bends past straight (worst %.3f, %s)" % [straightest, where])
+
+	# QA's closest camera, 2.2 m in front at pitch 6: both wrists stay in
+	# frame through Power's drop and follow-through, for every grip.
+	var rig := CameraRig.new()
+	root.add_child(rig)
+	rig.set_process(false)
+	for carry: String in ["", "tidebrand", "reed_staff"]:
+		var f := _fighter("Fern", Vector2i(4, 12))
+		var held: GearView = null
+		if carry != "":
+			held = GearView.new()
+			held.attach(f)
+			held.apply({"hand": carry})
+		_step(f, 1.5, held)
+		f.set_technique("power", 5)
+		var cropped := 0
+		for i in 90:
+			_step(f, DT, held)
+			rig._yaw_goal = 0.0
+			rig._pitch_goal = 6.0
+			rig._dist_goal = 2.2
+			rig._apply(1.0)
+			rig.focus = Grid.tile_to_world(f.tile) + Vector3.UP * rig.focus_height()
+			rig._apply(1.0)
+			for bone in ["WristR", "WristL"]:
+				var point := f._rig.global_transform * f._rig.get_bone_global_pose(f._rig.find_bone(bone)).origin
+				if not rig.camera.is_position_in_frustum(point):
+					cropped += 1
+					break
+		_check(cropped == 0, "Power keeps both wrists in the 2.2 m close frame with '%s' (%d/90 cropped)" % [carry, cropped])
+		if held:
+			held.free()
+		f.free()
+	rig.free()
+
 	# Every joint stays finite through everything above.
 	for actor: CharacterView in [v, s]:
 		for i in actor._rig.get_bone_count():
