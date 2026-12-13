@@ -47,7 +47,7 @@ func _init() -> void:
 	head.add_child(_title)
 	var close := Button.new()
 	close.name = "Close"
-	close.text = "×"
+	close.text = "\u00d7"
 	close.tooltip_text = "Close (Esc)"
 	close.focus_mode = Control.FOCUS_NONE
 	close.pressed.connect(hide)
