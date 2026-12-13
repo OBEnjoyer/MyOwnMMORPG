@@ -1,9 +1,10 @@
 # The reed sprite
 
-**Server prototype.** In Bellwater, a sprite imitates the old ferry bell.
+In Bellwater, a sprite imitates the old ferry bell.
 It invites one visitor at a time to hold a tune against its pulses.
-The server handles timing and outcomes. Visual cues and balancing with
-players are still pending.
+The server handles timing and outcomes. Press **B** to issue a challenge.
+The sprite [glows gold](docs/screenshots/bellwater-sprite.png) during its
+guard window. Click **Guard now** or press **Space** once per pulse.
 
 ## Rules
 
@@ -16,7 +17,7 @@ Walking away, stopping or disconnecting releases it without a reward.
 | Start | Sprite has 8 HP, player has 6 HP |
 | Every 4 ticks | Player strikes for 1, or 2 with a bellmaker's badge |
 | Every 8 ticks | Sprite pulses for 2 unless guarded. A decisive player strike resolves first |
-| Final 4 ticks before a pulse | Guard becomes available for that pulse only |
+| Final 4 ticks before a pulse, 5 at Harmony level 2 | Guard becomes available for that pulse only |
 | Player wins | One chime, 25 Harmony XP and a shared 12-second rest |
 | Sprite wins | Return to the square at (10,8) with all belongings |
 

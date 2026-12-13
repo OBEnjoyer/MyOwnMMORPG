@@ -38,6 +38,12 @@ player. Each name selects a persistent character on this computer.
    Turns**. Click the silverfin pool south of the bridge, then the herbs
    southwest of the square. Finish the story in the journal to reach
    level 2 in Fishing and Foraging.
+4. Press **B** for **Village activities**. Turn the log and ore into a
+   bellmaker’s badge, then equip it. Use the fish and mint for silverfin
+   stew. Selecting a recipe takes you to the right work site.
+5. Accept **An Answer in the Reeds** with **J**. Reopen **B** and
+   challenge the reed sprite. When it glows gold, press **Space** or
+   click **Guard now**. After the win, complete the story in the journal.
 
 ![The journal after finishing A Frame for the Bell, with skill levels and rewards](docs/screenshots/bellwater-journal.png)
 
@@ -45,10 +51,18 @@ player. Each name selects a persistent character on this computer.
 The server saves completion and all quest XP in one transaction.*
 
 Activities can be repeated. **Every quest is once per character.** The
-server supports [three stories and 15 independently levelled skills](SKILL_PROGRESSION.md).
-The client currently supports gathering, fishing, foraging and the journal.
-The workshop and [reed sprite encounter](COMBAT_DESIGN.md) have server tests
-and still need client controls. The third story depends on that encounter.
+You can play [three stories and train 15 independent skills](SKILL_PROGRESSION.md).
+Try weaving a sail or restoring a fitting after the first crossing.
+
+![Village activities showing badge ingredients and skill XP](docs/screenshots/bellwater-workshop.png)
+
+*Fern has enough wood and ore for a badge. Scroll the list to see the
+trade recipes, required materials and rewards.*
+
+![The reed sprite glowing gold while guard is available](docs/screenshots/bellwater-sprite.png)
+
+*The [reed sprite](COMBAT_DESIGN.md) signals its next pulse. The four-tick
+guard window lasts one second at level 1.*
 
 The [ferry bell](TECHNICAL_ARCHITECTURE.md#shared-ferry-bell) is a shared
 server project. Fitting all four parts shortens new resource timers for
@@ -95,8 +109,9 @@ go test ./server -run 'TestGodotPeer|TestClientLoop' -count=1 -v
 
 For real frames, set `BELLWATER_CAPTURE` to a new absolute PNG filename
 before running the Go tests. The scene test saves the connected players
-there and adds `-alder.png`, `-ore.png` and `-journal.png` beside it.
-It uses a temporary village and leaves your own save untouched.
+there and adds `-alder.png`, `-ore.png`, `-journal.png`, `-workshop.png`
+and `-sprite.png` beside it. Tests use temporary villages and leave your
+own save untouched.
 
 [Status](CURRENT_STATUS.md) · [Roadmap](DEVELOPMENT_ROADMAP.md) ·
 [Design](GAME_DESIGN_DOCUMENT.md) · [Architecture](TECHNICAL_ARCHITECTURE.md)

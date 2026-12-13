@@ -11,6 +11,9 @@ var inventory := {}  # item -> count
 var xp := {}         # skill -> total xp
 var quests: Array = []      # ordered quest dictionaries (server order)
 var skills: Array = []      # ordered skill dictionaries
+var workshop := {}
+var recipes: Array = []
+var encounter := {}
 var activities := {}        # id -> {name, x, y, skill, ready}
 
 
@@ -24,6 +27,9 @@ func reset() -> void:
 	nodes.clear()
 	inventory.clear()
 	xp.clear()
+	workshop.clear()
+	recipes.clear()
+	encounter.clear()
 	quests.clear()
 	skills.clear()
 	activities.clear()
@@ -79,6 +85,12 @@ func apply(s: Dictionary) -> Array:
 	nodes = new_nodes
 	inventory = s.inventory.duplicate()
 	xp = s.xp.duplicate()
+	if s.has("workshop"):
+		workshop = s.workshop.duplicate(true)
+	if s.has("recipes"):
+		recipes = s.recipes.duplicate(true)
+	if s.has("encounter"):
+		encounter = s.encounter.duplicate(true)
 	if s.has("quests"):
 		quests = s.quests.duplicate(true)
 	if s.has("skills"):

@@ -18,17 +18,16 @@ The alders have wind-animated foliage and the ore uses textured stone
 with copper seams. Houses, lighting and terrain are in progress.
 
 DEV-010 and DEV-012 add [three permanent quests and 15 skills](SKILL_PROGRESSION.md)
-to the server. Successful actions advance only active quests. A single
+to the game. Successful actions advance only active quests. A single
 character transaction commits terminal status and all XP. Save format 6
 migrates formats 1 through 5. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
-Changed `server/game` progression, gathering, production and encounter
-rules, `server` transport, storage and tests. Updated the progression guide,
-technical contract, design, roadmap and README. Integrated the journal and
-skills from d30c3cf, the character from 187982f and the harvestable
-alder and ore meshes and shaders from c735928. Crafting and the sprite
-encounter still need controls, so the third quest is server-tested only.
+Press **B** for [Village activities](docs/screenshots/bellwater-workshop.png).
+The workshop, badge controls, nine trade recipes and timed reed sprite
+encounter are playable. Press **Space** while the sprite glows gold.
+Use **J** for all three stories. The client integration from 82656dc
+also combines simultaneous XP and item notifications.
 
 DEV-006 adds the [shared ferry bell](TECHNICAL_ARCHITECTURE.md#shared-ferry-bell)
 to the server. The ledger records a contributor for each fitted part.
@@ -37,8 +36,9 @@ the village. Delivery controls are pending.
 
 ## Verification
 
-- Go 1.27.5 and Godot 4.8 stable on Windows. With GODOT_BIN configured,
-  `go test -cover -count=4 ./...` passed with 74.5% server and 93.8% game
+- Go 1.27.5 and Godot 4.8 stable on Windows. With `GODOT_BIN` and
+  `BELLWATER_CLIENT_TEST=1`, `go test -cover -count=1 ./...` passed with
+  75.3% server and 93.8% game
   coverage. `go vet ./...` and `go mod verify` passed.
 - `go test ./... -run 'Quest|Journal|Skill|Trade'` covers the quest chain, 15
   independent curves, replay attempts, failed writes, separate characters,
@@ -56,12 +56,17 @@ the village. Delivery controls are pending.
   Fishing and Foraging. The third story unlocked. Completed quests had no
   further action. A clean Godot import passed 25 tests, the check of all 11
   material presets and 33 maps, and the skin, clothing and motion tests.
+- `TestClientLoop/workshop` passed headless and rendered. Fern completed
+  three quests, crafted and equipped the badge, cooked stew and used
+  [Guard now](docs/screenshots/bellwater-sprite.png). Final totals included
+  55 Harmony XP and 40 Crafting XP. All recipes are listed. The remaining
+  eight trades have simulation coverage and await a full client run.
 - Race detection remains outstanding because the current toolchain has
   cgo disabled and no C compiler on PATH. The prototype has no account
   security. Keep it on loopback.
 
 ## Next integration
 
-Review village lighting and terrain, workshop and encounter controls, then
-play the third story through the client. Add trade stories and expose
-shared deliveries in the client. No public access or deployment.
+Review village lighting and terrain, then verify the complete crafting
+chain and shared deliveries through the client. Add trade stories.
+No public access or deployment.

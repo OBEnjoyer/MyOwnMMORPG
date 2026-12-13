@@ -55,9 +55,13 @@ func send_stop() -> bool:
 	return _send(Protocol.encode_stop())
 
 
-## accept / complete (quest id) and fish / forage (activity id).
+func send_guard() -> bool:
+	return _send(Protocol.encode_guard())
+
+
+## Only the intent and server-issued identifier are sent.
 func send_intent(kind: String, id: String) -> bool:
-	if not kind in ["accept", "complete", "fish", "forage", "craft", "equip", "unequip"]:
+	if not kind in ["accept", "complete", "fish", "forage", "craft", "equip", "unequip", "challenge"]:
 		return false
 	return _send(Protocol.encode_id_intent(kind, id))
 

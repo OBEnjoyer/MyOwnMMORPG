@@ -27,6 +27,11 @@ A tick is 250 ms. The bellmaker's badge grants another tick of gathering
 speed. A character may own only one badge. Inlays keep the workshop useful
 after the badge is finished.
 
+Press **B** to see **Village activities**. The button for each recipe
+shows how many of each input you have and how many you need. Select a
+recipe to walk to its work site. Use the badge button to equip or remove
+it. Press **Esc** to cancel unfinished work without consuming inputs.
+
 The [trade catalog](server/game/content/trades.json) gives station tiles and
 inputs. A skiff stays in the inventory when charting. Each trip consumes
 one stew. For a first bell fitting, gather two logs, two ore, two herbs
@@ -47,6 +52,11 @@ partly finished objectives. Quest XP is added to practice XP in the same
 save as completion. There is no second claim or reset. Repeat the activities
 freely without reopening the story.
 
-Press J to use the journal. The first two stories use gathering, fishing
-and foraging. The final encounter still needs client controls. Run
-`go test ./... -run 'Quest|Journal|Skill'` to check the progression rules.
+Press **J** for the journal. After the river survey, accept the third story,
+then open **B** to challenge the [reed sprite](COMBAT_DESIGN.md). Guard with
+**Space** or the button when it glows gold. A victory and the story award
+give 55 Harmony XP together. Later wins give 25 XP each.
+
+Run `go test ./... -run 'Quest|Journal|Skill|Trade'` to check the rules.
+The [client checks](README.md#art-and-verification) include a separate
+workshop run through all three stories.

@@ -23,7 +23,7 @@ and saved XP. Specific quests award named skill XP once. The first six
 tracks are woodcutting, mining, crafting, harmony, fishing and foraging.
 Nine connected trades lead from materials to a survey skiff and restored
 bell fittings. Every server track has a repeatable activity and a level
-benefit. The graphical client is catching up with the server.
+benefit. Village activities show the costs and XP of each work order.
 
 Every quest belongs to one character. Locked entries explain their
 prerequisite. Available entries can be accepted once. Active entries show

@@ -66,6 +66,29 @@ func TestClientLoop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	capture := os.Getenv("BELLWATER_CAPTURE")
+	if capture != "" {
+		if !filepath.IsAbs(capture) || filepath.Ext(capture) != ".png" {
+			t.Fatal("BELLWATER_CAPTURE must be an absolute .png path")
+		}
+		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite"} {
+			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
+				t.Fatal("choose new capture paths")
+			}
+		}
+	}
+	scene := func(t *testing.T, url, script, want string) {
+		t.Helper()
+		mode := "--headless"
+		if capture != "" {
+			mode = "--windowed"
+		}
+		args := []string{mode, "--resolution", "1600x900", "--script", script, "--", "--url=" + url, "--name=Fern"}
+		if capture != "" {
+			args = append(args, "--screenshot="+capture)
+		}
+		run(t, want, args...)
+	}
 	t.Run("network", func(t *testing.T) {
 		url := realtimeVillage(t)
 		run(t, "PASS two clients", "--headless", "--script", filepath.Join(testDir, "client_loop.gd"), "--", url)
@@ -87,24 +110,10 @@ func TestClientLoop(t *testing.T) {
 				t.Errorf("second client:\n%s", log.String())
 			}
 		}()
-		args := []string{"--headless", "--resolution", "1600x900"}
-		capture := os.Getenv("BELLWATER_CAPTURE")
-		if capture != "" {
-			if !filepath.IsAbs(capture) || filepath.Ext(capture) != ".png" {
-				t.Fatal("BELLWATER_CAPTURE must be an absolute .png path")
-			}
-			for _, suffix := range []string{"", "-journal", "-alder", "-ore"} {
-				if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
-					t.Fatal("choose new capture paths")
-				}
-			}
-			args = []string{"--windowed", "--resolution", "1600x900"}
-		}
-		args = append(args, "--script", filepath.Join(testDir, "scene_loop.gd"), "--", "--url="+url, "--name=Fern")
-		if capture != "" {
-			args = append(args, "--screenshot="+capture)
-		}
-		run(t, "PASS two character views, four activities, two quests", args...)
+		scene(t, url, filepath.Join(testDir, "scene_loop.gd"), "PASS two character views, four activities, two quests")
+	})
+	t.Run("workshop", func(t *testing.T) {
+		scene(t, realtimeVillage(t), "res://tests/workshop_loop.gd", "PASS three quests, workshop, equipment, cooking, reed guard and skill XP")
 	})
 }
 

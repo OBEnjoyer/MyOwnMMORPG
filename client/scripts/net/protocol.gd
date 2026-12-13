@@ -5,7 +5,7 @@ extends RefCounted
 ## data, it never invents state.
 
 const VERSION := 1
-const ACTIONS := ["idle", "walk", "gather", "fish", "forage", "craft"]
+const ACTIONS := ["idle", "walk", "gather", "fish", "forage", "craft", "duel", "equip", "unequip"]
 const NODE_KINDS := ["tree", "rock"]
 const QUEST_STATUSES := ["locked", "available", "active", "complete"]
 const MAX_TEXT := 400
@@ -32,6 +32,10 @@ static func encode_move(tile: Vector2i) -> String:
 
 static func encode_gather(node_id: String) -> String:
 	return _encode({"type": "gather", "id": node_id})
+
+
+static func encode_guard() -> String:
+	return _encode({"type": "guard"})
 
 
 static func encode_stop() -> String:
@@ -151,6 +155,12 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 	}
 	# Additive v1 sections. Present only when the server sent them, so a
 	# server that sends them on change only keeps the last known values.
+	if msg.has("workshop"):
+		state["workshop"] = _parse_workshop(msg.workshop)
+	if msg.has("recipes"):
+		state["recipes"] = _parse_recipes(msg.recipes)
+	if msg.has("encounter"):
+		state["encounter"] = _parse_encounter(msg.encounter)
 	if msg.has("quests"):
 		state["quests"] = _parse_quests(msg.get("quests"))
 	if msg.has("skills"):
@@ -255,6 +265,68 @@ static func _parse_activities(raw: Variant) -> Array:
 			"ready": typeof(a.get("ready")) == TYPE_BOOL and bool(a.get("ready")),
 		})
 	return out
+
+
+static func _valid_numbers(row: Dictionary, keys: Array) -> bool:
+	for key: String in keys:
+		if not _is_integral(row.get(key)) or int(row[key]) < 0:
+			return false
+	return true
+
+
+static func _station(raw: Variant, fields: Array) -> Dictionary:
+	if not raw is Dictionary or not _valid_numbers(raw, ["x", "y"] + fields):
+		return {}
+	var tile := Vector2i(int(raw.x), int(raw.y))
+	if not Grid.in_bounds(tile):
+		return {}
+	var result := {"x": tile.x, "y": tile.y, "name": _as_text(raw.get("name"), "").left(72)}
+	for field: String in fields:
+		result[field] = int(raw[field])
+	return result
+
+
+static func _parse_workshop(raw: Variant) -> Dictionary:
+	var shop := _station(raw, ["wood", "ore", "xp", "steps"])
+	if shop.is_empty() or raw.get("recipe") != "badge":
+		return {}
+	shop.recipe = "badge"
+	return shop
+
+
+static func _parse_recipes(raw: Variant) -> Array:
+	var out := []
+	if not raw is Array:
+		return out
+	var seen := {"badge": true, "inlay": true}
+	for row: Variant in raw.slice(0, 64):
+		var entry := _station(row, ["steps", "xp"])
+		if entry.is_empty():
+			continue
+		var id := _as_text(row.get("id"), "")
+		var skill := _as_text(row.get("skill"), "")
+		var inputs := _counter_map(row.get("inputs"))
+		if id == "" or id.length() > 32 or skill == "" or seen.has(id) or inputs.is_empty():
+			continue
+		if inputs.size() != row.inputs.size() or inputs.size() > 12 or inputs.values().has(0):
+			continue
+		seen[id] = true
+		entry.merge({"id": id, "skill": skill.left(32), "inputs": inputs,
+			"tool": _as_text(row.get("tool"), "").left(32)})
+		out.append(entry)
+	return out
+
+
+static func _parse_encounter(raw: Variant) -> Dictionary:
+	var e := _station(raw, ["hp", "max_hp", "player_hp", "player_max_hp", "pulse_in",
+		"pulse_steps", "guard_steps", "rest_ms", "xp"])
+	if e.is_empty() or raw.get("id") != "reed" or not raw.get("phase") in ["ready", "duel", "rest"]:
+		return {}
+	if e.max_hp == 0 or e.hp > e.max_hp or e.player_hp > e.player_max_hp or e.pulse_in > e.pulse_steps:
+		return {}
+	e.merge({"id": "reed", "phase": raw.phase, "opponent": _as_text(raw.get("opponent"), "").left(16),
+		"guarding": raw.get("guarding") is bool and raw.guarding})
+	return e
 
 
 static func _counter_map(raw: Variant) -> Dictionary:
