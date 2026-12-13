@@ -1287,7 +1287,7 @@ func test_idle_gestures() -> void:
 func test_rain_staff() -> void:
 	t.eq([Hud.ITEM_NAMES.rain_staff, Hud.EQUIPPABLE.rain_staff], ["Rainchord staff", "weapon"], "named and held in the hand")
 	t.check(Hud.ITEM_GLYPHS.rain_staff == "rainstaff" and Glyph.KINDS.has("rainstaff"), "its own icon, not the reed staff's")
-	t.check(str(Hud.SHOP_EFFECTS.rain_staff).contains("third adds 6"), "its effect is described for the satchel and the counter")
+	t.check(str(Hud.SHOP_EFFECTS.rain_staff).contains("+1, +1, +6"), "its effect is described for the satchel and the counter")
 	var Encounter := load("res://scripts/ui/encounter.gd")
 	t.eq([Encounter.rain_cue({}, "rain_staff"), Encounter.rain_cue({"rain_notes": 1}, "rain_staff"), Encounter.rain_cue({"rain_notes": 2}, "rain_staff")],
 		["Rain notes 0/2", "Rain notes 1/2", "Next Spark +6"], "the notes count up to the third Spark")

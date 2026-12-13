@@ -119,7 +119,7 @@ var gear_panel: GearPanel
 var _gear_effects := SHOP_EFFECTS.duplicate()   # item id -> battle effect text from state.gear_recipes
 ## Effects of gear bought from a trader rather than crafted (no recipe row
 ## carries them). DEV-034 adds the Rainchord staff.
-const SHOP_EFFECTS := {"reed_staff": "Spark deals 2 more damage.", "rain_staff": "Two Sparks add a note each; the third adds 6."}
+const SHOP_EFFECTS := {"reed_staff": "Spark deals 2 more damage.", "rain_staff": "Spark +1, +1, +6. Repeats."}
 
 
 func _ready() -> void:
