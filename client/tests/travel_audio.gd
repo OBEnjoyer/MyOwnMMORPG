@@ -240,6 +240,64 @@ func _peak(capture: AudioEffectCapture, duration: float) -> float:
 	return peak
 
 
+# A lost duel relocates the listener in the same snapshot as the last hurt.
+# A running score must also leave the old scene when effects are disabled.
+func _home_mix(panel: Control, combat: Node, river: Node, score: Node, effects: bool) -> void:
+	_reset()
+	panel.call("reset_impacts")
+	combat.stop_all()
+	river.stop_all()
+	score.stop_all()
+	combat.set_enabled(effects, false)
+	engine.set_enabled(effects)
+	river.set_enabled(effects)
+	score.set_music_enabled(true)
+	_frame([_player("Fern", 16, 11)], "rain")
+	combat.observe_listener(world)
+	river.set_listener(Vector2(16, 11), 720, "rain")
+	score.set_scene("bellwater", 720, "rain")
+	for i in 60:
+		river._process(1.0 / 60.0)
+	score._wait = 0.0
+	score._process(0.016)
+	_frame([_player("Fern", 17, 11)], "rain")
+	combat.observe_listener(world)
+	for i in 9:
+		characters.Fern._process(1.0 / 60.0)
+		engine._process(1.0 / 60.0)
+	_check(engine._voices[0].playing == effects and river._voices[1].playing == effects, "approach in rain")
+	_check(score._parts[0].playing, "independent score playing before return")
+	var down := baseline.duplicate(true)
+	down.tick += 1
+	down.players = [_player("Fern", Grid.SPAWN.x, Grid.SPAWN.y, false, "idle")]
+	down.impacts = [{"tick": down.tick, "monster_id": "mire", "player": "Fern", "kind": "hurt",
+		"amount": 1, "absorbed": 0, "healed": 0, "final": true, "x": 17, "y": 11}]
+	var parsed := Protocol.parse(JSON.stringify(down))
+	_check(parsed.ok, "home snapshot parses")
+	world.apply(parsed.state)
+	combat.observe_listener(world)
+	_check(engine._tracks.is_empty() and river._river == 0.0 and score._region.is_empty(), "old location gone")
+	for voice in engine._voices + river._voices + score._parts:
+		_check(not voice.playing, "old location released its voices")
+	characters.Fern.set_server_state(Grid.SPAWN, "idle")
+	engine.observe(world, characters)
+	river.set_listener(Grid.SPAWN, 720, "rain")
+	score.set_scene("bellwater", 720, "rain")
+	panel.call("consume_impacts", world)
+	combat.observe_listener(world)
+	panel.call("consume_impacts", world)
+	_check(combat._impacts[0].playing == effects, "final hurt follows effects mute")
+	_check(score._music and score._region == "bellwater" and score._wait == 3.0, "fresh phrase rest")
+	_check((score._duck < 1.0) == effects, "no muted emphasis on the new scene")
+	for i in 30:
+		characters.Fern._process(1.0 / 60.0)
+		engine._process(1.0 / 60.0)
+		river._process(1.0 / 60.0)
+	_check(not engine._voices[0].playing, "no footsteps along the return jump")
+	_check(river._voices[1].playing == effects and river._river < 0.32, "new weather and river gain")
+	print("Return mix effects %s, home river %.3f, score rest %.1f s" % [effects, river._river, score._wait])
+
+
 # Optional combined-tree check. No fake encounter fallback on older clients.
 func _crossing() -> void:
 	_reset()
@@ -259,6 +317,7 @@ func _crossing() -> void:
 	panel.connect("impact", combat.confirmed_impact)
 	for listener in [engine, river, score]:
 		combat.combat_focus.connect(listener.combat_focus)
+		combat.listener_returned.connect(listener.stop_all)
 	signal_in.connect(func(kind: String, amount: int, mine: bool) -> void: received.append([kind, amount, mine]))
 	combat.set_enabled(true, false)
 	river.set_enabled(true)
@@ -307,8 +366,7 @@ func _crossing() -> void:
 		var observed := Protocol.parse(JSON.stringify(full))
 		_check(observed.ok, "peer contact parses")
 		world.apply(observed.state)
-		var me := world.local_player()
-		combat.set_listener(Vector2i(me.x, me.y))
+		combat.observe_listener(world)
 		panel.call("consume_impacts", world)
 		_check(received == [["quick", 2, false]], "one peer cue")
 		received.clear()
@@ -327,6 +385,7 @@ func _crossing() -> void:
 	var parsed := Protocol.parse(JSON.stringify(full))
 	_check(parsed.ok, "contact snapshot")
 	world.apply(parsed.state)
+	combat.observe_listener(world)
 	engine.observe(world, characters)
 	capture.clear_buffer()
 	panel.call("consume_impacts", world)
@@ -364,6 +423,12 @@ func _crossing() -> void:
 	print("Travel Encounter mix dBFS bed %.2f hit %.2f, muted peak %.5f" % [
 		linear_to_db(bed), linear_to_db(hit), quiet])
 	AudioServer.remove_bus_effect(0, slot)
+	_home_mix(panel, combat, river, score, true)
+	_home_mix(panel, combat, river, score, false)
+	score.stop_all()
+	river.stop_all()
+	combat.stop_all()
+	await create_timer(0.2).timeout
 	panel.free()
 	score.free()
 	river.free()
