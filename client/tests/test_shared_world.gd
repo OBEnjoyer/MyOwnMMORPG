@@ -1,0 +1,65 @@
+extends RefCounted
+## state.world, state.friends and DEV-021 chat: parsing, state events and
+## the outgoing encodings.
+
+var t
+
+const BASE := '{"type":"state","v":1,"tick":%d,"you":"Fern","players":[{"name":"Fern","x":10,"y":8,"action":"idle"},{"name":"Wren","x":11,"y":8,"action":"idle"}],"nodes":[],"inventory":{},"xp":{}%s}'
+
+
+func _state(tick: int, extra: String) -> Dictionary:
+	var r := Protocol.parse(BASE % [tick, extra])
+	t.check(r.ok, "state %d parses" % tick)
+	return r.state
+
+
+func test_world_and_friends_parse() -> void:
+	var s := _state(1, ',"world":{"id":"bellwater_1","name":"Bellwater 1","day":3,"minute":1439.5,"day_seconds":1440,"weather":"rain","weather_until_tick":900},"friends":["Wren","Wren","9bad","Ash"]')
+	t.eq(s.world.minute, 1439.5, "fractional minute kept")
+	t.eq(s.world.weather, "rain", "weather")
+	t.eq(s.world.day, 3, "day")
+	t.eq(s.world.day_seconds, 1440.0, "day length")
+	t.eq(s.world.weather_until_tick, 900, "weather until tick")
+	t.eq(s.world.name, "Bellwater 1", "world name")
+	t.eq(s.friends, ["Wren", "Ash"], "friends deduplicated and validated")
+	var odd := _state(2, ',"world":{"minute":1500,"weather":"hail","day_seconds":-5}')
+	t.eq(odd.world.minute, 60.0, "minute wraps into a day")
+	t.eq(odd.world.weather, "clear", "unknown weather falls back to clear")
+	t.check(not odd.world.has("day_seconds"), "invalid day length dropped")
+	t.check(not _state(3, ',"world":{"weather":"rain"}').has("world"), "world without minute ignored")
+	t.check(not _state(4, ',"world":"noon"').has("world"), "non-object world ignored")
+	t.check(not _state(5, '').has("friends"), "friends absent unless sent")
+
+
+func test_world_state_events() -> void:
+	var ws := WorldState.new()
+	ws.apply(_state(1, ',"world":{"minute":600,"weather":"clear"}'))
+	t.check(not ws.has_friends and ws.friends.is_empty(), "no friends support yet")
+	t.eq(ws.world.weather, "clear", "world stored")
+	var ev := ws.apply(_state(2, ',"world":{"minute":601,"weather":"mist"},"friends":["Wren"]'))
+	t.check(ev.has({"type": "weather_changed", "from": "clear", "to": "mist"}), "weather change reported")
+	t.check(ws.has_friends and ws.friends == PackedStringArray(["Wren"]), "first friend list stored")
+	t.check(not ev.any(func(e: Dictionary) -> bool: return e.type == "friend_added"), "first list is not news")
+	ev = ws.apply(_state(3, ',"friends":["Ash"]'))
+	t.check(ev.has({"type": "friend_added", "name": "Ash"}) and ev.has({"type": "friend_removed", "name": "Wren"}), "friend changes reported")
+	t.eq(ws.world.minute, 601.0, "world kept when a snapshot omits it")
+	ws.reset()
+	t.check(ws.world.is_empty() and not ws.has_friends, "reset clears world and friends")
+
+
+func test_chat_messages() -> void:
+	var r := Protocol.parse('{"type":"chat","channel":"local","from":"Wren","text":"  hi [color=red]all[/color]\\u0007 ","tick":12}')
+	t.check(r.ok and r.type == "chat", "chat parses")
+	t.eq(r.text, "hi [color=red]all[/color]", "chat text cleaned, markup kept literal")
+	t.eq(r.tick, 12, "chat tick")
+	t.check(not Protocol.parse('{"type":"chat","channel":"guild","from":"Wren","text":"x"}').ok, "unknown channel rejected")
+	t.check(not Protocol.parse('{"type":"chat","channel":"global","from":"9x","text":"x"}').ok, "invalid sender rejected")
+	t.check(not Protocol.parse('{"type":"chat","channel":"global","from":"Wren","text":"   "}').ok, "blank text rejected")
+	var long := Protocol.parse('{"type":"chat","channel":"global","from":"Wren","text":"%s"}' % "y".repeat(400))
+	t.eq((long.text as String).length(), Protocol.CHAT_MAX, "long chat clipped")
+	t.eq(JSON.parse_string(Protocol.encode_chat("global", "Fair today")), {"type": "chat", "channel": "global", "text": "Fair today"}, "chat encoding")
+	t.eq(JSON.parse_string(Protocol.encode_friend("friend_add", "Wren")), {"type": "friend_add", "name": "Wren"}, "friend encoding")
+	var net := NetClient.new()
+	t.check(not net.send_chat("guild", "x") and not net.send_chat("local", " \t "), "bad chat never sent")
+	t.check(not net.send_friend(true, "9bad"), "bad friend name never sent")
+	net.free()

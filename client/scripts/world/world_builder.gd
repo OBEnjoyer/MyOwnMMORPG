@@ -28,6 +28,10 @@ var animated: Array[Dictionary] = []   # {node, axis, speed} spinning parts
 var bell: Node3D
 var sun: DirectionalLight3D
 var atmosphere: Atmosphere
+## Fades buildings between the camera and the player.
+var occlusion: Occlusion
+## Occasional birds, breaching fish and a river punt.
+var wildlife: Wildlife
 ## Lantern positions of the street lamps, lit at dusk by Atmosphere.
 var lamps: Array[Vector3] = []
 var splat: Image
@@ -55,6 +59,9 @@ func build() -> void:
 	_define_paths()
 	_build_terrain()
 	_build_water()
+	occlusion = Occlusion.new()
+	occlusion.name = "Occlusion"
+	add_child(occlusion)
 	_build_cottages()
 	Buildings.bridge(self, Vector3(Grid.BRIDGE.x, 0, Grid.BRIDGE.y))
 	_build_border()
@@ -62,10 +69,15 @@ func build() -> void:
 	_build_ground_detail()
 	_paint_map()
 	_build_environment()   # last: night lamps come from the square props
+	wildlife = Wildlife.new()
+	add_child(wildlife)
+	wildlife.build(height_at)
 
 
 func _process(delta: float) -> void:
 	_time += delta
+	if wildlife != null and atmosphere != null:
+		wildlife.set_conditions(atmosphere.night, atmosphere.weather)
 	for a in animated:
 		(a.node as Node3D).rotate_object_local(a.axis, a.speed * delta)
 	if bell != null:
@@ -346,6 +358,9 @@ func _house(pos: Vector3, yaw: float, o: Dictionary) -> Node3D:
 	var rd: float = o.get("d", 2.9) + 0.76 + (0.44 if o.get("storeys", 1) > 1 else 0.0)
 	var rsize := Vector2(rw, rd) if absf(fmod(yaw, 180.0)) < 45.0 else Vector2(rd, rw)
 	roofs.append({"rect": Rect2(Vector2(pos.x, pos.z) - rsize * 0.5, rsize), "color": (o.get("roof", Color(0.9, 0.92, 0.96)) as Color) * Color(0.42, 0.45, 0.5)})
+	var storeys: int = o.get("storeys", 1)
+	var ridge := 0.3 + 2.35 + (storeys - 1) * 2.2 + (float(o.get("d", 2.9)) * 0.5 + 0.3) * tan(deg_to_rad(float(o.get("pitch", 47.0))))
+	occlusion.add(root, Rect2(Vector2(pos.x, pos.z) - rsize * 0.5, rsize), pos.y + ridge)
 	return root
 
 
@@ -378,7 +393,9 @@ func _build_border() -> void:
 # --- Beyond the playable grid --------------------------------------------------
 
 func _build_beyond() -> void:
-	bell = Buildings.bell_tower(self, Vector3(9.5, height_at(9.5, -4.0), -4.0)).get_node("Bell")
+	var tower := Buildings.bell_tower(self, Vector3(9.5, height_at(9.5, -4.0), -4.0))
+	bell = tower.get_node("Bell")
+	occlusion.add(tower, Rect2(8.05, -5.45, 2.9, 2.9), tower.position.y + 11.0)
 	footprints.append(Rect2(7.9, -5.6, 3.2, 3.2))
 	roofs.append({"rect": Rect2(8.05, -5.45, 2.9, 2.9), "color": Color(0.36, 0.38, 0.42)})
 	var wheel := Buildings.watermill(self, Vector3(17.6, height_at(17.6, -3.2), -3.2), 90.0)
@@ -386,8 +403,12 @@ func _build_beyond() -> void:
 	roofs.append({"rect": Rect2(15.6, -5.6, 4.1, 4.9), "color": Color(0.36, 0.38, 0.42)})
 	roofs.append({"rect": Rect2(23.1, 0.1, 3.8, 3.8), "color": Color(0.36, 0.38, 0.42), "round": true})
 	animated.append({"node": wheel, "axis": Vector3.BACK, "speed": -0.55})
+	var mill: Node3D = wheel.get_parent()
+	occlusion.add(mill, Rect2(15.6, -5.6, 4.1, 4.9), mill.position.y + 7.4)
 	var sails := Buildings.windmill(self, Vector3(25.0, height_at(25.0, 2.0), 2.0), -70.0)
 	animated.append({"node": sails, "axis": Vector3.BACK, "speed": 0.35})
+	var windmill: Node3D = sails.get_parent()
+	occlusion.add(windmill, Rect2(23.1, 0.1, 3.8, 3.8), windmill.position.y + 11.5)
 	_house(Vector3(2.6, height_at(2.6, -4.0), -4.0), 0.0, {"name": "SquareWest", "w": 4.0, "d": 3.2, "storeys": 2, "plaster": Color("f0e8d8"), "shutter": Color("3f5d7a"), "lit": true})
 	_house(Vector3(12.8, height_at(12.8, -4.6), -4.6), 0.0, {"name": "SquareEast", "w": 3.4, "d": 3.0, "storeys": 2, "plaster": Color("e4cfa8"), "shutter": Color("5d7a4a")})
 	_house(Vector3(23.5, height_at(23.5, 12.0), 12.0), -90.0, {"name": "EastFarm", "w": 4.4, "d": 3.6, "storeys": 2, "plaster": Color("ece0c8"), "shutter": Color("7a3f34"), "lit": true})
