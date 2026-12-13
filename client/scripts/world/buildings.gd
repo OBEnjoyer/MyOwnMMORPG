@@ -81,8 +81,8 @@ static func cottage(parent: Node3D, pos: Vector3, yaw: float, o: Dictionary = {}
 		_smoke(root, Vector3(cx, ch_top + 0.5, cz))
 	if o.get("cupola", false):
 		_cupola(b, mats, Vector3(-w * 0.25, top + level_d * 0.5 * tan(deg_to_rad(o.get("pitch", 47.0))) - 0.05, 0))
-	# Door step and yard clutter.
-	b.box(Vector3(1.2, 0.18, 0.5), Vector3(0, 0.06, d * 0.5 + 0.33), mats.masonry)
+	# Flush threshold slab (never a step onto walkable tiles) and yard clutter.
+	b.box(Vector3(1.2, 0.1, 0.36), Vector3(0, 0.0, d * 0.5 + 0.2), mats.masonry)
 	if o.get("clutter", true):
 		barrel(b, mats, Vector3(-w * 0.5 + 0.15, 0, d * 0.5 + 0.45))
 		crate(b, mats, Vector3(w * 0.5 - 0.1, 0, d * 0.5 + 0.4), 14.0)
@@ -331,8 +331,9 @@ static func bridge(parent: Node3D, center: Vector3) -> void:
 	var deck_y := func(x: float) -> float:
 		return crown - 0.03 - 0.12 * pow(x / (span * 0.5), 2.0)
 	for sx in [-1, 1]:
-		b.box(Vector3(0.9, 1.1, 1.9), center + Vector3(sx * 1.55, -0.45, 0), mats.masonry)
-		b.box(Vector3(1.0, 0.12, 2.0), center + Vector3(sx * 1.55, 0.1, 0), mats.masonry)
+		# abutments stay flush with the ground and inside the bridge tile rows
+		b.box(Vector3(0.9, 1.1, 1.5), center + Vector3(sx * 1.55, -0.56, 0), mats.masonry)
+		b.box(Vector3(1.0, 0.1, 1.56), center + Vector3(sx * 1.55, -0.02, 0), mats.masonry)
 	var planks := 13
 	for i in planks:
 		var x := -span * 0.5 + (i + 0.5) * span / planks
@@ -436,14 +437,15 @@ static func bell_tower(parent: Node3D, pos: Vector3) -> Node3D:
 	return root
 
 
-## Watermill: a two-storey house whose wheel turns in the river at local +Z.
+## Watermill: a two-storey house whose wheel turns at its back (local -Z),
+## so the door faces away from the water.
 ## Returns the wheel pivot.
 static func watermill(parent: Node3D, pos: Vector3, yaw: float) -> Node3D:
 	var root := cottage(parent, pos, yaw, {"name": "Watermill", "w": 4.2, "d": 3.2, "storeys": 2, "plaster": Color("e8dcc4"), "roof": Color(0.82, 0.86, 0.9), "shutter": Color("6f5a3e"), "clutter": false})
 	var mats := _m()
 	var wheel := Node3D.new()
 	wheel.name = "Wheel"
-	wheel.position = Vector3(0.4, 1.0, 1.6 + 0.45)
+	wheel.position = Vector3(0.4, 1.0, -(1.6 + 0.45))
 	root.add_child(wheel)
 	var b := Pbr.Batch.new()
 	var radius := 1.25
@@ -463,7 +465,7 @@ static func watermill(parent: Node3D, pos: Vector3, yaw: float) -> Node3D:
 	b.cylinder(0.12, 0.12, 0.8, Vector3.ZERO, mats.iron, Vector3(90, 0, 0), 12)
 	b.commit(wheel, "Wheel")
 	var frame := Pbr.Batch.new()
-	frame.box(Vector3(0.3, 1.0, 0.3), Vector3(0.4, 0.35, 1.6 + 0.85), mats.masonry)
+	frame.box(Vector3(0.3, 1.0, 0.3), Vector3(0.4, 0.35, -(1.6 + 0.85)), mats.masonry)
 	frame.commit(root, "WheelPier")
 	return wheel
 

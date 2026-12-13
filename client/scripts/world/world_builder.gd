@@ -18,7 +18,7 @@ const EARTH_LANES := [
 	[Vector2(4, 6), Vector2(10, 6), 0.55], [Vector2(4, 6), Vector2(4, 7.4), 0.5], [Vector2(10, 6), Vector2(10, 7.4), 0.5],
 	[Vector2(7, -6), Vector2(7, 13), 0.6], [Vector2(7, 13), Vector2(13, 13), 0.5],
 	[Vector2(17, 8), Vector2(17, 11), 0.5], [Vector2(17, 11), Vector2(19, 11), 0.45],
-	[Vector2(24, 2), Vector2(24, 8), 0.55], [Vector2(-4, 8), Vector2(-4, 9), 0.5],
+	[Vector2(24, 4.4), Vector2(24, 8), 0.55], [Vector2(-4, 8), Vector2(-4, 9), 0.5],
 ]
 const COBBLE_ROADS := [[Vector2(-16, 8), Vector2(36, 8), 0.7]]
 
@@ -32,6 +32,8 @@ var grass_maps := {}
 var grass_clumps := 0
 ## Building footprints (world x/z rects) that grass and scatter avoid.
 var footprints: Array[Rect2] = []
+## Solid props outside buildings as (x, z, radius) for clearance checks.
+var obstacles: Array[Vector3] = []
 ## Roof outlines for the minimap: [{rect: Rect2, color: Color}].
 var roofs: Array[Dictionary] = []
 ## Scenery tree trunks (world x/z) and crown radii for the minimap.
@@ -321,6 +323,18 @@ func _rect_dist(x: float, z: float, lo: Vector2, hi: Vector2) -> float:
 	return sqrt(dx * dx + dz * dz)
 
 
+## 0..1 how much a point lies on a road or lane (paint edges excluded).
+## The market square counts only when include_square is set: stalls and the
+## well may stand in it, but never on the lanes that cross it.
+func lane_weight(x: float, z: float, include_square: bool = true) -> float:
+	var best := 0.0
+	for s in EARTH_LANES + COBBLE_ROADS:
+		best = maxf(best, _band(x, z, s[0], s[1], s[2]))
+	if include_square and x > 3.6 and x < 14.4 and z > -6.4 and z < -1.6:
+		best = maxf(best, 1.0 - smoothstep(-0.2, 0.3, _rect_dist(x, z, Vector2(4.0, -6.0), Vector2(14.0, -2.0))))
+	return best
+
+
 ## Splat weights at a world point (for placement of grass and props).
 func ground_at(x: float, z: float) -> Color:
 	var px := clampi(int((x - TERRAIN_MIN.x) * SPLAT_PER_M), 0, splat.get_width() - 1)
@@ -375,8 +389,9 @@ func _build_water() -> void:
 
 func _build_cottages() -> void:
 	# The two contract houses fill tiles x3..5 and x9..11 over y3..5; doors face the lane at y=6.
-	_house(Vector3(4, 0, 4), 0.0, {"name": "CottageWest", "plaster": Color("eee5d2"), "shutter": Color("56786f")})
-	_house(Vector3(10, 0, 4), 0.0, {"name": "CottageEast", "plaster": Color("e9d8b9"), "shutter": Color("8a4b3a"), "roof": Color(0.8, 0.84, 0.9), "cupola": true})
+	# No yard clutter: every tile around them is walkable.
+	_house(Vector3(4, 0, 4), 0.0, {"name": "CottageWest", "plaster": Color("eee5d2"), "shutter": Color("56786f"), "clutter": false})
+	_house(Vector3(10, 0, 4), 0.0, {"name": "CottageEast", "plaster": Color("e9d8b9"), "shutter": Color("8a4b3a"), "roof": Color(0.8, 0.84, 0.9), "cupola": true, "clutter": false})
 
 
 ## Places a cottage and records its footprint so grass and scatter avoid it.
@@ -425,7 +440,7 @@ func _build_beyond() -> void:
 	bell = Buildings.bell_tower(self, Vector3(9.5, height_at(9.5, -4.0), -4.0)).get_node("Bell")
 	footprints.append(Rect2(7.9, -5.6, 3.2, 3.2))
 	roofs.append({"rect": Rect2(8.05, -5.45, 2.9, 2.9), "color": Color(0.36, 0.38, 0.42)})
-	var wheel := Buildings.watermill(self, Vector3(17.6, height_at(17.6, -3.2), -3.2), -90.0)
+	var wheel := Buildings.watermill(self, Vector3(17.6, height_at(17.6, -3.2), -3.2), 90.0)
 	footprints.append(Rect2(15.8, -5.6, 3.8, 4.8))
 	roofs.append({"rect": Rect2(15.6, -5.6, 4.1, 4.9), "color": Color(0.36, 0.38, 0.42)})
 	roofs.append({"rect": Rect2(23.1, 0.1, 3.8, 3.8), "color": Color(0.36, 0.38, 0.42), "round": true})
@@ -439,83 +454,134 @@ func _build_beyond() -> void:
 
 	var b := Pbr.Batch.new()
 	var mats := Buildings._m()
-	Buildings.well(b, mats, Vector3(6.0, 0.0, -2.4))
-	Buildings.market_stall(b, mats, Vector3(11.8, 0.0, -1.9), 180.0, Color("a8382f"))
-	Buildings.market_stall(b, mats, Vector3(5.6, 0.0, -5.4), 90.0, Color("2f6a6c"))
-	for p in [Vector3(6.2, 0, -0.95), Vector3(8.4, 0, -0.95), Vector3(4.4, 0, -1.9), Vector3(14.4, 0, -2.2), Vector3(14.3, 0, 7.1), Vector3(-0.3, 0, 9.0)]:
+	Buildings.well(b, mats, Vector3(5.3, 0.0, -2.7))
+	obstacles.append(Vector3(5.3, -2.7, 0.8))
+	Buildings.market_stall(b, mats, Vector3(11.8, 0.0, -1.95), 180.0, Color("a8382f"))
+	obstacles.append(Vector3(11.8, -1.95, 1.2))
+	Buildings.market_stall(b, mats, Vector3(5.4, 0.0, -5.2), 90.0, Color("2f6a6c"))
+	obstacles.append(Vector3(5.4, -5.2, 0.7))   # counter runs along the lane, 1 m deep
+	for p in [Vector3(5.9, 0, -1.05), Vector3(8.1, 0, -1.05), Vector3(4.2, 0, -1.6), Vector3(14.2, 0, -2.4), Vector3(-1.25, 0, 9.4), Vector3(21.3, 0, 6.6)]:
 		Buildings.lamp_post(b, mats, p, 90.0)
+		obstacles.append(Vector3(p.x, p.z, 0.15))
 	for i in 4:
-		Buildings.barrel(b, mats, Vector3(13.4 + (i % 2) * 0.55, 0, -1.4 - (i / 2) * 0.55))
-	Buildings.crate(b, mats, Vector3(4.6, 0, -2.9), 25.0)
+		var bp := Vector3(13.5 + (i % 2) * 0.55, 0, -1.55 - (i / 2) * 0.55)
+		Buildings.barrel(b, mats, bp)
+		obstacles.append(Vector3(bp.x, bp.z, 0.3))
+	Buildings.crate(b, mats, Vector3(4.3, 0, -3.0), 25.0)
+	obstacles.append(Vector3(4.3, -3.0, 0.4))
 	# fenced field to the south
 	Buildings.fence(b, mats, Vector3(0.5, 0, 17.6), Vector3(6.3, 0, 17.6), height_at)
 	Buildings.fence(b, mats, Vector3(7.7, 0, 17.6), Vector3(13.5, 0, 17.6), height_at)
 	b.commit(self, "Square")
 	_scatter_trees()
 
-func _reserved(x: float, z: float) -> bool:
-	if x > -1.4 and x < 21.4 and z > -1.4 and z < 17.4:
+func _reserved(x: float, z: float, margin: float = 0.0) -> bool:
+	if x > -1.4 - margin and x < 21.4 + margin and z > -1.4 - margin and z < 17.4 + margin:
 		return true
-	if is_path(x, z) or absf(x - Grid.RIVER_X) < 1.6:
+	var g := ground_at(x, z)
+	if g.r > 0.2 or g.g > 0.2 or absf(x - Grid.RIVER_X) < 1.8:
 		return true
-	if Vector2(x, z).distance_to(POND) < 3.2:
+	if Vector2(x, z).distance_to(POND) < 3.4:
 		return true
 	if z > 17.0 and z < 25.5 and x > -0.5 and x < 14.5:
 		return true
-	for c in [Vector2(9.5, -4), Vector2(17.6, -3.2), Vector2(25, 2), Vector2(3, -3.8), Vector2(23.5, 12), Vector2(-3.6, 4), Vector2(13.6, -4.4)]:
-		if Vector2(x, z).distance_to(c) < 2.6:
+	for f: Rect2 in footprints:
+		if f.grow(1.6 + margin).has_point(Vector2(x, z)):
 			return true
+	if Vector2(x, z).distance_to(Vector2(25, 2)) < 3.6:
+		return true
 	return false
 
 
+## Scenery forest beyond the play area: broadleaf groves on the lowland,
+## conifers on higher ground, shrubs along the fence and scattered boulders.
 func _scatter_trees() -> void:
-	var trunk := LowPoly.new(81)
-	var leaves := LowPoly.new(82)
-	var rocks := LowPoly.new(83)
+	var holder := Node3D.new()
+	holder.name = "Forest"
+	add_child(holder)
+	var broad: Array[ArrayMesh] = []
+	var tall: Array[ArrayMesh] = []
+	for i in 4:
+		broad.append(Forest.broadleaf(310 + i))
+	for i in 2:
+		tall.append(Forest.conifer(420 + i))
+	var broad_x: Array = [[], [], [], []]
+	var tall_x: Array = [[], []]
 	var r := RandomNumberGenerator.new()
 	r.seed = 84
-	var placed := 0
+	var spots: Array[Vector2] = []
 	var tries := 0
-	while placed < 260 and tries < 6000:
+	while spots.size() < 120 and tries < 9000:
 		tries += 1
 		var x := r.randf_range(TERRAIN_MIN.x + 1, TERRAIN_MAX.x - 1)
 		var z := r.randf_range(TERRAIN_MIN.y + 1, TERRAIN_MAX.y - 1)
-		if _reserved(x, z):
+		if _reserved(x, z, 0.8):
 			continue
 		var dx := maxf(maxf(GRID_MIN.x - x, x - GRID_MAX.x), 0.0)
 		var dz := maxf(maxf(GRID_MIN.y - z, z - GRID_MAX.y), 0.0)
 		var d := sqrt(dx * dx + dz * dz)
-		var density := clampf(0.25 + d * 0.12, 0.0, 1.0) * (0.55 + (noise.get_noise_2d(x * 0.8, z * 0.8) + 1.0) * 0.45)
+		var density := clampf(0.2 + d * 0.1, 0.0, 1.0) * (0.45 + (noise.get_noise_2d(x * 0.6, z * 0.6) + 1.0) * 0.5)
 		if r.randf() > density:
 			continue
+		var p := Vector2(x, z)
+		var crowded := false
+		for q in spots:
+			if q.distance_squared_to(p) < 3.4 * 3.4:
+				crowded = true
+				break
+		if crowded:
+			continue
+		spots.append(p)
 		var y := height_at(x, z)
-		var s := r.randf_range(0.8, 1.35) * (1.0 + clampf(d * 0.03, 0.0, 0.5))
-		if y > 1.4 or r.randf() < 0.35:
-			Props.add_pine(trunk, leaves, Vector3(x, y - 0.05, z), s)
+		var s := r.randf_range(0.85, 1.2)
+		var xf := Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s, s * r.randf_range(0.92, 1.1), s)), Vector3(x, y - 0.1, z))
+		if y > 1.2 or r.randf() < 0.3:
+			tall_x[r.randi() % 2].append(xf)
+			tree_spots.append(Vector3(x, z, 2.0 * s))
 		else:
-			Props.add_alder(trunk, leaves, Vector3(x, y - 0.05, z), s, r.randf() < 0.12)
-		if r.randf() < 0.2:
-			Props.add_boulder(rocks, Vector3(x + r.randf_range(-0.8, 0.8), y, z + r.randf_range(-0.8, 0.8)), r.randf_range(0.6, 1.4))
-		tree_spots.append(Vector3(x, z, 1.1 * s))
-		placed += 1
-	# a few hedges and bushes just outside the fence line
-	for i in 40:
-		var side := i % 4
+			broad_x[r.randi() % 4].append(xf)
+			tree_spots.append(Vector3(x, z, 2.8 * s))
+	for i in 4:
+		var list: Array[Transform3D] = []
+		list.assign(broad_x[i])
+		Forest.plant(holder, broad[i], list, "Broadleaf%d" % i)
+	for i in 2:
+		var list: Array[Transform3D] = []
+		list.assign(tall_x[i])
+		Forest.plant(holder, tall[i], list, "Conifer%d" % i)
+	# shrubs just outside the fence line, never in a lane, road or river gap
+	var shrubs: Array[Transform3D] = []
+	for i in 56:
 		var t := r.randf()
 		var p := Vector3()
-		match side:
-			0: p = Vector3(lerpf(-1.2, 21.2, t), 0, -1.35)
-			1: p = Vector3(lerpf(-1.2, 21.2, t), 0, 17.35)
-			2: p = Vector3(-1.35, 0, lerpf(-1.2, 17.2, t))
-			3: p = Vector3(21.35, 0, lerpf(-1.2, 17.2, t))
-		if is_path(p.x, p.z) or absf(p.x - Grid.RIVER_X) < 1.2 or absf(p.z - 8.0) < 1.0:
+		match i % 4:
+			0: p = Vector3(lerpf(-1.4, 21.4, t), 0, -1.6)
+			1: p = Vector3(lerpf(-1.4, 21.4, t), 0, 17.6)
+			2: p = Vector3(-1.6, 0, lerpf(-1.4, 17.4, t))
+			3: p = Vector3(21.6, 0, lerpf(-1.4, 17.4, t))
+		var g := ground_at(p.x, p.z)
+		if g.r > 0.1 or g.g > 0.1 or absf(p.x - Grid.RIVER_X) < 1.6 or absf(p.z - 8.0) < 1.3 or absf(p.x - 7.0) < 1.2:
+			continue
+		var blocked := false
+		for f: Rect2 in footprints:
+			if f.grow(0.4).has_point(Vector2(p.x, p.z)):
+				blocked = true
+		if blocked:
 			continue
 		p.y = height_at(p.x, p.z)
-		Props.add_bush(leaves, p, r.randf_range(0.8, 1.3))
-	Palette.mesh_instance(trunk.commit(), Palette.solid(), self).name = "Trunks"
-	Palette.mesh_instance(leaves.commit(), Palette.foliage(), self).name = "Foliage"
-	Palette.mesh_instance(rocks.commit(), Palette.solid(), self).name = "Boulders"
-
+		var s := r.randf_range(0.8, 1.3)
+		shrubs.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * s), p))
+	Forest.plant(holder, Forest.bush(530), shrubs, "Shrubs", false)
+	# boulders, partly sunk
+	var rocks: Array[Transform3D] = []
+	for i in 40:
+		var x := r.randf_range(TERRAIN_MIN.x + 1, TERRAIN_MAX.x - 1)
+		var z := r.randf_range(TERRAIN_MIN.y + 1, TERRAIN_MAX.y - 1)
+		if _reserved(x, z, 0.2):
+			continue
+		var s := r.randf_range(0.6, 1.8)
+		rocks.append(Transform3D(Basis.from_euler(Vector3(r.randf_range(-0.2, 0.2), r.randf() * TAU, r.randf_range(-0.2, 0.2))).scaled(Vector3.ONE * s), Vector3(x, height_at(x, z) - 0.12 * s, z)))
+	Forest.plant(holder, Forest.boulder(77), rocks, "Boulders")
 
 # --- Grass and flowers -------------------------------------------------------
 
