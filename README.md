@@ -537,7 +537,10 @@ try {
 
 This [headless test](server/package_windows_test.go) runs two release
 clients and a village with temporary settings and a fresh save. It checks
-movement, harvesting, quest XP and recovery from an offline copy. Test the
+movement, harvesting, quest XP and recovery from an offline copy.
+The restored server must still offer local mode, seven journal entries,
+19 skills and the expected dye locks. The test switches to compact
+updates and back to full snapshots with the same XP and items. Test the
 launcher and graphics separately using the [play guide](docs/windows.md).
 
 [Status](CURRENT_STATUS.md) · [Roadmap](DEVELOPMENT_ROADMAP.md) ·

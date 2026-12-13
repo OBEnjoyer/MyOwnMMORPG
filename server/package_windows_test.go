@@ -135,8 +135,29 @@ func TestWindowsPackage(t *testing.T) {
 	}
 	check := dial(t, url)
 	defer check.conn.CloseNow()
-	if s := check.hello("Fern"); len(s.Quests) == 0 || s.Quests[0].Status != "complete" || s.XP != f.XP {
-		t.Fatal("first quest must stay complete")
+	check.checkAvailability(false)
+	s := check.hello("Fern")
+	if len(s.Quests) != 7 || s.Quests[0].Status != "complete" || s.Quests[6].ID != "soundings" || s.Quests[6].Status != "locked" || s.XP != f.XP {
+		t.Fatal("first quest or locked survey branch changed")
 	}
-	t.Log("Two packaged players, movement, harvests, first quest, offline restore and replay refusal passed")
+	if len(s.Players) != 1 || len(s.Skills) != 19 || !s.MotionSupported || len(s.Clothier.Options) != 4 || s.Clothier.Options[1].Owned {
+		t.Fatal("missing skills, compact updates or wardrobe locks")
+	}
+	check.send(`{"type":"motion","enabled":true}`)
+	compact := check.until(func(r response) bool { return r.Type == "motion" })
+	if compact.You != s.You || compact.Tick <= s.Tick || len(compact.Players) != 1 || compact.Players[0].Tile != s.Players[0].Tile {
+		t.Fatal("incorrect compact update after restore")
+	}
+	check.send(`{"type":"motion","enabled":false}`)
+	var full response
+	for range 4 {
+		full = check.until(func(r response) bool { return r.Type == "state" || r.Type == "motion" })
+		if full.Type == "state" {
+			break
+		}
+	}
+	if full.Type != "state" || full.You != s.You || full.Inventory != f.Inventory || full.XP != f.XP || len(full.Quests) != 7 || full.Quests[0].Status != "complete" {
+		t.Fatal("lost character data when resuming full snapshots")
+	}
+	t.Log("Two packaged players, local mode, harvests, seven journal entries, offline restore, replay refusal and motion fallback passed")
 }
