@@ -2,9 +2,13 @@ extends Node3D
 ## Bellwater client entry point: builds the scene, connects to the server and
 ## renders authoritative state. Input becomes intents (move, gather, stop).
 
+const MonsterView := preload("res://scripts/world/monster_view.gd")
+const Encounter := preload("res://scripts/ui/encounter.gd")
 const Workshop := preload("res://scripts/ui/workshop.gd")
 const ReedSprite := preload("res://scripts/world/reed_sprite.gd")
 
+var combat := Encounter.new()
+var monster_views := {}
 var workshop := Workshop.new()
 var sprite := ReedSprite.new()
 var config: ClientConfig
@@ -58,6 +62,8 @@ func _ready() -> void:
 	hud.set_counts({}, {})
 	hud.journal.get_parent().add_child(workshop)
 	workshop.order.connect(_order)
+	hud.journal.get_parent().add_child(combat)
+	combat.order.connect(_order)
 	hud.journal.visibility_changed.connect(func() -> void:
 		if hud.journal.visible:
 			workshop.close()
@@ -155,6 +161,7 @@ func _on_status(status: String, detail: String) -> void:
 			state.reset()
 			workshop.refresh(state)
 			sprite.refresh({})
+			_sync_monsters()
 			_show_progress({})
 			for actor: CharacterView in characters.values():
 				actor.set_server_state(actor.tile, "idle")
@@ -236,6 +243,8 @@ func _on_state(s: Dictionary) -> void:
 	_sync_nodes()
 	_sync_activities()
 	_sync_characters()
+	_sync_monsters()
+	hud.set_equipment({"trinket": state.local_player().get("equipped", "")})
 	hud.set_quests(state.quests, state.skills)
 	hud.set_peers(state.players.size())
 	workshop.refresh(state)
@@ -286,7 +295,12 @@ func _sync_characters() -> void:
 				rig.target = view
 		view.set_server_state(Vector2i(p.x, p.y), p.action)
 		view.set_work(p.gather, p.craft_id)
-		if p.action == "duel" and not state.encounter.is_empty():
+		var monster: Dictionary = state.monsters.get(p.monster_id, {})
+		view.set_technique(p.technique, monster.get("recovery", 0))
+		if not monster.is_empty():
+			view.gather_target = Grid.tile_to_world(Vector2i(monster.x, monster.y))
+			view.guarding = monster.guarding
+		elif p.action == "duel" and not state.encounter.is_empty():
 			view.gather_target = sprite.global_position
 			view.guarding = state.encounter.guarding
 	for pname: String in characters.keys():
@@ -388,6 +402,9 @@ func _update_action_text() -> void:
 		"craft":
 			hud.set_action("bell", "Working at the village workshop")
 		"duel":
+			if state.monsters.has(me.monster_id):
+				hud.set_action("bell", "Facing %s   [Esc] Retreat" % state.monsters[me.monster_id].name)
+				return
 			var e := state.encounter
 			var prompt := "Listen to the reed sprite"
 			if not e.is_empty() and e.opponent == state.you:
@@ -434,6 +451,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					overlay.clear_route()
 					_gather_target = ""
 					hud.log_event("Stopped.")
+			KEY_M:
+				combat.toggle(state)
+			KEY_1, KEY_2, KEY_3, KEY_4:
+				combat.choose(Encounter.MOVES[event.keycode - KEY_1])
 			KEY_B:
 				workshop.toggle()
 			KEY_SPACE:
@@ -458,10 +479,12 @@ func _order(kind: String, id: String) -> void:
 		return
 	_gather_target = ""
 	overlay.clear_route()
-	if not kind in ["craft", "challenge", "contribute"]:
+	if not kind in ["craft", "challenge", "contribute", "engage"]:
 		return
 	var station := state.workshop
-	if kind == "challenge":
+	if kind == "engage":
+		station = state.monsters.get(id, {})
+	elif kind == "challenge":
 		station = state.encounter
 	elif kind == "contribute":
 		station = state.project
@@ -475,7 +498,7 @@ func _order(kind: String, id: String) -> void:
 		return
 	var start := Vector2i(me.x, me.y)
 	var goal := Vector2i(station.x, station.y)
-	if kind == "challenge":
+	if kind in ["challenge", "engage"]:
 		overlay.set_route(Grid.approach_path(start, goal, state.blocked_tiles()))
 	else:
 		overlay.set_route(Grid.find_path(start, goal, state.blocked_tiles()))
@@ -487,6 +510,11 @@ func _click(screen_pos: Vector2) -> void:
 		return
 	if not state.has_state:
 		hud.log_event("Not connected yet \u2014 hold on a moment.", "warn")
+		return
+	var mid := _pick_monster(screen_pos)
+	if mid != "":
+		if state.monsters[mid].phase == "ready":
+			_order("engage", mid)
 		return
 	var nv := _pick_node(screen_pos)
 	if nv != null:
@@ -563,10 +591,19 @@ func _pick_node(screen_pos: Vector2) -> ResourceNodeView:
 
 func _update_hover() -> void:
 	var mouse := get_viewport().get_mouse_position()
-	if workshop.contains(mouse) or hud.is_over_ui(mouse) or rig.camera == null:
+	if (combat.visible and combat.get_global_rect().has_point(mouse)) or workshop.contains(mouse) or hud.is_over_ui(mouse) or rig.camera == null:
 		_set_hovered(null)
 		overlay.hide_hover()
 		hud.hide_tooltip()
+		return
+	var mid := _pick_monster(mouse)
+	if mid != "":
+		_set_hovered(null)
+		overlay.hide_hover()
+		var m: Dictionary = state.monsters[mid]
+		var hint: String = "Challenge " + m.name if m.phase == "ready" else m.name + " vs " + m.opponent
+		hud.show_tooltip(hint + "   [M] Field guide", mouse)
+		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 		return
 	var nv := _pick_node(mouse) if state.has_state else null
 	_set_hovered(nv)
@@ -725,3 +762,35 @@ func _pick_activity(screen_pos: Vector2) -> ActivityView:
 			best_d = d
 			best = av
 	return best
+
+
+func _sync_monsters() -> void:
+	combat.refresh(state)
+	for id: String in monster_views.keys():
+		if not state.monsters.has(id):
+			monster_views[id].queue_free()
+			monster_views.erase(id)
+	for id: String in state.monsters:
+		var m: Dictionary = state.monsters[id]
+		var model: MonsterView = monster_views.get(id)
+		if model == null:
+			model = MonsterView.new()
+			world.add_child(model)
+			model.setup(id)
+			monster_views[id] = model
+		var opponent: CharacterView = characters.get(m.opponent)
+		var source := opponent.global_position if opponent != null else Vector3.ZERO
+		model.refresh(m, source, state.players.get(m.opponent, {}).get("technique", ""))
+
+
+func _pick_monster(screen_pos: Vector2) -> String:
+	if monster_views.is_empty():
+		return ""
+	var origin := rig.camera.project_ray_origin(screen_pos)
+	var dir := rig.camera.project_ray_normal(screen_pos)
+	for id: String in monster_views:
+		var model: MonsterView = monster_views[id]
+		var offset := model.aim_point() - origin
+		if model.visible and offset.dot(dir) > 0 and offset.cross(dir).length() < 0.55:
+			return id
+	return ""

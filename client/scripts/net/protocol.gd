@@ -117,6 +117,9 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 			player.gather = _parse_gather(p.gather)
 		if action == "craft" and p.has("craft_id"):
 			player.craft_id = _as_text(p.craft_id, "").left(32)
+		if action == "duel" and p.get("monster_id") in ["glimmer", "mire"]:
+			player.monster_id = p.monster_id
+			player.technique = _as_text(p.get("technique"), "").left(12)
 		players.append(player)
 
 	var nodes: Array = []
@@ -166,6 +169,8 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 		state["workshop"] = _parse_workshop(msg.workshop)
 	if msg.has("recipes"):
 		state["recipes"] = _parse_recipes(msg.recipes)
+	if msg.get("monsters") is Array:
+		state.monsters = _parse_monsters(msg.monsters)
 	if msg.has("encounter"):
 		state["encounter"] = _parse_encounter(msg.encounter)
 	if msg.has("quests"):
@@ -417,3 +422,23 @@ static func _as_text(value: Variant, fallback: String) -> String:
 
 static func _fail(reason: String) -> Dictionary:
 	return {"ok": false, "reason": reason}
+
+
+static func _parse_monsters(raw: Array) -> Array:
+	var out := []
+	var seen := {}
+	for row: Variant in raw.slice(0, MAX_ENTITIES):
+		var m := _station(row, ["hp", "max_hp", "player_hp", "player_max_hp", "pulse_in",
+			"pulse_steps", "guard_steps", "rest_ms", "xp", "damage", "recovery", "rare_one_in"])
+		if m.is_empty() or not row.get("id") in ["glimmer", "mire"] or seen.has(row.id):
+			continue
+		if not row.get("phase") in ["ready", "duel", "rest"] or m.max_hp == 0 or m.hp > m.max_hp:
+			continue
+		if m.player_hp > m.player_max_hp or m.pulse_steps == 0 or m.pulse_in > m.pulse_steps or m.rare_one_in == 0:
+			continue
+		m.merge({"id": row.id, "phase": row.phase, "opponent": _as_text(row.get("opponent"), "").left(16),
+			"guarding": row.get("guarding") is bool and row.guarding,
+			"common": _as_text(row.get("common"), "").left(32), "rare": _as_text(row.get("rare"), "").left(32)})
+		out.append(m)
+		seen[row.id] = true
+	return out

@@ -1,0 +1,139 @@
+extends PanelContainer
+## A compact field guide becomes the action strip during a duel.
+signal order(kind: String, id: String)
+
+const MOVES := ["quick", "power", "ward", "spark"]
+const HINTS := ["Fast contact • Attack", "Heavy blow • Strength", "Block the next pulse • Defence", "Cast an arc • Magic"]
+var rows := VBoxContainer.new()
+var buttons := {}
+var hunts := {}
+var _guide := false
+var _title := Label.new()
+var _health := ProgressBar.new()
+var _pulse := ProgressBar.new()
+var _actions := HBoxContainer.new()
+var _timing := Label.new()
+var _sent_tick := -1
+var _tick := -1
+
+
+func _ready() -> void:
+	name = "FieldGuide"
+	grow_horizontal = GROW_DIRECTION_BOTH
+	custom_minimum_size.x = 408
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color("132724f4")
+	bg.set_corner_radius_all(9)
+	bg.set_border_width_all(1)
+	bg.border_color = Color("b9995c")
+	bg.set_content_margin_all(12)
+	add_theme_stylebox_override("panel", bg)
+	add_child(rows)
+	_title.add_theme_color_override("font_color", Color("ffe4ad"))
+	_title.add_theme_font_size_override("font_size", 18)
+	rows.add_child(_title)
+	for bar: ProgressBar in [_health, _pulse]:
+		bar.show_percentage = false
+		bar.custom_minimum_size.y = 6
+		var track := StyleBoxFlat.new()
+		track.bg_color = Color("081511")
+		track.set_corner_radius_all(3)
+		bar.add_theme_stylebox_override("background", track)
+		var fill: StyleBoxFlat = track.duplicate()
+		fill.bg_color = Color("e58061") if bar == _health else Color("f7c867")
+		bar.add_theme_stylebox_override("fill", fill)
+		rows.add_child(bar)
+	_timing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rows.add_child(_timing)
+	rows.add_child(_actions)
+	for i: int in MOVES.size():
+		var id: String = MOVES[i]
+		var b := _button("%d  %s" % [i + 1, id.capitalize()])
+		b.tooltip_text = HINTS[i]
+		b.pressed.connect(choose.bind(id))
+		buttons[id] = b
+		_actions.add_child(b)
+	hide()
+
+
+func _button(caption: String) -> Button:
+	var b := Button.new()
+	b.text = caption
+	b.focus_mode = FOCUS_NONE
+	b.custom_minimum_size.y = 32
+	b.size_flags_horizontal = SIZE_EXPAND_FILL
+	b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	return b
+
+
+func toggle(state: WorldState) -> void:
+	_guide = not visible
+	refresh(state)
+
+
+func choose(id: String) -> void:
+	if not visible or not _actions.visible or _tick == _sent_tick or buttons[id].disabled:
+		return
+	_sent_tick = _tick
+	order.emit("technique", id)
+
+
+func _engage(id: String) -> void:
+	_guide = false
+	hide()
+	order.emit("engage", id)
+
+
+func refresh(state: WorldState) -> void:
+	_tick = state.tick
+	var m: Dictionary = state.monsters.get(state.local_player().get("monster_id", ""), {})
+	var fighting: bool = m.get("phase") == "duel" and m.get("opponent") == state.you
+	if fighting or state.monsters.is_empty():
+		_guide = false
+	visible = fighting or _guide
+	if not visible:
+		return
+	for c: Control in [_health, _pulse, _actions]:
+		c.visible = fighting
+	for b: Button in hunts.values():
+		b.hide()
+	if fighting:
+		_title.text = "%s   %d / %d        You   %d / %d" % [m.name, m.hp, m.max_hp, m.player_hp, m.player_max_hp]
+		_health.max_value = m.max_hp
+		_health.value = m.hp
+		_pulse.max_value = m.pulse_steps
+		_pulse.value = m.pulse_steps - m.pulse_in
+		var warning: bool = m.pulse_in > 0 and m.pulse_in <= m.guard_steps
+		var cue := "Pulse in %d" % m.pulse_in
+		if m.guarding:
+			cue = "Ward raised"
+		elif warning:
+			cue = "Incoming pulse!   [3] Ward"
+		if m.recovery > 0:
+			cue += "    •    Recovery %d" % m.recovery
+		_timing.text = cue
+		_timing.modulate = Color("ffae69") if warning and not m.guarding else Color("ddece3")
+		for key: String in buttons:
+			buttons[key].disabled = m.recovery > 0 or (key == "ward" and (not warning or m.guarding))
+	else:
+		_title.text = "Field guide                                  [M] Close"
+		_timing.text = "Choose a creature to approach it.  Esc retreats."
+		_timing.modulate = Color("ddece3")
+		for id: String in state.monsters:
+			var row: Dictionary = state.monsters[id]
+			if not hunts.has(id):
+				var b := _button("")
+				b.pressed.connect(_engage.bind(id))
+				hunts[id] = b
+				rows.add_child(b)
+			var btn: Button = hunts[id]
+			btn.show()
+			btn.disabled = row.phase != "ready"
+			var status := "%d health" % row.max_hp
+			if row.phase == "duel":
+				status = "Facing " + row.opponent
+			elif row.phase == "rest":
+				status = "Resting %ds" % ceili(row.rest_ms / 1000.0)
+			btn.text = "%s   •   %s" % [row.name, status]
+			btn.tooltip_text = "%s   •   %s  1 in %d" % [row.common.capitalize(), row.rare.capitalize(), row.rare_one_in]
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 14)
