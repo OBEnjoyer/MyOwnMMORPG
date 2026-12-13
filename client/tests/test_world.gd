@@ -1105,6 +1105,22 @@ func test_bellglass_hollow() -> void:
 			if Grid.in_bounds(tile) and tile.x >= Grid.HOLLOW.position.x and Grid.is_walkable(tile) and p.y > 0.05 and p.y < 2.0 and Vector2(p.x, p.z).distance_to(Vector2(tile)) < 0.35:
 				intrusions += 1
 	t.eq(intrusions, 0, "rock, arch and glass leave every walkable hollow tile centre clear")
+	# Pillars: one worn column each, in its own node so it can fade for the camera.
+	t.eq(world.hollow.pillars.size(), Grid.HOLLOW_PILLARS.size(), "a node per pillar")
+	var columns: Array = world.occlusion.entries.filter(func(e: Dictionary) -> bool: return e.get("column", false))
+	t.eq(columns.size(), Grid.HOLLOW_PILLARS.size(), "every pillar fades between the camera and the villager")
+	t.check(Hollow.column_radius(0.45) < 0.31 and Hollow.column_radius(0.0) > 0.45 and Hollow.column_radius(1.0) > 0.5, "a slender waist between a flared foot and capital")
+	for k in Grid.HOLLOW_PILLARS.size():
+		var at := Vector2(Grid.HOLLOW_PILLARS[k])
+		var widest := 0.0
+		var top := 0.0
+		for mi: MeshInstance3D in world.hollow.pillars[k].find_children("*", "MeshInstance3D", true, false):
+			for v: Vector3 in (mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+				var p := mi.global_transform * v
+				top = maxf(top, p.y)
+				if p.y < 2.0:
+					widest = maxf(widest, Vector2(p.x, p.z).distance_to(at))
+		t.check(widest < 0.64 and top > WorldBuilder.HOLLOW_ROOF, "pillar %s keeps to its tile below head height (%.2f m) and meets the roof" % [Grid.HOLLOW_PILLARS[k], widest])
 	# The roof hides only while the villager is inside; its shadow twin stays.
 	var who := Node3D.new()
 	world.add_child(who)
@@ -1126,6 +1142,15 @@ func test_bellglass_hollow() -> void:
 		world.hollow._process(0.1)
 	t.check(not world.hollow.roof_shown() and not world.hollow.roof.visible and world.hollow.roof_shadow.visible, "inside, the roof is cut away for the camera")
 	t.check(world.ray_sight(eye, look) > eye.distance_to(inside) - 0.6, "and the floor can be pointed at")
+	# The camera arm stops in front of the wall, the cliffs and the pillars' rock.
+	var focus := Vector3(37.0, 1.4, 23.0)
+	var reach: float = world.camera_reach(focus, focus + Vector3(-5.0, 2.4, 0.0))
+	t.check(reach > 2.5 and reach < 3.9, "looking back west, the camera comes in front of the wall (%.2f m)" % reach)
+	t.eq(world.camera_reach(focus, focus + Vector3(3.0, 2.0, 0.5)), INF, "an open view across the floor is left alone")
+	reach = world.camera_reach(Vector3(37.0, 1.4, 19.2), Vector3(37.0, 3.4, 15.0))
+	t.check(reach < 1.2, "nor does it sink into the cliff behind (%.2f m)" % reach)
+	reach = world.camera_reach(Vector3(31.0, 1.4, 23.0), Vector3(36.0, 2.6, 23.0))
+	t.eq(reach, INF, "the open arch lets a view through the mouth")
 	who.global_position = Vector3(31, 0, 23)
 	world._process(0.1)
 	for k in 6:

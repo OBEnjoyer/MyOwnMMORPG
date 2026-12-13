@@ -22,6 +22,9 @@ var roof_shadow: MeshInstance3D
 var veil: Node3D
 var strands: Array[Node3D] = []
 var lights: Array[OmniLight3D] = []
+var pillars: Array[Node3D] = []
+const PILLAR_HALF := 0.45   # the ground square a pillar and its crystals stand in
+const PILLAR_TOP := 4.3
 var glints: Array[MeshInstance3D] = []
 var _open := false
 var _swing := 0.0
@@ -33,7 +36,7 @@ const CUT_SECONDS := 0.35
 
 
 ## Builds every part. obstacles receives (x, z, radius) for each solid tile.
-func build(obstacles: Array[Vector3], noise: FastNoiseLite) -> void:
+func build(obstacles: Array[Vector3], noise: FastNoiseLite, occlusion: Occlusion = null) -> void:
 	name = "BellglassHollow"
 	var b := Pbr.Batch.new()
 	var r := RandomNumberGenerator.new()
@@ -50,7 +53,11 @@ func build(obstacles: Array[Vector3], noise: FastNoiseLite) -> void:
 	_build_wall(b, r, rocks, wall)
 	_build_mouth(b, r, dark)
 	for p: Vector2i in Grid.HOLLOW_PILLARS:
-		_pillar(b, r, rocks, wall, glass, Vector3(p.x, 0, p.y))
+		var node := _pillar(r, wall, glass, Vector3(p.x, 0, p.y))
+		pillars.append(node)
+		if occlusion != null:   # fades like a cottage when it stands between the camera and the villager
+			occlusion.add(node, Rect2(p.x - PILLAR_HALF, p.y - PILLAR_HALF, PILLAR_HALF * 2.0, PILLAR_HALF * 2.0), PILLAR_TOP)
+			occlusion.entries[-1]["column"] = true
 	_build_glass(b, r, glass)
 	b.commit(self, "Hollow")
 	_build_roof(noise)
@@ -132,18 +139,58 @@ func _build_mouth(b: Pbr.Batch, r: RandomNumberGenerator, dark: Material) -> voi
 	b.box(Vector3(0.5, 0.18, 1.7), g + Vector3(-0.32, 4.2, 0), dark)   # lintel under the roof edge
 
 
-## A rock pillar from the floor to the roof: four rough drums, a flared
-## foot, and on some a cluster of bellglass.
-func _pillar(b: Pbr.Batch, r: RandomNumberGenerator, rocks: Array[ArrayMesh], mat: Material, glass: Material, at: Vector3) -> void:
-	b.add(rocks[r.randi() % rocks.size()], Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled_local(Vector3(0.88, 0.5, 0.88)), at + Vector3(0, 0.08, 0)), mat)
-	var lift := 0.2
-	while lift < WorldBuilder.HOLLOW_ROOF:
-		var w := r.randf_range(0.62, 0.74)
-		var h := r.randf_range(1.15, 1.4)
-		b.add(rocks[r.randi() % rocks.size()], Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled_local(Vector3(w, h, w)), at + Vector3(0, lift + h * 0.4, 0)), mat)
-		lift += h * 0.72
-	if r.randf() < 0.6:
-		_cluster(b, r, glass, at + Vector3(r.randf_range(-0.3, 0.3), r.randf_range(0.6, 2.2), 0.3 * (1.0 if r.randf() < 0.5 else -1.0)), 0.7)
+## One pillar as its own node, so it can fade for the camera: a single
+## weathered column, flared at the foot, narrowing to a waist and spreading
+## again into the roof, with bellglass growing from one flank.
+func _pillar(r: RandomNumberGenerator, mat: Material, glass: Material, at: Vector3) -> Node3D:
+	var node := Node3D.new()
+	node.name = "Pillar%d_%d" % [roundi(at.x), roundi(at.z)]
+	add_child(node)
+	var b := Pbr.Batch.new()
+	b.add(column_mesh(3170 + r.randi() % 997, PILLAR_TOP), Transform3D(Basis(Vector3.UP, r.randf() * TAU), at), mat)
+	var side := Vector3.FORWARD.rotated(Vector3.UP, r.randf() * TAU)
+	var y := r.randf_range(0.7, 2.2)
+	_cluster(b, r, glass, at + side * (column_radius(y / PILLAR_TOP) - 0.04) + Vector3(0, y, 0), 0.55)
+	b.commit(node, "Pillar")
+	return node
+
+
+## Radius of a pillar at height share v (0 floor, 1 roof) before weathering.
+static func column_radius(v: float) -> float:
+	return 0.27 + 0.2 * (1.0 - smoothstep(0.0, 0.2, v)) + 0.26 * smoothstep(0.72, 1.0, v)
+
+
+## A lathed column of the given height, displaced by noise for a worn,
+## faintly bedded surface, with tangents for the library's normal maps.
+static func column_mesh(seed_value: int, height: float) -> ArrayMesh:
+	var n := FastNoiseLite.new()
+	n.seed = seed_value
+	n.frequency = 0.9
+	n.fractal_octaves = 3
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := 22
+	var segs := 16
+	for j in rings + 1:
+		var v := float(j) / rings
+		var y := v * height
+		for i in segs + 1:
+			var th := TAU * i / segs
+			var d := Vector3(cos(th), 0.0, sin(th))
+			var worn := n.get_noise_3d(d.x * 1.3, y * 0.8, d.z * 1.3)   # i = segs repeats i = 0, so the seam closes
+			var bed := 0.035 * sin(y * 7.0 + worn * 4.0)
+			var rad := column_radius(v) * (1.0 + 0.24 * worn + bed)
+			st.set_uv(Vector2(float(i) / segs * 2.0, y * 0.6))
+			st.add_vertex(d * rad + Vector3(0, y, 0))
+	for j in rings:
+		for i in segs:
+			var a := j * (segs + 1) + i
+			var c := a + segs + 1
+			for idx in [a, a + 1, c, a + 1, c + 1, c]:
+				st.add_index(idx)
+	st.generate_normals()
+	st.generate_tangents()
+	return st.commit()
 
 
 ## Bellglass growing from the cliff face around the floor and in the roof.

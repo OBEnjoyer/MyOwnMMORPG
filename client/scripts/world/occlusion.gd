@@ -113,6 +113,7 @@ func update(eye: Vector3, focus: Vector3) -> void:
 ## and the camera: never floating through a wall, never cut at its edge.
 const TAGS := &"name_tags"
 const WALL_INSET := 0.38   # roof rects include the eaves; tags test the walls
+const COLUMN_INSET := 0.15   # a pillar entry ("column") is solid this far inside its square
 
 
 func hide_tags(eye: Vector3) -> void:
@@ -127,7 +128,7 @@ func walled(eye: Vector3, point: Vector3) -> bool:
 	for e in entries:
 		if float(e.target) > 0.0:
 			continue   # a faded building lets names through, like the villager
-		var rect: Rect2 = (e.rect as Rect2).grow(-WALL_INSET)
+		var rect: Rect2 = (e.rect as Rect2).grow(-(COLUMN_INSET if e.get("column", false) else WALL_INSET))
 		var top: float = e.top
 		for i in range(1, SAMPLES):
 			var p := eye.lerp(point, float(i) / SAMPLES)

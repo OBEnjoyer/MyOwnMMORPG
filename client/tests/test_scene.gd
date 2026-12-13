@@ -775,6 +775,25 @@ func test_bellglass_hollow_in_the_scene() -> void:
 	t.check(not main.world.hollow.roof_shown() and main.world.hollow.roof_shadow.visible, "inside, the roof is cut away for the camera")
 	for p: Vector2i in Grid.HOLLOW_PILLARS:
 		t.check(main.state.blocked_tiles().has(p), "pillar %s blocks the preview" % p)
+	# Your two obstructed views from (37, 23): behind the wall, and a pillar across Fern.
+	var rig: CameraRig = main.rig
+	var me: Node3D = main.world.occlusion.villager
+	await _pump(server, 400, func() -> bool: return Vector2(rig.focus.x, rig.focus.z).distance_to(Vector2(37, 23)) < 0.1)
+	for view: Array in [[-65.0, 24.0, 5.9], [-44.0, 26.0, 5.8]]:
+		rig._yaw_goal = view[0]
+		rig._pitch_goal = view[1]
+		rig._dist_goal = view[2]
+		rig._apply(1.0)
+		var eye := rig.camera.global_position
+		var chest := me.global_position + Vector3(0, Occlusion.FOCUS_Y, 0)
+		t.check(eye.x > 33.65 and eye.y > main.world.height_at(eye.x, eye.z) + 0.3, "yaw %d: the camera stays in the hollow, in front of the wall (%s)" % [view[0], eye])
+		t.check(eye.distance_to(rig.focus) > 2.5, "yaw %d: still an over-the-shoulder view (%.1f m)" % [view[0], eye.distance_to(rig.focus)])
+		main.world.occlusion.update(eye, chest)
+		var dir := (chest - eye).normalized()
+		t.check(main.world.ray_sight(eye, dir) > eye.distance_to(chest) - 0.3, "yaw %d: nothing solid hides Fern" % view[0])
+		if view[0] == -44.0:
+			var faded: Array = main.world.occlusion.faded()
+			t.check(faded.has(main.world.hollow.pillars[Grid.HOLLOW_PILLARS.find(Vector2i(36, 24))]), "yaw -44: the pillar across the view fades (%s)" % [faded.map(func(n: Node) -> String: return n.name)])
 	main.free()
 	await t.process_frame
 	server.stop()
