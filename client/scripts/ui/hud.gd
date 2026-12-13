@@ -7,6 +7,11 @@ signal minimap_clicked(tile: Vector2i)
 signal accept_requested(id: String)
 signal complete_requested(id: String)
 signal run_toggled(on: bool)
+signal chat_sent(channel: String, text: String)
+signal friend_add_requested(friend_name: String)
+signal friend_remove_requested(friend_name: String)
+signal event_accepted(id: String)
+signal event_dismissed(id: String)
 
 const INK := Color("f6ead2")
 const INK_DIM := Color("cbb994")
@@ -63,6 +68,8 @@ var _empty_label: Label
 var _gear_box: GridContainer
 var _skills_scroll: ScrollContainer
 var _total_label: Label
+var chat: ChatPanel
+var event_card: EventCard
 
 
 func _ready() -> void:
@@ -82,6 +89,7 @@ func _ready() -> void:
 	_build_satchel()
 	_build_action_bar()
 	_build_log()
+	_build_social()
 	_build_banner()
 	_build_journal()
 	_build_tooltip()
@@ -98,8 +106,13 @@ func _place() -> void:
 	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 16)
+	chat.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	chat.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
 	_log.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_log.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 20)
+	_place_log()
+	event_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	event_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 70)
 	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 18)
 	journal.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -258,7 +271,7 @@ func pulse_count(key: String) -> void:
 
 
 func is_over_ui(screen_pos: Vector2) -> bool:
-	for c: Control in [_root.get_node("Identity"), _root.get_node("RightColumn"), _root.get_node("ActionBar"), journal]:
+	for c: Control in [_root.get_node("Identity"), _root.get_node("RightColumn"), _root.get_node("ActionBar"), journal, chat, event_card]:
 		if c.visible and c.get_global_rect().has_point(screen_pos):
 			return true
 	return false
@@ -432,8 +445,9 @@ func is_running() -> bool:
 
 
 ## Names shown as friends (green) on the minimap.
-func set_friends(names: Array) -> void:
+func set_friends(names: Array, online_names: Array = []) -> void:
 	minimap.set_friends(names)
+	chat.set_friends(names, online_names)
 
 ## Right column below the map: a pack panel (Satchel and Gear tabs, each a
 ## bounded slot grid) and a separate skills panel with its own scroll, so
@@ -655,6 +669,56 @@ func _build_log() -> void:
 	_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_log)
 
+
+func _build_social() -> void:
+	chat = ChatPanel.new()
+	_root.add_child(chat)
+	chat.message_sent.connect(func(ch: String, text: String) -> void: chat_sent.emit(ch, text))
+	chat.friend_add_requested.connect(func(n: String) -> void: friend_add_requested.emit(n))
+	chat.friend_remove_requested.connect(func(n: String) -> void: friend_remove_requested.emit(n))
+	chat.collapsed_changed.connect(func(_on: bool) -> void: _place_log.call_deferred())
+	chat.resized.connect(_place_log)
+	event_card = EventCard.new()
+	_root.add_child(event_card)
+	event_card.accepted.connect(func(id: String) -> void: event_accepted.emit(id))
+	event_card.dismissed.connect(func(id: String) -> void: event_dismissed.emit(id))
+
+
+## Keeps the fading event log just above the chat panel.
+func _place_log() -> void:
+	if _log == null or chat == null:
+		return
+	chat.reset_size()
+	_log.offset_bottom = -(16.0 + chat.get_combined_minimum_size().y + 8.0)
+	_log.offset_top = _log.offset_bottom - _log.get_combined_minimum_size().y
+
+
+## A chat line from the server: channel local|world, sender, text.
+func add_chat(channel: String, from: String, text: String, own: bool = false) -> void:
+	chat.add_message(channel, from, text, own)
+
+
+## An optional event offer from the server; {} hides the card.
+func show_event(ev: Dictionary) -> void:
+	event_card.show_event(ev)
+
+
+## True while the player types in chat or the friend field. Movement keys
+## (WASD, arrows) and hotkeys should be ignored then.
+func is_typing() -> bool:
+	return chat.is_typing()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k == null or not k.pressed or k.echo:
+		return
+	if (k.keycode == KEY_ENTER or k.keycode == KEY_KP_ENTER) and not chat.is_typing():
+		chat.focus_input()
+		get_viewport().set_input_as_handled()
+	elif k.keycode == KEY_ESCAPE and chat.is_typing():
+		get_viewport().gui_release_focus()
+		get_viewport().set_input_as_handled()
 
 func _build_banner() -> void:
 	_banner = _panel("Banner")

@@ -190,3 +190,82 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	main.queue_free()
 	await t.process_frame
 	server.stop()
+
+
+func test_social_ui() -> void:
+	var hud := Hud.new()
+	t.root.add_child(hud)
+	await t.process_frame
+	await t.process_frame
+	var chat := hud.chat
+	var sent: Array = []
+	hud.chat_sent.connect(func(ch: String, text: String) -> void: sent.append([ch, text]))
+	chat._input.text = "  hello [b]there[/b]\u0007  "
+	t.check(chat.send(), "send accepted")
+	t.eq(sent, [["local", "hello [b]there[/b]"]], "local message sent trimmed, control chars stripped, markup kept as text")
+	chat._input.text = "again"
+	t.check(not chat.send() and sent.size() == 1, "send cooldown blocks spam")
+	chat._cooldown = 0.0
+	chat._input.text = "x".repeat(300)
+	chat.send()
+	t.eq((sent[-1][1] as String).length(), ChatPanel.MAX_LEN, "long message clipped")
+	hud.add_chat("local", "Wren", "Morning!")
+	hud.add_chat("world", "Ash", "Fair at the square")
+	t.eq(chat._list.get_child_count(), 1, "local tab shows local lines only")
+	t.eq(chat.unread("world"), 1, "world message counted unread")
+	t.check((chat._tabs["world"] as Button).text.contains("(1)"), "world tab shows the unread badge")
+	chat.show_tab("world")
+	t.eq(chat.unread("world"), 0, "opening the tab clears unread")
+	t.eq(chat._list.get_child_count(), 1, "world tab shows the world line")
+	hud.set_friends(["Wren"], ["Wren"])
+	chat.show_tab("local")
+	var who: Label = chat._list.get_child(0).get_child(0)
+	t.eq(who.get_theme_color("font_color"), ChatPanel.FRIEND, "friend name is green in chat")
+	t.check(hud.minimap.friends.has("Wren"), "friend list also feeds the minimap")
+	var chat_h := chat.get_combined_minimum_size().y
+	chat.set_collapsed(true)
+	await t.process_frame
+	t.check(chat.is_collapsed() and chat.get_combined_minimum_size().y < chat_h * 0.5, "chat collapses to its header")
+	hud.add_chat("local", "Wren", "Still there?")
+	t.eq(chat.unread("local"), 1, "collapsed chat counts unread")
+	chat.set_collapsed(false)
+	t.eq(chat.unread("local"), 0, "reopening shows the backlog")
+	var adds: Array = []
+	var removes: Array = []
+	hud.friend_add_requested.connect(func(n: String) -> void: adds.append(n))
+	hud.friend_remove_requested.connect(func(n: String) -> void: removes.append(n))
+	chat._friend_input.text = "9bad"
+	t.check(not chat.request_add() and adds.is_empty(), "invalid friend name refused")
+	chat._friend_input.text = "Wren"
+	t.check(not chat.request_add(), "existing friend not re-added")
+	chat._friend_input.text = "Ash"
+	t.check(chat.request_add() and adds == ["Ash"], "add request emitted")
+	var row := chat._friend_list.get_node("Friend_Wren")
+	(row.get_node("Remove") as Button).pressed.emit()
+	t.eq(removes, ["Wren"], "remove request emitted")
+	t.check(not hud.is_typing(), "not typing by default")
+	chat.focus_input()
+	t.check(hud.is_typing(), "focused chat reports typing so movement keys pause")
+	t.root.get_viewport().gui_release_focus()
+	var accepted: Array = []
+	var dismissed: Array = []
+	hud.event_accepted.connect(func(id: String) -> void: accepted.append(id))
+	hud.event_dismissed.connect(func(id: String) -> void: dismissed.append(id))
+	hud.show_event({"id": "fair1", "title": "Harvest fair", "text": "Help raise the stalls.", "reward": "Random server prize"})
+	t.check(hud.event_card.visible, "event card shown")
+	hud.event_card.dismiss()
+	t.check(not hud.event_card.visible and dismissed == ["fair1"] and accepted.is_empty(), "dismiss hides the card and declines")
+	hud.show_event({"id": "fair2", "title": "Ferry race"})
+	hud.event_card.accept()
+	t.eq(accepted, ["fair2"], "take part emits accept")
+	hud.show_event({})
+	t.check(not hud.event_card.visible, "empty event hides the card")
+	var speaker := Node3D.new()
+	t.root.add_child(speaker)
+	SpeechBubble.say(speaker, "First")
+	var b := SpeechBubble.say(speaker, "Hello\nthere " + "y".repeat(200))
+	t.eq(speaker.get_child_count(), 1, "a new line replaces the speaker's bubble")
+	t.check(b.text.length() <= SpeechBubble.MAX_SHOWN and not b.text.contains("\n"), "bubble text cleaned and clipped")
+	t.check(SpeechBubble.hold_for(5) < SpeechBubble.hold_for(60), "longer lines stay longer")
+	speaker.free()
+	hud.free()
