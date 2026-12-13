@@ -3,7 +3,8 @@ extends SceneTree
 ## used by the standalone sound component. Nothing touches inventory or saves.
 const Workshop := preload("res://scripts/audio/workshop_sfx.gd")
 const JOBS := {"rivets": [11, 6, 6], "board": [9, 6, 6], "flax": [5, 9, 6],
-	"stew": [4, 6, 6], "cloth": [5, 6, 8]}
+	"stew": [4, 6, 6], "cloth": [5, 6, 8], "plate": [10, 6, 8],
+	"skiff": [14, 7, 12], "chart": [16, 9, 8], "bellwork": [10, 6, 10]}
 var state := WorldState.new()
 var actor := CharacterView.new()
 var work := Workshop.new()
@@ -75,15 +76,21 @@ func _job(id: String, fps: int, faster: bool) -> void:
 				render_us = maxi(render_us, cost)
 			else:
 				warm_us = maxi(warm_us, cost)
-			# Compare against the actual low point of the moving hand,
-			# including the left-hand return pass of the shuttle.
-			var pass_index := floori(actor._activity_time * 5.1 / PI) if id == "cloth" else 0
+			# The chart opens at the top of the lift. Other gestures bottom
+			# out, including the shuttle in the opposite hand on alternate passes.
+			var period := PI if id == "cloth" else TAU
+			var pass_index := floori(actor._activity_time * 5.1 / period)
 			if not results.has(pass_index):
-				results[pass_index] = {"low": 10.0, "hits": 0}
+				results[pass_index] = {"extreme": 10.0, "hits": 0}
 			var r: Dictionary = results[pass_index]
-			var hand := _height("WristL" if pass_index % 2 else "WristR")
-			if actor._activity_time > 0.14:
-				r.low = minf(r.low, hand)
+			var left := id == "cloth" and pass_index % 2 == 1
+			var hand := _height("WristL" if left else "WristR")
+			if id == "chart":
+				hand = -hand
+			# Exclude the opening quarter-second as the idle hand rises
+			# into the work pose. Measure from the next snapshot onward.
+			if step > 0:
+				r.extreme = minf(r.extreme, hand)
 			if work._taps != prior:
 				r.hits += 1
 				r.height = hand
@@ -94,15 +101,22 @@ func _job(id: String, fps: int, faster: bool) -> void:
 				pitches[id] = player.pitch_scale
 				work._process(0.0)
 				_check(work._taps == prior + 1, "duplicate draw never repeats")
-	var expected := 1 if id != "cloth" else (2 if faster else 3)
+	var expected := 1
+	match id:
+		"cloth":
+			expected = 2 if faster else 3
+		"plate":
+			expected = 1 if faster else 2
+		"skiff", "bellwork":
+			expected = 2
 	_check(work._taps == expected, "correct passes for %s %d" % [id, fps])
 	for p in expected:
 		var reach: Dictionary = results[p]
 		_check(reach.hits == 1, "one contact per gesture")
 		if reach.hits:
-			var offset: float = reach.height - reach.low
+			var offset: float = reach.height - reach.extreme
 			worst = maxf(worst, offset)
-			_check(offset < 0.025, "low hand %s %d pass %d offset %.4f" % [id, fps, p, offset])
+			_check(offset >= 0.0 and offset < 0.025, "hand %s %d pass %d offset %.4f" % [id, fps, p, offset])
 	_send(id, "idle")
 	_check(not work._voice.playing and work._actor == null, "no completion sound")
 	await process_frame
@@ -217,8 +231,8 @@ func _run() -> void:
 			high = maxi(high, absi(data.decode_s16(2 * i)))
 		_check(high > 5200 and high < 26000, "PCM headroom")
 		peak = maxi(peak, high)
-	_check(hashes.size() == 5 and total <= 24 * 1024, "five materials")
-	print("Workshop %d contacts, max %.2f mm above low wrist, %d bytes peak %d" % [
+	_check(hashes.size() == JOBS.size() and total <= 44 * 1024, "nine distinct materials")
+	print("Workshop %d contacts, max %.2f mm from wrist extreme, %d bytes peak %d" % [
 		contacts, worst * 1000.0, total, peak])
 	print("Workshop max cold block %d us, warm process %d us" % [render_us, warm_us])
 	await create_timer(0.2).timeout
