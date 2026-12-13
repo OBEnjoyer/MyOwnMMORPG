@@ -2,7 +2,11 @@
 
 *The crossing, the people who keep it, and the sound that travels farther than they do.*
 
-This guide describes what to build and how to judge it. The [playable status](../CURRENT_STATUS.md) and [combat rules](../COMBAT_DESIGN.md) describe what works today. The images linked here are existing game captures. New ideas below are proposals until tested.
+This guide describes what to build and how to judge it. The [playable status](../CURRENT_STATUS.md) and [combat rules](../COMBAT_DESIGN.md) describe what works today. The opening artwork is a concept painting. Links to playtest screenshots show existing game builds. New ideas below are proposals until tested.
+
+![A river worker looks across a wet landing toward the watermill. Blue cloth ties the bell rope and echoes the dyer's washing across the river.](art-direction/first-crossing.png)
+
+*First crossing, after rain* • [Concept painting and generation notes](art-direction/first-crossing.md). This is the visual target for a future environment pass.
 
 ## Let the river explain the world
 
