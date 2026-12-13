@@ -1645,17 +1645,24 @@ func _request_run(on: bool) -> void:
 ## waits for its splash so the body and the number land together. Skipped
 ## on a character view without react_to_impact.
 func _react_to_impact(info: Dictionary) -> void:
-	var view: Node = characters.get(info.get("player", ""))
-	if view == null or not view.has_method("react_to_impact"):
+	var view: Variant = characters.get(info.get("player", ""))
+	if not is_instance_valid(view) or not view.has_method("react_to_impact"):
 		return
 	var wait: float = 0.0 if ["quick", "power", "spark"].has(info.get("kind")) else splats.delay_of(info)
 	if wait <= 0.0:
 		view.react_to_impact(info)
 		return
-	get_tree().create_timer(wait).timeout.connect(func() -> void:
-		if is_instance_valid(view):
-			view.react_to_impact(info)
-	)
+	# Bind plain values to a method: the view (or this scene) may be freed
+	# before the timer fires, and Godot drops a freed object's connections.
+	get_tree().create_timer(wait).timeout.connect(_late_reaction.bind(str(info.get("player", "")), view.get_instance_id(), info))
+
+
+## A held reaction lands only on the same villager view that was hit; a
+## view replaced or freed in the meantime (rejoin, leave) gets nothing.
+func _late_reaction(who: String, id: int, info: Dictionary) -> void:
+	var now: Variant = characters.get(who)
+	if is_instance_valid(now) and now.get_instance_id() == id:
+		now.react_to_impact(info)
 
 
 ## DEV-039: where a confirmed contact's splash belongs. A creature's aim
