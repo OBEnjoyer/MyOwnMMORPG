@@ -23,6 +23,7 @@ var field_clicks := 0
 var focus_steps := 0
 var reaction_runs := 0
 var labels_seen := 0
+var focus_probes := 0
 
 
 func _initialize() -> void:
@@ -200,12 +201,39 @@ func _exercise(tick: int) -> void:
 	_check(_orders(start).is_empty(), "nothing fires while typing in chat")
 	main.get_viewport().gui_release_focus()
 	await _pump(2)
-	if not await _send(_duel(tick + 6, {"hp": 8, "pulse_in": 6})):
+	# A HUD button holding keyboard focus (QA: the Friends tab) holds the field
+	# too: movement keys held across ticks and 1 send nothing.
+	var run_button: Button = main.hud._run_button
+	if run_button != null and run_button.focus_mode != Control.FOCUS_NONE and run_button.is_visible_in_tree():
+		var focus_start := peer.received.size()
+		for i: int in 4:
+			run_button.grab_focus()
+			var code: Key = [KEY_D, KEY_W, KEY_A, KEY_S][i]
+			var held := InputEventKey.new()
+			held.keycode = code
+			held.physical_keycode = code
+			held.pressed = true
+			Input.parse_input_event(held)
+			if not await _send(_duel(tick + 6 + i, {"hp": 8, "pulse_in": 8})):
+				return
+			await _pump(4)
+			main._keyboard_move()
+			_check(run_button.has_focus(), "the HUD button keeps focus while %s is held" % OS.get_keycode_string(code))
+			held.pressed = false
+			Input.parse_input_event(held)
+			await _pump(2)
+		_key(KEY_1)
+		await _pump(3)
+		_check(peer.received.slice(focus_start).is_empty(), "no order while a HUD button holds focus (%s)" % [peer.received.slice(focus_start)])
+		focus_probes += 1
+		main.get_viewport().gui_release_focus()
+		await _pump(2)
+	if not await _send(_duel(tick + 10, {"hp": 8, "pulse_in": 6})):
 		return
 	_click_moth(true)
 	await _pump(6)
 	_check(_orders(start) == [{"type": "technique", "id": "power"}], "after closing both, Shift+click sends Power once (%s)" % [_orders(start)])
-	if not await _send(_duel(tick + 7, {"hp": 8, "pulse_in": 4})):
+	if not await _send(_duel(tick + 11, {"hp": 8, "pulse_in": 4})):
 		return
 	_key(KEY_SPACE)
 	await _pump(6)
@@ -233,7 +261,8 @@ func _run() -> void:
 	await process_frame
 	peer.stop()
 	_check(field_clicks > 0, "a field click beside the journal was tried at some size")
-	print("journal field clicks %d, held-key frames with window focus %d, reaction checks %d, field labels kept clear %d" % [field_clicks, focus_steps, reaction_runs, labels_seen])
+	print("journal field clicks %d, held-key frames with window focus %d, reaction checks %d, field labels kept clear %d, focused-button probes %d" % [field_clicks, focus_steps, reaction_runs, labels_seen, focus_probes])
+	_check(focus_probes == 4, "the focused HUD button was probed at every size")
 	_check(labels_seen > 0, "the real scene has field labels to keep clear")
 	if not failed:
 		print("PASS simultaneous splashes, single presentation and duel input after panels")
