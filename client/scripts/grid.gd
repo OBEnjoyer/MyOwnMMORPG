@@ -4,10 +4,11 @@ extends RefCounted
 ## Used for rendering and for movement *previews* only. The server decides
 ## every real position.
 
-## DEV-031: the bounding box reaches x = 42 for Bellglass Hollow, a spur
-## under the eastern hills (x 33..42, y 19..27 only). The village, ridge,
-## escarpment and fences still end at VALLEY_WIDTH - 1 = 32.
-const WIDTH := 43
+## DEV-035: the bounding box reaches x = 55 for Larkcross, an open town east
+## of Bracken Rise (x 33..55, y 0..16). Bellglass Hollow (DEV-031) stays a
+## spur under the eastern hills (x 33..42, y 19..27); every other tile east
+## of x = 32 is off the grid. The ridge and escarpment still end at x = 32.
+const WIDTH := 56
 const VALLEY_WIDTH := 33   # DEV-023: Bracken Rise extends the village east to x = 32
 const HEIGHT := 29   # DEV-029: Lowmere extends the map south to y = 28
 const RIVER_X := 15
@@ -40,14 +41,27 @@ const HOLLOW := Rect2i(33, 19, 10, 9)
 const HOLLOW_GATE := Vector2i(33, 23)
 const HOLLOW_PILLARS: Array[Vector2i] = [Vector2i(36, 21), Vector2i(36, 22), Vector2i(36, 24), Vector2i(36, 25),
 	Vector2i(38, 19), Vector2i(38, 20), Vector2i(38, 26), Vector2i(38, 27), Vector2i(40, 22), Vector2i(40, 24)]
+## DEV-035 Larkcross: an open town (no gate) where the east road (y = 8)
+## crosses a north-south street (x = 44). Its stone wall down x = 33
+## (y 0..6) backs the ridge around the Starwell. Each block is a solid
+## ground footprint (x, y, w, h): the wall, seven buildings and the 3x3 bell
+## tower at (40, 12). The square between them stays open, and the tile
+## north of the tower (41, 11) is reserved for a later story.
+const LARKCROSS := Rect2i(33, 0, 23, 17)
+const TOWN_STREET_X := 44
+const TOWN_TOWER := Rect2i(40, 12, 3, 3)
+const TOWN_SERVICE := Vector2i(41, 11)
+const TOWN_BLOCKS: Array[Rect2i] = [Rect2i(33, 0, 1, 7), Rect2i(35, 2, 4, 4), Rect2i(40, 2, 3, 4), Rect2i(46, 1, 5, 5),
+	Rect2i(52, 2, 3, 4), Rect2i(35, 11, 4, 4), TOWN_TOWER, Rect2i(46, 11, 4, 4), Rect2i(51, 11, 4, 4)]
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 
-## On the grid: the valley (x 0..32, y 0..28) or the Bellglass Hollow spur.
+## On the grid: the valley (x 0..32, y 0..28), Larkcross or the Bellglass
+## Hollow spur.
 static func in_bounds(t: Vector2i) -> bool:
 	if t.x < 0 or t.y < 0 or t.y >= HEIGHT:
 		return false
-	return t.x < VALLEY_WIDTH or HOLLOW.has_point(t)
+	return t.x < VALLEY_WIDTH or LARKCROSS.has_point(t) or HOLLOW.has_point(t)
 
 
 static func is_house(t: Vector2i) -> bool:
@@ -76,26 +90,38 @@ static func is_hollow_rock(t: Vector2i) -> bool:
 	return (t.x == HOLLOW.position.x and t != HOLLOW_GATE) or HOLLOW_PILLARS.has(t)
 
 
+## DEV-035: a solid Larkcross footprint (the town wall, a building or the tower).
+static func is_town_block(t: Vector2i) -> bool:
+	if not LARKCROSS.has_point(t):
+		return false
+	for r: Rect2i in TOWN_BLOCKS:
+		if r.has_point(t):
+			return true
+	return false
+
+
 ## A bridge deck over the river (the village bridge or Lowmere's).
 static func is_bridge(t: Vector2i) -> bool:
 	return t == BRIDGE or t == SOUTH_BRIDGE
 
 
-## Every permanent solid scenery tile (houses, ridge, escarpment and the
-## hollow's rock), in row order: the static collision manifest shared with
-## the server (78).
+## Every permanent solid scenery tile (houses, ridge, escarpment, the
+## hollow's rock and the Larkcross blocks), in row order: the static
+## collision manifest shared with the server (207).
 static func permanent_solids() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for y in HEIGHT:
 		for x in WIDTH:
 			var t := Vector2i(x, y)
-			if is_house(t) or is_ridge(t) or is_escarpment(t) or is_hollow_rock(t):
+			if is_house(t) or is_ridge(t) or is_escarpment(t) or is_hollow_rock(t) or is_town_block(t):
 				out.append(t)
 	return out
 
 
 ## The named area a tile belongs to (matches state.map.region).
 static func region_of(t: Vector2i) -> String:
+	if LARKCROSS.has_point(t):
+		return "larkcross"
 	if t.x > HOLLOW_GATE.x:
 		return "hollow"
 	if t.y > ESCARPMENT_Y:
@@ -110,7 +136,7 @@ static func is_river(t: Vector2i) -> bool:
 
 
 static func is_terrain_blocked(t: Vector2i) -> bool:
-	return is_river(t) or is_house(t) or is_ridge(t) or is_escarpment(t) or is_hollow_rock(t)
+	return is_river(t) or is_house(t) or is_ridge(t) or is_escarpment(t) or is_hollow_rock(t) or is_town_block(t)
 
 
 ## node_tiles: Dictionary of Vector2i -> node id. Resource nodes block movement.
