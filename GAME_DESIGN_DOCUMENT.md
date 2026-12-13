@@ -12,6 +12,9 @@ ferry bell has fallen silent, but a reed sprite still answers its call.
 Learn a trade, meet the people who depend on the crossing, and decide how
 to help restore it. The bridge remains open to every visitor.
 
+Use the [world playtest checklist](docs/world-experience.md) to evaluate
+the first minute, travel, weather, social features and lasting progress.
+
 ## Visual direction
 
 Build an original, richly detailed, realistic 3D world. Use the [licensed

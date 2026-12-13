@@ -26,6 +26,10 @@ var tracks = []Skill{
 	{ID: "boatbuilding", Name: "Boatbuilding", Perk: "Level 2: finish one tick faster"},
 	{ID: "navigation", Name: "Navigation", Perk: "Level 2: finish one tick faster"},
 	{ID: "restoration", Name: "Restoration", Perk: "Level 2: finish one tick faster"},
+	{ID: "attack", Name: "Attack", Perk: "Level 2: stronger quick strikes"},
+	{ID: "strength", Name: "Strength", Perk: "Level 2: stronger power strikes"},
+	{ID: "defence", Name: "Defence", Perk: "Level 2: reduce pulse damage"},
+	{ID: "magic", Name: "Magic", Perk: "Level 2: stronger sparks"},
 }
 
 func (x *XP) counter(id string) *int {
@@ -60,6 +64,14 @@ func (x *XP) counter(id string) *int {
 		return &x.Navigation
 	case "restoration":
 		return &x.Restoration
+	case "attack":
+		return &x.Attack
+	case "strength":
+		return &x.Strength
+	case "defence":
+		return &x.Defence
+	case "magic":
+		return &x.Magic
 	}
 	return nil
 }

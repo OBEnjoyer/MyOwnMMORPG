@@ -2,11 +2,13 @@
 
 One village, one shared resource cycle, and a reason to return. Each row
 defines the evidence needed to advance. The first slice is local only.
+The [world playtest checklist](docs/world-experience.md) covers the
+broader experience across milestones.
 
 | Task | Priority | Depends on | Scope, owner and verification gate | State and evidence |
 | --- | --- | --- | --- | --- |
 | DEV-013 | P0 | 010, 012 | Skill-only gathering with visible progress, distinct animations and level-gated higher XP resources. Test cancellation, timing with different gear, migration and reconnect. | Verified complete • [timed gathering](docs/screenshots/bellwater-fishing.png), all four unlocks and save upgrade tested |
-| DEV-014 | P1 | 013 | Classless active PvE with original monsters, Attack, Strength, Defence, Magic and Harmony, gear effects and server-rolled loot. Test rare probabilities and once-only rewards. | Planned |
+| DEV-014 | P1 | 013 | Classless active PvE with original monsters, Attack, Strength, Defence, Magic and Harmony, gear effects and server-rolled loot. Test rare probabilities and once-only rewards. | In progress • [two server encounters](COMBAT_DESIGN.md#creatures-of-the-crossing) tested. Client controls and wider gear effects pending |
 | DEV-015 | P1 | 014 | Craft equipment upgrades, change clothes, introduce NPC shops and magic staves. Connect biomes and cities with quest-gated dungeons and secrets. | Planned |
 | DEV-016 | P1 | 011 | Original high-resolution UI, sprites and audio. Scalable quality settings, measured frame time and memory across representative scenes. | Planned |
 | DEV-017 | P1 | 013 for local, 007 for remote | Package a Windows client without private data. Verify clean-machine launch and a private, authenticated two-PC path before any remote play. | Local [Windows ZIP](docs/windows.md) built and inspected. Separate-PC testing pending |
@@ -22,7 +24,7 @@ defines the evidence needed to advance. The first slice is local only.
 | DEV-007 | P0 | 003 | Server-bound accounts, manual login or registration every launch, Bellwater 1 selector, encrypted transport, salted memory-hard hashes. Test fresh and returning users, exclusive logins, migration, recovery and isolation from local mode. | Planned after active PvE. No credentials on the current build |
 | DEV-018 | P1 | 013 | Original instrumental title theme, compact UI and optional guide to quests, skills, encounters and selling loot. | Planned |
 | DEV-019 | P1 | 011 | Synchronize time, weather, sunrise, sunset and night sky. Add birds, leaping fish, boats and a look-up camera. Verify two clients agree. | Planned |
-| DEV-020 | P1 | 011 | Click, WASD, arrows, round HD minimap and run toggle. Share collision data, test routes around solid props, keep bridges and roads clear, refine movement and gear poses. | Planned |
+| DEV-020 | P1 | 011 | Click, WASD, arrows, round HD minimap and run toggle. Share collision data, test routes around solid props, keep bridges and roads clear, refine movement and gear poses. | In progress • [round minimap](docs/screenshots/bellwater-villagers.png) and controls rendered. Running, keyboard movement and prop collision pending |
 | DEV-021 | P1 | 007 | Collapsible local and global chat, fading speech and persistent friends with green markers. Test privacy, add and remove, and reconnect. | Planned |
 | DEV-022 | P1 | 014 | Loot traders and dismissible random events. Verify item totals, randomized rewards and duplicate handling. | Planned |
 | DEV-008 | P1 | 005, 006, 007 | Multiplayer slice. Add a bank, consent-based exchanges and an original village quest. Replay disconnects and cancellations, audit item totals, playtest onboarding. | Not started |

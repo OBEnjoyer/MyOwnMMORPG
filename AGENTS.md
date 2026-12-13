@@ -67,8 +67,8 @@ Keep credentials and public access outside the local prototype. Follow
    stopped. Report any unconfirmed stop.
    Do not finish a feature or push after a stop. No automatic restart or scheduled work.
 5. When the owner explicitly directs continuous work, keep the same verified
-   session across checkpoints. Report each milestone, coordinate the next
-   eligible tasks in the existing chats and continue without a routine pause.
+   session across checkpoints. Report each milestone to the owner, coordinate
+   the next eligible tasks via handoff notes and continue without a routine pause.
    The controlling Desktop chat can stop both agents. Honor an owner stop
    in any pane or a revoked session immediately. Never schedule a restart,
    create extra agents for this run, or infer permission from this file.
@@ -96,14 +96,18 @@ Keep the raw brief, local paths, private chat and credentials out of GitHub.
   other checkout read-only. For concurrent edits use separate worktrees
   from the same verified base with disjoint file ownership. Never switch branches
   underneath the other agent or stage unrelated changes.
-- Identify the peer with `orca agent list --worktree current --json`. Match the
-  local project, provider and role. Use `orca agent send orca_session_id:<id> "<message>" --json`
-  with `--now` for an urgent stop. For a handoff, use `orca agent wait <request-id> --json`
-  and `orca agent read orca_session_id:<id> --json` to verify the actual reply.
-  Use the Orca orchestration skill for supervised workers. If an empty pane has
-  no live ID, start the required peer only for an authorized assignment. Avoid
-  duplicate workers and never type into another agent's shell. A delivery
-  receipt alone does not prove review or completion.
+- Use the private `myownmmorpg/handoffs/` folder under the Git common
+  directory. Before each checkpoint, read both peers' latest notes and
+  check the branch logs. Codex owns `Codex.md` and main. Claude owns
+  `Claude.md` and `codex/mmorpg-client`. Desktop owns `Desktop.md` and
+  `codex/bellwater-materials`. Replace only your own note with the current
+  SHA, changed paths, checks, risks and requests. Review and integrate by
+  exact SHA. Keep notes and private identifiers outside the repository.
+- Leave existing Orca queues untouched. Never add queued prompts or send
+  chat status reports to peers. Reserve `--now` for owner stops and truly
+  time-critical blockers. For those, identify the existing peer with
+  `orca agent list --worktree current --json` and verify the actual response.
+  Never launch a duplicate or type into another agent's shell.
 - Each assignment names the task ID, session ID, owner, base revision, dependencies,
   allowed files, acceptance criteria and checks. Return the changed paths, commit
   if any, commands, actual results, remaining risks and next step. Keep session

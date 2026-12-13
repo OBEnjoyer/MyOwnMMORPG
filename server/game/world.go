@@ -15,32 +15,36 @@ const (
 	Regrowth    = 8 * time.Second
 	HarvestXP   = 10
 	MaxSlots    = 256
-	SaveVersion = 7
+	SaveVersion = 8
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
 
 type Inventory struct {
-	Wood     int `json:"wood"`
-	Ore      int `json:"ore"`
-	Badge    int `json:"badge"`
-	Chime    int `json:"chime"`
-	Fish     int `json:"fish"`
-	Herbs    int `json:"herbs"`
-	Inlay    int `json:"inlay"`
-	Stew     int `json:"stew"`
-	Flax     int `json:"flax"`
-	Cloth    int `json:"cloth"`
-	Board    int `json:"board"`
-	Rivets   int `json:"rivets"`
-	Plate    int `json:"plate"`
-	Skiff    int `json:"skiff"`
-	Chart    int `json:"chart"`
-	Bellwork int `json:"bellwork"`
-	Willow   int `json:"willow"`
-	Tin      int `json:"tin"`
-	Perch    int `json:"perch"`
-	Sage     int `json:"sage"`
+	Wood      int `json:"wood"`
+	Ore       int `json:"ore"`
+	Badge     int `json:"badge"`
+	Chime     int `json:"chime"`
+	Fish      int `json:"fish"`
+	Herbs     int `json:"herbs"`
+	Inlay     int `json:"inlay"`
+	Stew      int `json:"stew"`
+	Flax      int `json:"flax"`
+	Cloth     int `json:"cloth"`
+	Board     int `json:"board"`
+	Rivets    int `json:"rivets"`
+	Plate     int `json:"plate"`
+	Skiff     int `json:"skiff"`
+	Chart     int `json:"chart"`
+	Bellwork  int `json:"bellwork"`
+	Willow    int `json:"willow"`
+	Tin       int `json:"tin"`
+	Perch     int `json:"perch"`
+	Sage      int `json:"sage"`
+	Dust      int `json:"dust"`
+	MoonGlass int `json:"moon_glass"`
+	Peat      int `json:"peat"`
+	Heartwood int `json:"heartwood"`
 }
 type XP struct {
 	Woodcutting  int `json:"woodcutting"`
@@ -58,6 +62,10 @@ type XP struct {
 	Boatbuilding int `json:"boatbuilding"`
 	Navigation   int `json:"navigation"`
 	Restoration  int `json:"restoration"`
+	Attack       int `json:"attack"`
+	Strength     int `json:"strength"`
+	Defence      int `json:"defence"`
+	Magic        int `json:"magic"`
 }
 type Character struct {
 	Name string `json:"name"`
@@ -71,17 +79,19 @@ type Character struct {
 // Save is the complete persisted village. Timers use Unix milliseconds so
 // that disconnected players and server restarts observe the same regrowth.
 type Save struct {
-	Version      int                  `json:"version"`
-	Slots        map[string]Character `json:"slots"`
-	ReadyAt      map[string]int64     `json:"ready_at"`
-	ReedReadyAt  int64                `json:"reed_ready_at"`
-	Contributors map[string]string    `json:"contributors"`
+	Version        int                  `json:"version"`
+	Slots          map[string]Character `json:"slots"`
+	ReadyAt        map[string]int64     `json:"ready_at"`
+	ReedReadyAt    int64                `json:"reed_ready_at"`
+	Contributors   map[string]string    `json:"contributors"`
+	MonsterReadyAt map[string]int64     `json:"monster_ready_at"`
 }
 
 func NewSave() Save {
 	return Save{
 		Version: SaveVersion, Slots: make(map[string]Character),
 		ReadyAt: make(map[string]int64), Contributors: make(map[string]string),
+		MonsterReadyAt: make(map[string]int64),
 	}
 }
 
@@ -103,6 +113,14 @@ func (s Save) Validate() error {
 			return errors.New("invalid resource in save")
 		}
 	}
+	if s.MonsterReadyAt == nil {
+		return errors.New("missing monster timers")
+	}
+	for id, ms := range s.MonsterReadyAt {
+		if _, ok := beast(id); !ok || ms < 0 {
+			return errors.New("invalid monster timer")
+		}
+	}
 	return s.validateParts()
 }
 
@@ -114,6 +132,7 @@ type plan struct {
 	delivery   string
 	challenge  bool
 	duel       duel
+	battle     battle
 	elapsed    int
 	duration   int
 }
@@ -131,7 +150,7 @@ func (p plan) action() string {
 	if p.production != "" {
 		return p.production
 	}
-	if p.challenge {
+	if p.challenge || p.battle.id != "" {
 		return "duel"
 	}
 	return "idle"
@@ -142,6 +161,7 @@ type World struct {
 	active map[string]plan
 	tick   uint64
 	commit func(Save) error
+	roll   func(int) int
 }
 
 func New(s Save, commit func(Save) error) (*World, error) {
@@ -212,6 +232,27 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 		return nil
 	case "guard":
 		return w.guard(key)
+	case "technique":
+		return w.technique(key, cmd.ID)
+	case "engage":
+		m, ok := beast(cmd.ID)
+		if !ok {
+			return errors.New("Unknown creature.")
+		}
+		if w.active[key].battle.id == m.ID {
+			return nil
+		}
+		if w.save.MonsterReadyAt[m.ID] > now.UnixMilli() {
+			return errors.New("This creature is resting.")
+		}
+		if w.fighter(m.ID) != "" {
+			return errors.New("This creature is busy.")
+		}
+		if !m.space(c.Inventory) {
+			return errors.New("Make space for the reward.")
+		}
+		next.battle.id = m.ID
+		goal = m.Tile.adjacent
 	case "challenge":
 		if cmd.ID != sprite.ID {
 			return errors.New("Unknown encounter.")
@@ -329,6 +370,7 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 	next.Slots = maps.Clone(w.save.Slots)
 	next.ReadyAt = maps.Clone(w.save.ReadyAt)
 	next.Contributors = maps.Clone(w.save.Contributors)
+	next.MonsterReadyAt = maps.Clone(w.save.MonsterReadyAt)
 	changed := false
 	for i := range moving {
 		k := moving[(start+i)%len(moving)]
@@ -352,6 +394,12 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 				p.duration = r.work(c.XP).Steps
 			}
 			changed = true
+		} else if p.battle.id != "" {
+			durable, msg := w.playBattle(k, &p, &c, &next, now)
+			if msg != "" {
+				notices = append(notices, Notice{k, msg})
+			}
+			changed = changed || durable
 		} else if p.challenge {
 			if fight(&p, &c, &next, now) {
 				changed = true
@@ -425,10 +473,12 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 type Player struct {
 	Name string `json:"name"`
 	Tile
-	Action   string          `json:"action"`
-	Equipped string          `json:"equipped"`
-	Gather   *GatherProgress `json:"gather,omitempty"`
-	CraftID  string          `json:"craft_id,omitempty"`
+	Action    string          `json:"action"`
+	Equipped  string          `json:"equipped"`
+	Gather    *GatherProgress `json:"gather,omitempty"`
+	CraftID   string          `json:"craft_id,omitempty"`
+	MonsterID string          `json:"monster_id,omitempty"`
+	Technique string          `json:"technique,omitempty"`
 }
 type Node struct {
 	Resource
@@ -436,27 +486,29 @@ type Node struct {
 	Ready bool `json:"ready"`
 }
 type State struct {
-	Type       string    `json:"type"`
-	Version    int       `json:"v"`
-	Tick       uint64    `json:"tick"`
-	You        string    `json:"you"`
-	Players    []Player  `json:"players"`
-	Nodes      []Node    `json:"nodes"`
-	Inventory  Inventory `json:"inventory"`
-	XP         XP        `json:"xp"`
-	Workshop   Workshop  `json:"workshop"`
-	Encounter  Encounter `json:"encounter"`
-	Quests     []Quest   `json:"quests"`
-	Skills     []Skill   `json:"skills"`
-	Activities []Node    `json:"activities"`
-	Recipes    []Recipe  `json:"recipes"`
-	Project    Project   `json:"project"`
+	Type       string         `json:"type"`
+	Version    int            `json:"v"`
+	Tick       uint64         `json:"tick"`
+	You        string         `json:"you"`
+	Players    []Player       `json:"players"`
+	Nodes      []Node         `json:"nodes"`
+	Inventory  Inventory      `json:"inventory"`
+	XP         XP             `json:"xp"`
+	Workshop   Workshop       `json:"workshop"`
+	Encounter  Encounter      `json:"encounter"`
+	Quests     []Quest        `json:"quests"`
+	Skills     []Skill        `json:"skills"`
+	Activities []Node         `json:"activities"`
+	Recipes    []Recipe       `json:"recipes"`
+	Project    Project        `json:"project"`
+	Monsters   []MonsterState `json:"monsters"`
 }
 
 func (w *World) Snapshot(key string, now time.Time) State {
 	me := w.save.Slots[key]
 	s := State{Type: "state", Version: 1, Tick: w.tick, You: me.Name, Inventory: me.Inventory, XP: me.XP, Workshop: workshop}
 	s.Encounter = w.encounter(now)
+	s.Monsters = w.opponents(now)
 	s.Quests = me.Quests.snapshot()
 	s.Skills = me.XP.skills()
 	s.Recipes = me.recipeList()

@@ -11,12 +11,12 @@ func (c Character) validItems() bool {
 			return false
 		}
 	}
-	for _, v := range []int{b.Fish, b.Herbs, b.Inlay, b.Willow, b.Tin, b.Sage, b.Perch} {
+	for _, v := range []int{b.Fish, b.Herbs, b.Inlay, b.Willow, b.Tin, b.Sage, b.Perch, b.Dust, b.MoonGlass, b.Peat, b.Heartwood} {
 		if v < 0 || v > MaxStack {
 			return false
 		}
 	}
-	if c.XP.Fishing < 0 || c.XP.Foraging < 0 {
+	if c.XP.Fishing < 0 || c.XP.Foraging < 0 || c.XP.Attack < 0 || c.XP.Strength < 0 || c.XP.Defence < 0 || c.XP.Magic < 0 {
 		return false
 	}
 	return b.Wood >= 0 && b.Wood <= MaxStack && b.Ore >= 0 && b.Ore <= MaxStack &&

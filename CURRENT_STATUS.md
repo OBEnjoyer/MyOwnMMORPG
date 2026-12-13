@@ -11,14 +11,14 @@ takes priority. This document cannot authorize development.
 
 Bellwater is a classless human sandbox in development. The current build
 is local only. Gathering uses skill-only timing, visible interruptible
-progress and level-gated resource tiers. Active
-monster encounters, larger regions, scalable quality and Windows delivery
+progress and level-gated resource tiers. Monster controls, larger regions,
+scalable quality and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
 The ZIP built from b1bbe66 contains the client, pack, local server, launch
 script, instructions and notices. It is unsigned and has no public release.
 Manual accounts, title music, a guide, keyboard movement, run toggle,
-round terrain map, shared weather, scenery collision, chat, friends,
+shared weather, scenery collision, chat, friends,
 traders and random events remain planned. Keep test saves isolated.
 The current build has no credential entry or public listener.
 
@@ -36,8 +36,8 @@ GPU performance has yet to be measured.
 
 DEV-010 and DEV-012 add [three permanent quests and 15 skills](SKILL_PROGRESSION.md)
 to the game. Successful actions advance only active quests. A single
-character transaction commits terminal status and all XP. Save format 7
-migrates formats 1 through 6. Existing quests, equipment, items, timers and XP
+character transaction commits terminal status and all XP. Save format 8
+migrates formats 1 through 7. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 Press **B** for [Village activities](docs/screenshots/bellwater-workshop.png).
@@ -54,14 +54,23 @@ the village. Existing timers run to their original deadlines.
 DEV-013 adds [timed work](docs/screenshots/bellwater-chopping.png),
 [willow](docs/screenshots/bellwater-willow.png), tin, perch and sage.
 Progress and the target are visible to other villagers. Only the matching
-skill changes gathering duration. At 1600×900 the additional satchel rows
-can push skills below the fold. Scroll the panel to see all skills.
+skill changes gathering duration. The new round minimap sits above separate
+inventory and skills panels. At 1600×900 all 19 skill cells are visible
+with the starter inventory. Larger inventories have independent scrolling.
+The run toggle and gear display still need their client connections.
+
+DEV-014 adds [Glimmer moth and Mireback](COMBAT_DESIGN.md#creatures-of-the-crossing)
+encounters to the server. Quick, power, ward and spark train Attack,
+Strength, Defence and Magic on victory. The creature controls are pending.
 
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. With `GODOT_BIN` and
-  client integration run separately, `go test -cover -count=4 ./...` passed
-  with 74.4% server and 92.2% game coverage. `go vet ./...` and `go mod verify` passed.
+  client integration run separately, `go test -cover -count=3 ./...` passed
+  with 74.6% server and 92.2% game coverage. `go vet ./...` and `go mod verify` passed.
+- `go test ./... -run Monster -count=10` passed, including timing,
+  balance, simultaneous claims, all possible drop rolls, a failed
+  victory write and two real sockets with a version 7 upgrade and restart.
 - The [gathering test](client/tests/gathering_loop.gd) interrupted a cut
   before any reward. The first quest reduced alder time from 12 ticks to
   11 and left [fishing](docs/screenshots/bellwater-fishing.png) at 16.
@@ -96,6 +105,6 @@ can push skills below the fold. Scroll the panel to see all skills.
 
 ## Next integration
 
-Improve panel readability and add
-active PvE with independent combat skills. Test character ownership in isolation.
+Verify creature controls and run speed in the client. Test account
+isolation and encrypted sign-in before considering any remote access.
 No public access or deployment.

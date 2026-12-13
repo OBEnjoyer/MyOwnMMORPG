@@ -144,6 +144,18 @@ orders keep the timer. Stopping, walking away or disconnecting discards
 uncommitted work. A first-tier quest objective still requires its named
 resource. [Timing and tiers](SKILL_PROGRESSION.md#gathering-times).
 
+## Active encounters
+
+`state.monsters` contains the creature ID, name, tile, maximum health,
+damage, pulse interval, guard window, XP, common item, rare item and
+`rare_one_in` denominator. A creature reports `phase` (ready, duel or rest),
+`opponent`, `hp`, `player_hp`, `player_max_hp`, `pulse_in`, `guard_steps`,
+`guarding`, `recovery` and `rest_ms`. During a creature duel the player
+entry includes `monster_id` and the last resolved `technique` if any.
+The [encounter contract](COMBAT_DESIGN.md#creatures-of-the-crossing)
+accepts one pending move per player. Targets and earned skill flags remain
+transient. Only the server chooses items, damage, XP and rest timers.
+
 ## Storage boundary
 
 Quest completion clones the character's journal and updates XP on a private
@@ -152,7 +164,8 @@ commits both. A failed write discards the copy. A retry sees either an
 active quest with no reward or a completed quest with all rewards.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 7 upgrades formats 1 through 6 in a transaction. It preserves
+Save format 8 upgrades formats 1 through 7 in a transaction. It adds shared
+monster rest deadlines and preserves
 timers, items, XP, journals and ferry contributions. A character on ground
 now occupied by a resource moves to the nearest open tile. Other invalid
 locations still fail validation. Older servers cannot read the new version.
