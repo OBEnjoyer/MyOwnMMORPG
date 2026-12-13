@@ -1316,6 +1316,12 @@ func test_clothier_in_the_scene() -> void:
 	await _pump(server, 200, func() -> bool: return main.state.tick == 5)
 	await _pump(server, 3)
 	t.check(main.hud.clothier.visible, "arriving opens the dye book")
+	var iven_home: float = view.figure.rotation.y
+	var to_fern: Vector3 = main.characters["Fern"].global_position - view.figure.global_position
+	for i in 40:
+		await t.process_frame
+	var turned: float = absf(angle_difference(view.figure.rotation.y, iven_home))
+	t.check(turned > 0.05 and absf(angle_difference(view.figure.rotation.y, atan2(to_fern.x, to_fern.z))) < absf(angle_difference(iven_home, atan2(to_fern.x, to_fern.z))), "Iven turns toward Fern at her window (%.2f rad)" % turned)
 	var home_coat: Variant = (main.characters["Fern"].get_node("Gear") as GearView).part_color("Coat")
 	mark = server.raw.size()
 	(main.hud.clothier.find_child("Colour_madder", true, false).get_node("Action") as Button).pressed.emit()
