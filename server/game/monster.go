@@ -37,6 +37,7 @@ type MonsterState struct {
 	Locked     bool   `json:"locked"`
 	Rhythm     string `json:"rhythm,omitempty"`
 	WardChain  int    `json:"ward_chain,omitempty"`
+	RainNotes  int    `json:"rain_notes,omitempty"`
 	Charged    bool   `json:"charged"`
 	GuardReady bool   `json:"guard_ready"`
 	Phase      string `json:"phase"`
@@ -55,6 +56,7 @@ type battle struct {
 	pending, last                             string
 	guarding, mend                            bool
 	beat, wardChain                           int
+	rainNotes                                 int
 	charged, guardReady                       bool
 	usedQuick, usedPower, usedWard, usedSpark bool
 	overtone                                  bool
@@ -131,6 +133,7 @@ func (w *World) opponents(now time.Time, journal Journal) []MonsterState {
 			view.Monster = m.facing(w.save.Slots[k])
 			view.Rhythm, view.PulseSteps = m.rhythm(b.beat)
 			view.WardChain = b.wardChain
+			view.RainNotes = b.rainNotes
 			view.Phase = "duel"
 			view.Opponent = w.save.Slots[k].Name
 			view.HP = b.hp
@@ -259,8 +262,18 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 			b.usedPower = true
 		case "spark":
 			b.hp -= 3 + min(4, skillLevel(c.XP.Magic)/2)
-			if c.Hand == "reed_staff" {
+			switch c.Hand {
+			case "reed_staff":
 				b.hp -= 2
+			case "rain_staff":
+				// Count only resolved casts. The third spends both notes.
+				if b.rainNotes == 2 {
+					b.hp -= 6
+					b.rainNotes = 0
+				} else {
+					b.hp--
+					b.rainNotes++
+				}
 			}
 			if c.Amulet == "toll_amulet" {
 				b.hp--

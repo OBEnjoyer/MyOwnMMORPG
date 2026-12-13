@@ -92,6 +92,7 @@ func TestClientLoop(t *testing.T) {
 			"-hollow-wall", "-hollow-pillar",
 			"-mantle-pattern", "-mantle", "-mantle-low", "-late-ward", "-mend",
 			"-idle-stretch", "-idle-trader", "-idle-carry",
+			"-rain-shop", "-rain-staff", "-rain-walk", "-rain-notes", "-rain-win",
 		} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
@@ -233,6 +234,9 @@ func TestClientLoop(t *testing.T) {
 	})
 	t.Run("mantle", func(t *testing.T) {
 		gearRoute(t, realtimeVillage(t, earnMantleSupplies), "--mantle", "PASS mantle craft, late Ward and return", "PASS remote mantle equipped and removed")
+	})
+	t.Run("rainstaff", func(t *testing.T) {
+		gearRoute(t, realtimeVillage(t, earnRainMarks), "--rainstaff", "PASS Rainchord purchase and six Sparks", "PASS remote Rainchord notes and victory")
 	})
 	t.Run("idle", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnIdleStaff), filepath.Join(testDir, "idle_loop.gd"), "PASS idle gestures and carry transition")

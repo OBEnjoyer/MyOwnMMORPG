@@ -569,6 +569,24 @@ func test_cairnweaver_rhythm_chain_and_loot() -> void:
 	ws.players = {"Fern": {"name": "Fern", "x": 40, "y": 23, "action": "idle", "monster_id": "weaver", "gear": {"cape": "chime_mantle"}}}
 	strip.refresh(ws)
 	t.check(strip._timing.text.contains("Late ward mends 2"), "the strip names the late Ward (%s)" % strip._timing.text)
+	# DEV-034: Rainchord staff notes, and the third Spark marked on its button.
+	for bad: String in [',"rain_notes":3', ',"rain_notes":-1', ',"rain_notes":"2"', ',"rain_notes":1.5']:
+		t.check(not _state(9, ',"monsters":[%s]' % (WEAVER % ["duel", 9, 12, "toll", bad])).monsters[0].has("rain_notes"), "a malformed note count is dropped (%s)" % bad)
+	ws.players = {}
+	ws.apply(_state(10, ',"monsters":[%s]' % (WEAVER % ["duel", 9, 12, "toll", ',"rain_notes":1'])))
+	ws.players = {"Fern": {"name": "Fern", "x": 40, "y": 23, "action": "idle", "monster_id": "weaver", "gear": {"hand": "rain_staff"}}}
+	strip.refresh(ws)
+	t.check(ws.monsters.weaver.rain_notes == 1 and strip._timing.text.contains("Rain notes 1/2") and strip.buttons.spark.text == "4  Spark", "one note held (%s)" % strip._timing.text)
+	ws.players = {}
+	ws.apply(_state(11, ',"monsters":[%s]' % (WEAVER % ["duel", 9, 12, "toll", ',"rain_notes":2'])))
+	ws.players = {"Fern": {"name": "Fern", "x": 40, "y": 23, "action": "idle", "monster_id": "weaver", "gear": {"hand": "rain_staff"}}}
+	strip.refresh(ws)
+	t.check(strip._timing.text.contains("Next Spark +6") and strip.buttons.spark.text == "4  Spark +6", "two notes mark the third Spark (%s)" % strip.buttons.spark.text)
+	ws.players = {}
+	ws.apply(_state(12, ',"monsters":[%s]' % (WEAVER % ["duel", 9, 12, "toll", ""])))
+	ws.players = {"Fern": {"name": "Fern", "x": 40, "y": 23, "action": "idle", "monster_id": "weaver", "gear": {"hand": "rain_staff"}}}
+	strip.refresh(ws)
+	t.check(strip._timing.text.contains("Rain notes 0/2") and strip.buttons.spark.text == "4  Spark", "spent, the count starts again")
 	strip.free()
 	for item: String in ["chitin", "star_opal"]:
 		t.check(Hud.ITEM_NAMES.has(item) and Hud.ITEM_GLYPHS.has(item) and Hud.TIER_TINTS.has(item), "%s is named with a tinted icon" % item)

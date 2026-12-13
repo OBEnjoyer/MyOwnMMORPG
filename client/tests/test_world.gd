@@ -1281,3 +1281,51 @@ func test_idle_gestures() -> void:
 	t.check(picked.keys().all(func(id: String) -> bool: return CharacterView.CARRY_GESTURES.has(id)) and not picked.is_empty(), "a held blade keeps to looking round and shifting weight (%s)" % [picked.keys()])
 	for x: CharacterView in views:
 		x.free()
+
+
+## DEV-034: the Rainchord staff, Nella's second staff.
+func test_rain_staff() -> void:
+	t.eq([Hud.ITEM_NAMES.rain_staff, Hud.EQUIPPABLE.rain_staff], ["Rainchord staff", "weapon"], "named and held in the hand")
+	t.check(Hud.ITEM_GLYPHS.rain_staff == "rainstaff" and Glyph.KINDS.has("rainstaff"), "its own icon, not the reed staff's")
+	t.check(str(Hud.SHOP_EFFECTS.rain_staff).contains("third adds 6"), "its effect is described for the satchel and the counter")
+	var Encounter := load("res://scripts/ui/encounter.gd")
+	t.eq([Encounter.rain_cue({}, "rain_staff"), Encounter.rain_cue({"rain_notes": 1}, "rain_staff"), Encounter.rain_cue({"rain_notes": 2}, "rain_staff")],
+		["Rain notes 0/2", "Rain notes 1/2", "Next Spark +6"], "the notes count up to the third Spark")
+	t.eq(Encounter.rain_cue({"rain_notes": 2}, "reed_staff"), "", "no notes without the staff")
+	var view := CharacterView.new()
+	t.root.add_child(view)
+	view.setup("Fern", true, Vector2i(10, 8))
+	var gear := GearView.new()
+	gear.attach(view)
+	gear.apply({"hand": "rain_staff"})
+	gear._process(0.0)
+	t.eq(view.carry, "rain_staff", "the villager knows it holds the Rainchord staff")
+	var holder: Node3D = gear._pieces["rain_staff"].get_node("Holder")
+	var worst := {"head": 9.0, "shoulder": 0.0, "tilt": 0.0, "behind": 9.0, "plumb": 1.0}
+	for s: Array in _carry_samples(view, gear, func() -> Array:
+			var hold := _bone_xf(view, "WristR") * holder.transform
+			var crown := hold * Vector3(0, 0, GearView.RAIN_LENGTH - GearView.RAIN_GRIP)
+			var foot := hold * Vector3(0, 0, -GearView.RAIN_GRIP)
+			var head := _segment_distance(_bone_at(view, "Head") + Vector3(0, 0.08, 0), crown, foot)
+			var shoulder := _segment_distance(_bone_at(view, "ArmR"), crown, foot)
+			var axis := (crown - foot).normalized()
+			var rod: Node3D = holder.get_node("Crown/Chime0")
+			return [head, shoulder, axis.y, view.to_local(crown).z - view.to_local(_bone_at(view, "Head")).z, rod.global_basis.z.y, view.to_local(crown).y]):
+		worst.head = minf(worst.head, s[0])
+		worst.shoulder = maxf(worst.shoulder, s[1])
+		worst.tilt = maxf(worst.tilt, s[2])
+		worst.behind = minf(worst.behind, -s[3])
+		worst.plumb = minf(worst.plumb, s[4])
+		t.check(s[5] > 1.75, "the crown rides above head height (%.2f m)" % s[5])
+	t.check(worst.head > 0.15, "the shaft stays clear of the head, idle and walking (closest %.2f m)" % worst.head)
+	t.check(worst.shoulder < 0.2, "and rests by the right shoulder (farthest %.2f m)" % worst.shoulder)
+	t.check(worst.tilt < 0.8, "leaning back, unlike the upright reed staff (steepest cos %.2f)" % worst.tilt)
+	t.check(worst.behind > 0.2, "its crown behind the head (at least %.2f m)" % worst.behind)
+	t.check(worst.plumb > 0.95, "the chimes hang plumb (worst cos %.2f)" % worst.plumb)
+	view.position = Grid.tile_to_world(view.tile)
+	view.set_server_state(view.tile, "gather")
+	for i in 20:
+		view._process(0.05)
+	gear._process(0.1)
+	t.check(not gear._pieces["rain_staff"].visible, "put away while gathering")
+	view.free()

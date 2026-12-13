@@ -370,6 +370,24 @@ On the east road, Fern carries the [staff upright](docs/screenshots/bellwater-st
 and [Tidebrand low](docs/screenshots/bellwater-tidebrand-walk.png).
 Gathering puts the held item away.
 
+### Rainchord staff
+
+Sell 27 willow or three Bellglass chitin to cover the **54 marks** at
+[Nella’s counter](docs/screenshots/bellwater-rain-shop.png). Clear your
+hand slot, then click Rainchord in your satchel. Fern carries its
+[three hanging chimes](docs/screenshots/bellwater-rain-staff.png) over
+one shoulder [on the move](docs/screenshots/bellwater-rain-walk.png).
+
+Each of your first two Sparks adds 1 damage and earns a note. At two
+notes the **4 Spark +6** button lights up. Cast again to spend the notes
+and start the cycle over. Ward whenever you need to. Your notes last
+until you spend them or leave the encounter.
+
+![Fern at two notes with Spark ready and 22 health left on Mireback](docs/screenshots/bellwater-rain-notes.png)
+
+*At level 1 with just the staff, six Sparks [defeat Mireback](docs/screenshots/bellwater-rain-win.png)
+for 25 Magic XP. The three hits in each cycle deal 4, 4 and 9 damage.*
+
 ### Leave supplies at the cottage
 
 Click the [oak chest](docs/screenshots/bellwater-strongbox.png) against
@@ -521,8 +539,8 @@ connected to one village. Distant trees still have simple silhouettes.*
 ## Direction
 
 The [roadmap](DEVELOPMENT_ROADMAP.md) covers gear-specific animation, more shops,
-connected regions and quest-gated dungeons. The next prototypes are a
-Rainchord staff for longer encounters and a market town called Larkcross
+connected regions and quest-gated dungeons. The next prototype extends
+the east road to a market town called Larkcross
 beyond Bracken Rise. The playable east road still ends at column 32.
 See the [world playtest checklist](docs/world-experience.md) for the
 planned sign-in, exploration and progression tests.
@@ -634,7 +652,7 @@ and a trade from a fresh character, run the extended checks.
 
 ```powershell
 $env:BELLWATER_FULL_TRADES = '1'
-go test ./server -run 'TestClientLoop/(workshop|events|market|gear|ridgegear|mantle|idle|outfit)' -count=1 -timeout 12m -v
+go test ./server -run 'TestClientLoop/(workshop|events|market|gear|ridgegear|mantle|rainstaff|idle|outfit)' -count=1 -timeout 12m -v
 Remove-Item Env:BELLWATER_FULL_TRADES
 ```
 
@@ -649,6 +667,8 @@ The [camera test](tools/tests/orbit_loop.gd) saves `-orbit-wall.png`,
 and `-orbit-mine.png` for inspection.
 The guide adds `-guide-trader.png` and `-guide-gear.png`.
 The strongbox check saves `-strongbox.png`, `-bank.png` and `-stored.png`.
+The Rainchord check adds `-rain-shop.png`, `-rain-staff.png`,
+`-rain-walk.png`, `-rain-notes.png` and `-rain-win.png`.
 The [idle check](tools/tests/idle_loop.gd) saves `-idle-trader.png`,
 `-idle-stretch.png` and `-idle-carry.png`.
 The mantle check saves `-mantle-pattern.png`, `-mantle.png`, `-mantle-low.png`,

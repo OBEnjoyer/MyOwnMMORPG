@@ -54,6 +54,7 @@ var nella = Merchant{"nella", "Nella Vey", Tile{8, 4}, []Listing{
 	{"chitin", "Bellglass chitin", "sell", 18},
 	{"star_opal", "Star opal", "sell", 360},
 	{"reed_staff", "Reedglass staff", "buy", 12},
+	{"rain_staff", "Rainchord staff", "buy", 54},
 }}
 
 func (m Merchant) snapshot() Merchant {
@@ -81,7 +82,7 @@ func (item Listing) available(c Character) error {
 			return errors.New("Make room for the marks first.")
 		}
 	case "buy":
-		if item.ID != "reed_staff" || c.Inventory.ReedStaff != 0 || c.Hand == item.ID || c.Bank.Items.ReedStaff != 0 {
+		if c.slot(item.ID) != &c.Hand || *c.Inventory.stack(item.ID) != 0 || c.Hand == item.ID || *c.Bank.Items.stack(item.ID) != 0 {
 			return errors.New("You already own that staff.")
 		}
 		if c.Inventory.Marks < item.Price {
@@ -109,7 +110,7 @@ func (c *Character) exchange(side, id string) error {
 		c.Inventory.Marks += item.Price
 	} else {
 		c.Inventory.Marks -= item.Price
-		c.Inventory.ReedStaff++
+		*c.Inventory.stack(item.ID)++
 	}
 	return nil
 }

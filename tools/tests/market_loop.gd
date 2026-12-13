@@ -86,6 +86,8 @@ func _initialize() -> void:
 	var gear := args.has("--gear")
 	var mantle := args.has("--mantle")
 	args.erase("--mantle")
+	var rain := args.has("--rainstaff")
+	args.erase("--rainstaff")
 	var outfit := args.has("--outfit")
 	var ridge := args.has("--ridge")
 	args.erase("--ridge")
@@ -103,6 +105,9 @@ func _initialize() -> void:
 	root.add_child(scene)
 	current_scene = scene
 	await _wait_for(func(): return scene.state.has_state and scene.merchant_view != null, "merchant")
+	if rain:
+		await _rain_route()
+		return
 	if mantle:
 		await _mantle_route()
 		return
@@ -274,6 +279,88 @@ func _gear_route() -> void:
 	scene.queue_free()
 	await create_timer(0.15).timeout
 	print("PASS mint to flax, cloth, coat, wear and removal")
+	quit(0)
+
+
+func _rain_route() -> void:
+	var hud: Hud = scene.hud
+	var state: WorldState = scene.state
+	await _wait_for(func(): return scene.characters.has("Milo"), "second player")
+	if state.inventory.marks != 54 or state.inventory.rain_staff != 0 or state.xp.magic != 0:
+		_fail("expected earned 54 marks")
+		return
+	scene._request_move(Vector2i(8, 6))
+	scene.rig._yaw_goal = 0.0
+	scene.rig._pitch_goal = 34.0
+	await _wait_for(func(): return state.local_player().x == 8 and state.local_player().y == 6, "counter")
+	await create_timer(1.5).timeout
+	await _click(scene.rig.camera.unproject_position(scene.merchant_view.aim_point()))
+	await _wait_for(func(): return hud.trader.visible, "Nella")
+	var scroll: ScrollContainer = hud.trader.find_child("OfferScroll", true, false)
+	var staff: Control = hud.trader.find_child("buy_rain_staff", true, false)
+	if staff == null or staff.get_node("Trade").disabled:
+		_fail("Rainchord unavailable")
+		return
+	scroll.ensure_control_visible(staff)
+	await create_timer(0.4).timeout
+	await _shot("rain-shop")
+	await _trade("buy", "rain_staff", 0)
+	if state.inventory.rain_staff != 1 or not staff.get_node("Trade").disabled:
+		_fail("purchase or second debit")
+		return
+	await _click(hud.trader.find_child("Close", true, false).get_global_rect().get_center())
+	await _click(hud._items_box.get_node("Item_rain_staff").get_global_rect().get_center())
+	await _wait_for(func(): return state.local_player().gear.hand == "rain_staff", "Rainchord equip")
+	await _return_to_square()
+	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
+	scene.rig._yaw_goal = -60.0
+	scene.rig._pitch_goal = 11.0
+	scene.rig._dist_goal = 3.9
+	await create_timer(2.0).timeout
+	await _shot("rain-staff")
+	await _carry("rain_staff", "rain-walk")
+	var combat = scene.combat
+	scene.rig._yaw_goal = 52.0
+	scene.rig._pitch_goal = 24.0
+	scene.rig._dist_goal = 5.8
+	combat.toggle(state)
+	await create_timer(0.35).timeout
+	await _click(combat.hunts.mire.get_global_rect().get_center())
+	await _wait_for(func(): return state.monsters.mire.phase == "duel", "Mireback")
+	var motion := InputEventMouseMotion.new()
+	motion.position = hud._pack_tabs.Gear.get_global_rect().get_center()
+	root.push_input(motion, true)
+	var notes: Image
+	var health := [26, 22, 13, 9, 5]
+	for i in 6:
+		await _wait_for(func(): return not combat.buttons.spark.disabled, "next Spark")
+		var ready: bool = combat.buttons.spark.text.contains("+6")
+		if ready != (i % 3 == 2) or state.monsters.mire.get("rain_notes", 0) != i % 3:
+			_fail("third cast cue " + str(i))
+			return
+		if i == 2 and not prefix.is_empty() and DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			notes = root.get_texture().get_image()
+		await _click(combat.buttons.spark.get_global_rect().get_center())
+		if i < 5:
+			await _wait_for(func(): return state.monsters.mire.hp == health[i], "Spark damage " + str(i))
+	await _wait_for(func(): return state.monsters.mire.phase == "rest", "sixth Spark")
+	if state.xp.magic != 25 or state.inventory.peat != 1 or state.monsters.mire.get("rain_notes", 0) != 0:
+		_fail("one victory reward")
+		return
+	await create_timer(0.85).timeout
+	await _shot("rain-win")
+	if notes != null:
+		var path := prefix + "-rain-notes.png"
+		if FileAccess.file_exists(path) or notes.save_png(path) != OK:
+			_fail("fresh Rainchord frame required")
+			return
+	await _click(hud._gear_box.get_node("Weapon").get_global_rect().get_center())
+	await _wait_for(func(): return state.inventory.rain_staff == 1 and state.local_player().gear.hand == "", "staff removal")
+	await create_timer(0.6).timeout
+	scene.queue_free()
+	await create_timer(0.2).timeout
+	print("PASS Rainchord purchase and six Sparks")
 	quit(0)
 
 

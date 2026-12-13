@@ -102,7 +102,10 @@ After **A Frame for the Bell**, keep the first log and ore for a badge
 or sell them for one mark each. Willow and tin each sell for two. Three
 willow, two tin, the log and the ore cover the full 12-mark staff price.
 Selling, buying and changing equipment leave every skill unchanged.
-The staff boosts Spark damage. It has no effect on training speed.
+Reedglass adds 2 damage to every Spark. Sell 27 willow or three
+Bellglass chitin for the 54 marks needed to buy Rainchord instead.
+Its first two Sparks add 1 damage each and its third adds 6. The cycle
+repeats until the fight ends. Neither staff changes gathering speed.
 
 A completed harvest can also open an [optional event](TECHNICAL_ARCHITECTURE.md#optional-events).
 Accepting awards an item, never XP or story credit. You can dismiss it
@@ -143,8 +146,8 @@ Cairnweaver win. The fitting from **The Ferryman’s Chord** stays in
 your satchel after the claim. At the workbench, the mantle takes
 13 ticks (3.25 seconds) at level 4. It shares a slot with the Wake cape.
 
-The staff and Tidebrand share the hand slot. Take one off before
-equipping the other. Combat bonuses apply only while worn. Neither
+Both staves share the hand slot with Tidebrand. Clear the slot before
+equipping another item. Combat bonuses apply only while worn. Neither
 changing clothes nor earning equipment opens a completed quest.
 
 ## A single journey per character

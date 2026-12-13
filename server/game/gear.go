@@ -53,7 +53,7 @@ func (c Character) gearList() []Recipe {
 
 func (c *Character) slot(id string) *string {
 	switch id {
-	case "reed_staff", "tidebrand":
+	case "reed_staff", "rain_staff", "tidebrand":
 		return &c.Hand
 	case "reed_coat":
 		return &c.Body

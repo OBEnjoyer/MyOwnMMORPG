@@ -37,7 +37,7 @@ var bankItems = []string{
 	"marks", "reed_staff", "tidebrand", "reed_coat", "toll_amulet", "fen_boots", "kiln_gloves", "wake_cape",
 	"rowan", "sunstone", "heather", "dace", "veil_scale", "night_pearl", "dusk_circlet", "bracken_guard",
 	"yew", "shale", "eel", "myrtle",
-	"chitin", "star_opal", "chime_mantle",
+	"chitin", "star_opal", "chime_mantle", "rain_staff",
 }
 
 func (c Character) validBank() bool {

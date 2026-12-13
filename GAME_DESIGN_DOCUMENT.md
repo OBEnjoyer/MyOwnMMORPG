@@ -115,8 +115,8 @@ use readable cues and timed responses.
 Train Attack, Strength, Defence and Magic alongside existing Harmony.
 The badge reduces damage. Nella Vey trades gathered items and monster
 loot for ferry marks. Her Reedglass staff costs 12 marks and strengthens
-Spark while equipped. A peaceful gatherer and a monster hunter can
-each earn it on their own.
+every Spark. The 54-mark Rainchord builds to a stronger third cast.
+Players can earn either by selling gathered goods or creature drops.
 Every monster has an original silhouette,
 behavior, common rewards and explicit server-rolled rare odds. Weak
 creatures have extremely low chances. Stronger ones offer better odds.

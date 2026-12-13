@@ -6,7 +6,7 @@ extends Control
 ## Every drawable kind; anything else draws a neutral dot.
 const KINDS := ["wood", "ore", "axe", "pick", "connected", "connecting", "offline", "fish", "herb", "bell",
 	"crafting", "harmony", "cooking", "gardening", "weaving", "carpentry", "smithing", "engraving", "boatbuilding", "navigation", "restoration", "walk", "run", "attack", "strength", "defence", "magic", "sun", "moon", "cloudy", "rain", "mist", "coin", "dust", "scale", "pearl",
-	"blade", "coat", "amulet", "boots", "gloves", "cape", "mantle", "circlet", "shield"]
+	"blade", "coat", "amulet", "boots", "gloves", "cape", "mantle", "circlet", "shield", "rainstaff"]
 
 var kind := "wood":
 	set(v):
@@ -236,7 +236,7 @@ func _draw() -> void:
 			_circle(c + Vector2(-s * 0.11, -s * 0.12), s * 0.06, Color(0.95, 0.97, 1.0))
 		"sun", "moon", "cloudy", "rain", "mist":
 			_weather(c, s)
-		"blade", "coat", "amulet", "boots", "gloves", "cape", "mantle", "circlet", "shield":
+		"blade", "coat", "amulet", "boots", "gloves", "cape", "mantle", "circlet", "shield", "rainstaff":
 			_gear(c, s)
 		_:
 			if not kind in KINDS:
@@ -365,6 +365,22 @@ func _gear(c: Vector2, s: float) -> void:
 			for k in 3:
 				_arc(c + Vector2(-s * 0.18 + k * s * 0.18, s * 0.22), s * 0.07, PI, TAU, 6, Color("9fd0e8"), 1.2)
 			_circle(c + Vector2(0, -s * 0.32), s * 0.06, Color("d9a441"))
+		"rainstaff":
+			# DEV-034: a slender dark staff leaning across the frame, its crook
+			# hung with three bellglass chimes, and falling drops beneath them
+			var foot := c + Vector2(-s * 0.3, s * 0.4)
+			var crown := c + Vector2(s * 0.16, -s * 0.34)
+			_line(foot, crown, Color("2a2230"), 4.0)
+			_line(foot, crown, Color("5b4a63"), 1.6)
+			_arc(crown + Vector2(s * 0.1, 0), s * 0.1, PI, TAU * 0.98, 10, Color("5b4a63"), 2.4)
+			for k in 3:
+				var top := crown + Vector2(s * (0.04 + k * 0.08), s * 0.02)
+				var drop := s * (0.14 + 0.05 * k)
+				_line(top, top + Vector2(0, drop), Color("cfe9ff"), 1.0)
+				draw_rect(Rect2(top + Vector2(-s * 0.018, drop), Vector2(s * 0.036, s * 0.09)), Color("9fe0ff"))
+			for k in 3:
+				var d := c + Vector2(s * (0.1 + 0.1 * k), s * (0.12 + 0.11 * (k % 2)))
+				draw_colored_polygon(PackedVector2Array([d + Vector2(0, -s * 0.05), d + Vector2(s * 0.025, 0), d + Vector2(0, s * 0.02), d + Vector2(-s * 0.025, 0)]), Color("7fc8f0"))
 		"mantle":
 			# DEV-033: a deep indigo woven mantle hanging straight, a scalloped
 			# hem of bellglass, pale silver stitching above it and a glass clasp

@@ -84,7 +84,7 @@ another move. A tick is 250 ms. There is no automatic attack.
 | --- | --- | ---: | --- |
 | `quick` | 2 damage | 2 | Attack |
 | `power` | 4 damage | 5 | Strength |
-| `spark` | 3 damage, or 5 with a Reedglass staff | 3 | Magic |
+| `spark` | 3 damage, 5 with Reedglass or 4, 4, 9 with Rainchord | 3 | Magic |
 | `ward` | Absorb the next pulse during its last four ticks | 1 | Defence |
 
 Nella Vey pays 3 marks for dust, 7 for peat, 12 for a Veil scale
@@ -93,9 +93,16 @@ victories earn enough for her 12-mark staff. Equip it from the satchel.
 It adds two damage to Spark at every level and leaves recovery unchanged.
 You can wear the badge at the same time.
 
+For **54 marks**, Rainchord gives up one point of damage on each of the
+first two Sparks compared with Reedglass. The third Spark spends both
+notes for **+6** damage. At level 1 the three hits total 17 damage,
+compared with 15 from Reedglass. Only a resolved Spark changes the count.
+You can Ward between casts. Leaving the encounter clears the notes.
+A new fight always starts at zero.
+
 The [workbench patterns](SKILL_PROGRESSION.md#equipment-patterns)
 let one character combine effects. A Tidebrand user can wear Kiln
-gloves for stronger Quick moves. A staff user with a Toll amulet
+gloves for stronger Quick moves. A Reedglass user with a Toll amulet
 deals six damage with Spark before skill bonuses. A Dusk circlet adds
 two more to the next Spark after a successful Ward. The **Spark charged**
 cue stays up through Quick and Power. Warding again holds one charge.

@@ -8,6 +8,8 @@ func _initialize() -> void:
 	var ridge := args.has("--ridge")
 	var mantle := args.has("--mantle")
 	args.erase("--mantle")
+	var rain := args.has("--rainstaff")
+	args.erase("--rainstaff")
 	var wardrobe := args.has("--wardrobe")
 	var phase := 0
 	args.erase("--wardrobe")
@@ -31,7 +33,7 @@ func _initialize() -> void:
 		if not scene.state.has_state:
 			continue
 		if not moved:
-			scene._request_move(Vector2i(11, 8))
+			scene._request_move(Vector2i(9 if rain else 11, 8))
 			moved = true
 		if not scene.characters.has("Fern"):
 			if wardrobe and phase == 4:
@@ -59,6 +61,22 @@ func _initialize() -> void:
 				scene.queue_free()
 				await create_timer(0.2).timeout
 				print("PASS remote blue, red, original and blue with badge after reconnect")
+				quit(0)
+				return
+			continue
+		if rain:
+			var m: Dictionary = scene.state.monsters.mire
+			if gear.pieces().has("rain_staff") and gear.worn.get("hand") == "rain_staff":
+				if m.get("rain_notes", 0) == 2 and m.opponent == "Fern":
+					changed = true
+			elif changed and m.phase == "rest" and m.get("rain_notes", 0) == 0:
+				if scene.state.inventory.peat != 0 or scene.state.xp.magic != 0 or gear.worn.get("hand", "") != "":
+					printerr("Rainchord affected the observer")
+					quit(1)
+					return
+				scene.queue_free()
+				await create_timer(0.15).timeout
+				print("PASS remote Rainchord notes and victory")
 				quit(0)
 				return
 			continue

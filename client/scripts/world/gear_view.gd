@@ -16,7 +16,7 @@ const RETINTS := {
 	"chime_mantle": {"Cape": ["2c2b66", "cloth"]},   # deep indigo; its hem is built in _mantle_hem
 	"fen_boots": {"Hide": ["5a5236", "hide"], "Sole": ["2c2a1f", "hide"]},
 }
-const HAND_ITEMS := ["tidebrand", "reed_staff"]
+const HAND_ITEMS := ["tidebrand", "reed_staff", "rain_staff"]
 
 var worn := {}            # server slot -> item id, as last applied
 var _view: Node3D
@@ -102,6 +102,13 @@ func _process(_delta: float) -> void:
 			held = id
 	if _view.get("carry") != held:
 		_view.set("carry", held)   # CharacterView poses the arm for what is held
+	var rain: Node3D = _pieces.get("rain_staff")
+	if rain != null and rain.visible:   # the chimes hang plumb and sway a little
+		var clock := Time.get_ticks_msec() * 0.001
+		for k in 3:
+			var chime: Node3D = rain.get_node("Holder/Crown/Chime%d" % k)
+			var swing := 0.12 * sin(clock * (2.1 + 0.37 * k))
+			chime.global_basis = Basis(Vector3.RIGHT, -PI * 0.5 + swing).rotated(Vector3.UP, rain.global_rotation.y)
 	var guard: Node3D = _pieces.get("bracken_guard")
 	if guard != null:
 		guard.visible = not busy   # slung away while both hands work
@@ -148,6 +155,8 @@ func _build(id: String) -> Node3D:
 			return _blade()
 		"reed_staff":
 			return _staff()
+		"rain_staff":
+			return _rain_staff()
 		"toll_amulet":
 			return _amulet()
 		"dusk_circlet":
@@ -228,6 +237,58 @@ func _staff() -> Node3D:
 	_mesh(holder, orb, glass, Vector3(0, 0, 0.74))   # the head of the staff
 	return mount
 
+
+## DEV-034: the Rainchord staff, a slender dark-stained shaft carried on the
+## shoulder, gripped low so most of it rises behind. Its crown is an open
+## crook hung with three bellglass chime rods on fine wire. Built along the
+## fist axis (bone Z) like the reed staff: the foot at -RAIN_GRIP, the crown
+## at RAIN_LENGTH - RAIN_GRIP.
+const RAIN_LENGTH := 1.55
+const RAIN_GRIP := 0.38
+
+
+func _rain_staff() -> Node3D:
+	var mount := _bone("WristR")
+	mount.name = "RainStaff"
+	var holder := Node3D.new()
+	holder.name = "Holder"
+	holder.position = Vector3(0.017, -0.087, 0.012)
+	mount.add_child(holder)
+	var wood := CharacterView._material("Stain", Color("3a2c3c"))
+	var shaft := CylinderMesh.new()
+	shaft.top_radius = 0.012
+	shaft.bottom_radius = 0.017
+	shaft.height = RAIN_LENGTH
+	shaft.radial_segments = 10
+	_mesh(holder, shaft, wood, Vector3(0, 0, RAIN_LENGTH * 0.5 - RAIN_GRIP), Vector3(PI * 0.5, 0, 0))
+	var wrap := CylinderMesh.new()   # a silver-wire grip
+	wrap.top_radius = 0.02
+	wrap.bottom_radius = 0.02
+	wrap.height = 0.16
+	wrap.radial_segments = 10
+	_mesh(holder, wrap, _silver(), Vector3.ZERO, Vector3(PI * 0.5, 0, 0))
+	var crown := Node3D.new()
+	crown.name = "Crown"
+	crown.position = Vector3(0, 0, RAIN_LENGTH - RAIN_GRIP)
+	holder.add_child(crown)
+	var crook := TorusMesh.new()   # the open hook the chimes hang from
+	crook.inner_radius = 0.07
+	crook.outer_radius = 0.085
+	crook.rings = 20
+	crook.ring_segments = 6
+	_mesh(crown, crook, wood, Vector3(0.075, 0, 0), Vector3(0, 0, PI * 0.5))
+	for k in 3:
+		var rod := CylinderMesh.new()
+		rod.top_radius = 0.008
+		rod.bottom_radius = 0.008
+		rod.height = 0.1 + 0.035 * k
+		rod.radial_segments = 6
+		var hang := Node3D.new()   # a pivot at the crook so the chime swings
+		hang.name = "Chime%d" % k
+		hang.position = Vector3(0.04 + 0.05 * k, 0, 0.08)
+		crown.add_child(hang)
+		_mesh(hang, rod, _bellglass(), Vector3(0, 0, -0.03 - rod.height * 0.5), Vector3(PI * 0.5, 0, 0))
+	return mount
 
 ## A hexagonal brass token on a cord, resting on the chest.
 func _amulet() -> Node3D:

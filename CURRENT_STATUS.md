@@ -15,7 +15,7 @@ progress and level-gated resource tiers. Larger regions and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
 The unsigned ZIP has no public release. The last two-client extraction
-check was reported at 7b682cd. The Windows export of f9ba42a passed
+check was reported at 7b682cd. The Windows export of 8576123 passed
 the [two-client runtime test](server/package_windows_test.go). The test
 ran the release binaries directly with temporary settings and a new
 loopback save. Fern finished the first quest and kept the same inventory,
@@ -26,7 +26,7 @@ The ordinary local build has no credential entry or public listener.
 
 The [offline copy command](README.md#copy-and-restore-a-local-village)
 can back up a stopped development village and restore it under a new
-filename. The Windows test used the f9ba42a client export and format 24
+filename. The Windows test used the 8576123 client export and format 25
 server to do both operations before rejoining the restored save.
 The server reported local mode, 19 skills, nine stories, a locked
 Kingfisher blue and matching progression across compact and full updates.
@@ -86,8 +86,8 @@ with the HUD on one GPU. The horizon is scenery.
 
 The [nine permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
 share one character. Successful actions advance only active quests.
-Completion and all quest XP commit together. Save format 24 migrates
-formats 1 through 23. Existing quests, equipment, items, timers and XP
+Completion and all quest XP commit together. Save format 25 migrates
+formats 1 through 24. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 DEV-026 adds [A Colour for the Crossing](README.md#a-colour-for-the-crossing).
@@ -129,7 +129,7 @@ Nine workbench patterns combine across slots. The coat, cape and boots
 change the colors of existing skinned surfaces. The hand item, gloves
 and amulet attach to bones. Everyone sees the [coat](docs/screenshots/bellwater-coat.png).
 The badge has no separate model. The cape obscures most of the amulet
-from the front. The Reedglass staff and Tidebrand have distinct carry
+from the front. The two staves and Tidebrand have distinct carry
 poses for idle and walking. Garment cuts and more animations are pending.
 
 DEV-018 opens on a [local name selector](docs/screenshots/bellwater-title.png)
@@ -251,7 +251,22 @@ carried the staff and walked away. The same run covered both mantle
 views, the three Hollow beats, motion, two players and gathering.
 The workbench wraps long effects and the mantle has wider silver stitching.
 
+DEV-034 adds the [Rainchord staff](README.md#rainchord-staff) to Nella’s
+counter. It costs 54 ferry marks. Each third Spark gains 6 damage.
+The staff stays equipped after logout. Unspent notes disappear.
+
 ## Verification
+
+- [Rainchord tests](server/game/rain_test.go) covered an interrupted
+  purchase, the one-copy limit, changing staves, Ward between Sparks,
+  a charged circlet with an amulet, disconnect and a single victory
+  reward. [Two connections](server/rain_test.go) checked the format 24
+  upgrade, rejection of a client price, a 54-mark purchase and an
+  interrupted fight across restart in local and test account modes.
+  Two Godot clients saw six Sparks reduce Mireback from 30 HP to zero.
+  Only Fern gained 25 Magic XP. The trader’s effect line can truncate
+  before the third bonus. The [guide](README.md#rainchord-staff) lists
+  the full sequence.
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
   passed with 84.1% server and 94.9% game coverage. `go vet ./...` and
@@ -397,7 +412,8 @@ The workbench wraps long effects and the mantle has wider silver stitching.
   bytes with the four new sites and eighth story. The fourth creature
   and underground chamber brought it to 22,136 bytes. With the ninth
   story the same starting state measured 22,572 bytes. The Chime
-  mantle pattern and item bring it to 22,838 bytes.
+  mantle pattern and item brought it to 22,838 bytes. Rainchord adds
+  another 97 bytes for a total of 22,935.
 - The [route benchmark](docs/performance.md#route-searches) measured
   6.47 microseconds and 352 heap bytes per east-road request. The
   trip from the square to (42,27) took 14.40 microseconds. All 7,482
@@ -453,7 +469,7 @@ The workbench wraps long effects and the mantle has wider silver stitching.
 - During the long walk to an alder, the [reconnect check](server/integration_test.go)
   now reads both sockets. The observer sees the same position and stump
   without gaining wood or XP. Slow-reader limits remain unchanged.
-- The [strongbox tests](server/game/bank_test.go) covered all 47 item
+- The [strongbox tests](server/game/bank_test.go) covered all 48 item
   types, duplicate gear, interrupted writes and overfilled stacks.
   [Two connections](server/bank_test.go) checked version 16 migration,
   independent balances, restart and stale instructions in both local
@@ -579,9 +595,9 @@ The workbench wraps long effects and the mantle has wider silver stitching.
 
 ## Next integration
 
-Test the Rainchord staff through a shop purchase and a two-player
-encounter. Check the road east to the proposed bell tower at
-Larkcross. Both are prototypes outside the playable build.
+Check the east road to Larkcross, the view from the market square
+and a new story about the bell tower. These are in development
+outside the current playable map.
 Recovery UI, notifications, independent protection for checkpoints
 and further equipment animations are pending.
 No public access or deployment.

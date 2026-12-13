@@ -108,6 +108,15 @@ static func mantle_cue(m: Dictionary, cape: String) -> String:
 	return "Late ward mends 2" if cape == "chime_mantle" and late and not m.guarding else ""
 
 
+## DEV-034: Rainchord staff notes while it is held: two plain Sparks each
+## add a note, and the third spends both for +6 (the server decides).
+static func rain_cue(m: Dictionary, hand: String) -> String:
+	if hand != "rain_staff":
+		return ""
+	var notes := int(m.get("rain_notes", 0))
+	return "Next Spark +6" if notes >= 2 else "Rain notes %d/2" % notes
+
+
 ## Bonuses the server says your gear is holding (DEV-025), or "".
 static func gear_cue(m: Dictionary) -> String:
 	var parts: Array[String] = []
@@ -168,7 +177,11 @@ func refresh(state: WorldState) -> void:
 		var chain := chain_cue(m)
 		if chain != "":
 			cue += "    \u2022    " + chain
-		var mend := mantle_cue(m, str((state.local_player().get("gear", {}) as Dictionary).get("cape", "")))
+		var worn: Dictionary = state.local_player().get("gear", {})
+		var rain := rain_cue(m, str(worn.get("hand", "")))
+		if rain != "":
+			cue += "    \u2022    " + rain
+		var mend := mantle_cue(m, str(worn.get("cape", "")))
 		if mend != "":
 			cue += "    \u2022    " + mend
 		var held := gear_cue(m)
@@ -182,6 +195,10 @@ func refresh(state: WorldState) -> void:
 		buttons.quick.text = "1  Quick +6" if counter else "1  Quick"
 		buttons.quick.modulate = Color("ffe08a") if counter else Color.WHITE
 		buttons.quick.tooltip_text = "The full ward chain adds 6 to this blow \u2022 Attack" if counter else HINTS[0]
+		var chord := int(m.get("rain_notes", 0)) >= 2
+		buttons.spark.text = "4  Spark +6" if chord else "4  Spark"
+		buttons.spark.modulate = Color("9fe0ff") if chord else Color.WHITE
+		buttons.spark.tooltip_text = "Two rain notes held: this Spark adds 6 \u2022 Magic" if chord else HINTS[3]
 	else:
 		_title.text = "Field guide                                  [M] Close"
 		_timing.text = "Choose a creature to approach it.  Esc retreats."

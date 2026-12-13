@@ -25,7 +25,7 @@ var gather_kind := "tree"
 var guarding := false
 var running := false
 var shield := false   # a guard on the left forearm (GearView), for its carry pose
-var carry := ""   # hand item shown by GearView (tidebrand, reed_staff) for carry poses
+var carry := ""   # hand item shown by GearView (tidebrand, reed_staff, rain_staff) for carry poses
 var dye := "home"
 var _body: MeshInstance3D
 var _seed := 0
@@ -52,6 +52,9 @@ var _weight := 0.0
 ## by name, so a crowd never moves in step.
 const GESTURES := {"look": 3.2, "weight": 3.6, "stretch": 2.8, "rub": 2.4, "scratch": 2.2}   # name -> seconds
 const CARRY_GESTURES := ["look", "weight"]   # with a staff, blade or guard in hand
+## DEV-034 Rainchord staff on the shoulder: arm, elbow and wrist angles that
+## keep the hand at the chest with the shaft rising back past the shoulder.
+const RAIN_CARRY := Vector3(-0.2, -1.7, -0.6)
 var idle_gesture := ""
 var _gesture_time := 0.0
 var _gesture_wait := 0.0
@@ -538,6 +541,13 @@ func _pose(gathering: bool) -> void:
 		bend_r = -1.16 + 0.1 * stride - 0.06 * breath
 		wrist = clampf(-PI * 0.5 - (lean + right + bend_r), -0.7, 0.7)
 		twist *= 0.7
+	elif carry == "rain_staff":
+		# DEV-034: shouldered, the hand low at the chest and the shaft rising
+		# back over the right shoulder; it barely swings while walking.
+		right = RAIN_CARRY.x - 0.06 * stride
+		bend_r = RAIN_CARRY.y - 0.03 * breath
+		wrist = RAIN_CARRY.z
+		twist *= 0.8
 	elif carry == "tidebrand":
 		# A blade held loosely, point down and forward, clear of the leg;
 		# the sword arm swings less than the free one.

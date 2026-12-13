@@ -557,6 +557,20 @@ func test_chime_mantle_on_the_bench() -> void:
 	hud.set_equipment({"cape": "chime_mantle"})
 	var icon: Glyph = hud._gear_box.get_node("Cape").find_child("Icon", true, false)
 	t.check(icon.visible and icon.kind == "mantle", "the cape slot shows the mantle icon")
+	# DEV-034: the counter says what a staff does before you buy it.
+	hud.gear_panel.hide()
+	hud.trader.open({"id": "nella", "name": "Nella", "x": 8, "y": 4, "offers": [{"id": "rain_staff", "name": "Rainchord staff", "side": "buy", "price": 54},
+		{"id": "reed_staff", "name": "Reedglass staff", "side": "buy", "price": 12}, {"id": "chitin", "name": "Bellglass chitin", "side": "sell", "price": 18}]}, {"marks": 60})
+	await t.process_frame
+	var rain_row: Node = hud.trader.find_child("buy_rain_staff", true, false)
+	var effect: Label = rain_row.find_child("Effect", true, false)
+	t.check(effect != null and effect.text == Hud.SHOP_EFFECTS.rain_staff, "the Rainchord staff row shows its effect")
+	t.check(hud.trader.find_child("buy_reed_staff", true, false).find_child("Effect", true, false) != null, "and so does the reed staff")
+	t.check(hud.trader.find_child("sell_chitin", true, false).find_child("Effect", true, false) == null, "loot rows stay one line")
+	t.check(Rect2(Vector2.ZERO, hud._root.size).encloses(hud.trader.get_global_rect()), "the counter still fits on screen")
+	hud.trader.hide()
+	hud.set_counts({"rain_staff": 1}, {})
+	t.check(hud._items_box.get_node("Item_rain_staff").tooltip_text.contains("third adds 6"), "the satchel names its effect")
 	hud.free()
 
 

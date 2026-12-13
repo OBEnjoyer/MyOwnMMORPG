@@ -132,11 +132,27 @@ func _offer_row(o: Dictionary) -> Control:
 	row.custom_minimum_size.y = ROW_HEIGHT
 	row.add_theme_constant_override("separation", 8)
 	row.add_child(Glyph.new(str(Hud.ITEM_GLYPHS.get(o.id, "bell")), 24))
+	var names := VBoxContainer.new()
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	names.alignment = BoxContainer.ALIGNMENT_CENTER
+	names.add_theme_constant_override("separation", 0)
+	row.add_child(names)
 	var label := Label.new()
+	label.name = "Name"
 	label.text = str(o.name)
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.add_theme_color_override("font_color", INK)
-	row.add_child(label)
+	names.add_child(label)
+	var effect := str(Hud.SHOP_EFFECTS.get(o.id, ""))
+	if o.side == "buy" and effect != "":   # what a piece of gear does, before buying it
+		var line := Label.new()
+		line.name = "Effect"
+		line.text = effect
+		line.add_theme_font_size_override("font_size", 12)
+		line.add_theme_color_override("font_color", INK_DIM)
+		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		line.tooltip_text = effect
+		line.mouse_filter = Control.MOUSE_FILTER_PASS
+		names.add_child(line)
 	var info := Label.new()
 	info.name = "Info"
 	info.add_theme_font_size_override("font_size", 13)

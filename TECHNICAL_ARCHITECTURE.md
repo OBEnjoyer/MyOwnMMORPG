@@ -286,7 +286,7 @@ comes from finishing the workshop recipe. The claim adds 40 Attack,
 40 Defence and 55 Restoration XP in one write. No new command is needed.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 24 upgrades formats 1 through 23 in a transaction. The
+Save format 25 upgrades formats 1 through 24 in a transaction. The
 journal determines southern access without a separate unlock flag.
 Saves through format 19 cannot contain a position south of row 16.
 Format 20 characters standing on a new tree, rock or myrtle tile move to
@@ -298,6 +298,8 @@ Cairnweaver rest time, chitin or star opal in either storage location.
 Earlier completions of The Cold Light Below grant access on login.
 Formats before 23 cannot contain `overtone` progress.
 Formats before 24 cannot contain `chime_mantle` in the cape slot,
+satchel or strongbox.
+Formats before 25 cannot contain `rain_staff` in the hand slot,
 satchel or strongbox.
 Characters with a missing friend list get an empty one. The upgrade
 preserves shared monster rest deadlines, timers, items, XP, journals
@@ -440,6 +442,8 @@ remain separate from these repeatable opportunities.
 contains `id`, `name`, `side` and `price`. Sides are from the player's
 perspective. Send `{"type":"sell","id":"dust"}` to sell one glimmer
 dust or `{"type":"buy","id":"reed_staff"}` to buy a Reedglass staff.
+A `buy` for `rain_staff` costs 54 marks. A character may own one of
+each staff. Both use the hand slot and need no recipe.
 The server owns the [price list](server/game/market.go). The client
 cannot choose a quantity, price, balance or destination.
 
@@ -452,9 +456,15 @@ request after settlement is a new trade. No XP or quest credit is given.
 
 `equip` and `unequip` take an item `id` such as `badge` or `reed_staff`. A character
 can own one of each. Moving one into `players[].gear` removes it from
-inventory and vice versa. `gear.hand` holds the staff and `gear.trinket`
+inventory and vice versa. `gear.hand` holds a staff or Tidebrand and `gear.trinket`
 mirrors the legacy `equipped` field. An empty slot is an empty string.
 Other players see the worn items but cannot inspect the satchel.
+
+During a Rainchord encounter `state.monsters[].rain_notes` is 1 or 2.
+Absence means zero. Resolved Sparks add 1 damage and one note until
+two notes are held. The next Spark adds 6 damage and clears both notes.
+Other techniques preserve them. A charged circlet and Toll amulet can
+add their own bonuses to the same cast. No notes survive the encounter.
 
 ## Iven's clothier window
 
@@ -505,7 +515,7 @@ before moving the next stack.
 
 The [server](server/game/bank.go) checks both stacks and the full
 quantity on a character copy. The ordinary stack limit is 9,999 per
-location. Unique gear, including the badge and staff, can exist only
+location. Unique gear, including the badge and both staves, can exist only
 once across worn gear, satchel and storage. The server commits the
 two balances and revision together. A stale revision returns `stale`,
 a rejected quantity or location returns `invalid`, and a failed write

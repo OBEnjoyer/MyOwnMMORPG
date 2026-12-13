@@ -35,7 +35,7 @@ func TestMerchantCatalogAndReachability(t *testing.T) {
 			}
 		} else {
 			c.Inventory.Marks = offer.Price
-			if err := c.exchange("buy", offer.ID); err != nil || c.Inventory.ReedStaff != 1 || c.Inventory.Marks != 0 {
+			if err := c.exchange("buy", offer.ID); err != nil || *c.Inventory.stack(offer.ID) != 1 || c.Inventory.Marks != 0 {
 				t.Fatal("purchase", err)
 			}
 		}

@@ -169,6 +169,9 @@ func (s *Save) MigrateOccupancy() error {
 		}
 	}
 	for k, c := range s.Slots {
+		if s.Version < 25 && (c.Hand == "rain_staff" || c.Inventory.RainStaff != 0 || c.Bank.Items.RainStaff != 0) {
+			return errors.New("unexpected early Rainchord staff")
+		}
 		if s.Version < 24 && (c.Cape == "chime_mantle" || c.Inventory.ChimeMantle != 0 || c.Bank.Items.ChimeMantle != 0) {
 			return errors.New("unexpected early mantle")
 		}
