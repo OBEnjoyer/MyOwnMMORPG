@@ -84,16 +84,32 @@ func _ready() -> void:
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	description.add_theme_font_size_override("font_size", 14)
 	get_viewport().size_changed.connect(_resize)
+	var card := _identity()
+	if card != null:
+		card.item_rect_changed.connect(_resize)   # placed late, and grows with its Graphics and Sound rows
 	_resize()
 	_set_open(false)
 	hide()
 
 
+## The HUD identity card this column sits under (a sibling in the HUD root).
+func _identity() -> Control:
+	return get_parent().get_node_or_null("Identity") as Control if get_parent() != null else null
+
+
+## Sits just below the identity card, or beside it on short screens, so the
+## opener never covers the card's Graphics and Sound rows.
 func _resize() -> void:
 	var h := get_viewport_rect().size.y
-	scroll.custom_minimum_size = Vector2(334, clampf(h - 565.0, 80.0, 353.0))
-	position.y = 146.0 if h > 620.0 else 12.0
-	position.x = 16.0 if h > 620.0 else 210.0
+	var card := _identity()
+	var below := Vector2(16, 146)
+	var beside := Vector2(210, 12)
+	if card != null:
+		var r := card.get_rect()
+		below = Vector2(r.position.x, r.end.y + 8.0)
+		beside = Vector2(r.end.x + 8.0, r.position.y)
+	position = below if h - below.y > 470.0 else beside
+	scroll.custom_minimum_size = Vector2(334, clampf(h - position.y - 419.0, 80.0, 353.0))
 
 
 func _heading(title: String) -> Label:

@@ -551,6 +551,63 @@ func test_centre_panels_clear_the_action_bar() -> void:
 	t.root.size = Vector2i(1600, 900)
 
 
+## A real left click at the centre of a control, through the viewport.
+func _real_click(control: Control) -> void:
+	var at := control.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	t.root.push_input(motion, true)
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.position = at
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		t.root.push_input(e, true)
+	await t.process_frame
+
+
+func test_activities_clear_the_identity_card_in_the_scene() -> void:
+	var server = MockServer.new()
+	t.eq(server.start(), OK, "fixture listens")
+	for res: Vector2i in [Vector2i(1600, 900), Vector2i(1280, 720), Vector2i(1024, 600), Vector2i(1280, 1024), Vector2i(2560, 1080)]:
+		t.root.size = res
+		var main: Node3D = load("res://scenes/main.tscn").instantiate()
+		main.config = ClientConfig.from_args(PackedStringArray(["--name=Fern", "--url=ws://127.0.0.1:%d/ws" % server.port]))
+		t.root.add_child(main)
+		server.send_all(MockServer.state(3, "Fern", 10, 8))
+		await _pump(server, 300, func() -> bool: return main.state.has_state)
+		main.workshop.show()
+		await _pump(server, 4)
+		var hud: Hud = main.hud
+		var card: Control = hud._root.get_node("Identity")
+		var sound: Button = card.find_child("Sound", true, false)
+		var quality: Button = card.find_child("Quality", true, false)
+		var screen := Rect2(Vector2.ZERO, hud._root.size)
+		t.check(not main.workshop.opener.get_global_rect().intersects(card.get_global_rect()), "activities opener clears the identity card at %s (%s / %s)" % [res, main.workshop.opener.get_global_rect(), card.get_global_rect()])
+		t.check(screen.encloses(main.workshop.opener.get_global_rect()), "opener on screen at %s" % res)
+		for row: Button in [sound, quality]:
+			t.check(not row.get_global_rect().intersects(main.workshop.get_global_rect()), "%s row uncovered at %s" % [row.name, res])
+		# A real pointer click on the Sound row switches the setting.
+		var was: bool = main.sfx.enabled
+		await _real_click(sound)
+		t.check(main.sfx.enabled != was and sound.button_pressed == main.sfx.enabled, "clicking Sound switches it at %s" % res)
+		await _real_click(sound)
+		t.check(main.sfx.enabled == was, "and back at %s" % res)
+		# A real click on the opener shows the panel, clear of the card, log, chat and bar.
+		await _real_click(main.workshop.opener)
+		await _pump(server, 3)
+		t.check(main.workshop.panel.visible, "clicking the opener opens the activities at %s" % res)
+		var panel: Rect2 = main.workshop.panel.get_global_rect()
+		for other: Control in [card, hud._log, hud.chat, hud._root.get_node("ActionBar"), hud._root.get_node("RightColumn")]:
+			if other.is_visible_in_tree():
+				t.check(not panel.intersects(other.get_global_rect()), "activities panel clears %s at %s (%s / %s)" % [other.name, res, panel, other.get_global_rect()])
+		t.check(screen.encloses(panel), "activities panel on screen at %s (%s)" % [res, panel])
+		main.free()
+		await t.process_frame
+	server.stop()
+	t.root.size = Vector2i(1600, 900)
+
+
 func test_trader_fits_many_offers() -> void:
 	var offers: Array = []
 	for i in 14:
