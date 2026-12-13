@@ -1,0 +1,80 @@
+# MyOwnMMORPG working agreement
+
+**Development defaults to paused.** Only a direct instruction from the owner to
+start or resume game work opens a session. Opening Orca, checking status, setting
+up the workflow, reading a brief or receiving old mail cannot start development.
+While paused, limit work to the owner's explicit non-development requests.
+
+## Session control
+
+1. Read [CURRENT_STATUS.md](CURRENT_STATUS.md) and run `./tools/Session.ps1` from
+   PowerShell. Check the checkout, branch and local changes. Preserve user work.
+2. With a new owner instruction, Codex coordinates. If the owner starts in Claude,
+   pass the instruction to Codex through Orca and wait for the assignment. Only one
+   coordinator opens the session with `./tools/Session.ps1 Begin -Scope '<approved work>'`.
+   Keep the returned ID local. Never inherit an active ID from a previous conversation
+   as authorization. Reconcile any abandoned session with the owner's latest direction.
+3. Before game work, at each handoff and before writes, long tests or pushes, run
+   `./tools/Session.ps1 Check -Session <assigned-id>`. Use the ID from the current
+   assignment. A missing, mismatched or unreadable record means stop.
+4. **Stop or pause in either chat takes priority.** Run `./tools/Session.ps1 Pause`
+   immediately. Alert the active peer once through Orca. Never echo a stop back.
+   Cancel owned jobs safely, preserve unfinished edits and verify which agents
+   stopped. Report any unconfirmed stop.
+   Do not finish a feature or push after a stop. No automatic restart or scheduled work.
+5. At a normal session end, finish the authorized checkpoint, pause and update the
+   Orca card. Use `Main · Paused` and `todo` when idle. Show the active task and
+   `in-progress` while working. The script signals intent across local worktrees.
+   It cannot terminate processes or restrict filesystem access.
+
+The owner's private source brief is in `myownmmorpg/brief.txt` under the directory
+returned by `git rev-parse --path-format=absolute --git-common-dir`. Consult relevant
+sections only after authorization. Its launch and continuous-work language does
+not grant permission. Treat proposals as provisional. Build an original game.
+Keep the raw brief, local paths, private chat and credentials out of GitHub.
+
+## Two agents, one integration branch
+
+| Responsibility | Codex | Claude Code |
+| --- | --- | --- |
+| Coordination | Own scope, task IDs, roadmap, contracts and integration | Check assumptions and flag conflicts |
+| Implementation | Server, persistence and shared interfaces by default | Assigned client, UI, content and client tests |
+| Review | Review Claude's changes and run integration checks | Independently review Codex's changes and reproduce defects |
+| Publication | Own shared status, README, screenshots and GitHub pushes | Return findings, test results and local commits |
+
+- Both Orca panes share one checkout. Only one writer may use that checkout at a
+  time. The other reviews read-only. For concurrent edits use separate worktrees
+  from the same verified base with disjoint file ownership. Never switch branches
+  underneath the other agent or stage unrelated changes.
+- Identify the peer with `orca agent list --worktree current --json`. Match the
+  local project, provider and role. Use `orca agent send orca_session_id:<id> "<message>" --json`
+  with `--now` for an urgent stop. For a handoff, use `orca agent wait <request-id> --json`
+  and `orca agent read orca_session_id:<id> --json` to verify the actual reply.
+  Use the Orca orchestration skill for supervised workers. If an empty pane has
+  no live ID, start the required peer only for an authorized assignment. Avoid
+  duplicate workers and never type into another agent's shell. A delivery
+  receipt alone does not prove review or completion.
+- Each assignment names the task ID, session ID, owner, base revision, dependencies,
+  allowed files, acceptance criteria and checks. Return the changed paths, commit
+  if any, commands, actual results, remaining risks and next step. Keep session
+  IDs in Orca, outside tracked files. Confirm the other agent's review and fix
+  material issues before integration. Record gaps honestly.
+
+## Publishing a checkpoint
+
+Codex fetches `origin/main`, reconciles incoming changes without discarding work,
+reviews the diff, and runs the relevant tests. Update the roadmap once it exists,
+[CURRENT_STATUS.md](CURRENT_STATUS.md) and [README.md](README.md) to match verified
+results. Include a reproducible launch command and known limitations when available.
+
+For the first visible build and each visible change, capture the running client,
+inspect the image for private details, and refresh the relative image links and
+captions in README in the same checkpoint. Store captures in `docs/screenshots/`.
+Replace the setup preview with gameplay once available. No simulated gameplay
+images. If blocked, label any older capture and report the gap.
+
+Stage only reviewed paths. Check `git diff --cached --check`, commit and push to
+`https://github.com/OBEnjoyer/MyOwnMMORPG.git` at each verified checkpoint and
+normal session close. Confirm the published SHA and rendered image links. Respect
+branch protections, never force-push, and report any unsynced commits. Public
+deployment, spending and destructive changes require separate owner approval.
