@@ -27,7 +27,7 @@ const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore", "fish": "Silverf
 	"rowan": "Rowan logs", "sunstone": "Sunstone", "heather": "Ridge heather", "dace": "Pool dace",
 	"peat": "Mire peat", "heartwood": "Bog heartwood", "moon_glass": "Moon glass", "veil_scale": "Veil scale", "night_pearl": "Night pearl",
 	"tidebrand": "Tidebrand", "reed_coat": "Reed coat", "toll_amulet": "Toll amulet", "fen_boots": "Fen boots", "kiln_gloves": "Kiln gloves", "wake_cape": "Wake cape",
-	"dusk_circlet": "Dusk circlet", "bracken_guard": "Bracken guard", "plate": "Engraved plate", "rivets": "Copper rivets", "board": "Alder board", "cloth": "Sailcloth", "stew": "Silverfin stew", "bellwork": "Restored bell fitting", "chime": "Reed chime"}
+	"dusk_circlet": "Dusk circlet", "bracken_guard": "Bracken guard", "plate": "Ferry crest plate", "rivets": "Copper rivets", "board": "Alder board", "cloth": "Sailcloth", "stew": "Silverfin stew", "bellwork": "Restored bell fitting", "chime": "Reed chime"}
 const ITEM_GLYPHS := {"wood": "wood", "ore": "ore", "fish": "fish", "herbs": "herb", "inlay": "bell", "badge": "bell", "willow": "wood", "tin": "ore", "perch": "fish", "sage": "herb", "dust": "dust", "marks": "coin", "reed_staff": "magic",
 	"rowan": "wood", "sunstone": "ore", "heather": "herb", "dace": "fish",
 	"peat": "herb", "heartwood": "wood", "moon_glass": "dust", "veil_scale": "scale", "night_pearl": "pearl",

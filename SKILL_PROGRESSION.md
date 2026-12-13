@@ -105,11 +105,11 @@ to wear it and click its Gear slot to take it off.
 | --- | --- | --- | ---: | --- |
 | Reed coat | Weaving 2 | Sailcloth and flax | 25 | Reduce unguarded pulse damage by 1 |
 | Tidebrand | Smithing 2 | Two copper rivets, willow and tin | 30 | Add 2 Power damage |
-| Toll amulet | Engraving 2 | Engraved plate and glimmer dust | 25 | Add 1 Spark damage |
+| Toll amulet | Engraving 2 | Ferry crest plate and glimmer dust | 25 | Add 1 Spark damage |
 | Fen boots | Crafting 2 | Sailcloth and mire peat | 25 | Start with 2 extra HP |
 | Kiln gloves | Crafting 2 | Sailcloth and copper rivets | 25 | Add 1 Quick damage |
 | Wake cape | Weaving 3 | Two sailcloth, sage and glimmer dust | 35 | Allow Ward one tick earlier |
-| Dusk circlet | Engraving 3 | Engraved plate, Veil scale and sunstone | 45 | A successful Ward adds 2 damage to the next Spark |
+| Dusk circlet | Engraving 3 | Ferry crest plate, Veil scale and sunstone | 45 | A successful Ward adds 2 damage to the next Spark |
 | Bracken guard | Carpentry 3 | Two rowan logs, hill heather and copper rivets | 45 | Reduce the first unguarded pulse by up to 2 |
 
 For the first coat, forage river mint twice and tend the flax beds

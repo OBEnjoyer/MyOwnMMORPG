@@ -6,8 +6,8 @@
 The characters wear textured clothing and move on an original animated
 mesh. The round map shows the crossing. Satchel and Gear sit above the
 skill grid. For these captures the test client shows the ridge gate at
-dusk and the square, gear, pond, Veilfin and ridge harvests in clear
-daylight. The clock and weather icon still follow the server.*
+dusk, the Starwell mosaic at night and the other ridge scenes, square
+and gear in clear daylight. The clock and weather icon still follow the server.*
 
 Bellwater is an original, classless human sandbox MMORPG in development.
 One character can learn every skill. The playable build is a local world
@@ -143,6 +143,8 @@ After opening Starwell, accept the fifth story in **J**. Catch a dace
 in the [hill pond](docs/screenshots/bellwater-dace.png) and gather hill
 heather south of the road. Train Fishing and Foraging to level 3 first.
 Return through the gate and select **Veilfin** in **M**.
+At [night](docs/screenshots/bellwater-starlight.png), look for a trail
+of blue lights across its fins just above the star mosaic.
 
 ![Veilfin hovering over the Starwell mosaic](docs/screenshots/bellwater-veilfin.png)
 
@@ -220,7 +222,7 @@ the save in Godot. The gear comparison uses fixed daylight. See the
 ### Gear from the ridge
 
 Keep your first Veil scale and mine a sunstone. At Engraving level 3,
-combine them with an engraved plate for a **Dusk circlet**. With
+combine them with a Ferry crest plate for a **Dusk circlet**. With
 Carpentry level 3, turn two rowan logs, hill heather and copper rivets
 into a **Bracken guard**. Both [workbench patterns](docs/screenshots/bellwater-ridge-patterns.png)
 award 45 XP in their own skill. Equip them from the Satchel.
@@ -357,7 +359,7 @@ there and adds `-alder.png`, `-ore.png`, `-journal.png`, `-workshop.png`
 The rendered valley and sky tests save `-valley.png` and `-sky.png`.
 The guide adds `-guide-trader.png` and `-guide-gear.png`.
 The eastern route adds `-bracken.png`, `-lantern.png`, `-starwell.png` and `-rowan.png`.
-The fifth story adds `-veilfin.png`, `-rush.png`, `-thread.png` and `-dace.png`.
+The fifth story adds `-starlight.png`, `-veilfin.png`, `-rush.png`, `-thread.png` and `-dace.png`.
 The optional [crowd test](docs/performance.md) saves `-square.png`.
 The gear routes add `-outfit.png`, `-cape.png`, `-staff-walk.png`,
 `-tidebrand-walk.png`, `-ridge-patterns.png`, `-ridge-gear.png`

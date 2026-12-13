@@ -207,6 +207,14 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform vec3 tint = vec3(0.37, 0.86, 1.0);
 uniform float glow = 1.0;
+varying vec3 up_world;
+varying vec3 at_world;
+void vertex() {
+	// The fin mesh normal is its local up; decide top or underside by where
+	// the camera is, independent of triangle winding.
+	up_world = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	at_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
 void fragment() {
 	float span = UV.x;
 	float chord = UV.y;
@@ -217,9 +225,10 @@ void fragment() {
 	float spot = (h > 0.62) ? 1.0 - smoothstep(0.1, 0.2, length(f)) : 0.0;
 	vec3 top = mix(vec3(0.07, 0.08, 0.2), vec3(0.12, 0.1, 0.27), span);
 	vec3 under = vec3(0.72, 0.78, 0.88);
-	vec3 c = FRONT_FACING ? top : under;
+	bool above = dot(CAMERA_POSITION_WORLD - at_world, up_world) > 0.0;
+	vec3 c = above ? top : under;
 	c *= 0.86 + 0.14 * sin(span * 31.0 + chord * 4.0);
-	float lit = FRONT_FACING ? max(spot, edge) : edge * 0.6;
+	float lit = above ? max(spot, edge) : edge * 0.6;
 	c = mix(c, tint, lit * 0.7);
 	ALBEDO = c;
 	EMISSION = tint * lit * glow;
@@ -248,9 +257,9 @@ void fragment() {
 	tail.position = Vector3(0, 0.0, -0.42)
 	_body.add_child(tail)
 	_legs.append(tail)
-	var whip := _ellipsoid(tail, Vector3(0, 0, -0.38), Vector3(0.018, 0.014, 0.4), skin)
+	var whip := _ellipsoid(tail, Vector3(0, 0, -0.24), Vector3(0.014, 0.011, 0.26), skin)
 	whip.rotation.x = 0.05
-	_ellipsoid(tail, Vector3(0, 0.01, -0.8), Vector3(0.045, 0.035, 0.06), _mark)
+	_ellipsoid(tail, Vector3(0, 0.006, -0.52), Vector3(0.03, 0.024, 0.042), _mark)
 
 
 ## One fin segment from root (k = 0) to tip (k = 2): a swept, tapering
@@ -360,11 +369,11 @@ func fin_rate() -> float:
 
 func _glide(jump: float) -> void:
 	var rush := rhythm == "rush"
-	var amp := 0.2 if rush else 0.34
+	var amp := 0.09 if rush else 0.15   # per segment; three segments add up at the tip
 	var rate := fin_rate()
 	_body.position.y = 1.0 + 0.07 * sin(_phase * rate) + 0.04 * cos(_phase * 0.7) + 0.12 * jump
 	_body.rotation.z = sin(_phase * 0.6) * (0.06 if rush else 0.11)
-	var curl := -0.3 if _warning else 0.05
+	var curl := -0.16 if _warning else 0.03
 	for i in _wings.size():
 		var joint: Node3D = _wings[i]
 		var k := i % 3

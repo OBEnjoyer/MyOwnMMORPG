@@ -536,6 +536,11 @@ func test_rowan_and_sunstone_have_their_own_models() -> void:
 	for v: Vector3 in faces:
 		reach = maxf(reach, Vector2(v.x, v.z).length())
 	t.check(reach < 0.5, "crystals stay on the node's own tile (%.2f m)" % reach)
+	var clear := 0
+	for v: Vector3 in faces:
+		if v.distance_to(Vector3(0, 0.35, 0)) > 0.45:
+			clear += 1
+	t.check(clear * 2 > faces.size(), "most of each crystal stands clear of the boulder (%d of %d)" % [clear, faces.size()])
 	t.eq(Nature.place(holder, "sunstone", 1, true).mesh.get_surface_count(), 2, "a worked-out seam keeps a few shards")
 	var view := ResourceNodeView.new()
 	holder.add_child(view)

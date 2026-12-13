@@ -125,9 +125,9 @@ func _initialize() -> void:
 		scene.world.atmosphere.minute = 630.0
 	scene._request_gather(scene.node_views.r5)
 	await _wait(func(): return state.local_player().y < 6 and state.local_player().action == "gather", "enter")
-	scene.rig._dist_goal = 5.7
-	scene.rig._yaw_goal = 214.0
-	scene.rig._pitch_goal = 31.0
+	scene.rig._dist_goal = 4.8
+	scene.rig._yaw_goal = 143.0
+	scene.rig._pitch_goal = 25.0
 	await create_timer(1.8).timeout
 	if state.region() != "starwell" or scene.hud.region_name() != "The Starwell" or scene.world.gate_swing() < 0.95:
 		_fail("region, name or open gate")

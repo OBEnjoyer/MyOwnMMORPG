@@ -121,7 +121,11 @@ DEV-024 adds the [Veilfin](docs/screenshots/bellwater-veilfin.png)
 and the fifth story, [A Thread of Night](README.md#a-thread-of-night).
 Only characters who have opened Starwell can engage. A successful
 technique earns 45 XP in its skill on victory. Practice and loot are
-repeatable. The story reward is permanent.
+repeatable. The story reward is permanent. The Veilfin now shows spotted
+upper fins over a softer mosaic and amber crystals stand clear of the
+rock. [Night capture](docs/screenshots/bellwater-starlight.png) uses a
+clear sky at 22:00. When orbiting near the fence, foliage can still
+block the camera even at medium zoom.
 
 DEV-025 adds [two ridge patterns](README.md#gear-from-the-ridge).
 The Dusk circlet charges Spark after a successful Ward. The Bracken

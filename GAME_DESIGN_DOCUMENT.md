@@ -86,7 +86,7 @@ creatures have extremely low chances. Stronger ones offer better odds.
 At the workbench, make a Tidebrand, Reed coat, Toll amulet, Fen boots,
 Kiln gloves and Wake cape. Their effects combine across slots. Starwell
 adds a reason to return after the lantern story. Pair a Veil scale and
-sunstone with an engraved plate to make a Dusk circlet, or bind two
+sunstone with a Ferry crest plate to make a Dusk circlet, or bind two
 rowan logs with hill heather and rivets for a Bracken guard. All eight
 patterns use gathered materials, crafted goods or guaranteed drops.
 Give other towns distinct wares and magic staves.

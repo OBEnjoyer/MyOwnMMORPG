@@ -84,6 +84,20 @@ func _initialize() -> void:
 	scene.rig._yaw_goal = 147.0
 	scene.rig._pitch_goal = 25.0
 	scene.rig._dist_goal = 4.8
+	scene._request_move(Vector2i(30, 4))
+	await _wait(func(): return state.local_player().x == 30 and state.local_player().y == 4, "mosaic")
+	if not prefix.is_empty() and scene.world.atmosphere._preview:
+		# Inspect the lit inlay and the fins at night.
+		# Only the capture client changes light. World time stays live.
+		var day: float = scene.world.atmosphere.minute
+		scene.world.atmosphere.minute = 1320.0
+		scene.rig._pitch_goal = 32.0
+		scene.rig._dist_goal = 5.2
+		await create_timer(2.0).timeout
+		await _capture("starlight")
+		scene.world.atmosphere.minute = day
+		scene.rig._pitch_goal = 25.0
+		scene.rig._dist_goal = 4.8
 	await create_timer(1.6).timeout
 	_key(KEY_M)
 	await _wait(func(): return scene.combat.visible and scene.combat.hunts.has("veil"), "field guide")
