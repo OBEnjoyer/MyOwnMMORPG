@@ -94,9 +94,12 @@ func _process(delta: float) -> void:
 
 
 ## Distance from a ray to this node's vertical axis, for mouse picking.
-func ray_distance(origin: Vector3, dir: Vector3) -> float:
+## cleared(point) -> bool marks where a tree's see-through leaves and bark
+## are gone (Occlusion.cleared): the ray cannot touch the tree there.
+func ray_distance(origin: Vector3, dir: Vector3, cleared: Callable = Callable()) -> float:
 	var best := INF
 	var height := 3.52 if kind == "tree" else 0.94
+	var leafy := kind in ["tree", "willow", "rowan"]   # rocks and ore never dither away
 	if not ready_state:
 		height = 0.32
 	for i in 10:
@@ -104,7 +107,10 @@ func ray_distance(origin: Vector3, dir: Vector3) -> float:
 		var p := global_position + Vector3(0, above, 0)
 		var to_p := p - origin
 		var along := maxf(to_p.dot(dir), 0.0)
-		var distance := (origin + dir * along).distance_to(p)
+		var touch := origin + dir * along
+		if leafy and cleared.is_valid() and cleared.call(touch):
+			continue
+		var distance := touch.distance_to(p)
 		if kind == "tree" and ready_state and above >= 1.82:
 			# The lower branches extend beyond the trunk on either side.
 			distance *= 0.50 if above < 3.18 else 0.68

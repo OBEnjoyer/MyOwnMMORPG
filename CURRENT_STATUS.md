@@ -339,9 +339,9 @@ and defeat Mireback. The skiff remains a reusable navigation tool.
   cut short in the panel. See the [recipes](SKILL_PROGRESSION.md#equipment-patterns).
 - The [camera test](tools/tests/orbit_loop.gd) records six angles for
   visual inspection. Both Starwell views and the [village square](docs/screenshots/bellwater-orbit-square.png)
-  were clear after extending leaf fading to harvestable trees. Solid
-  branches still cross the player at the west cottage, southern alder
-  and mine. The hover prompt can target a faded tree.
+  were clear. The camera now fades trunks and branches as well as leaves.
+  Pointer rays at Fern’s chest missed the hidden trees by the mine,
+  strongbox and south path. Visible branches retain some grain.
 - During the long walk to an alder, the [reconnect check](server/integration_test.go)
   now reads both sockets. The observer sees the same position and stump
   without gaining wood or XP. Slow-reader limits remain unchanged.
@@ -392,8 +392,8 @@ and defeat Mireback. The skiff remains a reusable navigation tool.
 - The camera test at the east cottage used 80° yaw, 20° pitch and
   distance 4.2. The wall behind Fern stayed solid and hid Nella’s
   name. The client now hides a whole name when a wall blocks the view.
-  The six orbit views still showed branches or trunks in front
-  of Fern at the strongbox, mine and south path.
+  A new eight-player sample on High measured 5.29 ms median and
+  6.90 ms at the 95th percentile over 600 frames.
 - [Version 18 upgrades](server/soundings_test.go) kept gear colours,
   storage and the survey in both local and encrypted tests. Reloading
   after charting preserved the skiff, chart and progress. Claiming the
@@ -419,7 +419,7 @@ and defeat Mireback. The skiff remains a reusable navigation tool.
 
 ## Next integration
 
-Keep trunks and branches clear of the player during camera turns.
+Retest camera clearance on new terrain, including moving viewpoints.
 Plan the southern route into Lowmere. The new basin is not playable yet.
 Recovery UI, notifications, independent checkpoint storage
 and further equipment animations are pending.

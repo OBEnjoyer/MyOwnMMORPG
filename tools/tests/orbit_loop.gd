@@ -28,6 +28,15 @@ func _pose(tile: Vector2i, yaw: float, pitch: float, distance: float, tag: Strin
 	if FileAccess.file_exists(path) or img.save_png(path) != OK:
 		_fail("new PNG file required")
 		return
+	# At these poses a tree sits between the camera and Fern. A ray
+	# through the gap at chest height must not pick the hidden canopy.
+	var id := "t3" if tag == "south" else "t1"
+	if tag in ["south", "mine", "box"]:
+		var chest: Vector3 = scene.characters.Fern.global_position + Vector3.UP
+		var at: Vector2 = scene.rig.camera.unproject_position(chest)
+		if scene._pick_node(at) == scene.node_views[id]:
+			_fail("hidden tree intercepts the pointer at " + tag)
+			return
 
 
 func _initialize() -> void:

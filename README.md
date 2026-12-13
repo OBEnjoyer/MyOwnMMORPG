@@ -368,10 +368,12 @@ private and you can remove someone while they’re away. The
 The map shows the shared time and weather. One day lasts 24 real minutes.
 Watch for birds, breaching fish and a passing sailboat. These details
 are local to each client. Buildings fade when they block the camera.
-Leaves thin out when the camera looks through a tree or brushes the
-canopy. See [the square](docs/screenshots/bellwater-orbit-square.png)
-and [Starwell](docs/screenshots/bellwater-orbit-wall.png). If a trunk
-or branch blocks your view, hold the right mouse button and turn.
+Leaves, trunks and branches fade along the line of sight to your character.
+Compare the [south path](docs/screenshots/bellwater-orbit-south.png),
+[mine](docs/screenshots/bellwater-orbit-mine.png), [strongbox](docs/screenshots/bellwater-orbit-box.png),
+[square](docs/screenshots/bellwater-orbit-square.png) and
+[Starwell](docs/screenshots/bellwater-orbit-wall.png). You can still
+click the visible trunk to gather. The faded area can look grainy.
 
 ![Fern on the crossing in evening rain](docs/screenshots/bellwater-rain.png)
 

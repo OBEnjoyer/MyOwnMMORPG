@@ -2,7 +2,6 @@ extends RefCounted
 ## Seeded geometry for a standing alder, its stump and a russet ore outcrop.
 ## Each variant shares one mesh across its instances. Nothing here changes a tile.
 
-const BARK := preload("res://assets/materials/bark.tres")
 const TIMBER := preload("res://assets/materials/timber.tres")
 const STONE := preload("res://assets/materials/rock.tres")
 const LEAF_SHADER := preload("res://assets/nature/alder.gdshader")
@@ -49,10 +48,8 @@ func _generate(kind: String, variant: int, spent: bool) -> ArrayMesh:
 	if not kind in ["tree", "willow", "rowan"]:
 		return _quarry(spent, kind)
 	_alder(spent, kind == "willow", kind == "rowan")
-	var bark := BARK.duplicate() as StandardMaterial3D
-	bark.albedo_color = Color("b9b5ab") if kind == "rowan" else Color("a39483")
-	if kind == "rowan":
-		bark.uv1_scale = Vector3(1.0, 0.35, 1.0)   # smooth, finely banded rowan bark
+	# rowan bark is smooth and finely banded; every trunk clears like the leaves
+	var bark := Pbr.bark(Color("b9b5ab"), Vector3(1.0, 0.35, 1.0)) if kind == "rowan" else Pbr.bark(Color("a39483"))
 	_wood.set_material(bark)
 	_wood.generate_tangents()
 	var mesh := _wood.commit()

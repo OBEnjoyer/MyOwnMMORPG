@@ -10,6 +10,38 @@ const KEYS := ["grass", "earth", "cobble", "rock", "timber", "bark", "masonry", 
 static var _cache := {}
 
 
+const BARK_SHADER := preload("res://shaders/bark.gdshader")
+static var _see_through: Array[ShaderMaterial] = []
+
+
+## Library bark that dithers away between the camera and the player, like
+## the leaves. uv overrides the texture scale (zero keeps the library's).
+## Trees use it for trunks and branches (shaders/bark.gdshader);
+## Occlusion feeds every copy through see_through_materials().
+static func bark(tint: Color = Color.WHITE, uv := Vector3.ZERO) -> ShaderMaterial:
+	var id := "bark-see|%s|%s" % [tint.to_html(), uv]
+	if not _cache.has(id):
+		var base: StandardMaterial3D = load(LIBRARY % "bark")
+		var m := ShaderMaterial.new()
+		m.shader = BARK_SHADER
+		m.resource_name = "Bellwater bark"
+		m.set_shader_parameter("albedo", base.albedo_color * tint)
+		m.set_shader_parameter("albedo_tex", base.albedo_texture)
+		m.set_shader_parameter("normal_tex", base.normal_texture)
+		m.set_shader_parameter("roughness_tex", base.roughness_texture)
+		m.set_shader_parameter("normal_scale", base.normal_scale)
+		m.set_shader_parameter("uv_scale", base.uv1_scale if uv == Vector3.ZERO else uv)
+		m.set_shader_parameter("sharpness", base.uv1_triplanar_sharpness)
+		_cache[id] = m
+		_see_through.append(m)
+	return _cache[id]
+
+
+## Every see-through bark material made so far, for Occlusion.
+static func see_through_materials() -> Array[ShaderMaterial]:
+	return _see_through
+
+
 ## A tinted copy of a library material. scale multiplies its texture density
 ## (above 1 = smaller texture features). Copies are shared per argument set.
 static func material(key: String, tint: Color = Color.WHITE, scale: float = 1.0) -> StandardMaterial3D:

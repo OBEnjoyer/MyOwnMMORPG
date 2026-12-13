@@ -38,19 +38,19 @@ separate measurements. Compare the same camera and weather on each device.
 
 ## Eight players in the square
 
-The [connected probe](../tools/tests/crowd.gd) ran client revision 5c7d25d with seven
+The [connected probe](../tools/tests/crowd.gd) ran client revision e1b6e9d with seven
 other sockets in a fresh village. The [rendered client](screenshots/bellwater-square.png)
 displayed all eight idle characters and the HUD at 1600×900 on High.
 The sky preview held clear daylight at 10:30 while the server clock
 continued normally. After two seconds of warm-up, the probe recorded
-600 frames across 12 server ticks on the same RTX 3080.
+600 frames across 13 server ticks on the same RTX 3080.
 
 | Measurement | Median | 95th percentile | Maximum |
 | --- | ---: | ---: | ---: |
-| Frame interval | 4.79 ms | 5.81 ms | 9.71 ms |
-| GPU time | 2.89 ms | 3.82 ms | 4.17 ms |
+| Frame interval | 5.29 ms | 6.90 ms | 14.29 ms |
+| GPU time | 2.92 ms | 3.87 ms | 4.00 ms |
 
-Godot reported 288 MiB of video memory in use at the end of the sample.
+Godot reported 294 MiB of video memory in use at the end of the sample.
 Peak usage was unmeasured. The server ran on the same machine.
 The other seven connections sent no new actions during measurement.
 

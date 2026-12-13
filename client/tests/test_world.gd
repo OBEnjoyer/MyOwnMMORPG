@@ -713,13 +713,51 @@ func test_foliage_clears_the_camera_line() -> void:
 	for s in alder.mesh.get_surface_count():
 		shared = shared or alder.mesh.surface_get_material(s) == canopy
 	t.check(shared, "a standing alder's leaves use that shared canopy")
+	# Trunks and branches clear along the same line (DEV-011 t3 review).
+	var bark: Variant = null
+	for s in alder.mesh.get_surface_count():
+		var m := alder.mesh.surface_get_material(s)
+		if m is ShaderMaterial and (m as ShaderMaterial).shader == Pbr.BARK_SHADER:
+			bark = m
+	t.check(bark != null, "a standing alder's trunk uses see-through bark")
+	var forest_bark := 0
+	for mi: MeshInstance3D in world.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh is ArrayMesh and mi.mesh.get_surface_count() > 0 and mi.mesh.surface_get_material(0) is ShaderMaterial and (mi.mesh.surface_get_material(0) as ShaderMaterial).shader == Pbr.BARK_SHADER:
+			forest_bark += 1
+	t.check(forest_bark > 0, "scenery trees use it too (%d meshes)" % forest_bark)
+	t.check(Pbr.BARK_SHADER.get_shader_uniform_list().map(func(u: Dictionary) -> String: return u.name).has("albedo_tex"), "the bark shader compiles")
+	var rowan: MeshInstance3D = ResourceNodeView.Nature.place(tree, "rowan", 4, false)
+	var banded := false
+	for s in rowan.mesh.get_surface_count():
+		var m := rowan.mesh.surface_get_material(s)
+		banded = banded or (m is ShaderMaterial and m.get_shader_parameter("uv_scale") == Vector3(1.0, 0.35, 1.0))
+	t.check(banded, "rowan keeps its finely banded bark")
+	t.check(world.occlusion.see_through().has(bark), "the occlusion pass feeds bark")
 	world.occlusion.update(Vector3(10, 9, 18), Vector3(10, 1, 8))
-	for m: ShaderMaterial in [leaves, canopy]:
+	for m: ShaderMaterial in [leaves, canopy, bark]:
 		t.eq(m.get_shader_parameter("eye"), Vector3(10, 9, 18), "the camera position reaches %s" % m.shader.resource_path.get_file())
 		t.eq(m.get_shader_parameter("focus"), Vector3(10, 1, 8), "and the player focus")
 		t.check(float(m.get_shader_parameter("clear_radius")) > 1.0, "a see-through channel wide enough for a villager")
 		var code := m.shader.code
-		t.check(code.contains('#include "res://shaders/see_through.gdshaderinc"') and code.contains("seen_through(world_pos, CAMERA_POSITION_WORLD") and code.contains("discard"), "%s dithers leaves on that line" % m.shader.resource_path.get_file())
+		t.check(code.contains('#include "res://shaders/see_through.gdshaderinc"') and code.contains("seen_through(world_pos, CAMERA_POSITION_WORLD") and code.contains("discard"), "%s dithers on that line" % m.shader.resource_path.get_file())
+	# Picking: a ray past the cleared crown at the villager never chops the
+	# tree; the trunk's foot, outside the channel, still can.
+	var node := ResourceNodeView.new()
+	world.add_child(node)
+	node.setup("t9", "tree", Vector2i(10, 8), true)
+	var at := node.global_position
+	var eye := at + Vector3(0, 3.0, 3.5)
+	var villager := at + Vector3(0, 1.0, -3.0)
+	world.occlusion.update(eye, villager)
+	var at_villager := (villager + Vector3(0.25, 0.2, 0) - eye).normalized()
+	t.check(node.ray_distance(eye, at_villager) < 0.45, "without the channel the crown would catch a ray at the villager")
+	t.check(node.ray_distance(eye, at_villager, world.occlusion.cleared) >= 0.45, "through the cleared crown the ray reaches the villager, not the tree")
+	var at_foot := (at + Vector3(0, 0.4, 0) - eye).normalized()
+	t.check(node.ray_distance(eye, at_foot, world.occlusion.cleared) < 0.45, "the visible trunk foot can still be picked")
+	var rock := ResourceNodeView.new()
+	world.add_child(rock)
+	rock.setup("r9", "rock", Vector2i(10, 8), true)
+	t.eq(rock.ray_distance(eye, at_villager, world.occlusion.cleared), rock.ray_distance(eye, at_villager), "rocks never dither, so the channel never hides them")
 	var inc := FileAccess.get_file_as_string("res://shaders/see_through.gdshaderinc")
 	t.check(inc.contains("uniform float clear_radius") and inc.contains("LENS_CLEAR") and inc.contains("distance(camera, eye) > EYE_SLACK"), "the channel also clears the lens and spares shadow passes")
 	world.free()
