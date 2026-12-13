@@ -369,3 +369,135 @@ func (v *trip) sale(id string, bag game.Inventory) {
 		t.Fatal("replayed sale", id)
 	}
 }
+
+// Both villagers need the same final objective. Only the fighter may earn
+// credit, and only a successful claim may open the Starwell gate.
+func TestQALanternCommitBoundaries(t *testing.T) {
+	s := game.NewSave()
+	for key, name := range map[string]string{"fern": "Fern", "oak": "Oak"} {
+		s.Slots[key] = game.Character{Name: name, Tile: game.Tile{X: 4, Y: 12}, Quests: game.Journal{
+			"frame":   {Status: "complete", Counts: map[string]int{"tree": 1, "rock": 1}},
+			"survey":  {Status: "complete", Counts: map[string]int{"fish": 1, "forage": 1}},
+			"echo":    {Status: "complete", Counts: map[string]int{"duel": 1}},
+			"lantern": {Status: "active", Counts: map[string]int{"rowan": 1, "cloth": 1}},
+		}}
+	}
+	initial, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := &trip{t: t, now: time.Unix(1750000000, 0), saved: initial}
+	v.restart()
+	claim := game.Command{Type: "complete", ID: "lantern"}
+	enter := game.Command{Type: "move", Tile: game.Tile{X: 29, Y: 6}}
+	start := v.quest(v.me(), "lantern")
+	locked := func(key string) {
+		t.Helper()
+		if v.Order(key, enter, v.now) == nil {
+			t.Fatal(key, "entered before claiming")
+		}
+	}
+	observer := func(x int) {
+		t.Helper()
+		o := v.Snapshot("oak", v.now)
+		if !reflect.DeepEqual(start, v.quest(o, "lantern")) || o.Inventory != (game.Inventory{}) || o.XP != (game.XP{}) {
+			t.Fatal("observer shared credit or reward")
+		}
+		for _, p := range o.Players {
+			if p.Name == "Oak" && p.Tile == (game.Tile{X: x, Y: 12}) {
+				return
+			}
+		}
+		t.Fatal("wrong observer position", o.Players)
+	}
+	for _, reject := range []bool{true, false} {
+		v.issue(game.Command{Type: "engage", ID: "glimmer"})
+		v.tick()
+		for turn := 1; turn <= 12; turn++ {
+			if turn == 1 || turn == 7 {
+				v.issue(game.Command{Type: "technique", ID: "power"})
+			}
+			v.tick()
+		}
+		// The movement and the lethal strike share a single durable tick.
+		if err := v.Order("oak", game.Command{Type: "step", Tile: game.Tile{X: 1}}, v.now); err != nil {
+			t.Fatal(err)
+		}
+		v.issue(game.Command{Type: "technique", ID: "power"})
+		if !reject {
+			v.tick()
+			break
+		}
+		v.reject = true
+		v.now = v.now.Add(game.Step)
+		if _, err := v.Advance(v.now); !errors.Is(err, game.ErrStorage) {
+			t.Fatal("expected victory rollback", err)
+		}
+		v.reject = false
+		for _, reload := range []bool{false, true} {
+			if reload {
+				v.restart()
+			}
+			a := v.me()
+			if a.Inventory != (game.Inventory{}) || a.XP != (game.XP{}) || !reflect.DeepEqual(start, v.quest(a, "lantern")) {
+				t.Fatal("aborted victory changed progress")
+			}
+			observer(4)
+			locked("fern")
+			if v.Order("fern", claim, v.now) == nil {
+				t.Fatal("claimed aborted victory")
+			}
+		}
+	}
+	observer(5)
+	win := v.me()
+	ready := v.quest(win, "lantern")
+	if ready.Status != "active" || reflect.DeepEqual(start, ready) || win.Inventory.Dust != 1 || win.XP != (game.XP{Strength: 10}) {
+		t.Fatal("victory not credited exactly once", ready, win.XP, win.Inventory)
+	}
+	v.restart()
+	locked("fern")
+	v.reject = true
+	if err := v.Order("fern", claim, v.now); !errors.Is(err, game.ErrStorage) {
+		t.Fatal("expected claim rollback", err)
+	}
+	v.reject = false
+	for _, reload := range []bool{false, true} {
+		if reload {
+			v.restart()
+		}
+		a := v.me()
+		if !reflect.DeepEqual(ready, v.quest(a, "lantern")) || a.Inventory != win.Inventory || a.XP != win.XP {
+			t.Fatal("failed claim lost victory or granted rewards")
+		}
+		locked("fern")
+		observer(5)
+	}
+	v.issue(claim)
+	v.Leave("fern")
+	if _, err := v.Join("Fern"); err != nil {
+		t.Fatal(err)
+	}
+	want := game.XP{Strength: 10, Woodcutting: 35, Weaving: 25, Mining: 30}
+	for _, reload := range []bool{false, true} {
+		if reload {
+			v.restart()
+		}
+		if v.Order("fern", claim, v.now) == nil || v.Order("oak", claim, v.now) == nil {
+			t.Fatal("repeat or spectator claim")
+		}
+		locked("oak")
+		observer(5)
+		a := v.me()
+		if a.XP != want || a.Inventory != win.Inventory || v.quest(a, "lantern").Status != "complete" {
+			t.Fatal("claim did not survive", a.XP)
+		}
+	}
+	v.finish(enter)
+	v.restart()
+	if v.actor(v.me()).Tile != enter.Tile || v.me().XP != want {
+		t.Fatal("unlocked gate or rewards not durable")
+	}
+	locked("oak")
+	observer(5)
+}
