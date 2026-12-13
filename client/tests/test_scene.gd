@@ -1471,3 +1471,57 @@ func test_tamsin_window_in_the_scene() -> void:
 	main.free()
 	await t.process_frame
 	server.stop()
+
+
+## DEV-038: the bench lists all thirteen patterns, the four rare ones named
+## and tinted apart from their common twins, and a worn rare piece shows in
+## its slot with its effect.
+func test_rare_patterns_on_the_bench() -> void:
+	var hud := Hud.new()
+	t.root.add_child(hud)
+	await t.process_frame
+	var rare := [
+		{"id": "moon_pendant", "name": "Moon pendant", "slot": "amulet", "inputs": {"moon_glass": 1, "plate": 1}, "skill": "engraving", "level": 2, "xp": 35, "effect": "+2 Spark damage.", "x": 10, "y": 6, "steps": 9},
+		{"id": "briar_boots", "name": "Briar boots", "slot": "boots", "inputs": {"heartwood": 1, "cloth": 1}, "skill": "carpentry", "level": 2, "xp": 40, "effect": "+4 starting health against monsters.", "x": 10, "y": 6, "steps": 10},
+		{"id": "pearl_gloves", "name": "Pearl gloves", "slot": "gloves", "inputs": {"night_pearl": 1, "cloth": 1, "rivets": 1}, "skill": "crafting", "level": 3, "xp": 50, "effect": "+1 Quick and +2 Power damage.", "x": 10, "y": 6, "steps": 12},
+		{"id": "star_cape", "name": "Starfall cape", "slot": "cape", "inputs": {"star_opal": 1, "chitin": 1, "cloth": 2}, "skill": "weaving", "level": 4, "xp": 65, "effect": "Take 1 less damage per unguarded pulse.", "x": 10, "y": 6, "steps": 14}]
+	var recipes: Array = GEAR_RECIPES.duplicate(true)
+	for k in 3:   # pad to the server's thirteen with plain rows
+		recipes.append({"id": "extra%d" % k, "name": "Extra %d" % k, "slot": "head", "inputs": {"cloth": 1}, "skill": "weaving", "level": 1, "xp": 5, "effect": "", "x": 10, "y": 6, "steps": 8})
+	recipes.append_array(rare)
+	var panel := hud.gear_panel
+	hud._show_pack_tab("Gear")
+	(hud._root.find_child("CraftGearButton", true, false) as Button).pressed.emit()
+	panel.refresh(recipes, {"moon_glass": 1, "plate": 1}, {"engraving": 2}, [])
+	await t.process_frame
+	var rows: Node = panel.find_child("Recipes", true, false)
+	t.eq(rows.get_child_count(), 13, "thirteen patterns on the bench")
+	t.check(Rect2(Vector2.ZERO, hud._root.size).encloses(panel.get_global_rect()), "the bench still fits on screen (%s)" % panel.get_global_rect())
+	var moon: Node = rows.get_node("gear_moon_pendant")
+	t.check(not (moon.find_child("Craft", true, false) as Button).disabled, "a held moon glass and plate make the pendant")
+	t.check((moon.find_child("Materials", true, false) as Label).text.contains("Moon glass"), "the rare drop is named among its materials")
+	for r: Dictionary in rare:
+		var icon: Glyph = null
+		for c in rows.get_node("gear_" + r.id).find_children("*", "Glyph", true, false):
+			icon = c
+			break
+		t.check(icon != null and icon.modulate == Hud.TIER_TINTS[r.id] and icon.modulate != Color.WHITE, "%s has its own tint on the bench" % r.name)
+	var scroll: ScrollContainer = panel.find_child("RecipeScroll", true, false)
+	scroll.ensure_control_visible(rows.get_node("gear_star_cape"))
+	await t.process_frame
+	await t.process_frame
+	t.check(scroll.get_global_rect().grow(1.0).encloses(rows.get_node("gear_star_cape").get_global_rect()), "the last pattern scrolls into view")
+	panel.hide()
+	hud.set_gear_catalog(recipes)
+	hud.set_counts({"pearl_gloves": 1}, {})
+	var sat: Control = hud._items_box.get_node("Item_pearl_gloves")
+	t.check(sat.tooltip_text.contains("Pearl gloves") and sat.tooltip_text.contains("+2 Power") and sat.tooltip_text.contains("Click to equip"), "the satchel names it, its effect and that it can be worn")
+	hud.set_equipment({"cape": "star_cape", "amulet": "moon_pendant", "boots": "briar_boots", "gloves": "pearl_gloves"})
+	for pair: Array in [["Cape", "star_cape", "cape"], ["Amulet", "moon_pendant", "amulet"], ["Boots", "briar_boots", "boots"], ["Gloves", "pearl_gloves", "gloves"]]:
+		var cell: Control = hud._gear_box.get_node(pair[0])
+		var icon: Glyph = cell.find_child("Icon", true, false)
+		t.check(icon.visible and icon.kind == pair[2] and icon.modulate == Hud.TIER_TINTS[pair[1]], "%s slot shows the tinted %s icon" % [pair[0], pair[2]])
+		t.check(cell.tooltip_text.contains(Hud.ITEM_NAMES[pair[1]]), "%s slot names %s" % [pair[0], Hud.ITEM_NAMES[pair[1]]])
+	hud.set_equipment({"cape": "wake_cape"})
+	t.eq(hud._gear_box.get_node("Cape").find_child("Icon", true, false).modulate, Color.WHITE, "a common cape drops the tint")
+	hud.free()

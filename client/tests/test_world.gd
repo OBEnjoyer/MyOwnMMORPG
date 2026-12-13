@@ -942,6 +942,8 @@ func test_lowmere_resources_have_their_own_looks() -> void:
 	t.eq([Hud.ITEM_NAMES.yew, Hud.ITEM_NAMES.shale, Hud.ITEM_NAMES.eel, Hud.ITEM_NAMES.myrtle], ["Bog yew", "Blue shale", "Lantern eel", "Bog myrtle"], "item names match the server's")
 	var main_script := load("res://scripts/main.gd")
 	t.check(main_script.GAIN_SOUNDS.get("eel") == "splash" and main_script.GAIN_SOUNDS.get("myrtle") == "rustle", "eel and myrtle sound like their skills")
+	for id: String in ["moon_pendant", "briar_boots", "pearl_gloves", "star_cape"]:
+		t.eq(main_script.GAIN_SOUNDS.get(id), "craft", "finishing %s rings the bench (DEV-038)" % id)
 	holder.free()
 
 
@@ -1476,3 +1478,98 @@ func test_rain_staff() -> void:
 	gear._process(0.1)
 	t.check(not gear._pieces["rain_staff"].visible, "put away while gathering")
 	view.free()
+
+
+## DEV-038: each rare drop makes a piece with its own look, worn in the same
+## slot as its common twin and replacing it.
+func test_rare_gear_from_drops() -> void:
+	var view := CharacterView.new()
+	t.root.add_child(view)
+	view.setup("Fern", true, Vector2i(10, 8))
+	var gear := GearView.new()
+	gear.attach(view)
+	var hide_home: Color = gear.part_color("Hide")
+	gear.apply({"amulet": "moon_pendant", "gloves": "pearl_gloves", "boots": "briar_boots", "cape": "star_cape"})
+	var shown := gear.pieces()
+	shown.sort()
+	t.eq(shown, ["briar_boots", "moon_pendant", "pearl_gloves", "star_cape"], "all four rare pieces are built")
+	t.eq(gear.part_color("Cape"), Color("1b2246"), "the starfall cape darkens the mantle to night blue")
+	t.eq(gear.part_color("Hide"), Color("4a2c22"), "briar boots darken the leather like bog oak")
+	t.check(gear.part_color("Hide") != Color("5a5236") and gear.part_color("Cape") != Color("2a5873"), "neither matches its common twin")
+	for side in ["R", "L"]:
+		t.eq(view.find_children("Pearl" + side, "BoneAttachment3D", true, false).size(), 1, "a pearl glove on wrist %s" % side)
+		var band: Array = view.find_children("Briar" + side, "BoneAttachment3D", true, false)
+		t.check(band.size() == 1 and (band[0] as BoneAttachment3D).bone_name == "Knee" + side, "a briar band rides knee %s" % side)
+	t.check(view.find_children("GloveR", "BoneAttachment3D", true, false).is_empty(), "no kiln glove under the pearl one")
+	# The bands clear the leg they wrap: the boot cuff and the shin below it.
+	var body: MeshInstance3D = view._body
+	var rig: Skeleton3D = view._rig
+	var knee := rig.get_bone_global_rest(rig.find_bone("KneeL"))
+	for spec: Array in GearView.BRIAR_BANDS:
+		var centre: Vector3 = knee * Vector3(0, -float(spec[0]), -0.012)
+		var widest := 0.0
+		for i in body.mesh.get_surface_count():
+			for p: Vector3 in body.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
+				if absf(p.y - centre.y) < 0.008 and p.x > 0.0 and Vector2(p.x - centre.x, p.z - centre.z).length() < 0.16:
+					widest = maxf(widest, Vector2(p.x - centre.x, p.z - centre.z).length())
+		t.check(widest > 0.04 and widest < float(spec[1]) - 0.006 and widest > float(spec[1]) - 0.02, "the band at %.2f m hugs the leg without cutting it (leg %.3f, band %.3f)" % [centre.y, widest, spec[1]])
+	# The crescent hangs in front of the coat, horns up.
+	var chest := rig.get_bone_global_rest(rig.find_bone("Chest"))
+	var at: Vector3 = chest * GearView.PENDANT_AT
+	var front := -INF
+	for i in body.mesh.get_surface_count():
+		for p: Vector3 in body.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
+			if absf(p.x - at.x) < 0.04 and absf(p.y - at.y) < 0.04:
+				front = maxf(front, p.z)
+	t.check(at.z - 0.004 > front, "the moon pendant sits proud of the coat (%.3f over %.3f)" % [at.z, front])
+	var moon := GearView.crescent_mesh(0.034, 0.006)
+	var faces := moon.get_faces()
+	var top := Vector3(0, -INF, 0)
+	var box := AABB(faces[0], Vector3.ZERO)
+	var wound := true
+	for k in range(0, faces.size(), 3):
+		var n := (faces[k + 1] - faces[k]).cross(faces[k + 2] - faces[k])
+		var facing := signf(faces[k].z)
+		wound = wound and n.z * facing < 0.0   # Godot draws clockwise faces: each side faces out
+		for j in 3:
+			box = box.expand(faces[k + j])
+			if faces[k + j].y > top.y:
+				top = faces[k + j]
+	t.check(wound, "both faces of the crescent face outward")
+	t.check(absf(top.x) > 0.015 and box.position.y < -0.03 and box.end.y < 0.03, "a crescent with its horns up, not a disc (%s, tip %s)" % [box, top])
+	t.check(not _covers(faces, Vector2(0, 0.012)) and _covers(faces, Vector2(0, -0.028)), "open between the horns, solid at the bottom")
+	# Star opal specks are skinned to the cape so they move with it.
+	var field: Node3D = gear._pieces["star_cape"]
+	var stars: MeshInstance3D = field.get_node("Stars")
+	t.check(stars.skin != null and stars.get_node(stars.skeleton) == rig, "the stars are skinned to the villager")
+	var specks := stars.mesh.get_faces().size() / 12
+	t.check(specks >= GearView.STAR_COUNT * 0.8 and specks <= GearView.STAR_COUNT * 1.3, "about %d specks (%d)" % [GearView.STAR_COUNT, specks])
+	var cape_box := AABB()
+	for i in body.mesh.get_surface_count():
+		if body.mesh.surface_get_material(i).resource_name == "Cape":
+			cape_box = body.mesh.get_aabb()
+			var verts: PackedVector3Array = body.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+			cape_box = AABB(verts[0], Vector3.ZERO)
+			for p in verts:
+				cape_box = cape_box.expand(p)
+	t.check(cape_box.grow(0.03).encloses(stars.mesh.get_aabb()), "every speck lies on the cape (%s in %s)" % [stars.mesh.get_aabb(), cape_box])
+	t.check((stars.material_override as StandardMaterial3D).emission_enabled, "star opal glints at night")
+	# Back to the common pieces: the rare ones come off cleanly.
+	gear.apply({"gloves": "kiln_gloves", "boots": "fen_boots"})
+	await t.process_frame
+	t.eq(gear.pieces(), ["kiln_gloves"], "rare pieces removed")
+	t.check(view.find_children("Pearl*", "BoneAttachment3D", true, false).is_empty() and view.find_children("Briar*", "BoneAttachment3D", true, false).is_empty(), "no bands or pearls left on the bones")
+	t.eq(gear.part_color("Hide"), Color("5a5236"), "fen boots back to their own leather")
+	gear.apply({})
+	t.eq(gear.part_color("Hide"), hide_home, "and the villager's own once removed")
+	view.free()
+
+
+## True when point p (XY) lies in any front-facing (+z) triangle of faces.
+func _covers(faces: PackedVector3Array, p: Vector2) -> bool:
+	for k in range(0, faces.size(), 3):
+		if faces[k].z <= 0.0:
+			continue
+		if Geometry2D.point_is_inside_triangle(p, Vector2(faces[k].x, faces[k].y), Vector2(faces[k + 1].x, faces[k + 1].y), Vector2(faces[k + 2].x, faces[k + 2].y)):
+			return true
+	return false

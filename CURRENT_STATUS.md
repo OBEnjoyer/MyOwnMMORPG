@@ -111,8 +111,8 @@ with the HUD on one GPU. The horizon is scenery.
 
 The [ten permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
 share one character. Successful actions advance only active quests.
-Completion and all quest XP commit together. Save format 27 migrates
-formats 1 through 26. Existing quests, equipment, items, timers and XP
+Completion and all quest XP commit together. Save format 28 migrates
+formats 1 through 27. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 DEV-026 adds [A Colour for the Crossing](README.md#a-colour-for-the-crossing).
@@ -157,7 +157,7 @@ Sell one item at a time from 25 kinds of goods. Spend 12 marks on the
 [Reedglass staff](docs/screenshots/bellwater-staff.png). Equipping it
 adds two damage to Spark. The staff appears in the hand and Gear tab.
 Open [Gear crafting](docs/screenshots/bellwater-patterns.png) with **G**.
-Nine workbench patterns combine across slots. The coat, cape and boots
+Thirteen workbench patterns combine across slots. The coat, cape and boots
 change the colors of existing skinned surfaces. The hand item, gloves
 and amulet attach to bones. Everyone sees the [coat](docs/screenshots/bellwater-coat.png).
 The badge has no separate model. The cape obscures most of the amulet
@@ -305,7 +305,25 @@ can also sell crest plates, reed chimes and restored bell fittings.
 The journal now supports keyboard selection with Up, Down and Enter.
 Bag updates preserve the focused item and scroll position.
 
+DEV-038 adds [four optional patterns](README.md#rare-materials-at-the-workbench)
+after the Chime mantle in **G**. Each uses one rare material. You can
+exchange the material, craft one piece, wear it or keep it in the
+strongbox. No story needs a rare drop.
+
 ## Verification
+
+- [Fixed materials](server/rare_gear_test.go) in a format 27 test village
+  covered a two-player exchange, four crafts, storage, equip and two
+  server restarts in local and test account modes. [Rule tests](server/game/rare_gear_test.go)
+  checked both roll boundaries, a low skill, cancellation on the final
+  tick, failed writes and combat effects. The 16-player test with
+  eight simultaneous impacts now peaks at 28,046 bytes.
+  Ten live headless routes passed together after waiting for the gear
+  page to finish laying out before clicking. They included both field
+  routes, the coat, ridge pieces, mantle, rare pieces, Rainchord,
+  strongbox, Tamsin and the earned outfit. A second client saw the
+  four rare pieces equipped. The first Mireback pulse took Fern from
+  16 HP to 12. No production drop rates changed.
 
 - Twelve live headless routes passed together. They covered both
   playfield fights, [spectator reconnect](client/tests/qa_observer.gd),
@@ -378,7 +396,7 @@ Bag updates preserve the focused item and scroll position.
 
 - DEV-039 added [ordered combat impacts](TECHNICAL_ARCHITECTURE.md#confirmed-impacts).
   Four fights resolved eight contacts in one tick. All sixteen players
-  saw them in the same order. The largest test frame was 26,253 bytes.
+  saw them in the same order. At DEV-039 the largest frame was 26,253 bytes.
   [Two clients](server/monster_test.go) received the same final Spark.
   The reward went only to its caster. Failed saves discarded the hits.
   The new presentation remains in development and the earlier Windows
@@ -742,7 +760,7 @@ Bag updates preserve the focused item and scroll position.
 
 ## Next integration
 
-Check the four optional rare materials at the gear bench.
+Check attack timing and the creature warnings together.
 Check held movement outside the journal and poses on the finishing hit.
 Recovery UI, notifications, independent protection for checkpoints
 and further equipment animations are pending.

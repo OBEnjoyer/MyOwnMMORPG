@@ -160,6 +160,14 @@ two more to the next Spark after a successful Ward. The **Spark charged**
 cue stays up through Quick and Power. Warding again holds one charge.
 Changing equipment during a fight ends the encounter.
 
+The [four rare patterns](README.md#rare-materials-at-the-workbench)
+compete with ordinary pieces for the same slots. At starting skill,
+Pearl gloves raise Quick to 3 and Power to 6. Tidebrand brings that
+Power to 8. With the Moon pendant, Spark deals 5 without a staff,
+7 with Reedglass and 6 on the first Rainchord note. Briar boots
+raise starting HP from 12 to 16. Neither the odds nor the amount
+of skill XP per victory changes.
+
 [Combined cues](README.md#combining-bonuses-in-the-hollow) wrap between
 effects. With two notes, a charged circlet and a full chain, both Spark
 and Quick show **+6**. The Spark label covers only the Rainchord bonus.
@@ -174,7 +182,7 @@ This can bring you back to full health. An earlier Ward still blocks
 the hit and builds the Cairnweaver chain. It gives no healing. The
 server clears the heal after each pulse and on leaving the encounter.
 
-The badge and Reed coat each reduce unguarded pulse
+The badge, Reed coat and Starfall cape each reduce unguarded pulse
 damage by one. A Bracken guard reduces the first unguarded pulse of
 each fight by another two. **Guard ready** disappears after that pulse.
 Damage never drops below one unless a ward absorbs it. Both ridge

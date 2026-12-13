@@ -90,6 +90,8 @@ func _initialize() -> void:
 	var tamsin := args.has("--tamsin")
 	args.erase("--tamsin")
 	var gear := args.has("--gear")
+	var rare := args.has("--raregear")
+	args.erase("--raregear")
 	var mantle := args.has("--mantle")
 	args.erase("--mantle")
 	var rain := args.has("--rainstaff")
@@ -113,6 +115,9 @@ func _initialize() -> void:
 	await _wait_for(func(): return scene.state.has_state and scene.merchant_view != null, "merchant")
 	if tamsin:
 		await _tamsin_route()
+		return
+	if rare:
+		await _rare_route()
 		return
 	if rain:
 		await _rain_route()
@@ -224,16 +229,27 @@ func _workshop(item: String) -> void:
 	shop.close()
 
 
+## The gear button moves when the first inventory arrives. Give the tab
+## and then the newly visible page time to lay out before clicking.
+func _open_patterns(hud: Hud) -> void:
+	await process_frame
+	await process_frame
+	await _click(hud.side_panel.tab("gear").get_global_rect().get_center())
+	await _wait_for(func(): return hud._craft_gear_button.is_visible_in_tree(), "gear page")
+	await process_frame
+	await _click(hud._craft_gear_button.get_global_rect().get_center())
+	await _wait_for(func(): return hud.gear_panel.visible, "open recipes")
+
+
 func _gear_route() -> void:
 	var hud = scene.hud
 	await _wait_for(func(): return scene.characters.has("Milo"), "second player")
 	var local_gear: GearView = scene.characters.Fern.get_node("Gear")
 	var base: Variant = local_gear.part_color("Coat")
-	if scene.state.gear_recipes.size() != 9:
-		_fail("expected nine gear recipes")
+	if scene.state.gear_recipes.size() != 13:
+		_fail("expected thirteen gear recipes")
 		return
-	await _click(hud.side_panel.tab("gear").get_global_rect().get_center())
-	await _click(hud._craft_gear_button.get_global_rect().get_center())
+	await _open_patterns(hud)
 	await create_timer(0.4).timeout
 	var panel: Control = hud.gear_panel
 	await _wait_for(func(): return panel.find_child("gear_reed_coat", true, false) != null, "coat row")
@@ -252,8 +268,7 @@ func _gear_route() -> void:
 	if scene.state.xp.weaving != 20 or scene.state.inventory.flax != 1:
 		_fail("weaving unlock")
 		return
-	await _click(hud.side_panel.tab("gear").get_global_rect().get_center())
-	await _click(hud._craft_gear_button.get_global_rect().get_center())
+	await _open_patterns(hud)
 	await _wait_for(func(): return panel.visible and not craft.disabled, "recipe available")
 	await create_timer(2.5).timeout
 	if not root.get_visible_rect().encloses(panel.get_global_rect()):
@@ -440,6 +455,83 @@ func _rain_route() -> void:
 	quit(0)
 
 
+## Fixed materials in a disposable test village, real buttons and server costs.
+func _rare_route() -> void:
+	var hud: Hud = scene.hud
+	var state: WorldState = scene.state
+	await _wait_for(func(): return scene.characters.has("Milo"), "second client")
+	if state.gear_recipes.size() != 13 or state.inventory.star_opal != 1 or state.inventory.cloth != 4:
+		_fail("missing rare test supplies")
+		return
+	var slots := {"moon_pendant": "amulet", "briar_boots": "boots", "pearl_gloves": "gloves", "star_cape": "cape"}
+	await _open_patterns(hud)
+	var panel: GearPanel = hud.gear_panel
+	await _wait_for(func(): return panel.visible and panel.find_child("gear_star_cape", true, false) != null, "last recipe")
+	if not panel.visible or not panel.find_child("gear_star_cape", true, false):
+		return
+	var scroll: ScrollContainer = panel.find_child("RecipeScroll", true, false)
+	var last: Control = panel.find_child("gear_star_cape", true, false)
+	scroll.ensure_control_visible(last)
+	await create_timer(0.6).timeout
+	await _shot("rare-patterns")
+	for id: String in slots:
+		var row: Control = panel.find_child("gear_" + id, true, false)
+		scroll.ensure_control_visible(row)
+		await create_timer(0.3).timeout
+		var craft: Button = row.find_child("Craft", true, false)
+		if craft.disabled or not scroll.get_global_rect().encloses(craft.get_global_rect()):
+			_fail("clipped craft " + id)
+			return
+		await _click(craft.get_global_rect().get_center())
+		await _wait_for(func(): return state.inventory.get(id) == 1, "craft " + id)
+		if not craft.disabled:
+			_fail("repeat enabled " + id)
+			return
+	for id: String in ["moon_glass", "heartwood", "night_pearl", "star_opal", "cloth", "rivets", "plate", "chitin"]:
+		if state.inventory.get(id) != 0:
+			_fail("wrong cost " + id)
+			return
+	if state.xp.engraving != 55 or state.xp.carpentry != 60 or state.xp.crafting != 130 or state.xp.weaving != 245:
+		_fail("wrong rare craft XP")
+		return
+	await _click(panel.find_child("Close", true, false).get_global_rect().get_center())
+	await _click(hud.side_panel.tab("bag").get_global_rect().get_center())
+	var gear: GearView = scene.characters.Fern.get_node("Gear")
+	for id: String in slots:
+		var item: Control = hud._items_box.get_node("Item_" + id)
+		hud._satchel_scroll.ensure_control_visible(item)
+		await process_frame
+		await _click(item.get_global_rect().get_center())
+		await _wait_for(func(): return state.local_player().gear.get(slots[id]) == id and gear.pieces().has(id), "wear " + id)
+	await process_frame
+	await process_frame
+	await _click(hud.side_panel.tab("gear").get_global_rect().get_center())
+	await _return_to_square()
+	await _shot("rare-front")
+	scene.rig._yaw_goal = 154.0
+	scene.rig._pitch_goal = 14.0
+	scene.rig._dist_goal = 3.7
+	await create_timer(2.0).timeout
+	await _shot("rare-cape")
+	scene.rig._yaw_goal = 52.0
+	scene.rig._pitch_goal = 24.0
+	scene.rig._dist_goal = 5.8
+	var combat = scene.combat
+	combat.toggle(state)
+	await create_timer(0.4).timeout
+	await _click(combat.hunts.mire.get_global_rect().get_center())
+	await _wait_for(func(): return state.monsters.mire.phase == "duel" and state.monsters.mire.player_hp == 16, "extra starting health")
+	await _wait_for(func(): return state.monsters.mire.player_hp == 12, "reduced first pulse")
+	await _shot("rare-pulse")
+	scene.net.send_stop()
+	await _wait_for(func(): return state.monsters.mire.phase == "ready", "retreat")
+	await create_timer(0.6).timeout
+	scene.queue_free()
+	await create_timer(0.25).timeout
+	print("PASS four rare crafts, visible outfit and first pulse")
+	quit(0)
+
+
 func _mantle_route() -> void:
 	var hud: Hud = scene.hud
 	var state: WorldState = scene.state
@@ -447,12 +539,13 @@ func _mantle_route() -> void:
 	if state.xp.weaving != 180 or state.inventory.chitin != 1 or state.inventory.bellwork != 1 or state.inventory.cloth != 8:
 		_fail("expected earned mantle supplies")
 		return
-	await _click(hud.side_panel.tab("gear").get_global_rect().get_center())
-	await _click(hud._craft_gear_button.get_global_rect().get_center())
+	await _open_patterns(hud)
 	var panel: GearPanel = hud.gear_panel
 	await _wait_for(func(): return panel.visible and panel.find_child("gear_chime_mantle", true, false) != null, "mantle pattern")
 	var scroll: ScrollContainer = panel.find_child("RecipeScroll", true, false)
 	var row: Control = panel.find_child("gear_chime_mantle", true, false)
+	if row == null:
+		return
 	scroll.ensure_control_visible(row)
 	await create_timer(0.6).timeout
 	var button: Button = row.find_child("Craft", true, false)
@@ -539,13 +632,14 @@ func _ridge_route() -> void:
 	var hud: Hud = scene.hud
 	var state: WorldState = scene.state
 	await _wait_for(func(): return scene.characters.has("Milo"), "observer")
-	if state.gear_recipes.size() != 9 or state.quest("thread").status != "complete" or state.inventory.veil_scale != 1:
-		_fail("expected five stories and nine patterns")
+	if state.gear_recipes.size() != 13 or state.quest("thread").status != "complete" or state.inventory.veil_scale != 1:
+		_fail("expected the fifth story and thirteen patterns")
 		return
 	var panel: GearPanel = hud.gear_panel
-	await _click(hud.side_panel.tab("gear").get_global_rect().get_center())
-	await _click(hud._craft_gear_button.get_global_rect().get_center())
+	await _open_patterns(hud)
 	await _wait_for(func(): return panel.visible and panel.find_child("gear_bracken_guard", true, false) != null, "ridge patterns")
+	if not panel.visible or not panel.find_child("gear_bracken_guard", true, false):
+		return
 	await create_timer(0.5).timeout
 	var scroll: ScrollContainer = panel.find_child("RecipeScroll", true, false)
 	scroll.ensure_control_visible(panel.find_child("gear_bracken_guard", true, false))

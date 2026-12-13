@@ -523,7 +523,27 @@ satchel to wear it. [Both players see the fabric change](docs/screenshots/bellwa
 victories. The test advanced server ticks between actions, then rejoined
 the save in Godot. The gear comparison uses fixed daylight. See the
 [cape from behind](docs/screenshots/bellwater-cape.png) and
-[all nine patterns and their effects](SKILL_PROGRESSION.md#equipment-patterns).*
+[all thirteen patterns and their effects](SKILL_PROGRESSION.md#equipment-patterns).*
+
+### Rare materials at the workbench
+
+Each victory gives a common drop. The server also rolls once for a
+rare material. You can finish every story without finding one. If you
+have a rare material, you can also trade it with another player before
+crafting. The finished piece stays with its maker.
+
+| Creature | Rare material | Chance per win | What you can make |
+| --- | --- | ---: | --- |
+| Glimmer moth | Moon glass | 1 in 100,000 | Moon pendant for 2 extra Spark damage |
+| Mireback | Heartwood | 1 in 5,000 | Briar boots for 4 extra starting HP |
+| Veilfin | Night pearl | 1 in 1,250 | Pearl gloves for 1 extra Quick and 2 extra Power damage |
+| Cairnweaver | Star opal | 1 in 625 | Starfall cape to soften every missed pulse by 1 |
+
+Press **G** and scroll below the Chime mantle. Check the
+[skill and materials](SKILL_PROGRESSION.md#equipment-patterns), then
+choose **Craft**. Take off the previous item in that slot before
+putting on the new one. A Starfall cape shares its slot with the
+Wake cape and Chime mantle. You can still block the whole pulse with Ward.
 
 ### Gear from the ridge
 
@@ -544,7 +564,7 @@ when the fight ends. Gathering speed still comes from skill alone.*
 
 At **Weaving level 4**, take one Bellglass chitin, a restored bell
 fitting and two sailcloth to the [workbench](docs/screenshots/bellwater-mantle-pattern.png).
-Press **G**, scroll to the last pattern and choose **Craft** for
+Press **G**, scroll to **Chime mantle** and choose **Craft** for
 60 Weaving XP. If you’re wearing a Wake cape, remove it before you
 equip the mantle from your satchel.
 
@@ -703,8 +723,9 @@ interface organization. Bellwater uses its own world, stories and layout.
 
 Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
 origins. Names are local slots without passwords. Keep the prototype on
-loopback. Stop the server with Ctrl+C. Save formats 1–20 upgrade to 21
-when you start the village. Back up the previous version first.
+loopback. Stop the server with Ctrl+C and make a private backup before
+upgrading. Starting the current server upgrades save formats 1–27 to
+**28**. Keep the older copy if you plan to play an earlier build again.
 
 ### Copy and restore a local village
 
@@ -808,8 +829,17 @@ and a trade from a fresh character, run the extended checks.
 
 ```powershell
 $env:BELLWATER_FULL_TRADES = '1'
-go test ./server -run 'TestClientLoop/(workshop|events|market|gear|ridgegear|mantle|rainstaff|ensemble|idle|outfit)' -count=1 -timeout 12m -v
+go test ./server -run 'TestClientLoop/(workshop|events|market|gear|ridgegear|mantle|rainstaff|ensemble|idle|outfit|tamsin)' -count=1 -timeout 16m -v
 Remove-Item Env:BELLWATER_FULL_TRADES
+```
+
+The rare equipment test starts with fixed materials and skill XP in
+a disposable save. A second client watches the outfit change. The
+[server tests](server/game/rare_gear_test.go) check the roll boundaries
+and interrupted work separately.
+
+```powershell
+go test ./server -run 'TestClientLoop/raregear' -count=1 -timeout 6m -v
 ```
 
 For real frames, set `BELLWATER_CAPTURE` to a new absolute PNG filename
@@ -844,6 +874,8 @@ The [town route](tools/tests/lowmere_loop.gd) saves `-east-road.png`,
 `-larkcross.png`, `-belfry.png` and `-market-street.png`.
 The [tower story](tools/tests/soundings_loop.gd) uses `-measure-tower.png`,
 `-measure.png` and `-measure-done.png`.
+The rare-pattern route adds `-rare-patterns.png`, `-rare-front.png`,
+`-rare-cape.png` and `-rare-pulse.png` from the fixed test supplies.
 The [market test](tools/tests/market_loop.gd) adds `-town-sales.png`,
 `-tower-orders.png` and `-tamsin.png`. The [playfield fight](tools/tests/field_loop.gd)
 adds `-field-spark.png`, `-field-ward.png` and `-field-finish.png`.

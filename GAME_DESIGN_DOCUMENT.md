@@ -135,8 +135,11 @@ rowan logs with hill heather and rivets for a Bracken guard.
 In Bellglass Hollow, keep the Cairnweaver’s chitin for the Chime
 mantle. It rewards waiting until the last half second to Ward.
 Choose the Wake cape for a longer window or the mantle for a chance
-to recover health. All nine patterns use gathered materials,
-crafted goods or guaranteed drops.
+to recover health. Nine patterns use gathered materials, crafted
+goods or guaranteed drops. Four [optional pieces](README.md#rare-materials-at-the-workbench)
+give players a reason to keep rare finds. All story paths stay open
+without these drops. The Starfall cape offers a third choice in the
+same slot, reducing the damage from each missed pulse.
 The cottage west of Nella keeps a personal strongbox. A villager can
 leave ferry marks, supplies and spare gear there between trips. The
 strongbox never draws from a worn slot. A banked item still belongs

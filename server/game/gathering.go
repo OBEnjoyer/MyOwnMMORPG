@@ -169,6 +169,13 @@ func (s *Save) MigrateOccupancy() error {
 		}
 	}
 	for k, c := range s.Slots {
+		if s.Version < 28 {
+			for _, id := range []string{"moon_pendant", "briar_boots", "pearl_gloves", "star_cape"} {
+				if *c.slot(id) == id || *c.Inventory.stack(id) != 0 || *c.Bank.Items.stack(id) != 0 {
+					return errors.New("unexpected early rare equipment")
+				}
+			}
+		}
 		if _, present := c.Quests["measure"]; s.Version < 27 && present {
 			return errors.New("unexpected early tower progress")
 		}

@@ -94,6 +94,7 @@ func TestClientLoop(t *testing.T) {
 			"-idle-stretch", "-idle-trader", "-idle-carry",
 			"-rain-shop", "-rain-staff", "-rain-walk", "-rain-notes", "-rain-win",
 			"-ensemble", "-ensemble-cast",
+			"-rare-patterns", "-rare-front", "-rare-cape", "-rare-pulse",
 			"-field-spark", "-field-ward", "-field-finish",
 			"-east-road", "-larkcross", "-belfry", "-market-street", "-town", "-town-low",
 			"-measure", "-measure-tower", "-measure-done",
@@ -277,6 +278,17 @@ func _initialize() -> void:
 	})
 	t.Run("mantle", func(t *testing.T) {
 		gearRoute(t, realtimeVillage(t, earnMantleSupplies), "--mantle", "PASS mantle craft, late Ward and return", "PASS remote mantle equipped and removed")
+	})
+	t.Run("raregear", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "rare.db")
+		rareSupplies(t, path, false, false)
+		db, w, err := openVillage(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := newHub(w)
+		url := liveTestWorld(t, db, h, httptest.NewServer(h))
+		gearRoute(t, url, "--raregear", "PASS four rare crafts, visible outfit and first pulse", "PASS remote rare outfit and retreat")
 	})
 	t.Run("rainstaff", func(t *testing.T) {
 		gearRoute(t, realtimeVillage(t, earnRainMarks), "--rainstaff", "PASS Rainchord purchase and six Sparks", "PASS remote Rainchord notes and victory")

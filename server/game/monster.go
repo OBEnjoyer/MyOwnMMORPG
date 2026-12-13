@@ -97,8 +97,11 @@ func (w *World) fighter(id string) string {
 // Apply the challenger's worn bonuses to a copy. The fields shown to a
 // spectator must describe this fight even when their own gear differs.
 func (m Monster) facing(c Character) Monster {
-	if c.Boots == "fen_boots" {
+	switch c.Boots {
+	case "fen_boots":
 		m.PlayerMaxHP += 2
+	case "briar_boots":
+		m.PlayerMaxHP += 4
 	}
 	if c.Cape == "wake_cape" {
 		m.GuardSteps++
@@ -257,7 +260,7 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 		switch b.last {
 		case "quick":
 			b.hp -= 2 + min(3, skillLevel(c.XP.Attack)/2)
-			if c.Gloves == "kiln_gloves" {
+			if c.Gloves == "kiln_gloves" || c.Gloves == "pearl_gloves" {
 				b.hp--
 			}
 			if b.wardChain == 3 {
@@ -272,6 +275,9 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 		case "power":
 			b.hp -= 4 + min(4, skillLevel(c.XP.Strength)/2)
 			if c.Hand == "tidebrand" {
+				b.hp -= 2
+			}
+			if c.Gloves == "pearl_gloves" {
 				b.hp -= 2
 			}
 			b.recovery = 5
@@ -291,8 +297,11 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 					b.rainNotes++
 				}
 			}
-			if c.Amulet == "toll_amulet" {
+			switch c.Amulet {
+			case "toll_amulet":
 				b.hp--
+			case "moon_pendant":
+				b.hp -= 2
 			}
 			if b.charged {
 				b.hp -= 2
@@ -352,6 +361,9 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 				protection++
 			}
 			if c.Body == "reed_coat" {
+				protection++
+			}
+			if c.Cape == "star_cape" {
 				protection++
 			}
 			if b.guardReady {

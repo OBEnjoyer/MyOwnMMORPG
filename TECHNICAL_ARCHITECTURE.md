@@ -299,7 +299,7 @@ comes from finishing the workshop recipe. The claim adds 40 Attack,
 40 Defence and 55 Restoration XP in one write. No new command is needed.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 27 upgrades formats 1 through 26 in a transaction. The
+Save format 28 upgrades formats 1 through 27 in a transaction. The
 journal determines southern access without a separate unlock flag.
 Saves through format 19 cannot contain a position south of row 16.
 Format 20 characters standing on a new tree, rock or myrtle tile move to
@@ -314,6 +314,12 @@ Formats before 24 cannot contain `chime_mantle` in the cape slot,
 satchel or strongbox.
 Formats before 25 cannot contain `rain_staff` in the hand slot,
 satchel or strongbox.
+Formats before 28 can hold rare materials. They cannot contain a
+Moon pendant, Briar boots, Pearl gloves or Starfall cape in the
+satchel, strongbox or worn slots. The [migration test](server/rare_gear_test.go)
+trades a pre-existing material and checks stored and equipped items
+across separate restarts.
+
 Formats before 27 cannot contain `measure`. After `frame`, accepting
 `measure` starts four independent counters. Crafting `board` and `rivets`
 uses the ordinary production events. Visiting (15,8) or (41,11) records
@@ -536,7 +542,8 @@ of side and item belongs to one counter. The server resolves the trader
 and price both when routing and at settlement. It rejects extra fields.
 Only a completed `measure` entry adds plate, chime and bellwork to
 that player's catalog. [Settlement tests](server/tamsin_test.go) check
-both save modes. The offers are derived, so format 27 stays unchanged.
+both save modes. The server derives offers from quest completion
+without storing a second unlock flag.
 
 ## Equipped items
 
@@ -648,7 +655,7 @@ receipts do not. There is no XP or story credit for receiving an item.
 
 ## Equipment patterns
 
-`state.gear_recipes` is a separate list from the nine ordinary workshop
+`state.gear_recipes` lists thirteen patterns separately from the nine ordinary workshop
 recipes. Each [pattern](server/game/gear.go) declares `id`, `name`, `skill`,
 `level`, `inputs`, `steps`, `xp`, `slot`, `effect` and workbench `x`, `y`.
 Steps include the receiving player's production bonus. Send
@@ -665,7 +672,7 @@ to the challenger and publishes adjusted `guard_steps` and `player_max_hp`
 to spectators during the encounter. Equipment cannot affect gathering.
 
 The ninth pattern, `chime_mantle`, uses `gear.cape`. The challenger
-must remove `wake_cape` before wearing it. On a successful Ward order,
+must remove any other cape before wearing it. On a successful Ward order,
 the server checks `pulse_in` when the technique resolves. A value of
 1 or 2 arms a heal for this pulse only. The next blocked pulse restores
 two health up to `player_max_hp` and clears the pending heal. The
