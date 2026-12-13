@@ -394,6 +394,30 @@ func test_hud_panels_do_not_overlap() -> void:
 	t.root.size = Vector2i(1600, 900)
 
 
+func test_trader_fits_many_offers() -> void:
+	var offers: Array = []
+	for i in 14:
+		offers.append({"id": "item%d" % i, "name": "Offer %d" % i, "side": "sell" if i < 7 else "buy", "price": i + 1})
+	var m := {"id": "nella", "name": "Nella Vey", "x": 8, "y": 4, "offers": offers}
+	for res: Vector2i in [Vector2i(1280, 720), Vector2i(1024, 600), Vector2i(2560, 1080)]:
+		t.root.size = res
+		var hud := Hud.new()
+		t.root.add_child(hud)
+		for i in 3:
+			await t.process_frame
+		hud.trader.open(m, {"marks": 6, "item0": 1})
+		for i in 3:
+			await t.process_frame
+		var screen := Rect2(Vector2.ZERO, hud._root.size)
+		t.check(screen.encloses(hud.trader.get_global_rect()), "14 offers stay on screen at %s (%s)" % [res, hud.trader.get_global_rect()])
+		var last: Control = hud.trader.find_child("buy_item13", true, false)
+		t.check(last != null and (last.get_node("Trade") as Button).disabled, "last offer present and priced out")
+		var scroll: ScrollContainer = hud.trader.find_child("OfferScroll", true, false)
+		t.check(scroll.get_global_rect().encloses(last.get_global_rect()) or scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO, "every offer visible or reachable by scrolling at %s" % res)
+		hud.free()
+	t.root.size = Vector2i(1600, 900)
+
+
 func test_every_glyph_draws() -> void:
 	var box := HFlowContainer.new()
 	t.root.add_child(box)
@@ -455,10 +479,11 @@ func test_trader_and_gear_clicks() -> void:
 	var buy: Button = offers.get_node("buy_reed_staff/Trade")
 	t.check(sell.disabled and buy.disabled, "nothing to sell and too few marks: both disabled")
 	t.check(buy.tooltip_text.contains("12"), "buy explains the price")
+	var built: int = hud.trader.builds
 	hud.trader.refresh(m, {"marks": 12, "dust": 2})
-	sell = offers.get_node("sell_dust/Trade")
-	buy = offers.get_node("buy_reed_staff/Trade")
+	t.check(offers.get_node("sell_dust/Trade") == sell and hud.trader.builds == built, "snapshots update rows in place: the pressed button survives")
 	t.check(not sell.disabled and not buy.disabled, "stock and marks enable trades")
+	t.check((offers.get_node("sell_dust/Info") as Label).text.contains("have 2"), "stock updated in place")
 	sell.pressed.emit()
 	buy.pressed.emit()
 	t.eq(trades, [["sell", "dust"], ["buy", "reed_staff"]], "trade requests carry side and id")
