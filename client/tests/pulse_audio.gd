@@ -311,6 +311,63 @@ func _millrace() -> void:
 	print("Pulse millrace fixture %s, peak %d, max block %d us" % [knocks, peak, max_us])
 
 
+# Integrated display check. The reed sprite has its own HUD. Only the four
+# current monster ids and their seven rhythm rows use TellOverlay.
+func _overlay() -> void:
+	var panel: Control = preload("res://scripts/ui/encounter.gd").new()
+	root.add_child(panel)
+	var tell: Variant = panel.get("tell")
+	if not is_instance_valid(tell) or not tell.has_method("tell_state"):
+		_check(false, "requires integrated TellOverlay")
+		panel.free()
+		return
+	var matched := 0
+	var anticipation := 0
+	for row: Array in CASES:
+		if row[0] == "reed":
+			continue
+		for window in [4, 5]:
+			_reset()
+			var prior := ""
+			for left in range(row[2], 0, -1):
+				var cue := _observe(_packet(row, left, window))
+				panel.call("refresh", state)
+				var visible: Dictionary = tell.call("tell_state", tell.fight, 0.0)
+				var phase: String = visible.phase
+				var opening := phase == "window" and prior != "window"
+				_check(cue == opening, "display and audio agree for " + row[0])
+				if phase == "gather":
+					anticipation += 1
+					_check(not cue, "visual approach is silent")
+				if cue:
+					matched += 1
+					_check(visible.steps == window and panel.get("buttons").ward.tell, "initial ring and Ward icon")
+				prior = phase
+			_observe(_packet(row, window + 1, window))
+			var guarded := _observe(_packet(row, window, window, true))
+			panel.call("refresh", state)
+			var raised: Dictionary = tell.call("tell_state", tell.fight, 0.0)
+			_check(not guarded and raised.phase == "warded" and not sound._voice.playing, "raised guard")
+			var quit_row := _packet(row, window, window)
+			quit_row.players[0].action = "walk"
+			_check(not _observe(quit_row), "retreat is quiet")
+			panel.call("refresh", state)
+			_check(tell.fight.is_empty(), "clear ring on retreat")
+			await process_frame
+	# The cue describes the creature, even if a previous technique is
+	# still recovering. The ability button alone indicates availability.
+	_reset()
+	var recovering := _packet(CASES[1], 4)
+	recovering.monsters[0].recovery = 2
+	_check(_observe(recovering), "incoming warning during recovery")
+	panel.call("refresh", state)
+	var incoming: Dictionary = tell.call("tell_state", tell.fight, 0.0)
+	_check(incoming.phase == "window" and panel.get("buttons").ward.disabled, "recovery still blocks Ward")
+	_check(matched == 14 and anticipation > 0, "all current window lengths")
+	print("Pulse overlay %d openings, %d silent approach frames" % [matched, anticipation])
+	panel.free()
+
+
 func _run() -> void:
 	root.add_child(sound)
 	_observe(_packet(CASES[0], 4))
@@ -326,6 +383,8 @@ func _run() -> void:
 	await _cycles()
 	_interruptions()
 	await _millrace()
+	if OS.get_cmdline_user_args().has("--require-overlay"):
+		await _overlay()
 	if OS.get_cmdline_user_args().has("--require-alert"):
 		await _motion()
 	_reset()
