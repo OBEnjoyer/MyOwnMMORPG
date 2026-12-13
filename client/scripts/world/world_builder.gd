@@ -32,6 +32,8 @@ var atmosphere: Atmosphere
 var occlusion: Occlusion
 ## Occasional birds, breaching fish and a river punt.
 var wildlife: Wildlife
+## Meadows, tree belts and mountains beyond the terrain.
+var horizon: Horizon
 ## Lantern positions of the street lamps, lit at dusk by Atmosphere.
 var lamps: Array[Vector3] = []
 var splat: Image
@@ -58,6 +60,9 @@ func build() -> void:
 	noise.fractal_octaves = 3
 	_define_paths()
 	_build_terrain()
+	horizon = Horizon.new()
+	add_child(horizon)
+	horizon.build(height_at, TERRAIN_MIN, TERRAIN_MAX, CELL)
 	_build_water()
 	occlusion = Occlusion.new()
 	occlusion.name = "Occlusion"

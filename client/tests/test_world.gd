@@ -61,7 +61,42 @@ func test_scenery_keeps_roads_and_tiles_clear() -> void:
 	t.check(world.atmosphere.lamp_lights.size() == world.lamps.size() and world.lamps.size() >= 6, "every street lamp has a night light")
 	_check_occlusion(world)
 	_check_quality(world)
+	_check_horizon(world)
 	world.free()
+
+
+func _check_horizon(world: WorldBuilder) -> void:
+	var h := world.horizon
+	t.check(h != null and h.get_node_or_null("FarLand") != null, "far land built")
+	var arrays := ((h.get_node("FarLand") as MeshInstance3D).mesh as ArrayMesh).surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var seam_ok := true
+	var inside := true
+	var up := 0
+	for i in verts.size():
+		var v := verts[i]
+		if Vector2(v.x, v.z).distance_to(Horizon.CENTRE) > Horizon.FAR_RADIUS + 0.5:
+			inside = false
+		if normals[i].y > 0.0:
+			up += 1
+		var on_edge := is_equal_approx(v.x, WorldBuilder.TERRAIN_MIN.x) or is_equal_approx(v.x, WorldBuilder.TERRAIN_MAX.x) or is_equal_approx(v.z, WorldBuilder.TERRAIN_MIN.y) or is_equal_approx(v.z, WorldBuilder.TERRAIN_MAX.y)
+		if on_edge and absf(v.y - world.height_at(v.x, v.z)) > 0.001:
+			seam_ok = false
+	t.check(seam_ok, "far land meets the terrain edge exactly")
+	t.check(inside, "far land stays inside the camera's far plane radius")
+	t.check(up == verts.size(), "far land faces up (%d of %d)" % [up, verts.size()])
+	var peak := 0.0
+	for v in verts:
+		peak = maxf(peak, v.y)
+	t.check(peak > 40.0, "mountains rise on the horizon (peak %.0f m)" % peak)
+	t.check(h.tree_count > 300, "distant tree belts (%d)" % h.tree_count)
+	for nm in ["FarConifers", "FarBroadleaves"]:
+		for xf: Transform3D in (h.get_node(nm).get_meta("transforms") as Array):
+			var o := xf.origin
+			if absf(o.x - Horizon.RIVER_X) < 6.0 or absf(o.z - Horizon.ROAD_Z) < 4.0:
+				t.check(false, "%s tree at %s blocks the far river or road" % [nm, o])
+	t.check(world.horizon.far_height(Horizon.RIVER_X, 120.0) < Horizon.WATER_Y, "far river channel stays below the water")
 
 
 func _check_quality(world: WorldBuilder) -> void:
