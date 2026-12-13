@@ -1,0 +1,171 @@
+package game
+
+import (
+	"errors"
+	"testing"
+	"time"
+)
+
+func TestGatherOnlyMatchingLevelChangesDuration(t *testing.T) {
+	for _, r := range append(resources, activities...) {
+		t.Run(r.ID, func(t *testing.T) {
+			base := r.work(XP{})
+			if base.Steps < 10 || base.Steps > 20 || base.Item == "" || base.Name == "" {
+				t.Fatal(base)
+			}
+			c := Character{Equipped: "badge"}
+			for _, s := range tracks {
+				if s.ID != base.Skill {
+					*c.XP.counter(s.ID) = threshold(LevelCap)
+				}
+			}
+			if r.work(c.XP) != base || workshop.HarvestBonus != 0 {
+				t.Fatal("unrelated speed bonus")
+			}
+			previous := base.Steps
+			for level := 1; level <= LevelCap; level++ {
+				*c.XP.counter(base.Skill) = threshold(level)
+				info := r.work(c.XP)
+				if (info.eligible(c) == nil) != (level >= base.Level) {
+					t.Fatal("gate", level, info)
+				}
+				if info.Steps > previous || info.Steps < base.Steps/2 || level == 2 && info.Steps != base.Steps-1 {
+					t.Fatal("duration", level, info)
+				}
+				previous = info.Steps
+			}
+			if previous != base.Steps/2 {
+				t.Fatal("minimum duration", previous)
+			}
+		})
+	}
+}
+
+func TestGatherTierProgressAndCancel(t *testing.T) {
+	for _, tc := range []struct {
+		kind, id, item, skill string
+		ticks                 int
+	}{
+		{"gather", "t4", "willow", "woodcutting", 15}, {"gather", "r4", "tin", "mining", 17},
+		{"fish", "pool2", "perch", "fishing", 19}, {"forage", "herbs2", "sage", "foraging", 13},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			w := memory(t)
+			k := enter(t, w, "Fern")
+			observer := enter(t, w, "Milo")
+			r, _ := resource(tc.id)
+			c := w.save.Slots[k]
+			c.Equipped = "badge"
+			*c.XP.counter(tc.skill) = threshold(2) - 1
+			w.save.Slots[k] = c
+			reject(t, w, k, tc.kind, tc.id)
+			if w.active[k].action() != "idle" {
+				t.Fatal("locked resource caused movement")
+			}
+			*c.XP.counter(tc.skill) = threshold(2)
+			w.save.Slots[k] = c
+			issue(t, w, k, tc.kind, tc.id)
+			if p := w.Snapshot(observer, epoch).Players[0]; p.Action != "walk" || p.Gather != nil {
+				t.Fatal(p)
+			}
+			steps(t, w, len(w.active[k].path))
+			for tick := 0; tick < tc.ticks; tick++ {
+				if tick == 2 {
+					issue(t, w, k, tc.kind, tc.id)
+				}
+				p := w.Snapshot(observer, epoch).Players[0]
+				if !p.Tile.adjacent(r.Tile) || p.Action != "gather" || p.Gather == nil || *p.Gather != (GatherProgress{tc.id, tc.skill, tick, tc.ticks}) {
+					t.Fatal(tick, p, p.Gather)
+				}
+				if w.save.Slots[k].Inventory != (Inventory{}) {
+					t.Fatal("early reward")
+				}
+				if tick+1 < tc.ticks {
+					steps(t, w, 1)
+				}
+			}
+			issue(t, w, k, "stop", "")
+			steps(t, w, 1)
+			if w.Snapshot(k, epoch).Players[0].Gather != nil || w.save.Slots[k].XP != c.XP || len(w.save.ReadyAt) != 0 {
+				t.Fatal("interruption leaked progress")
+			}
+			issue(t, w, k, tc.kind, tc.id)
+			steps(t, w, tc.ticks-1)
+			w.commit = func(Save) error { return errors.New("offline") }
+			if _, err := w.Advance(epoch); !errors.Is(err, ErrStorage) {
+				t.Fatal(err)
+			}
+			if w.save.Slots[k].Inventory != (Inventory{}) || w.save.Slots[k].XP != c.XP || len(w.save.ReadyAt) != 0 {
+				t.Fatal("failed write rewarded work")
+			}
+			w.commit = func(s Save) error { return s.Validate() }
+			issue(t, w, k, tc.kind, tc.id)
+			steps(t, w, tc.ticks)
+			result := w.Snapshot(k, epoch)
+			if *result.Inventory.stack(tc.item) != 1 || *result.XP.counter(tc.skill) != 45 || result.Players[0].Gather != nil || w.save.Slots[observer].Inventory != (Inventory{}) {
+				t.Fatal(result.Inventory, result.XP)
+			}
+			c = w.save.Slots[k]
+			*c.Inventory.stack(tc.item) = MaxStack
+			w.save.Slots[k] = c
+			steps(t, w, 40)
+			reject(t, w, k, tc.kind, tc.id)
+		})
+	}
+}
+
+func TestGatherSnapshotIsPersonalAndDurationFixed(t *testing.T) {
+	w := memory(t)
+	fern := bellBuilder(t, w, "Fern")
+	milo := enter(t, w, "Milo")
+	for _, part := range parts {
+		w.save.Contributors[part.ID] = fern
+	}
+	c := w.save.Slots[fern]
+	c.Tile = Tile{7, 8}
+	c.Equipped = "badge"
+	c.XP.Woodcutting = 10
+	c.Quests = Journal{"frame": {"active", map[string]int{"tree": 1, "rock": 1}}}
+	w.save.Slots[fern] = c
+	issue(t, w, fern, "gather", "t1")
+	steps(t, w, 2)
+	issue(t, w, fern, "complete", "frame")
+	fs, ms := w.Snapshot(fern, epoch), w.Snapshot(milo, epoch)
+	if fs.Nodes[0].Steps != 11 || ms.Nodes[0].Steps != 12 || fs.Activities[0].Steps != 16 || fs.Players[0].Gather.Steps != 12 || ms.Players[0].Gather.Steps != 12 {
+		t.Fatal("personal duration or in-flight work changed")
+	}
+	steps(t, w, 9)
+	if w.save.Slots[fern].Inventory.Wood != 0 {
+		t.Fatal("early finish")
+	}
+	steps(t, w, 1)
+	if w.save.Slots[fern].Inventory.Wood != 1 || w.save.Slots[fern].XP.Woodcutting != 30 {
+		t.Fatal("missing award")
+	}
+}
+
+func TestVisibleProductionIDs(t *testing.T) {
+	for _, id := range []string{"badge", "inlay", "stew", "flax", "cloth", "board", "rivets", "plate", "skiff", "chart", "bellwork", "contribute"} {
+		w, k := provision(t)
+		c := w.save.Slots[k]
+		c.Inventory = Inventory{Wood: 1, Ore: 1, Fish: 1, Herbs: 1, Inlay: 1, Board: 1, Rivets: 1, Cloth: 1, Flax: 1, Skiff: 1, Stew: 1, Chart: 1, Plate: 1}
+		w.save.Slots[k] = c
+		kind, target := "craft", id
+		if id == "contribute" {
+			kind, target = "contribute", "board"
+		}
+		issue(t, w, k, kind, target)
+		if len(w.active[k].path) > 0 && w.Snapshot(k, epoch).Players[0].CraftID != "" {
+			t.Fatal("work shown during walk")
+		}
+		steps(t, w, len(w.active[k].path))
+		p := w.Snapshot(k, epoch).Players[0]
+		if p.Action != "craft" || p.CraftID != id || p.Gather != nil {
+			t.Fatal(p)
+		}
+		issue(t, w, k, "stop", "")
+		if w.Snapshot(k, time.Now()).Players[0].CraftID != "" {
+			t.Fatal("stale order")
+		}
+	}
+}

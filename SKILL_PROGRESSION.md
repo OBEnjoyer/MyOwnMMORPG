@@ -23,9 +23,32 @@ at the cap. Only the first skill benefits are implemented so far.
 | Navigation | Carry stew to the eastern landing with a skiff to draw a chart | 20 | Chart one tick faster |
 | Restoration | Match the engraved plate to a chart to restore a bell fitting | 25 | Restore one tick faster |
 
-A tick is 250 ms. The bellmaker's badge grants another tick of gathering
-speed. A character may own only one badge. Inlays keep the workshop useful
-after the badge is finished.
+## Gathering times
+
+| Skill | Starting resource at level 1 | New resource at level 2 | Location |
+| --- | --- | --- | --- |
+| Woodcutting | Alder, 3 s | Willow, 3.75 s | (18,5) |
+| Mining | Russet ore, 3.5 s | Tin, 4.25 s | (19,13) |
+| Fishing | Silverfin, 4 s | Perch, 4.75 s | (15,4) |
+| Foraging | River mint, 2.5 s | Sage, 3.25 s | (17,12) |
+
+The new resources grant 25 XP each. Starting resources give 10 XP.
+Each activity takes one tick less at matching skill levels 2, 6, 10
+and every four levels thereafter, down to half its base duration. A
+tick is 250 ms. The level 2 column already includes the first reduction.
+Only the matching skill affects speed. Neither a badge nor the ferry
+changes it. The ferry affects when a depleted site becomes available.
+You can keep the new materials while their production uses are in design.
+
+## Workshop route
+
+A character may own only one badge. Inlays keep the workshop useful after
+the badge is finished.
+
+Press **B** to see **Village activities**. The button for each recipe
+shows how many of each input you have and how many you need. Select a
+recipe to walk to its work site. Use the badge button to equip or remove
+it. Press **Esc** to cancel unfinished work without consuming inputs.
 
 The [trade catalog](server/game/content/trades.json) gives station tiles and
 inputs. A skiff stays in the inventory when charting. Each trip consumes
@@ -33,6 +56,11 @@ one stew. For a first bell fitting, gather two logs, two ore, two herbs
 and a fish. Make a board, rivets, an inlay, a stew and flax. Weave the
 flax, engrave the inlay and fit out a skiff. Take the skiff and stew to
 the eastern landing, then return with the chart and engraved plate.
+
+For the shared project, make a second board and set of rivets after
+building the skiff. Open **B → Ferry bell** to deliver those, the restored
+fitting and the reed chime. Any villager can fill an open slot. Once
+fitted, a part stays in the ledger across logins and restarts.
 
 ## A single journey per character
 
@@ -47,6 +75,11 @@ partly finished objectives. Quest XP is added to practice XP in the same
 save as completion. There is no second claim or reset. Repeat the activities
 freely without reopening the story.
 
-Press J to use the journal. The first two stories use gathering, fishing
-and foraging. The final encounter still needs client controls. Run
-`go test ./... -run 'Quest|Journal|Skill'` to check the progression rules.
+Press **J** for the journal. After the river survey, accept the third story,
+then open **B** to challenge the [reed sprite](COMBAT_DESIGN.md). Guard with
+**Space** or the button when it glows gold. A victory and the story award
+give 55 Harmony XP together. Later wins give 25 XP each.
+
+Run `go test ./... -run 'Quest|Journal|Skill|Trade'` to check the rules.
+The [client checks](README.md#art-and-verification) include a separate
+workshop run through all three stories.

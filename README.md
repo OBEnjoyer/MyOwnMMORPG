@@ -4,8 +4,12 @@
 
 *Fern and Milo in the village square, captured in the running Godot client.
 The characters wear textured clothing and move on an original animated
-mesh. Harvestable trees and ore have new materials. The houses and ground
-are still being rebuilt.*
+mesh. The square has textured cobbles, earth paths and moving grass.
+The houses and distant trees still use early models.*
+
+Bellwater is an original, classless human sandbox MMORPG in development.
+One character can learn every skill. The playable build is a local village
+for desktop clients on the same computer.
 
 The ferry bell has fallen silent. Help the village workshop test a new
 frame, follow silverfin along the river and learn why a reed sprite keeps
@@ -38,24 +42,77 @@ player. Each name selects a persistent character on this computer.
    Turns**. Click the silverfin pool south of the bridge, then the herbs
    southwest of the square. Finish the story in the journal to reach
    level 2 in Fishing and Foraging.
+4. Press **B** for **Village activities**. Turn the log and ore into a
+   bellmaker’s badge, then equip it. Use the fish and mint for silverfin
+   stew. Selecting a recipe takes you to the right work site.
+5. Accept **An Answer in the Reeds** with **J**. Reopen **B** and
+   challenge the reed sprite. When it glows gold, press **Space** or
+   click **Guard now**. After the win, complete the story in the journal.
 
 ![The journal after finishing A Frame for the Bell, with skill levels and rewards](docs/screenshots/bellwater-journal.png)
 
 *The first story is complete. Where the Water Turns is now available.
 The server saves completion and all quest XP in one transaction.*
 
-Activities can be repeated. **Every quest is once per character.** The
-server supports [three stories and 15 independently levelled skills](SKILL_PROGRESSION.md).
-The client currently supports gathering, fishing, foraging and the journal.
-The workshop and [reed sprite encounter](COMBAT_DESIGN.md) have server tests
-and still need client controls. The third story depends on that encounter.
+Activities can be repeated. **Every quest is once per character.**
+You can play [three stories and train 15 independent skills](SKILL_PROGRESSION.md).
+Try weaving a sail or restoring a fitting after the first crossing.
+
+### Gathering at your own pace
+
+Hover over a resource for its level requirement, duration and XP. Click
+to approach it. The progress bar starts once you’re in range. Press **Esc**
+or move away to cancel. You receive the item and XP only when work ends.
+
+![Fern fishing beside the bridge, with line, float and a live timer](docs/screenshots/bellwater-fishing.png)
+
+*Only Fishing levels shorten the wait for a catch. An equipped badge helps
+with the reed sprite but has no effect on gathering.*
+
+At level 2, try [willow](docs/screenshots/bellwater-willow.png) and tin
+east of the bridge, perch upriver or sage on the far bank. Each earns
+25 XP. Compare the [alder timer](docs/screenshots/bellwater-chopping.png)
+with the durations in the [skill guide](SKILL_PROGRESSION.md).
+
+### Workshop and shared goals
+
+![Village activities showing badge ingredients and skill XP](docs/screenshots/bellwater-workshop.png)
+
+*Fern has enough wood and ore for a badge. Scroll the list to see the
+trade recipes, required materials and rewards.*
+
+![The reed sprite glowing gold while guard is available](docs/screenshots/bellwater-sprite.png)
+
+*The [reed sprite](COMBAT_DESIGN.md) signals its next pulse. The four-tick
+guard window lasts one second at level 1.*
+
+Open **B → Ferry bell** to contribute an alder board, copper rivets,
+a restored fitting or the sprite’s chime. The village needs only one of
+each. Follow the [workshop route](SKILL_PROGRESSION.md) to make the fitting.
+
+![Fern at the landing with all four ferry parts fitted](docs/screenshots/bellwater-ferry.png)
+
+*All four parts are installed. The [shared bell](TECHNICAL_ARCHITECTURE.md#shared-ferry-bell)
+shortens the wait for depleted resources to return for everyone.*
+
+## Direction
+
+The [roadmap](DEVELOPMENT_ROADMAP.md) covers active monster encounters,
+equipment, connected regions,
+quest-gated dungeons, graphics settings and a Windows download for friends.
+These are planned features. Private multiplayer across computers needs
+secure character ownership first.
+
+Black Desert Online is a reference for natural 3D detail and animation
+quality. Old School RuneScape is a reference for progression and practical
+interface organization. Bellwater uses its own world, stories and layout.
 
 ## Saves and limits
 
 Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
 origins. Names are local slots without passwords. Keep the prototype on
 loopback. Stop the server with Ctrl+C. Back up `data/bellwater.db` while
-the server is stopped before changing versions. Older formats 1–4 upgrade
+the server is stopped before changing versions. Older formats 1–6 upgrade
 on open. To run a separate village use `go run ./server -port 8791 -save data/second.db`.
 
 ## Art and verification
@@ -89,10 +146,20 @@ $env:BELLWATER_CLIENT_TEST = '1'
 go test ./server -run 'TestGodotPeer|TestClientLoop' -count=1 -v
 ```
 
+For a separate run from a fresh character through all 15 skills and four
+ferry deliveries, use the same environment and run
+```powershell
+$env:BELLWATER_FULL_TRADES = '1'
+go test ./server -run 'TestClientLoop/workshop' -count=1 -timeout 5m -v
+Remove-Item Env:BELLWATER_FULL_TRADES
+```
+
 For real frames, set `BELLWATER_CAPTURE` to a new absolute PNG filename
 before running the Go tests. The scene test saves the connected players
-there and adds `-alder.png`, `-ore.png` and `-journal.png` beside it.
-It uses a temporary village and leaves your own save untouched.
+there and adds `-alder.png`, `-ore.png`, `-journal.png`, `-workshop.png`
+`-sprite.png`, `-chopping.png`, `-willow.png` and `-fishing.png` beside it.
+The extended run also adds `-ferry.png`. Use a fresh filename for each
+run. Tests use temporary villages and leave your own save untouched.
 
 [Status](CURRENT_STATUS.md) · [Roadmap](DEVELOPMENT_ROADMAP.md) ·
 [Design](GAME_DESIGN_DOCUMENT.md) · [Architecture](TECHNICAL_ARCHITECTURE.md)

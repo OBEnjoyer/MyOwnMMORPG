@@ -11,12 +11,11 @@ import (
 )
 
 const (
-	Step         = 250 * time.Millisecond
-	HarvestSteps = 4
-	Regrowth     = 8 * time.Second
-	HarvestXP    = 10
-	MaxSlots     = 256
-	SaveVersion  = 5
+	Step        = 250 * time.Millisecond
+	Regrowth    = 8 * time.Second
+	HarvestXP   = 10
+	MaxSlots    = 256
+	SaveVersion = 7
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
@@ -38,6 +37,10 @@ type Inventory struct {
 	Skiff    int `json:"skiff"`
 	Chart    int `json:"chart"`
 	Bellwork int `json:"bellwork"`
+	Willow   int `json:"willow"`
+	Tin      int `json:"tin"`
+	Perch    int `json:"perch"`
+	Sage     int `json:"sage"`
 }
 type XP struct {
 	Woodcutting  int `json:"woodcutting"`
@@ -68,14 +71,18 @@ type Character struct {
 // Save is the complete persisted village. Timers use Unix milliseconds so
 // that disconnected players and server restarts observe the same regrowth.
 type Save struct {
-	Version     int                  `json:"version"`
-	Slots       map[string]Character `json:"slots"`
-	ReadyAt     map[string]int64     `json:"ready_at"`
-	ReedReadyAt int64                `json:"reed_ready_at"`
+	Version      int                  `json:"version"`
+	Slots        map[string]Character `json:"slots"`
+	ReadyAt      map[string]int64     `json:"ready_at"`
+	ReedReadyAt  int64                `json:"reed_ready_at"`
+	Contributors map[string]string    `json:"contributors"`
 }
 
 func NewSave() Save {
-	return Save{Version: SaveVersion, Slots: make(map[string]Character), ReadyAt: make(map[string]int64)}
+	return Save{
+		Version: SaveVersion, Slots: make(map[string]Character),
+		ReadyAt: make(map[string]int64), Contributors: make(map[string]string),
+	}
 }
 
 func (s Save) Validate() error {
@@ -96,7 +103,7 @@ func (s Save) Validate() error {
 			return errors.New("invalid resource in save")
 		}
 	}
-	return nil
+	return s.validateParts()
 }
 
 type plan struct {
@@ -104,9 +111,11 @@ type plan struct {
 	target     string
 	production string
 	trade      string
+	delivery   string
 	challenge  bool
 	duel       duel
 	elapsed    int
+	duration   int
 }
 
 func (p plan) action() string {
@@ -116,7 +125,7 @@ func (p plan) action() string {
 	if p.target != "" {
 		return "gather"
 	}
-	if p.trade != "" || p.production == "inlay" {
+	if p.trade != "" || p.production == "inlay" || p.delivery != "" {
 		return "craft"
 	}
 	if p.production != "" {
@@ -234,14 +243,23 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 		if w.save.ReadyAt[r.ID] > now.UnixMilli() {
 			return errors.New("This resource is regrowing.")
 		}
-		if c.full(r.Kind) {
-			return errors.New("No room in that stack.")
+		if err := r.work(c.XP).eligible(c); err != nil {
+			return err
 		}
 		if w.active[key].target == r.ID {
 			return nil
 		}
 		goal = r.Tile.adjacent
 		next.target = r.ID
+	case "contribute":
+		if err := w.save.checkPart(c, cmd.ID); err != nil {
+			return err
+		}
+		if w.active[key].delivery == cmd.ID {
+			return nil
+		}
+		next.delivery = cmd.ID
+		goal = func(p Tile) bool { return p == landing }
 	case "craft", "equip", "unequip":
 		if r, ok := recipe(cmd.ID); ok && cmd.Type == "craft" {
 			if err := r.eligible(c.Inventory); err != nil {
@@ -280,6 +298,10 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 		return errors.New("No open route.")
 	}
 	next.path = path
+	if next.target != "" && len(path) == 0 {
+		r, _ := resource(next.target)
+		next.duration = r.work(c.XP).Steps
+	}
 	w.active[key] = next
 	return nil
 }
@@ -306,6 +328,7 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 	next := w.save
 	next.Slots = maps.Clone(w.save.Slots)
 	next.ReadyAt = maps.Clone(w.save.ReadyAt)
+	next.Contributors = maps.Clone(w.save.Contributors)
 	changed := false
 	for i := range moving {
 		k := moving[(start+i)%len(moving)]
@@ -324,10 +347,24 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 		if len(p.path) > 0 {
 			c.Tile = p.path[0]
 			p.path = p.path[1:]
+			if len(p.path) == 0 && p.target != "" {
+				r, _ := resource(p.target)
+				p.duration = r.work(c.XP).Steps
+			}
 			changed = true
 		} else if p.challenge {
 			if fight(&p, &c, &next, now) {
 				changed = true
+			}
+		} else if p.delivery != "" {
+			p.elapsed++
+			if p.elapsed >= fittingSteps {
+				if err := next.deliver(k, p.delivery, &c); err != nil {
+					notices = append(notices, Notice{k, err.Error()})
+				} else {
+					changed = true
+				}
+				p = plan{}
 			}
 		} else if p.trade != "" {
 			r, _ := recipe(p.trade)
@@ -351,13 +388,19 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 				p = plan{}
 			}
 		} else if r, ok := resource(p.target); ok && c.Tile.adjacent(r.Tile) {
+			info := r.work(c.XP)
+			p.duration = p.workSteps(info)
 			p.elapsed++
-			if p.elapsed >= c.harvestSteps(r.Kind) {
-				amount, xp := c.harvest(r.Kind)
-				*amount++
-				*xp += HarvestXP
-				c.record(r.Kind)
-				next.ReadyAt[r.ID] = now.Add(Regrowth).UnixMilli()
+			if p.elapsed >= p.duration {
+				*c.Inventory.stack(info.Item)++
+				*c.XP.counter(info.Skill) += info.XP
+				if info.Level == 1 {
+					c.record(r.Kind)
+				} else {
+					c.record(info.Item)
+				}
+				// Everyone harvesting in this step uses the same prior bell state.
+				next.ReadyAt[r.ID] = now.Add(w.save.regrowth()).UnixMilli()
 				p = plan{}
 				changed = true
 			}
@@ -382,28 +425,32 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 type Player struct {
 	Name string `json:"name"`
 	Tile
-	Action   string `json:"action"`
-	Equipped string `json:"equipped"`
+	Action   string          `json:"action"`
+	Equipped string          `json:"equipped"`
+	Gather   *GatherProgress `json:"gather,omitempty"`
+	CraftID  string          `json:"craft_id,omitempty"`
 }
 type Node struct {
 	Resource
+	GatherInfo
 	Ready bool `json:"ready"`
 }
 type State struct {
-	Type       string     `json:"type"`
-	Version    int        `json:"v"`
-	Tick       uint64     `json:"tick"`
-	You        string     `json:"you"`
-	Players    []Player   `json:"players"`
-	Nodes      []Node     `json:"nodes"`
-	Inventory  Inventory  `json:"inventory"`
-	XP         XP         `json:"xp"`
-	Workshop   Workshop   `json:"workshop"`
-	Encounter  Encounter  `json:"encounter"`
-	Quests     []Quest    `json:"quests"`
-	Skills     []Skill    `json:"skills"`
-	Activities []Activity `json:"activities"`
-	Recipes    []Recipe   `json:"recipes"`
+	Type       string    `json:"type"`
+	Version    int       `json:"v"`
+	Tick       uint64    `json:"tick"`
+	You        string    `json:"you"`
+	Players    []Player  `json:"players"`
+	Nodes      []Node    `json:"nodes"`
+	Inventory  Inventory `json:"inventory"`
+	XP         XP        `json:"xp"`
+	Workshop   Workshop  `json:"workshop"`
+	Encounter  Encounter `json:"encounter"`
+	Quests     []Quest   `json:"quests"`
+	Skills     []Skill   `json:"skills"`
+	Activities []Node    `json:"activities"`
+	Recipes    []Recipe  `json:"recipes"`
+	Project    Project   `json:"project"`
 }
 
 func (w *World) Snapshot(key string, now time.Time) State {
@@ -413,13 +460,16 @@ func (w *World) Snapshot(key string, now time.Time) State {
 	s.Quests = me.Quests.snapshot()
 	s.Skills = me.XP.skills()
 	s.Recipes = me.recipeList()
-	s.Activities = w.activityStates(now)
+	s.Project = w.save.project()
 	for _, k := range slices.Sorted(maps.Keys(w.active)) {
 		c := w.save.Slots[k]
-		s.Players = append(s.Players, Player{c.Name, c.Tile, w.active[k].action(), c.Equipped})
+		s.Players = append(s.Players, w.active[k].player(c))
+	}
+	for _, r := range activities {
+		s.Activities = append(s.Activities, Node{r, r.work(me.XP), w.save.ReadyAt[r.ID] <= now.UnixMilli()})
 	}
 	for _, r := range resources {
-		s.Nodes = append(s.Nodes, Node{r, w.save.ReadyAt[r.ID] <= now.UnixMilli()})
+		s.Nodes = append(s.Nodes, Node{r, r.work(me.XP), w.save.ReadyAt[r.ID] <= now.UnixMilli()})
 	}
 	return s
 }

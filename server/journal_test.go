@@ -26,7 +26,7 @@ func TestQuestMigrationReplayAndRestart(t *testing.T) {
 	a, b := dial(t, url), dial(t, url)
 	old := a.hello("FERN")
 	if old.You != "Fern" || old.Players[0].Equipped != "badge" || old.Nodes[2].Ready || old.XP.Harmony != 25 ||
-		old.Inventory.Wood != 3 || len(old.Quests) != 3 || len(old.Skills) != 15 || len(old.Activities) != 2 ||
+		old.Inventory.Wood != 3 || len(old.Quests) != 3 || len(old.Skills) != 15 || len(old.Activities) != 4 ||
 		old.Quests[0].Status != "available" || old.Quests[1].Status != "locked" {
 		t.Fatal(old)
 	}
@@ -111,13 +111,21 @@ func TestJournalWriteFailureKeepsDatabase(t *testing.T) {
 		if err = w.Order(k, cmd, time.Now()); err != nil {
 			t.Fatal(err)
 		}
-		for range 16 {
+		for range 40 {
 			if _, err = w.Advance(time.Now()); err != nil {
 				t.Fatal(err)
+			}
+			if w.Snapshot(k, time.Now()).Players[0].Action == "idle" {
+				break
 			}
 		}
 	}
 	before := w.Snapshot(k, time.Now())
+	for _, goal := range before.Quests[0].Objectives {
+		if goal.Current != goal.Required {
+			t.Fatal("harvest did not finish", goal)
+		}
+	}
 	if err = db.Close(); err != nil {
 		t.Fatal(err)
 	}

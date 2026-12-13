@@ -36,7 +36,7 @@ func TestQuestChainAndIndependentCharacters(t *testing.T) {
 	reject(t, w, a, "accept", "frame")
 	reject(t, w, a, "complete", "frame")
 	issue(t, w, a, "gather", "t1")
-	steps(t, w, 12)
+	steps(t, w, 16)
 	reject(t, w, a, "complete", "frame")
 	w.Leave(a)
 	enter(t, w, "ASTER")
@@ -45,7 +45,7 @@ func TestQuestChainAndIndependentCharacters(t *testing.T) {
 		t.Fatal(partial)
 	}
 	issue(t, w, a, "gather", "r1")
-	steps(t, w, 16)
+	steps(t, w, 22)
 	issue(t, w, a, "complete", "frame")
 	for range 3 {
 		reject(t, w, a, "complete", "frame")
@@ -66,9 +66,9 @@ func TestQuestChainAndIndependentCharacters(t *testing.T) {
 	reject(t, w, a, "gather", "pool")
 	reject(t, w, a, "fish", "herbs")
 	issue(t, w, a, "fish", "pool")
-	steps(t, w, 13)
+	steps(t, w, 25)
 	issue(t, w, a, "forage", "herbs")
-	steps(t, w, 16)
+	steps(t, w, 23)
 	issue(t, w, a, "complete", "survey")
 	issue(t, w, a, "craft", "badge")
 	steps(t, w, 18)
@@ -95,9 +95,9 @@ func TestQuestChainAndIndependentCharacters(t *testing.T) {
 	}
 	// A separate character can independently earn the same one-time reward.
 	issue(t, w, b, "gather", "t2")
-	steps(t, w, 20)
+	steps(t, w, 24)
 	issue(t, w, b, "gather", "r2")
-	steps(t, w, 28)
+	steps(t, w, 35)
 	issue(t, w, b, "complete", "frame")
 	if w.save.Slots[b].XP.Mining != 20 || w.save.Slots[a].XP != done.XP {
 		t.Fatal("wrong owner")
@@ -119,7 +119,7 @@ func TestJournalRollbackAtEachBoundary(t *testing.T) {
 	w.commit = real
 	issue(t, w, k, "accept", "frame")
 	issue(t, w, k, "gather", "t1")
-	steps(t, w, 3+HarvestSteps-1)
+	steps(t, w, 3+12-1)
 	w.commit = fault
 	if _, err := w.Advance(epoch); !errors.Is(err, ErrStorage) {
 		t.Fatal(err)
@@ -130,7 +130,7 @@ func TestJournalRollbackAtEachBoundary(t *testing.T) {
 	w.commit = real
 	for _, id := range []string{"t1", "r1"} {
 		issue(t, w, k, "gather", id)
-		steps(t, w, 15)
+		steps(t, w, 23)
 	}
 	before := w.Snapshot(k, epoch)
 	writes := 0
@@ -166,7 +166,7 @@ func TestSkillCurvesAndRepeatableActivities(t *testing.T) {
 	}
 	c := w.save.Slots[k]
 	if c.Inventory.Inlay != 2 || c.Inventory.Fish != 2 || c.Inventory.Herbs != 2 ||
-		c.XP.Crafting != 40 || c.harvestSteps("fish") != 3 || c.harvestSteps("tree") != 4 || c.craftSteps() != 5 {
+		c.XP.Crafting != 40 || activities[0].work(c.XP).Steps != 15 || resources[0].work(c.XP).Steps != 12 || c.craftSteps() != 5 {
 		t.Fatal(c)
 	}
 	if c.Quests.snapshot()[1].Objectives[0].Current != 0 {

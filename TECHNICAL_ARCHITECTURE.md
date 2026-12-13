@@ -21,6 +21,10 @@ during regrowth. All remaining ground is traversable.
 | --- | --- | --- |
 | tree | t1 (7,7), t2 (4,10), t3 (12,12) | wood + woodcutting XP |
 | rock | r1 (12,6), r2 (17,7), r3 (18,10) | ore + mining XP |
+| tree, level 2 | t4 (18,5) | willow + 25 woodcutting XP |
+| rock, level 2 | r4 (19,13) | tin + 25 mining XP |
+| fish, level 2 | pool2 (15,4) | perch + 25 fishing XP |
+| forage, level 2 | herbs2 (17,12) | sage + 25 foraging XP |
 
 ## Transport
 
@@ -47,7 +51,7 @@ break ties east, west, south, then north.
 ```
 
 Error codes are `hello` for join failures, `invalid` for rejected orders,
-`busy` for a lost harvest, `storage` for a failed save and `rate` when
+`busy` for contested work, `storage` for a failed save and `rate` when
 disconnecting a client for too many commands. Clients must also handle
 transport loss without receiving an error. A five-second WebSocket ping
 uses a 1.5-second reply deadline to reclaim stalled slots.
@@ -71,8 +75,8 @@ Canceling, walking away or disconnecting before completion costs nothing.
 
 An owned badge is either in `inventory.badge` or worn as
 `players[].equipped` with value `badge`. Empty equipment is an empty string.
-Wearing the badge cuts a harvest from four to three steps. Each raw
-material stacks up to 9,999. Only one badge per character is allowed.
+The badge affects the reed encounter. Gathering ignores all equipment.
+Each raw material stacks up to 9,999. Only one badge per character is allowed.
 
 The [trade catalog](server/game/content/trades.json) extends `craft` with
 nine production orders. Each `recipes` entry provides the output ID, name,
@@ -103,6 +107,43 @@ Each `skills` entry contains `id`, `name`, `xp`, `level`, `floor`, `next` and
 river mint (6,10) with `id`, `name`, `skill`, `x`, `y` and `ready`. Both use
 automatic approach to a cardinal neighbor and shared resource cooldowns.
 
+## Shared ferry bell
+
+`state.project` contains `id` (`ferry_bell`), `name`, coordinates `x` and `y`,
+`parts`, `complete` and a `perk` description. Each part has an `id`, `name`
+and `contributor`. The contributor is an empty string until installation,
+then the preserved character name. All players see the same ledger.
+
+```json
+{"type":"contribute","id":"board"}
+```
+
+Send one of `board`, `rivets`, `bellwork` or `chime`. The server walks the
+contributor to (14,8) and spends four steps fitting the part, shown as
+`craft`. The server checks ownership, proximity and availability again
+before it consumes exactly one item. The inventory and ledger commit
+together. Contested deliveries use the same rotating order as harvesting.
+Stop or disconnect before installation to keep the item.
+
+From the step after the last installation, new wood, ore, fish and herb
+timers run for six seconds. Existing timers and sprite rest are unchanged.
+Completion applies to the entire save. No personal quest requires a free
+project slot, so later characters can still finish their journals.
+
+## Timed gathering
+
+DEV-013 keeps the v1 commands and grid. The server attaches `name`,
+`skill`, `item`, `level` (required), `xp` and `steps` to nodes and activities.
+When `players[].action` is `gather`, `gather` holds `id`, `skill`, `elapsed`
+and `steps`. Clear progress when absent. During `craft`, `craft_id` selects
+the recipe or `contribute` animation. Raw materials and XP arrive only on
+the final committed tick. Only the matching skill changes the duration.
+The compatibility field `workshop.harvest_bonus_steps` is always zero.
+Duration locks when the character reaches a cardinal neighbor. Duplicate
+orders keep the timer. Stopping, walking away or disconnecting discards
+uncommitted work. A first-tier quest objective still requires its named
+resource. [Timing and tiers](SKILL_PROGRESSION.md#gathering-times).
+
 ## Storage boundary
 
 Quest completion clones the character's journal and updates XP on a private
@@ -111,14 +152,15 @@ commits both. A failed write discards the copy. A retry sees either an
 active quest with no reward or a completed quest with all rewards.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 5 upgrades formats 1 through 4 in a transaction with new counters
-and timers at zero. Older servers cannot read the new version.
+Save format 7 upgrades formats 1 through 6 in a transaction. It preserves
+timers, items, XP, journals and ferry contributions. A character on ground
+now occupied by a resource moves to the nearest open tile. Other invalid
+locations still fail validation. Older servers cannot read the new version.
 The wire format remains v1 with additive fields.
 A mutex serializes joins, commands, steps and disconnects. Each step with
 movement or rewards commits once before sending snapshots. Resource timers
-are absolute milliseconds on the server clock. At level one, four gathering steps award
-one material and ten skill XP. A node recovers after eight seconds, including
-time spent offline. Disconnecting clears all pending actions. A failed save
+are absolute milliseconds on the server clock. A node recovers after eight seconds by
+default, including time spent offline. Disconnecting clears pending actions. A failed save
 cancels plans and keeps the prior in-memory positions, cooldowns and rewards.
 Unsupported versions, empty files and invalid slot values fail startup.
 
@@ -130,3 +172,16 @@ Full snapshots and synchronous local saves bound this design to a small
 village. Before multiple hosts or
 market operations, move ownership transfers to transactions with constraints,
 idempotency keys and tested restore procedures.
+
+## Future boundaries
+
+The classless server owns skill gates, encounter timing, gear effects,
+loot rolls and permanent quest access. Publish loot odds with the content
+catalog. The client interpolates progress, plays original animation and
+sound, and scales its graphics budget from measured frame times.
+
+Build Windows packages from an allowlist of exported client files. Exclude
+server saves, credentials and local settings. Verify the package offline.
+Design and test authenticated character ownership and private transport
+before separate-PC play. Keep current listeners on loopback. Do not change
+firewalls, expose name-only slots or deploy a public service.
