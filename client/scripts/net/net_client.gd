@@ -104,6 +104,20 @@ func send_intent(kind: String, id: String) -> bool:
 	return _send(Protocol.encode_id_intent(kind, id))
 
 
+## A strongbox transfer (DEV-008). The server checks the tile, stock and
+## revision; only well-formed requests leave the client.
+func send_bank(kind: String, id: String, count: int, revision: int) -> bool:
+	if not kind in ["deposit", "withdraw"] or id == "" or id.length() > 32 or count < 1 or count > 9999 or revision < 0:
+		return false
+	return _send(Protocol.encode_bank(kind, id, count, revision))
+
+
+func send_deposit_all(revision: int) -> bool:
+	if revision < 0:
+		return false
+	return _send(Protocol.encode_deposit_all(revision))
+
+
 func _process(delta: float) -> void:
 	match status:
 		Status.WAITING:

@@ -32,6 +32,9 @@ var merchant := {}
 ## DEV-023 map size, the player's region and the Starwell gate (state.map),
 ## kept until replaced; {} from servers before the eastern expansion.
 var map := {}
+## DEV-008 private strongbox {x, y, items, revision}, kept until replaced;
+## {} from servers without banking.
+var bank := {}
 
 
 ## Forget everything (used on reconnect so the next snapshot rebuilds the view
@@ -57,6 +60,7 @@ func reset() -> void:
 	world.clear()
 	event.clear()
 	merchant.clear()
+	bank.clear()
 	map.clear()
 	friends.clear()
 	has_friends = false
@@ -99,7 +103,12 @@ func apply(s: Dictionary) -> Array:
 					events.append({"type": "node_depleted", "id": nid})
 				elif now and not was:
 					events.append({"type": "node_regrown", "id": nid})
-		_diff_counters(inventory, s.inventory, "inventory_changed", "item", events)
+		# A strongbox transfer moves items without earning them: report it as
+		# such so the HUD does not log or chime a gathering gain.
+		var banked: bool = s.has("bank") and not bank.is_empty() and s.bank.revision != bank.revision
+		_diff_counters(inventory, s.inventory, "inventory_banked" if banked else "inventory_changed", "item", events)
+		if banked:
+			events.append({"type": "bank_changed", "revision": s.bank.revision})
 		_diff_counters(xp, s.xp, "xp_changed", "skill", events)
 		if s.has("quests"):
 			_diff_quests(s.quests, events)
@@ -136,6 +145,8 @@ func apply(s: Dictionary) -> Array:
 	event = s.get("event", {}).duplicate()   # absent clears the offer
 	if s.has("merchant"):
 		merchant = s.merchant.duplicate(true)
+	if s.has("bank"):
+		bank = s.bank.duplicate(true)
 	if s.has("map"):
 		map = s.map.duplicate(true)
 	if s.has("friends"):
@@ -194,6 +205,18 @@ func node_tiles() -> Dictionary:
 
 func local_player() -> Dictionary:
 	return players.get(you, {})
+
+
+## The strongbox tile, or (-1, -1) when this server has no bank.
+func bank_tile() -> Vector2i:
+	return Vector2i(bank.x, bank.y) if not bank.is_empty() else Vector2i(-1, -1)
+
+
+## True while the local character stands idle on the strongbox tile, the
+## only place the server accepts transfers.
+func at_bank() -> bool:
+	var me := local_player()
+	return not bank.is_empty() and not me.is_empty() and Vector2i(me.x, me.y) == bank_tile() and me.get("action", "") == "idle"
 
 
 func _diff_counters(old: Dictionary, new: Dictionary, event_type: String, key_name: String, events: Array) -> void:

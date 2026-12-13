@@ -18,6 +18,8 @@ signal unequip_requested(id: String)
 signal trade_requested(kind: String, id: String)
 signal gear_craft_requested(id: String)
 signal sound_toggled(on: bool)
+signal bank_transfer_requested(kind: String, id: String, count: int, revision: int)
+signal bank_deposit_all_requested(revision: int)
 
 const INK := Color("f6ead2")
 const INK_DIM := Color("cbb994")
@@ -100,6 +102,7 @@ var _sound_button: Button
 var _quality := Quality.DEFAULT
 var event_card: EventCard
 var trader: TraderPanel
+var bank: BankPanel
 var gear_panel: GearPanel
 var _gear_effects := {}   # item id -> battle effect text from state.gear_recipes
 
@@ -148,6 +151,9 @@ func _place() -> void:
 	trader.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	trader.grow_vertical = Control.GROW_DIRECTION_BOTH
 	trader.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	bank.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bank.grow_vertical = Control.GROW_DIRECTION_BOTH
+	bank.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	gear_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	gear_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	gear_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
@@ -309,7 +315,7 @@ func pulse_count(key: String) -> void:
 
 
 func is_over_ui(screen_pos: Vector2) -> bool:
-	for c: Control in [_root.get_node("Identity"), _root.get_node("RightColumn"), _root.get_node("ActionBar"), journal, chat, event_card, trader, gear_panel]:
+	for c: Control in [_root.get_node("Identity"), _root.get_node("RightColumn"), _root.get_node("ActionBar"), journal, chat, event_card, trader, gear_panel, bank]:
 		if c.visible and c.get_global_rect().has_point(screen_pos):
 			return true
 	return false
@@ -817,6 +823,21 @@ func _build_social() -> void:
 	trader.visibility_changed.connect(func() -> void:
 		if trader.visible:
 			gear_panel.hide()
+			bank.hide()
+	)
+	bank = BankPanel.new()
+	_root.add_child(bank)
+	bank.transfer_requested.connect(func(kind: String, id: String, count: int, revision: int) -> void: bank_transfer_requested.emit(kind, id, count, revision))
+	bank.deposit_all_requested.connect(func(revision: int) -> void: bank_deposit_all_requested.emit(revision))
+	# One centre panel at a time: the strongbox, the trader or the gear bench.
+	bank.visibility_changed.connect(func() -> void:
+		if bank.visible:
+			trader.hide()
+			gear_panel.hide()
+	)
+	gear_panel.visibility_changed.connect(func() -> void:
+		if gear_panel.visible:
+			bank.hide()
 	)
 
 

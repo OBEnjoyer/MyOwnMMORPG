@@ -51,6 +51,8 @@ var _event_pending := ""   # answered offer awaiting the server's verdict
 var _chat_was_open := false   # chat folded away while the workshop is open
 var _quitting := false
 var merchant_view: MerchantView
+var strongbox_view: StrongboxView
+var _bank_on_arrival := false   # open the strongbox once the walk there ends
 const REGION_NEWS := {"bellwater": "You are back among the cottages of Bellwater.", "bracken": "Bracken and heather climb toward the ridge: Bracken Rise.", "starwell": "Beyond the ridge, the Starwell glimmers."}
 const WEATHER_NEWS := {"clear": "The sky clears over Bellwater.", "cloudy": "Clouds gather over the village.", "rain": "Rain begins to fall.", "mist": "Mist rolls in from the river."}
 
@@ -85,6 +87,8 @@ func _ready() -> void:
 	hud.equip_requested.connect(func(id: String) -> void: _wear("equip", id))
 	hud.unequip_requested.connect(func(id: String) -> void: _wear("unequip", id))
 	hud.trade_requested.connect(_trade)
+	hud.bank_transfer_requested.connect(_bank_transfer)
+	hud.bank_deposit_all_requested.connect(_bank_deposit_all)
 	hud.gear_craft_requested.connect(func(id: String) -> void: _order("craft", id))
 	hud.event_accepted.connect(func(id: String) -> void: _answer_event("event_accept", id))
 	hud.event_dismissed.connect(func(id: String) -> void: _answer_event("event_dismiss", id))
@@ -367,6 +371,8 @@ func _on_state(s: Dictionary) -> void:
 				pass
 			"node_regrown":
 				pass
+			"inventory_banked":
+				hud.pulse_count(e.item)   # moved, not earned: no gain line or chime
 			"inventory_changed":
 				if e.delta > 0:
 					var label: String = Hud.ITEM_NAMES.get(e.item, e.item)
@@ -428,6 +434,7 @@ func _on_state(s: Dictionary) -> void:
 	_sync_world()
 	_sync_event()
 	_sync_merchant()
+	_sync_bank()
 	_sync_gear()
 	workshop.refresh(state)
 	sprite.refresh(state.encounter)
@@ -566,6 +573,64 @@ func _pick_merchant(screen_pos: Vector2) -> bool:
 	var dir := rig.camera.project_ray_normal(screen_pos)
 	var offset := merchant_view.aim_point() - origin
 	return offset.dot(dir) > 0 and offset.cross(dir).length() < 0.6
+
+
+# --- DEV-008 strongbox ---------------------------------------------------------
+
+func _sync_bank() -> void:
+	if state.bank.is_empty():
+		if strongbox_view != null:
+			strongbox_view.queue_free()
+			strongbox_view = null
+		hud.bank.refresh({}, state.inventory, false)
+		_bank_on_arrival = false
+		return
+	if strongbox_view == null or strongbox_view.tile != state.bank_tile():
+		if strongbox_view != null:
+			strongbox_view.queue_free()
+		strongbox_view = StrongboxView.new()
+		world.add_child(strongbox_view)
+		strongbox_view.setup(state.bank_tile())
+	if _bank_on_arrival and state.at_bank():
+		_bank_on_arrival = false
+		hud.bank.open(state.bank, state.inventory, true)
+	elif hud.bank.visible:
+		hud.bank.refresh(state.bank, state.inventory, state.at_bank())
+
+
+## A click on the chest: open it here, or walk to its tile first.
+func open_strongbox() -> void:
+	if state.bank.is_empty():
+		return
+	if state.at_bank():
+		hud.bank.open(state.bank, state.inventory, true)
+		return
+	var t := state.bank_tile()
+	if net.send_move(t):
+		_bank_on_arrival = true
+		_gather_target = ""
+		var me := state.local_player()
+		overlay.set_route(Grid.find_path(Vector2i(me.x, me.y), t, state.blocked_tiles()))
+		overlay.pulse(t, TileOverlay.ROUTE)
+
+
+func _pick_strongbox(screen_pos: Vector2) -> bool:
+	if strongbox_view == null:
+		return false
+	var origin := rig.camera.project_ray_origin(screen_pos)
+	var dir := rig.camera.project_ray_normal(screen_pos)
+	var offset := strongbox_view.aim_point() - origin
+	return offset.dot(dir) > 0 and offset.cross(dir).length() < 0.4
+
+
+func _bank_transfer(kind: String, id: String, count: int, revision: int) -> void:
+	if not net.send_bank(kind, id, count, revision):
+		hud.log_event("Your strongbox can't be reached right now.", "warn")
+
+
+func _bank_deposit_all(revision: int) -> void:
+	if not net.send_deposit_all(revision):
+		hud.log_event("Your strongbox can't be reached right now.", "warn")
 
 
 func _send_chat(channel: String, text: String) -> void:
@@ -878,8 +943,12 @@ func _click(screen_pos: Vector2) -> void:
 	if not state.has_state:
 		hud.log_event("Not connected yet \u2014 hold on a moment.", "warn")
 		return
+	_bank_on_arrival = false   # any new click replaces a walk to the strongbox
 	if _pick_merchant(screen_pos):
 		hud.trader.open(state.merchant, state.inventory)
+		return
+	if _pick_strongbox(screen_pos):
+		open_strongbox()
 		return
 	var mid := _pick_monster(screen_pos)
 	if mid != "":
@@ -972,6 +1041,15 @@ func _update_hover() -> void:
 		_set_hovered(null)
 		overlay.hide_hover()
 		hud.hide_tooltip()
+		return
+	var over_box := state.has_state and _pick_strongbox(mouse)
+	if strongbox_view != null:
+		strongbox_view.set_hovered(over_box)
+	if over_box:
+		_set_hovered(null)
+		overlay.hide_hover()
+		hud.show_tooltip("Open your strongbox" if state.at_bank() else "Walk to your strongbox", mouse)
+		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 		return
 	var mid := _pick_monster(mouse)
 	if mid != "":
