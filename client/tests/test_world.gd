@@ -1738,23 +1738,23 @@ func test_camera_never_buried_against_walls() -> void:
 
 
 const RACE_STATE := '{"type":"state","v":1,"tick":%d,"you":"Fern","players":[{"name":"Fern","x":14,"y":1,"action":"idle"}],"nodes":[],"inventory":{},"xp":{},"monsters":[%s]}'
-const RACEHOB := '{"id":"racehob","name":"Racehob","x":15,"y":1,"phase":"%s","hp":28,"max_hp":28,"player_hp":12,"player_max_hp":12,"pulse_in":%d,"pulse_steps":%d,"guard_steps":4,"rest_ms":0,"xp":20,"damage":4,"recovery":0,"common":"perch","rare":"%s","rare_one_in":0,"locked":false,"rhythm":"%s","opponent":"Fern"}'
+const RACEHOB := '{"id":"racehob","name":"Racehob","x":15,"y":1,"phase":"%s","hp":28,"max_hp":28,"player_hp":12,"player_max_hp":12,"pulse_in":%d,"pulse_steps":%d,"guard_steps":4,"rest_ms":0,"xp":20,"damage":4,"recovery":0,"common":"perch","rare":"heartwood","rare_one_in":%d,"locked":false,"rhythm":"%s","opponent":"Fern"}'
 
 
-func _racehob_row(phase: String, pulse_in: int, steps: int, rhythm: String, rare := "") -> Dictionary:
-	var parsed := Protocol.parse(RACE_STATE % [pulse_in + 1, RACEHOB % [phase, pulse_in, steps, rare, rhythm]])
+func _racehob_row(phase: String, pulse_in: int, steps: int, rhythm: String, odds := 10000) -> Dictionary:
+	var parsed := Protocol.parse(RACE_STATE % [pulse_in + 1, RACEHOB % [phase, pulse_in, steps, odds, rhythm]])
 	var monsters: Array = parsed.get("state", {}).get("monsters", [])
 	return monsters[0] if monsters.size() == 1 else {}
 
 
-## DEV-040: the Racehob on its sluice. The client accepts its id, its knock
-## rhythms and its missing rare drop; its tail knocks follow the server's pulse
+## DEV-040: the Racehob on its sluice. The client accepts its id and its knock
+## rhythms, as the server sends them; its tail knocks follow the server's pulse
 ## countdown, one every three ticks, so the pulse lands on the missing knock.
 func test_racehob_counts_its_knocks_on_the_sluice() -> void:
 	var row := _racehob_row("duel", 12, 12, "knock3")
 	t.check(not row.is_empty() and row.id == "racehob" and row.rhythm == "knock3", "the Racehob and its knock rhythm parse")
-	t.check(row.rare == "" and row.rare_one_in == 0, "no rare drop is accepted as rare \"\" with odds 0")
-	t.check(_racehob_row("duel", 12, 12, "knock3", "moon_glass").is_empty(), "a named rare with odds 0 is still refused")
+	t.check(row.common == "perch" and row.rare == "heartwood" and row.rare_one_in == 10000, "its perch and the server's 1 in 10000 heartwood parse")
+	t.check(_racehob_row("duel", 12, 12, "knock3", 0).is_empty(), "rare odds of 0 are refused, as for every creature")
 	t.check(not _racehob_row("duel", 12, 12, "knock4").has("rhythm"), "an unknown knock count is dropped")
 	var View := load("res://scripts/world/monster_view.gd")
 	for phrase: Array in [["knock3", 12, [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3]], ["knock2", 9, [0, 0, 0, 1, 1, 1, 2, 2, 2]], ["knock1", 6, [0, 0, 0, 1, 1, 1]]]:
