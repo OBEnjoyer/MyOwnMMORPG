@@ -158,10 +158,22 @@ func _process(delta: float) -> void:
 		_quit(0)
 	if welcome != null:
 		return
+	_sky_view_tag()
 	_run_auto(delta)
 	_keyboard_move()
 	_update_hover()
 	_update_peer_targets()
+
+
+## Looking up at the sky from behind your villager would leave your own name
+## floating among the stars; hide it until the view tilts back down.
+func _sky_view_tag() -> void:
+	var me: CharacterView = characters.get(state.you)
+	if me == null:
+		return
+	var tag := _name_label(me)
+	if tag != null:
+		tag.visible = rig.look_up() < 2.0
 
 
 ## QA script (--auto=...): sends real intents through the same paths as clicks.
