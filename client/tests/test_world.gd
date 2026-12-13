@@ -60,7 +60,37 @@ func test_scenery_keeps_roads_and_tiles_clear() -> void:
 	t.check(world.atmosphere != null and world.sun == world.atmosphere.sun, "world sky and sun come from Atmosphere")
 	t.check(world.atmosphere.lamp_lights.size() == world.lamps.size() and world.lamps.size() >= 6, "every street lamp has a night light")
 	_check_occlusion(world)
+	_check_quality(world)
 	world.free()
+
+
+func _check_quality(world: WorldBuilder) -> void:
+	var grass: MultiMeshInstance3D = world.get_node("Grass").get_child(0)
+	var full := grass.multimesh.instance_count
+	var range_high := grass.visibility_range_end
+	var low := Quality.apply("low", world, null)
+	t.eq(low.level, "low", "low preset applied")
+	t.check(grass.multimesh.visible_instance_count > 0 and grass.multimesh.visible_instance_count < full, "low thins the grass (%d of %d)" % [grass.multimesh.visible_instance_count, full])
+	t.check(grass.visibility_range_end < range_high, "low shortens grass reach")
+	t.check(not world.atmosphere.env.ssil_enabled and not world.atmosphere.env.volumetric_fog_enabled, "low drops SSIL and volumetric fog")
+	t.check(not world.atmosphere.lamps_enabled and is_equal_approx(world.atmosphere.rain_scale, 0.35), "low trims lamps and rain")
+	var tree: GeometryInstance3D = world.get_node("Forest").get_child(0)
+	t.eq(tree.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "low turns off forest shadows")
+	t.eq(world.atmosphere.sun.directional_shadow_mode, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "low uses two shadow splits")
+	Quality.apply("high", world, null)
+	t.eq(grass.multimesh.visible_instance_count, -1, "high shows all grass")
+	t.check(is_equal_approx(grass.visibility_range_end, range_high), "high restores grass reach")
+	t.check(world.atmosphere.env.ssil_enabled and world.atmosphere.lamps_enabled, "high restores SSIL and lamps")
+	t.check(tree.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "high restores forest shadows")
+	t.eq(Quality.apply("bogus", world, null).level, "high", "unknown level falls back to high")
+	var path := "user://test_graphics.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	t.eq(Quality.load_level(path), "high", "default without a settings file")
+	t.check(Quality.save_level("medium", path) and Quality.load_level(path) == "medium", "saved level reloads")
+	t.check(not Quality.save_level("max", path) and Quality.load_level(path) == "medium", "invalid level not saved")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	t.eq(Quality.chosen(PackedStringArray(["--quality=ultra"])), "ultra", "--quality overrides for a run")
+	t.eq(Quality.next("ultra"), "low", "levels cycle")
 
 
 func _check_occlusion(world: WorldBuilder) -> void:

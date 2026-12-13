@@ -12,6 +12,7 @@ signal friend_add_requested(friend_name: String)
 signal friend_remove_requested(friend_name: String)
 signal event_accepted(id: String)
 signal event_dismissed(id: String)
+signal quality_requested(level: String)
 
 const INK := Color("f6ead2")
 const INK_DIM := Color("cbb994")
@@ -69,6 +70,8 @@ var _gear_box: GridContainer
 var _skills_scroll: ScrollContainer
 var _total_label: Label
 var chat: ChatPanel
+var _quality_button: Button
+var _quality := Quality.DEFAULT
 var event_card: EventCard
 
 
@@ -334,6 +337,17 @@ func _build_identity() -> void:
 	v.add_child(row)
 	_peers_label = _label("", 13, INK_DIM)
 	v.add_child(_peers_label)
+	_quality_button = Button.new()
+	_quality_button.name = "Quality"
+	_quality_button.focus_mode = Control.FOCUS_NONE
+	_quality_button.flat = true
+	_quality_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_quality_button.add_theme_font_size_override("font_size", 13)
+	_quality_button.add_theme_color_override("font_color", INK_DIM)
+	_quality_button.tooltip_text = "Graphics quality (click to change)"
+	_quality_button.pressed.connect(func() -> void: quality_requested.emit(Quality.next(_quality)))
+	v.add_child(_quality_button)
+	set_quality(Quality.DEFAULT)
 
 
 func _build_minimap() -> void:
@@ -431,6 +445,12 @@ func set_world(world: Dictionary) -> void:
 
 func world_clock() -> String:
 	return _clock_label.text if _sky_glyph.get_parent().visible else ""
+
+
+## Shows the active graphics preset.
+func set_quality(level: String) -> void:
+	_quality = level
+	_quality_button.text = "Graphics: %s" % Quality.TITLES.get(level, level)
 
 
 ## Reflects the server's run state without emitting run_toggled.
