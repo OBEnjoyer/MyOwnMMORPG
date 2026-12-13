@@ -10,7 +10,8 @@ milestone. The current server listens only on the same computer.
 1. Extract the **entire** ZIP into a folder you can write to. The development
    build is unsigned. Use a build you trust and check its published SHA-256
    when available.
-2. Run **Play Bellwater.cmd** once. Leave the village console running while
+2. Close an older local village with Ctrl+C in its console after leaving the game.
+   Run **Play Bellwater.cmd** from the new folder. Leave its console open while
    you play. Choose Bellwater 1 and enter a name. Use that name to
    resume the same character or pick a fresh name to start over. Leave the
    guide checked for a short introduction. Press **H** to replay it.
@@ -20,6 +21,21 @@ milestone. The current server listens only on the same computer.
 4. Exit the game and press Ctrl+C in the local server window. With the
    server stopped, back up `%LOCALAPPDATA%\Bellwater\village.db` before
    upgrading. Keep saves outside the extracted game folder.
+
+### Switching versions
+
+The **Read me.txt** file identifies your build. Packages with **StartVillage.exe**
+wait for their own village to start before opening the game. If an older server
+is using port 18787, close that server and retry. The launcher leaves that
+server and its players alone.
+
+When a save already exists, the launcher asks the server to verify and copy
+it to `%LOCALAPPDATA%\Bellwater\before-<revision>.db` before opening it for the
+first time with that revision. It never replaces that copy. Keep a separate
+[offline backup](../README.md#copy-and-restore-a-local-village) for later
+progress. An older build may be unable to read an upgraded save.
+
+### Two local characters
 
 To test two people on one machine, start the first game as above. Open
 PowerShell in the extracted Bellwater folder and run a second character.
