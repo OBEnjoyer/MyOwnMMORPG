@@ -11,7 +11,7 @@ describe development on main.
 | --- | --- | --- | --- | --- |
 | DEV-039 | P0 | 014 | Resolve exact impacts for all fighters and spectators, including simultaneous turns, absorption and finishing hits. | [Server events](TECHNICAL_ARCHITECTURE.md#confirmed-impacts) verified. Earlier release export predates this field |
 | ACTION-01 | P0 | 039 | Combat • Fight the Glimmer moth from the playfield with pointer input and illustrated keys. Show confirmed effects at the target. | Client work in progress |
-| MOTION-01 | P0 | 014 | Animation • Give Quick, Power, Ward and Spark distinct full-body anticipation, contact and recovery. Check other activities and remote poses. | In progress |
+| MOTION-01 | P0 | 014 | Animation • Give Quick, Power, Ward and Spark distinct full-body anticipation, contact and recovery. Check other activities and remote poses. | [80 pose checks](client/tests/motion_check.gd) passed. Finishing move, remote timing and rendered review pending |
 | SOUND-01 | P0 | ACTION-01 | Audio • Create original sounds for confirmed contacts and verify effects controls. | [Five cues](client/scripts/audio/combat_sfx.gd) tested in isolation. Live hookup and listening check pending |
 | QUALITY-01 | P0 | ACTION-01 | QA • Independently check timing, private rewards, interruption, text entry, duplicate effects and rejoining. | [Two viewport sizes](client/tests/qa_battle.gd) checked. Clicking in a duel sends no technique yet |
 | STORY-01 | P1 | 010 | Story • Prototype an original story with a dedicated fixture. Client & QA retains the world, NPCs and speech. | Separate design work pending review |

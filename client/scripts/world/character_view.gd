@@ -30,7 +30,15 @@ var dye := "home"
 var _body: MeshInstance3D
 var _seed := 0
 var _technique := ""
-var _strike := 0.0
+var _technique_time := 9.0   # seconds since the latest confirmed move (CombatMotion)
+var _prev_technique := ""    # a move cut short by the latest one, crossfaded out
+var _prev_time := 9.0
+var _guard_time := -1.0      # seconds the Ward has been up; negative while down
+var _release_time := 9.0     # seconds since the Ward came down
+var _stance := {}            # pelvis and feet from CombatMotion, empty outside a fight
+var _lag_lean := 0.0         # the mantle trails the chest a little
+var _lag_twist := 0.0
+var _frame := 0.0
 var _recovery := 0
 var _recipe := ""
 var _work_id := ""
@@ -299,17 +307,42 @@ func _prop(grip: Node3D, kind: String) -> Node3D:
 	return prop
 
 
+## The server's latest technique and its recovery ticks, for the player and
+## observers alike. A rise in recovery means a newly confirmed move.
 func set_technique(id: String, recovery: int) -> void:
-	if recovery > _recovery:
-		_strike = 1.0
+	if recovery > _recovery and not id.is_empty():
+		_prev_technique = _technique if is_striking() else ""
+		_prev_time = _technique_time
 		_technique = id
+		_technique_time = 0.0
 	_recovery = recovery
-	if id.is_empty():
-		_strike = 0.0
+
+
+## Seconds since the latest move began, and whether its motion is still playing.
+func technique_time() -> float:
+	return _technique_time
+
+
+func is_striking() -> bool:
+	return _technique_time < CombatMotion.LENGTH.get(_technique, 0.0)
+
+
+func _track_guard(delta: float) -> void:
+	if guarding:
+		_guard_time = maxf(_guard_time, 0.0) + delta
+		_release_time = 9.0
+	else:
+		if _guard_time >= 0.0:
+			_release_time = 0.0   # the Ward just came down
+		_guard_time = -1.0
+		_release_time += delta
 
 
 func _process(delta: float) -> void:
-	_strike = maxf(0.0, _strike - delta / (0.62 if _technique == "power" else 0.43))
+	_frame = delta
+	_technique_time += delta
+	_prev_time += delta
+	_track_guard(delta)
 	var target := Grid.tile_to_world(tile)
 	var offset := target - position
 	var flat := Vector2(offset.x, offset.z)
@@ -321,7 +354,10 @@ func _process(delta: float) -> void:
 	position.y = lerpf(position.y, target.y, 1.0 - exp(-delta * 10.0))
 	_speed = move_toward(_speed, 1.0 if travel.length() > 0.001 else 0.0, delta * 7.0)
 	var gathering := action == "gather" and _speed < 0.3
-	if gathering or action == "duel":
+	# A move still finishes after the fight ends on it (standing still);
+	# walking away cuts it and blends straight into the stride.
+	var fighting := action == "duel" or (action == "idle" and _speed < 0.05 and is_striking())
+	if gathering or fighting:
 		var facing := gather_target - position
 		flat = Vector2(facing.x, facing.z)
 	if flat.length() > 0.001:
@@ -331,9 +367,10 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_activity_time += delta
 	_stride = fmod(_stride + travel.length() * TAU / (3.38 if running else 2.45), TAU)
-	_weight = 1.0 - exp(-delta * 19.0)
-	_update_gesture(delta, not gathering and action == "idle" and _speed < 0.05)
-	_pose(gathering)
+	# Fighting blends faster so a strike keeps its snap.
+	_weight = 1.0 - exp(-delta * (30.0 if fighting else 19.0))
+	_update_gesture(delta, not gathering and not fighting and action == "idle" and _speed < 0.05)
+	_pose(gathering, fighting)
 	_fishing_line(gathering and gather_kind == "fish")
 
 
@@ -378,7 +415,7 @@ func _rotate(joint: String, pitch: float, yaw := 0.0, roll := 0.0) -> void:
 	_rig.set_bone_pose_rotation(index, _rig.get_bone_pose_rotation(index).slerp(goal, _weight))
 
 
-func _pose(gathering: bool) -> void:
+func _pose(gathering: bool, fighting := false) -> void:
 	var breath := sin(_clock * 2.35)
 	var stride := sin(_stride) * _speed
 	var sway := sin(_clock * 1.35)
@@ -394,6 +431,11 @@ func _pose(gathering: bool) -> void:
 	var crouch := 0.0
 	var beat := sin(_activity_time * 5.1)
 	var wrist := 0.07
+	var wrist_l := 0.06
+	var roll_r := 0.0
+	var roll_l := 0.0
+	var hip_yaw := 0.0
+	_stance = {}
 	if gathering:
 		gaze = 0.0
 		match gather_kind:
@@ -445,34 +487,30 @@ func _pose(gathering: bool) -> void:
 				reach = 0.21 + 0.12 * hit
 				wrist = 0.82 + 0.06 * load + (0.23 if chop else 0.43) * hit
 				nod = 0.12 if chop else 0.34
-	elif action == "duel":
-		var pulse := sin(_activity_time * TAU)
-		right = -1.12 if guarding else -0.78 + 0.41 * pulse
-		left = -1.12 if guarding else -0.78 - 0.41 * pulse
-		bend_r = -1.0 if guarding else -0.73
-		bend_l = bend_r
-		twist = 0.05 if guarding else pulse * 0.28
-		reach = 0.48 if guarding else 0.16
-		crouch = 0.54 if guarding else 0.33
-		var swing := sin(_strike * PI)
-		if not guarding:
-			match _technique:
-				"quick":
-					right -= 0.8 * swing
-					bend_r += 0.62 * swing
-					twist -= 0.36 * swing
-					lean += 0.19 * swing
-				"power":
-					right -= 1.68 * swing
-					twist += sin(_strike * TAU) * 0.68
-					crouch += 0.39 * swing
-					lean += 0.32 * swing
-				"spark":
-					right -= 0.97 * swing
-					left -= 0.97 * swing
-					reach += 0.33 * swing
-					wrist = 0.79 * swing
-					nod = -0.14 * swing
+	elif fighting:
+		# MOTION-01: stance, the four techniques, Ward brace and absorb.
+		var m := CombatMotion.pose(_technique, _technique_time, _guard_time, _release_time, carry, shield, _clock)
+		if _prev_technique != "" and _technique_time < CombatMotion.BLEND:
+			var was := CombatMotion.pose(_prev_technique, _prev_time, _guard_time, _release_time, carry, shield, _clock)
+			m = CombatMotion.mix(was, m, smoothstep(0.0, CombatMotion.BLEND, _technique_time))
+		right = m.right
+		left = m.left
+		bend_r = m.bend_r
+		bend_l = m.bend_l
+		roll_r = m.roll_r
+		roll_l = m.roll_l
+		twist = m.twist
+		lean = m.lean
+		nod = m.nod
+		gaze = m.gaze
+		reach = m.reach
+		crouch = m.crouch
+		hip_yaw = m.hip_yaw
+		wrist_l = m.wrist_l
+		# A staff is aimed: the wrist takes whatever keeps the shaft at the
+		# authored angle, so it reads the same whatever the arm is doing.
+		wrist = clampf(m.aim - (lean + right + bend_r), -1.4, 1.4) if CombatMotion.variant(carry) == "staff" else m.wrist
+		_stance = m
 	elif action in ["craft", "inlay", "trade"]:
 		var sweep := cos(_activity_time * 5.1)
 		lean = 0.31
@@ -593,7 +631,7 @@ func _pose(gathering: bool) -> void:
 				wrist = lerpf(wrist, 0.3 + 0.16 * sin(gt * 13.0), g)
 				nod = lerpf(nod, 0.12, g)
 				gaze = lerpf(gaze, -0.18, g)
-	if shield and not gathering and action != "duel" and not action in ["craft", "inlay", "trade"]:
+	if shield and not gathering and not fighting and action != "duel" and not action in ["craft", "inlay", "trade"]:
 		# A buckler rides the left forearm, carried a little forward and
 		# across the body; that arm swings far less than a free one.
 		left = -0.2 + 0.12 * stride
@@ -602,30 +640,44 @@ func _pose(gathering: bool) -> void:
 	var pelvis: int = _joints["Pelvis"]
 	var rest := _rig.get_bone_rest(pelvis).origin
 	var bob := (-0.061 + 0.027 * cos(2.0 * _stride)) * _speed
-	var shift := Vector3(0.026 * stride + hip, bob + 0.004 * breath - 0.84 * (1.0 - cos(crouch * 0.5)), -0.08 * crouch)
+	var sink: float = _stance.get("sink", 0.0)
+	var drive: float = _stance.get("shift_z", 0.0)
+	var shift := Vector3(0.026 * stride + hip + _stance.get("shift_x", 0.0), bob - sink + 0.004 * breath - 0.84 * (1.0 - cos(crouch * 0.5)), -0.08 * crouch + drive)
 	_rig.set_bone_pose_position(pelvis, _rig.get_bone_pose_position(pelvis).lerp(rest + shift, _weight))
-	_rotate("Pelvis", 0.0, -stride * 0.085, stride * 0.035)
+	_rotate("Pelvis", 0.0, -stride * 0.085 + hip_yaw, stride * 0.035)
 	_rotate("Chest", lean, twist, 0.022 * sway)
 	_rotate("Head", nod - 0.62 * lean, gaze - 0.65 * twist, -0.025 * sway)
-	_rotate("Mantle", 0.05 - 0.74 * lean + 0.22 * _speed + 0.047 * sin(_clock * 3.3), -twist * 0.6)
-	var abduct := -0.08 if carry == "tidebrand" and not gathering and action != "duel" else 0.0
-	_rotate("ArmR", right, 0.18 * reach, -0.058 + abduct + 0.02 * breath)
-	_rotate("ArmL", left, -reach, 0.135 - 0.02 * breath)
+	# The mantle trails the chest, so a fast turn or lunge leaves it settling.
+	var trail := 1.0 - exp(-_frame * 9.0)
+	_lag_lean = lerpf(_lag_lean, lean, trail)
+	_lag_twist = lerpf(_lag_twist, twist + hip_yaw, trail)
+	_rotate("Mantle", 0.05 - 0.74 * _lag_lean + 0.22 * _speed + 0.047 * sin(_clock * 3.3), -(_lag_twist - hip_yaw) * 0.6)
+	var abduct := -0.08 if carry == "tidebrand" and not gathering and not fighting and action != "duel" else 0.0
+	_rotate("ArmR", right, 0.18 * reach, -0.058 + abduct + 0.02 * breath + roll_r)
+	_rotate("ArmL", left, -reach, 0.135 - 0.02 * breath + roll_l)
 	_rotate("ElbowR", bend_r, reach, 0.0)
 	_rotate("ElbowL", bend_l, -reach, 0.0)
 	_rotate("WristR", wrist, 0.0, 0.04 * beat)
-	_rotate("WristL", 0.06, 0.0, -0.04 * beat)
-	_leg("R", _stride, crouch, bob)
-	_leg("L", _stride + PI, crouch, bob)
+	_rotate("WristL", wrist_l, 0.0, -0.04 * beat)
+	# Planted feet keep their ground spot while the pelvis drives over them.
+	# In a fight the crouch is solved with the feet, so bent legs stay grounded.
+	var leg_crouch := crouch
+	var leg_bob := bob - sink
+	if not _stance.is_empty():
+		leg_bob -= 0.84 * (1.0 - cos(crouch * 0.5))
+		leg_crouch = 0.0
+	_leg("R", _stride, leg_crouch, leg_bob, _stance.get("foot_r", 0.0) - drive, _stance.get("lift_r", 0.0))
+	_leg("L", _stride + PI, leg_crouch, leg_bob, _stance.get("foot_l", 0.0) - drive, _stance.get("lift_l", 0.0))
 
 
-func _leg(side: String, phase: float, crouch: float, bob: float) -> void:
+func _leg(side: String, phase: float, crouch: float, bob: float, plant := 0.0, raise := 0.0) -> void:
 	# Solve the thigh and shin angles from ankle travel and pelvis height.
 	# Rest pose already has a small knee bend. Lift only the returning foot.
+	# plant and raise place a fighting foot ahead of (or behind) the hip.
 	const LEG := 0.834
 	var lift := maxf(0.0, cos(phase))
-	var reach := 0.36 * sin(phase) * _speed
-	var drop := LEG + bob - (0.007 + 0.20 * lift) * _speed
+	var reach := 0.36 * sin(phase) * _speed + plant
+	var drop := LEG + bob - (0.007 + 0.20 * lift) * _speed - raise
 	var length_ratio := clampf(Vector2(reach, drop).length() / LEG, 0.0, 1.0)
 	var knee := maxf(0.0, 2.0 * acos(length_ratio) - 0.11) + crouch
 	var thigh := -atan2(reach, drop) - 0.5 * knee

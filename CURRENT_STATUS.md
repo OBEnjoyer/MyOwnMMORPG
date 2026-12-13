@@ -296,6 +296,14 @@ the story leaves the board and rivets in the bag.
 
 ## Verification
 
+- [Combat motion](client/scripts/world/combat_motion.gd) passed 80
+  checks of foot placement, transitions, Ward and equipment variants.
+  [Independent server checks](tools/tests/qa_battle_test.go) passed
+  twelve runs covering cancellation, failed victory saves, hit order
+  and private rewards. The gathering check intermittently reported
+  two audio objects at exit on the previous and current client.
+  Live finishing strikes and visual review remain pending.
+
 - The [tower test](server/measure_test.go) migrated a format 26 save
   in local and account modes. Running from (14,8) to (16,8) counted
   the bridge. The [client](tools/tests/soundings_loop.gd) selected

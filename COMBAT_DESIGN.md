@@ -52,6 +52,14 @@ can show damage, a successful block, a heal or the finishing blow.
 
 ### Playfield and sound checks
 
+The [motion tracks](client/scripts/world/combat_motion.gd) give Quick
+half a second, Power 1.25 seconds and Spark 0.75 seconds to return to
+stance. Ward braces in 0.09 seconds and lowers over 0.42 seconds.
+The server’s recovery ticks govern when another move is legal.
+The [pose checks](client/tests/motion_check.gd) sample joint and foot
+positions, equipped variants and transitions. Use a running render to
+judge hand placement and intersections with clothing.
+
 The [first combat playtest](docs/design-bible.md#combat-should-be-readable-in-the-creature)
 starts with the Glimmer moth. The [input check](client/tests/qa_battle.gd)
 routes real pointer and keyboard events through a test scene with an
