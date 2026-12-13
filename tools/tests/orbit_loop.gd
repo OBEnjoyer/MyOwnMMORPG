@@ -1,5 +1,5 @@
 extends SceneTree
-## Repeat the four camera angles that obscured Fern in playtests. Render
+## Repeat camera angles that obscured Fern in playtests. Render
 ## each to a separate PNG for inspection. Only the camera uses fixed poses.
 var scene
 var prefix := ""
@@ -51,8 +51,10 @@ func _initialize() -> void:
 	await _pose(Vector2i(29, 4), 211, 32, 6.6, "wall")
 	await _pose(Vector2i(30, 3), 132, 26, 5.7, "seam")
 	await _pose(Vector2i(10, 8), 16, 17, 4.3, "square")
+	await _pose(Vector2i(10, 10), 45, 25, 4.6, "south")
+	await _pose(Vector2i(11, 6), 284, 23, 4.6, "mine")
 	await _pose(Vector2i(6, 5), 36, 25, 4.6, "box")
 	scene.queue_free()
 	await create_timer(0.25).timeout
-	print("PASS four orbit captures")
+	print("PASS six orbit captures")
 	quit(0)

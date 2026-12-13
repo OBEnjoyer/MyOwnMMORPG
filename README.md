@@ -296,10 +296,10 @@ private and you can remove someone while they’re away. The
 The map shows the shared time and weather. One day lasts 24 real minutes.
 Watch for birds, breaching fish and a passing sailboat. These details
 are local to each client. Buildings fade when they block the camera.
-Scenery leaves thin out between the camera and your character.
-See the [view across Starwell](docs/screenshots/bellwater-orbit-wall.png).
-Harvestable trees can still block the view near the strongbox.
-Rotate the camera to look south along the lane.
+Leaves thin out when the camera looks through a tree or brushes the
+canopy. See [the square](docs/screenshots/bellwater-orbit-square.png)
+and [Starwell](docs/screenshots/bellwater-orbit-wall.png). If a trunk
+or branch blocks your view, hold the right mouse button and turn.
 
 ![Fern on the crossing in evening rain](docs/screenshots/bellwater-rain.png)
 
@@ -386,7 +386,8 @@ there and adds `-alder.png`, `-ore.png`, `-journal.png`, `-workshop.png`
 `-mire.png`, `-title.png`, `-guide.png`, `-friends.png` and `-chat.png` beside it.
 The rendered valley and sky tests save `-valley.png` and `-sky.png`.
 The [camera test](tools/tests/orbit_loop.gd) saves `-orbit-wall.png`,
-`-orbit-seam.png`, `-orbit-square.png` and `-orbit-box.png` for inspection.
+`-orbit-seam.png`, `-orbit-square.png`, `-orbit-box.png`, `-orbit-south.png`
+and `-orbit-mine.png` for inspection.
 The guide adds `-guide-trader.png` and `-guide-gear.png`.
 The strongbox check saves `-strongbox.png`, `-bank.png` and `-stored.png`.
 The eastern route adds `-bracken.png`, `-lantern.png`, `-starwell.png` and `-rowan.png`.

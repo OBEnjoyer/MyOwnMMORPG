@@ -72,7 +72,7 @@ func build() -> void:
 	occlusion = Occlusion.new()
 	occlusion.name = "Occlusion"
 	add_child(occlusion)
-	occlusion.foliage = Forest.leaf_material()
+	occlusion.foliage = [Forest.leaf_material(), ResourceNodeView.Nature.canopy_material()]
 	_build_cottages()
 	Buildings.bridge(self, Vector3(Grid.BRIDGE.x, 0, Grid.BRIDGE.y))
 	_build_border()

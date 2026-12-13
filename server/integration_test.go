@@ -179,9 +179,12 @@ func TestTwoClientsReconnectAndRestart(t *testing.T) {
 	bea.send(`{"type":"gather","id":"r2"}`)
 	bea.until(func(r response) bool { return r.Code == "invalid" })
 	fern.send(`{"type":"gather","id":"t1"}`)
-	wood := fern.until(func(r response) bool { return r.Inventory.Wood == 1 })
+	wood := fern.withObserver(bea, &seen)(func(r response) bool { return r.Inventory.Wood == 1 })
 	if wood.XP.Woodcutting != game.HarvestXP || wood.Nodes[0].Ready {
 		t.Fatal(wood)
+	}
+	if len(seen.Players) != 2 || seen.Players[1].Tile != wood.Players[1].Tile || seen.Nodes[0].Ready || seen.Inventory.Wood != 0 || seen.XP.Woodcutting != 0 {
+		t.Fatal("observer must see the harvest and position, with rewards private to Fern")
 	}
 	fern.conn.CloseNow()
 	bea.until(func(r response) bool { return len(r.Players) == 1 })

@@ -602,11 +602,23 @@ func test_ridge_gear_cues_and_names() -> void:
 func test_foliage_clears_the_camera_line() -> void:
 	var world := _world()
 	var leaves := Forest.leaf_material()
-	t.check(world.occlusion.foliage == leaves, "scenery leaves are wired to the occlusion pass")
+	var canopy: ShaderMaterial = ResourceNodeView.Nature.canopy_material()
+	t.check(world.occlusion.foliage.has(leaves), "scenery leaves are wired to the occlusion pass")
+	t.check(world.occlusion.foliage.has(canopy), "and so is the canopy of harvestable trees")
+	var tree := MeshInstance3D.new()
+	world.add_child(tree)
+	var alder: MeshInstance3D = ResourceNodeView.Nature.place(tree, "tree", 3, false)
+	var shared := false
+	for s in alder.mesh.get_surface_count():
+		shared = shared or alder.mesh.surface_get_material(s) == canopy
+	t.check(shared, "a standing alder's leaves use that shared canopy")
 	world.occlusion.update(Vector3(10, 9, 18), Vector3(10, 1, 8))
-	t.eq(leaves.get_shader_parameter("eye"), Vector3(10, 9, 18), "the camera position reaches the leaf shader")
-	t.eq(leaves.get_shader_parameter("focus"), Vector3(10, 1, 8), "and the player focus")
-	t.check(float(leaves.get_shader_parameter("clear_radius")) > 1.0, "a see-through channel wide enough for a villager")
-	var code := leaves.shader.code
-	t.check(code.contains("uniform float clear_radius") and code.contains("discard"), "the foliage shader dithers leaves on that line")
+	for m: ShaderMaterial in [leaves, canopy]:
+		t.eq(m.get_shader_parameter("eye"), Vector3(10, 9, 18), "the camera position reaches %s" % m.shader.resource_path.get_file())
+		t.eq(m.get_shader_parameter("focus"), Vector3(10, 1, 8), "and the player focus")
+		t.check(float(m.get_shader_parameter("clear_radius")) > 1.0, "a see-through channel wide enough for a villager")
+		var code := m.shader.code
+		t.check(code.contains('#include "res://shaders/see_through.gdshaderinc"') and code.contains("seen_through(world_pos, CAMERA_POSITION_WORLD") and code.contains("discard"), "%s dithers leaves on that line" % m.shader.resource_path.get_file())
+	var inc := FileAccess.get_file_as_string("res://shaders/see_through.gdshaderinc")
+	t.check(inc.contains("uniform float clear_radius") and inc.contains("LENS_CLEAR") and inc.contains("distance(camera, eye) > EYE_SLACK"), "the channel also clears the lens and spares shadow passes")
 	world.free()

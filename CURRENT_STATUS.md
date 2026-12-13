@@ -288,11 +288,14 @@ client controls and a two-player Godot playthrough are pending.
   The next two unguarded pulses dealt one and three. Retreat cleared
   the effects and gave no XP. Longer ingredient lists can still be
   cut short in the panel. See the [recipes](SKILL_PROGRESSION.md#equipment-patterns).
-- The [camera test](tools/tests/orbit_loop.gd) records four angles for
-  visual inspection. Both Starwell views cleared up in the running game.
-  The harvestable alder at the west cottage can still obscure a player
-  and the tree at the square can hide their feet. The look-up test
-  still showed trees against the sky.
+- The [camera test](tools/tests/orbit_loop.gd) records six angles for
+  visual inspection. Both Starwell views and the [village square](docs/screenshots/bellwater-orbit-square.png)
+  were clear after extending leaf fading to harvestable trees. Solid
+  branches still cross the player at the west cottage, southern alder
+  and mine. The hover prompt can target a faded tree.
+- During the long walk to an alder, the [reconnect check](server/integration_test.go)
+  now reads both sockets. The observer sees the same position and stump
+  without gaining wood or XP. Slow-reader limits remain unchanged.
 - The [strongbox tests](server/game/bank_test.go) covered all 40 item
   types, duplicate gear, interrupted writes and overfilled stacks.
   [Two connections](server/bank_test.go) checked version 16 migration,
@@ -324,7 +327,7 @@ client controls and a two-player Godot playthrough are pending.
 
 ## Next integration
 
-Verify harvestable tree clearance around the cottage and square. Test
+Keep trunks and branches clear of the player during camera turns. Test
 two-character exchanges in Godot with explicit agreement and cancellation.
 Account recovery and further equipment animations are pending.
 No public access or deployment.
