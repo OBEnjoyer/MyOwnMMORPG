@@ -96,6 +96,14 @@ func (b *Inventory) stack(id string) *int {
 		return &b.Perch
 	case "sage":
 		return &b.Sage
+	case "dust":
+		return &b.Dust
+	case "moon_glass":
+		return &b.MoonGlass
+	case "peat":
+		return &b.Peat
+	case "heartwood":
+		return &b.Heartwood
 	case "ore":
 		return &b.Ore
 	case "chime":

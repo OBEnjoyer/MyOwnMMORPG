@@ -144,6 +144,18 @@ orders keep the timer. Stopping, walking away or disconnecting discards
 uncommitted work. A first-tier quest objective still requires its named
 resource. [Timing and tiers](SKILL_PROGRESSION.md#gathering-times).
 
+## Active encounters
+
+`state.monsters` contains the creature ID, name, tile, maximum health,
+damage, pulse interval, guard window, XP, common item, rare item and
+`rare_one_in` denominator. A creature reports `phase` (ready, duel or rest),
+`opponent`, `hp`, `player_hp`, `player_max_hp`, `pulse_in`, `guard_steps`,
+`guarding`, `recovery` and `rest_ms`. During a creature duel the player
+entry includes `monster_id` and the last resolved `technique` if any.
+The [encounter contract](COMBAT_DESIGN.md#creatures-of-the-crossing)
+accepts one pending move per player. Targets and earned skill flags remain
+transient. Only the server chooses items, damage, XP and rest timers.
+
 ## Storage boundary
 
 Quest completion clones the character's journal and updates XP on a private
@@ -152,7 +164,8 @@ commits both. A failed write discards the copy. A retry sees either an
 active quest with no reward or a completed quest with all rewards.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 7 upgrades formats 1 through 6 in a transaction. It preserves
+Save format 8 upgrades formats 1 through 7 in a transaction. It adds shared
+monster rest deadlines and preserves
 timers, items, XP, journals and ferry contributions. A character on ground
 now occupied by a resource moves to the nearest open tile. Other invalid
 locations still fail validation. Older servers cannot read the new version.
@@ -174,6 +187,24 @@ market operations, move ownership transfers to transactions with constraints,
 idempotency keys and tested restore procedures.
 
 ## Future boundaries
+
+The following additions are proposals for v1. The current server accepts
+only local name-based slots. A read-only `availability` request will return
+`mode`, `auth_available` and a single world `bellwater_1` named Bellwater 1.
+The local mode must reject account commands. In account mode, require
+verified WSS and an explicit `login` or `register` on every launch.
+Bind the session to the server's authenticated character, never to a
+client-supplied slot after login. Store only salted memory-hard verifiers.
+Keep account databases separate from name-only test villages. Never log
+passwords or save them for automatic sign-in.
+
+The proposed `state.world` carries day, fractional minute, day duration,
+weather and the next weather boundary. Clients interpolate from the same
+server tick. Keep `move` for click navigation. Add cardinal `step` inputs
+and `run` with a boolean `enabled` value. Route and validate all three
+against the same scenery blockers the client uses for previews. Validate
+clearance along roads and across the bridge. Client camera occlusion
+must never change server collision.
 
 The classless server owns skill gates, encounter timing, gear effects,
 loot rolls and permanent quest access. Publish loot odds with the content

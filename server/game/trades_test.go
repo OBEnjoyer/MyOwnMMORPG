@@ -26,7 +26,7 @@ func TestLinkedTradesFromGathering(t *testing.T) {
 		if s.Inventory != (Inventory{Skiff: round, Bellwork: round}) {
 			t.Fatal("unbalanced production", s.Inventory)
 		}
-		if len(s.Recipes) != 9 || len(s.Skills) != 15 {
+		if len(s.Recipes) != 9 || len(s.Skills) != len(tracks) {
 			t.Fatal("missing recipes or tracks")
 		}
 		for _, r := range s.Recipes {

@@ -35,7 +35,7 @@ func TestTradeUpgradePreservesCompletedAndActiveQuests(t *testing.T) {
 	old := c.hello("Fern")
 	if old.Quests[0].Status != "complete" || old.Quests[1].Status != "active" ||
 		old.Quests[1].Objectives[1].Current != 1 || old.XP.Woodcutting != 20 || old.Players[0].Equipped != "badge" ||
-		len(old.Skills) != 15 || len(old.Recipes) != 9 {
+		len(old.Skills) != 19 || len(old.Recipes) != 9 {
 		t.Fatal(old)
 	}
 	c.send(`{"type":"accept","id":"frame"}`)

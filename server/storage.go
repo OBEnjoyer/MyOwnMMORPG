@@ -68,6 +68,9 @@ func openVillage(path string) (*store, *game.World, error) {
 					return err
 				}
 			}
+			if saved.Version < 8 {
+				saved.MonsterReadyAt = make(map[string]int64)
+			}
 			saved.Version = game.SaveVersion
 			return put(b, saved)
 		}

@@ -172,7 +172,7 @@ func _process(_delta: float) -> bool:
 				_later("rock", 900)
 		"rock":
 			_click(Vector2i(12, 6), 0.3)
-			_portrait_camera(16, -220.0)
+			_portrait_camera(16, 396.0)
 			step = "mining"
 		"mining":
 			if me.action == "gather":

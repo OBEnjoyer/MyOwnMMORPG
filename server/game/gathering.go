@@ -66,6 +66,10 @@ func (info GatherInfo) eligible(c Character) error {
 
 func (p plan) player(c Character) Player {
 	v := Player{Name: c.Name, Tile: c.Tile, Action: p.action(), Equipped: c.Equipped}
+	if v.Action == "duel" && p.battle.id != "" {
+		v.MonsterID = p.battle.id
+		v.Technique = p.battle.last
+	}
 	if v.Action == "gather" {
 		r, _ := resource(p.target)
 		info := r.work(c.XP)

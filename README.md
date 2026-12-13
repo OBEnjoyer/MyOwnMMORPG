@@ -4,8 +4,8 @@
 
 *Fern and Milo in the village square, captured in the running Godot client.
 The characters wear textured clothing and move on an original animated
-mesh. The square has textured cobbles, earth paths and moving grass.
-The houses and distant trees still use early models.*
+mesh. The round map shows the crossing. Satchel and Gear sit above the
+skill grid. Distant trees still use early models.*
 
 Bellwater is an original, classless human sandbox MMORPG in development.
 One character can learn every skill. The playable build is a local village
@@ -16,6 +16,10 @@ frame, follow silverfin along the river and learn why a reed sprite keeps
 answering the missing bell.
 
 ## Play locally
+
+For a local Windows x64 playtest, see the [ZIP build and launch guide](docs/windows.md).
+The package runs a village on the same computer. This repository includes
+the packaging script and export preset. It has no published binary release.
 
 Use Go 1.26 or newer and Godot 4.8. Run these from the repository root.
 
@@ -49,13 +53,16 @@ player. Each name selects a persistent character on this computer.
    challenge the reed sprite. When it glows gold, press **Space** or
    click **Guard now**. After the win, complete the story in the journal.
 
-![The journal after finishing A Frame for the Bell, with skill levels and rewards](docs/screenshots/bellwater-journal.png)
+![The journal after finishing A Frame for the Bell, with objectives and rewards](docs/screenshots/bellwater-journal.png)
 
 *The first story is complete. Where the Water Turns is now available.
 The server saves completion and all quest XP in one transaction.*
 
 Activities can be repeated. **Every quest is once per character.**
 You can play [three stories and train 15 independent skills](SKILL_PROGRESSION.md).
+The grid also shows four combat skills. The server supports
+[two active encounters](COMBAT_DESIGN.md#creatures-of-the-crossing).
+Their controls are still in development.
 Try weaving a sail or restoring a fitting after the first crossing.
 
 ### Gathering at your own pace
@@ -97,11 +104,20 @@ shortens the wait for depleted resources to return for everyone.*
 
 ## Direction
 
-The [roadmap](DEVELOPMENT_ROADMAP.md) covers active monster encounters,
-equipment, connected regions,
-quest-gated dungeons, graphics settings and a Windows download for friends.
-These are planned features. Private multiplayer across computers needs
-secure character ownership first.
+The [roadmap](DEVELOPMENT_ROADMAP.md) covers monster controls, more
+gear and loot traders, connected regions,
+quest-gated dungeons and scalable graphics. Click the map or ground to walk.
+The run toggle is visible but does not yet change movement speed. WASD
+and arrow movement are planned. The [world design](GAME_DESIGN_DOCUMENT.md) calls
+for original instrumental title music, an optional guide, synchronized
+weather and skies, wildlife, friends, chat and optional random events.
+See the [world playtest checklist](docs/world-experience.md) for the
+planned sign-in, exploration and progression tests.
+
+Future account play will offer **Bellwater 1** with manual sign-in or
+account creation on every launch. A returning account will resume its
+server save. New accounts will start fresh. The current local test mode
+has no passwords. It cannot host friends on other computers.
 
 Black Desert Online is a reference for natural 3D detail and animation
 quality. Old School RuneScape is a reference for progression and practical
@@ -112,7 +128,7 @@ interface organization. Bellwater uses its own world, stories and layout.
 Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
 origins. Names are local slots without passwords. Keep the prototype on
 loopback. Stop the server with Ctrl+C. Back up `data/bellwater.db` while
-the server is stopped before changing versions. Older formats 1–6 upgrade
+the server is stopped before changing versions. Older formats 1–7 upgrade
 on open. To run a separate village use `go run ./server -port 8791 -save data/second.db`.
 
 ## Art and verification

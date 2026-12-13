@@ -39,3 +39,42 @@ Mid-duel health is transient. A restart cancels an unfinished encounter.
 Run `go test ./... -run 'Sprite|Guard|Encounter'`. The suite covers invalid
 timing, range, gear, two claimants, spectator input, defeat, disconnection,
 save failure, a forged damage field, victory and reloading a resting sprite.
+
+## Creatures of the crossing
+
+These encounters are playable through the local server protocol. Godot
+controls are being built. The Glimmer moth flares over the meadow. A
+Mireback near the eastern bank sends out stronger, more frequent pulses.
+Each accepts one challenger. The reed sprite remains independent.
+
+| Creature | Tile | HP | Pulse damage and interval | Common | Additional rare chance | XP per trained skill |
+| --- | --- | ---: | --- | --- | --- | ---: |
+| Glimmer moth (`glimmer`) | (3,12) | 12 | 3 every 10 ticks | Dust | Moon glass, 1 in 100,000 | 10 |
+| Mireback (`mire`) | (18,11) | 30 | 5 every 8 ticks | Peat | Heartwood, 1 in 5,000 | 25 |
+
+Send `{"type":"engage","id":"glimmer"}`. The server approaches a
+neighboring tile. When the creature names you as its opponent and
+`recovery` is zero, send `{"type":"technique","id":"spark"}` or choose
+another move. A tick is 250 ms. There is no automatic attack.
+
+| Move | Level 1 effect | Recovery ticks | Skill |
+| --- | --- | ---: | --- |
+| `quick` | 2 damage | 2 | Attack |
+| `power` | 4 damage | 5 | Strength |
+| `spark` | 3 damage | 3 | Magic |
+| `ward` | Absorb the next pulse during its last four ticks | 1 | Defence |
+
+Players start each fight with 12 HP. The badge reduces unguarded pulse
+damage by one. Damage never drops below one unless a ward absorbs it.
+The last tick of the warning still accepts a ward. A final hit resolves
+before a simultaneous pulse. Power alone can win the introductory fight.
+A fresh, unequipped character can beat the Mireback by alternating quick
+moves and timely wards. Repeating power alone loses that fight.
+
+Each victory grants one common item and an independent server roll for
+the rare item. Each successful technique earns skill XP once per victory.
+Defence requires an absorbed pulse. Repeating a move cannot multiply the
+award. Loot, XP and a 15-second rest persist together. Defeat returns the
+character to the square. Walking away, stopping or disconnecting abandons
+the fight without changing belongings. Warding alone cannot hold a claim
+for longer than 20 seconds.
