@@ -20,6 +20,10 @@ signal gear_craft_requested(id: String)
 signal sound_toggled(on: bool)
 signal bank_transfer_requested(kind: String, id: String, count: int, revision: int)
 signal bank_deposit_all_requested(revision: int)
+signal exchange_join_requested(token: String)
+signal exchange_cancel_requested(token: String)
+signal exchange_offer_requested(token: String, revision: int, id: String, count: int)
+signal exchange_confirm_requested(token: String, revision: int)
 
 const INK := Color("f6ead2")
 const INK_DIM := Color("cbb994")
@@ -103,6 +107,7 @@ var _quality := Quality.DEFAULT
 var event_card: EventCard
 var trader: TraderPanel
 var bank: BankPanel
+var exchange: ExchangePanel
 var gear_panel: GearPanel
 var _gear_effects := {}   # item id -> battle effect text from state.gear_recipes
 
@@ -154,6 +159,9 @@ func _place() -> void:
 	bank.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	bank.grow_vertical = Control.GROW_DIRECTION_BOTH
 	bank.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	exchange.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	exchange.grow_vertical = Control.GROW_DIRECTION_BOTH
+	exchange.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	gear_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	gear_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	gear_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
@@ -315,7 +323,7 @@ func pulse_count(key: String) -> void:
 
 
 func is_over_ui(screen_pos: Vector2) -> bool:
-	for c: Control in [_root.get_node("Identity"), _root.get_node("RightColumn"), _root.get_node("ActionBar"), journal, chat, event_card, trader, gear_panel, bank]:
+	for c: Control in [_root.get_node("Identity"), _root.get_node("RightColumn"), _root.get_node("ActionBar"), journal, chat, event_card, trader, gear_panel, bank, exchange]:
 		if c.visible and c.get_global_rect().has_point(screen_pos):
 			return true
 	return false
@@ -839,6 +847,23 @@ func _build_social() -> void:
 		if gear_panel.visible:
 			bank.hide()
 	)
+	exchange = ExchangePanel.new()
+	_root.add_child(exchange)
+	exchange.join_requested.connect(func(token: String) -> void: exchange_join_requested.emit(token))
+	exchange.cancel_requested.connect(func(token: String) -> void: exchange_cancel_requested.emit(token))
+	exchange.offer_requested.connect(func(token: String, revision: int, id: String, count: int) -> void: exchange_offer_requested.emit(token, revision, id, count))
+	exchange.confirm_requested.connect(func(token: String, revision: int) -> void: exchange_confirm_requested.emit(token, revision))
+	# An open exchange owns the centre of the screen until it ends.
+	exchange.visibility_changed.connect(func() -> void:
+		if exchange.visible:
+			for other: Control in [trader, gear_panel, bank]:
+				other.hide()
+	)
+	for other: Control in [trader, gear_panel, bank]:
+		other.visibility_changed.connect(func() -> void:
+			if other.visible and exchange.visible:
+				other.hide.call_deferred()
+		)
 
 
 ## Battle effects by item from state.gear_recipes, for slot and satchel tooltips.

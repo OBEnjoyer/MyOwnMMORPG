@@ -278,12 +278,28 @@ each. Follow the [workshop route](SKILL_PROGRESSION.md) to make the fitting.
 *All four parts are installed. The [shared bell](TECHNICAL_ARCHITECTURE.md#shared-ferry-bell)
 shortens the wait for depleted resources to return for everyone.*
 
-### A shared village
+### Exchange with another player
 
-The [server exchange tests](server/exchange_test.go) now pair two
-neighbours, change an offer, collect fresh confirmations and verify
-both inventories after restart. The current Godot client has no
-player exchange controls yet. Use Nella for in-game trading.
+Stand beside another idle player and click the ground at their feet.
+If you are too far away, the first click walks you closer. Click again
+to invite them. The other player has 20 seconds to [accept or decline](docs/screenshots/bellwater-invite.png).
+
+![Fern reviews the revised offer of one ore for two logs](docs/screenshots/bellwater-exchange.png)
+
+Choose **1**, **5**, **10** or **All** and click one satchel stack.
+You can offer materials, supplies or ferry marks. Each side must offer
+a different item. Equipment stays with its owner.
+
+Check both quantities and press **Confirm**. If [an offer changes](docs/screenshots/bellwater-revised.png),
+both confirmations clear. The other player gets two seconds to check
+the change before confirming again. You have one minute from acceptance.
+Use **Cancel** or walk away to leave before settlement.
+
+The village transfers both stacks together after both players confirm.
+See the [receipt and new balance](docs/screenshots/bellwater-receipt.png).
+Exchanges award no skill XP or quest progress.
+
+### A shared village
 
 ![Fern and Milo talking beside the path with the clock and map visible](docs/screenshots/bellwater-chat.png)
 
@@ -393,6 +409,8 @@ The [camera test](tools/tests/orbit_loop.gd) saves `-orbit-wall.png`,
 and `-orbit-mine.png` for inspection.
 The guide adds `-guide-trader.png` and `-guide-gear.png`.
 The strongbox check saves `-strongbox.png`, `-bank.png` and `-stored.png`.
+The exchange check saves `-invite.png`, `-revised.png`, `-exchange.png`
+and `-receipt.png`.
 The eastern route adds `-bracken.png`, `-lantern.png`, `-starwell.png` and `-rowan.png`.
 The fifth story adds `-starlight.png`, `-veilfin.png`, `-rush.png`, `-thread.png` and `-dace.png`.
 The optional [crowd test](docs/performance.md) saves `-square.png`.

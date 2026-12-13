@@ -35,6 +35,11 @@ var map := {}
 ## DEV-008 private strongbox {x, y, items, revision}, kept until replaced;
 ## {} from servers without banking.
 var bank := {}
+## DEV-008 exchange offer {token, phase, partner, revision, expires_tick, mine,
+## theirs}; {} when none is open. exchange_receipt is the token of the last
+## exchange that settled since login (never shown).
+var exchange := {}
+var exchange_receipt := ""
 
 
 ## Forget everything (used on reconnect so the next snapshot rebuilds the view
@@ -61,6 +66,8 @@ func reset() -> void:
 	event.clear()
 	merchant.clear()
 	bank.clear()
+	exchange.clear()
+	exchange_receipt = ""
 	map.clear()
 	friends.clear()
 	has_friends = false
@@ -106,9 +113,28 @@ func apply(s: Dictionary) -> Array:
 		# A strongbox transfer moves items without earning them: report it as
 		# such so the HUD does not log or chime a gathering gain.
 		var banked: bool = s.has("bank") and not bank.is_empty() and s.bank.revision != bank.revision
-		_diff_counters(inventory, s.inventory, "inventory_banked" if banked else "inventory_changed", "item", events)
+		# A settled exchange is a trade, not a gain either. It settled when the
+		# offer disappears and the receipt names its token.
+		var settled: bool = not exchange.is_empty() and not s.has("exchange") and s.get("exchange_receipt", "") == exchange.token
+		var kind := "inventory_banked" if banked else ("inventory_traded" if settled else "inventory_changed")
+		_diff_counters(inventory, s.inventory, kind, "item", events)
 		if banked:
 			events.append({"type": "bank_changed", "revision": s.bank.revision})
+		var next: Dictionary = s.get("exchange", {})
+		if exchange.is_empty() and not next.is_empty():
+			events.append({"type": "exchange_opened", "phase": next.phase, "partner": next.partner})
+		elif not exchange.is_empty() and next.is_empty():
+			events.append({"type": "exchange_closed", "partner": exchange.partner, "settled": settled,
+				"gave": exchange.mine.duplicate(), "got": exchange.theirs.duplicate()})
+		elif not exchange.is_empty() and next.token != exchange.token:
+			events.append({"type": "exchange_closed", "partner": exchange.partner, "settled": false,
+				"gave": exchange.mine.duplicate(), "got": exchange.theirs.duplicate()})
+			events.append({"type": "exchange_opened", "phase": next.phase, "partner": next.partner})
+		elif not exchange.is_empty():
+			if exchange.phase != "editing" and next.phase == "editing":
+				events.append({"type": "exchange_joined", "partner": next.partner})
+			if exchange.theirs.id != next.theirs.id or exchange.theirs.count != next.theirs.count:
+				events.append({"type": "exchange_partner_changed", "offer": next.theirs.duplicate()})
 		_diff_counters(xp, s.xp, "xp_changed", "skill", events)
 		if s.has("quests"):
 			_diff_quests(s.quests, events)
@@ -147,6 +173,8 @@ func apply(s: Dictionary) -> Array:
 		merchant = s.merchant.duplicate(true)
 	if s.has("bank"):
 		bank = s.bank.duplicate(true)
+	exchange = s.get("exchange", {}).duplicate(true)   # absent ends the offer
+	exchange_receipt = str(s.get("exchange_receipt", exchange_receipt))
 	if s.has("map"):
 		map = s.map.duplicate(true)
 	if s.has("friends"):

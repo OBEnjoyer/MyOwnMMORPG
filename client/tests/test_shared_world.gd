@@ -285,3 +285,117 @@ func test_strongbox_panel() -> void:
 	panel.refresh({}, {}, false)
 	t.check(not panel.visible, "a server without a bank closes the panel")
 	panel.free()
+
+
+const XCH := ',"exchange":{"token":"tok123","phase":"%s","partner":"Wren","revision":%d,"expires_tick":%d,"mine":{"id":"%s","count":%d,"confirmed":%s},"theirs":{"id":"%s","count":%d,"confirmed":%s}}'
+
+
+func _xch(phase: String, rev: int, mine: Array, theirs: Array, expires := 300) -> String:
+	return XCH % [phase, rev, expires, mine[0], mine[1], mine[2], theirs[0], theirs[1], theirs[2]]
+
+
+func _inv(tick: int, inventory: String, extra: String) -> Dictionary:
+	var r := Protocol.parse((BASE % [tick, extra]).replace('"inventory":{}', '"inventory":' + inventory))
+	t.check(r.ok, "state %d parses" % tick)
+	return r.state
+
+
+func test_exchange_state_and_requests() -> void:
+	var s := _state(1, _xch("editing", 2, ["wood", 2, "true"], ["ore", 3, "false"]))
+	t.eq(s.exchange, {"token": "tok123", "phase": "editing", "partner": "Wren", "revision": 2, "expires_tick": 300,
+		"mine": {"id": "wood", "count": 2, "confirmed": true}, "theirs": {"id": "ore", "count": 3, "confirmed": false}}, "exchange parsed")
+	t.eq(_state(2, _xch("incoming", 0, ["", 0, "false"], ["", 0, "false"])).exchange.mine, {"id": "", "count": 0, "confirmed": false}, "empty offers are id \"\" and count 0")
+	for bad: String in [_xch("haggling", 0, ["", 0, "false"], ["", 0, "false"]), _xch("editing", -1, ["", 0, "false"], ["", 0, "false"]),
+			_xch("editing", 0, ["wood", 0, "false"], ["", 0, "false"]), _xch("editing", 0, ["", 4, "false"], ["", 0, "false"]),
+			_xch("editing", 0, ["wood", 10000, "false"], ["", 0, "false"]), _xch("editing", 0, ["", 0, "false"], ["", 0, "false"]).replace('"Wren"', '"9 bad"'),
+			_xch("editing", 0, ["", 0, "false"], ["", 0, "false"]).replace('"tok123"', '""'), ',"exchange":"open"']:
+		t.check(not Protocol.parse(BASE % [3, bad]).state.has("exchange"), "malformed exchange ignored: %s" % bad)
+	t.eq(_state(4, ',"exchange_receipt":"tok123"').exchange_receipt, "tok123", "receipt parsed")
+	t.eq(Protocol.encode_exchange_invite("Wren"), '{"type":"exchange_invite","name":"Wren"}', "invite encoding")
+	t.eq(Protocol.encode_exchange_token("exchange_join", "tok123"), '{"type":"exchange_join","token":"tok123"}', "join encoding")
+	t.eq(Protocol.encode_exchange_offer("tok123", 2, "wood", 5), '{"type":"exchange_offer","token":"tok123","revision":2,"id":"wood","count":5}', "offer encoding")
+	t.eq(Protocol.encode_exchange_confirm("tok123", 2), '{"type":"exchange_confirm","token":"tok123","revision":2}', "confirm encoding")
+	var net := NetClient.new()
+	t.check(not net.send_exchange_invite("9 bad") and not net.send_exchange("exchange_steal", "tok") and not net.send_exchange("exchange_join", "")
+		and not net.send_exchange_offer("tok", -1, "wood", 1) and not net.send_exchange_offer("tok", 0, "wood", 0) and not net.send_exchange_offer("tok", 0, "", 1)
+		and not net.send_exchange_confirm("tok", -1) and not net.send_exchange_confirm("x".repeat(65), 0), "malformed exchange requests never leave the client")
+	net.free()
+
+
+func test_exchange_events() -> void:
+	var ws := WorldState.new()
+	ws.apply(_inv(1, '{"wood":5}', ''))
+	var ev := ws.apply(_inv(2, '{"wood":5}', _xch("incoming", 0, ["", 0, "false"], ["", 0, "false"])))
+	t.check(ev.has({"type": "exchange_opened", "phase": "incoming", "partner": "Wren"}), "an invitation is reported")
+	ev = ws.apply(_inv(3, '{"wood":5}', _xch("editing", 0, ["", 0, "false"], ["", 0, "false"])))
+	t.check(ev.has({"type": "exchange_joined", "partner": "Wren"}), "accepting opens the editor")
+	ev = ws.apply(_inv(4, '{"wood":5}', _xch("editing", 1, ["", 0, "false"], ["ore", 3, "false"])))
+	t.check(ev.has({"type": "exchange_partner_changed", "offer": {"id": "ore", "count": 3, "confirmed": false}}), "the partner's offer change is reported")
+	ws.apply(_inv(5, '{"wood":5}', _xch("editing", 2, ["wood", 2, "true"], ["ore", 3, "true"])))
+	ev = ws.apply(_inv(6, '{"wood":3,"ore":3}', ',"exchange_receipt":"tok123"'))
+	var kinds := ev.map(func(e: Dictionary) -> String: return e.type)
+	t.check(ev.has({"type": "exchange_closed", "partner": "Wren", "settled": true, "gave": {"id": "wood", "count": 2, "confirmed": true}, "got": {"id": "ore", "count": 3, "confirmed": true}}), "a receipt for the token means it settled")
+	t.check(kinds.has("inventory_traded") and not kinds.has("inventory_changed"), "traded items are not reported as earned (%s)" % [kinds])
+	t.check(ws.exchange.is_empty() and ws.exchange_receipt == "tok123", "the offer ends and the receipt is kept")
+	ws.apply(_inv(7, '{"wood":3,"ore":3}', _xch("incoming", 0, ["", 0, "false"], ["", 0, "false"]).replace("tok123", "tok456")))
+	ev = ws.apply(_inv(8, '{"wood":3,"ore":3}', ''))
+	t.check(ev.has({"type": "exchange_closed", "partner": "Wren", "settled": false, "gave": {"id": "", "count": 0, "confirmed": false}, "got": {"id": "", "count": 0, "confirmed": false}}), "a disappearance without a matching receipt is a cancellation")
+	ws.reset()
+	t.check(ws.exchange.is_empty() and ws.exchange_receipt == "", "reset clears the exchange")
+
+
+func test_exchange_panel() -> void:
+	var panel := ExchangePanel.new()
+	t.root.add_child(panel)
+	var sent: Array = []
+	panel.join_requested.connect(func(tok: String) -> void: sent.append(["join", tok]))
+	panel.cancel_requested.connect(func(tok: String) -> void: sent.append(["cancel", tok]))
+	panel.offer_requested.connect(func(tok: String, rev: int, id: String, n: int) -> void: sent.append(["offer", tok, rev, id, n]))
+	panel.confirm_requested.connect(func(tok: String, rev: int) -> void: sent.append(["confirm", tok, rev]))
+	var x := {"token": "tok123", "phase": "incoming", "partner": "Wren", "revision": 0, "expires_tick": 80,
+		"mine": {"id": "", "count": 0, "confirmed": false}, "theirs": {"id": "", "count": 0, "confirmed": false}}
+	var inv := {"wood": 12, "reed_staff": 1, "badge": 1, "ore": 2}
+	panel.refresh(x, inv, 0)
+	var accept: Button = panel.find_child("Accept", true, false)
+	t.check(panel.visible and accept.visible and not (panel.find_child("Editor", true, false) as Control).visible, "an invitation shows Accept, not the editor")
+	t.check((panel.find_child("Prompt", true, false) as Label).text.contains("Wren") and (panel.find_child("Clock", true, false) as Label).text == "20 s", "names the partner and the 20 s left")
+	t.check(not (panel.find_child("Prompt", true, false) as Label).text.contains("tok"), "the token is never shown")
+	accept.pressed.emit()
+	accept.pressed.emit()
+	t.eq(sent, [["join", "tok123"]], "one accept while it is in flight")
+	x.phase = "editing"
+	x.expires_tick = 240
+	panel.refresh(x, inv, 0)
+	t.check(not panel.pending and (panel.find_child("Editor", true, false) as Control).visible, "the editor opens")
+	var confirm: Button = panel.find_child("Confirm", true, false)
+	t.check(confirm.disabled, "nothing to confirm before both offer")
+	t.check((panel.find_child("offer_reed_staff", true, false) as Button).disabled and (panel.find_child("offer_badge", true, false) as Button).disabled, "equipment cannot be offered")
+	t.check((panel.find_child("offer_badge", true, false) as Button).tooltip_text.contains("Equipment"), "and the reason is given")
+	(panel.find_child("Amount10", true, false) as Button).pressed.emit()
+	(panel.find_child("offer_wood", true, false) as Button).pressed.emit()
+	t.eq(sent[-1], ["offer", "tok123", 0, "wood", 10], "an offer of the chosen amount at the current revision")
+	x.revision = 1
+	x.mine = {"id": "wood", "count": 10, "confirmed": false}
+	panel.refresh(x, inv, 10)
+	t.check(not panel.pending and confirm.disabled, "still waiting for the partner's offer")
+	x.revision = 2
+	x.theirs = {"id": "ore", "count": 3, "confirmed": false}
+	panel.refresh(x, inv, 12)
+	t.check(panel.lock_left > 0.0 and confirm.disabled, "the partner's change locks Confirm for a moment")
+	t.check((panel.find_child("offer_ore", true, false) as Button).disabled, "the partner's item cannot be offered back")
+	t.check((panel.find_child("Note", true, false) as Label).text.contains("changed their offer"), "and the change is called out")
+	panel._process(ExchangePanel.SWAP_LOCK + 0.1)
+	t.check(not confirm.disabled and confirm.tooltip_text.contains("10 Alder logs") and confirm.tooltip_text.contains("3 Russet ore"), "then Confirm states exactly what moves (%s)" % confirm.tooltip_text)
+	confirm.pressed.emit()
+	t.eq(sent[-1], ["confirm", "tok123", 2], "confirm names the revision both offers were seen at")
+	panel.release("Review the latest offers.")
+	t.check(not panel.pending and (panel.find_child("Note", true, false) as Label).text == "Review the latest offers.", "a refusal frees the controls and says why")
+	x.mine.confirmed = true
+	panel.refresh(x, inv, 14)
+	t.check(confirm.disabled and confirm.text == "Confirmed", "a confirmed side waits for the partner")
+	(panel.find_child("Cancel", true, false) as Button).pressed.emit()
+	t.eq(sent[-1], ["cancel", "tok123"], "cancel is always available")
+	panel.refresh({}, inv, 15)
+	t.check(not panel.visible, "the panel closes when the offer ends")
+	t.eq(ExchangePanel.describe({"id": "marks", "count": 7}), "7 Marks", "exact quantities and names")
+	panel.free()

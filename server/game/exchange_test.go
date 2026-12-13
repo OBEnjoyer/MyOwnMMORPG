@@ -53,7 +53,7 @@ func TestExchangeBothMustConfirmLatest(t *testing.T) {
 	beforeA, beforeB := w.save.Slots[a], w.save.Slots[b]
 	sendDeal(t, w, a, "invite", "PIP", 0)
 	va, vb := w.Snapshot(a, epoch).Exchange, w.Snapshot(b, epoch).Exchange
-	if va.Phase != "outgoing" || vb.Phase != "incoming" || va.Token == "" || va.Token != vb.Token || va.Partner != "Pip" || vb.Partner != "Fern" || w.Snapshot(observer, epoch).Exchange != nil {
+	if !w.Snapshot(observer, epoch).ExchangesEnabled || va.Phase != "outgoing" || vb.Phase != "incoming" || va.Token == "" || va.Token != vb.Token || va.Partner != "Pip" || vb.Partner != "Fern" || w.Snapshot(observer, epoch).Exchange != nil {
 		t.Fatal("visibility")
 	}
 	reject := func(key string, cmd Command) {
@@ -99,6 +99,32 @@ func TestExchangeBothMustConfirmLatest(t *testing.T) {
 	beforeB.Inventory.Marks -= 6
 	if writes != 1 || !reflect.DeepEqual(w.save.Slots[a], beforeA) || !reflect.DeepEqual(w.save.Slots[b], beforeB) || len(w.exchanges) != 0 {
 		t.Fatal("settlement")
+	}
+}
+
+func TestExchangeReceiptBeforeNextInvite(t *testing.T) {
+	w, a, b := exchangePair(t)
+	c := enter(t, w, "Bea")
+	third := w.save.Slots[c]
+	third.Tile = Tile{12, 8}
+	w.save.Slots[c] = third
+	beginDeal(t, w, a, b)
+	first := sendDeal(t, w, a, "confirm", "", 0)
+	sendDeal(t, w, b, "confirm", "", 0)
+	for _, pair := range [][2]string{{b, c}, {c, b}} {
+		if w.Order(pair[0], Command{Type: "exchange_invite", ID: pair[1]}, epoch) == nil {
+			t.Fatal("a new invitation could conceal the receipt")
+		}
+	}
+	steps(t, w, 1)
+	for _, k := range []string{a, b} {
+		if s := w.Snapshot(k, epoch); s.Exchange != nil || s.ExchangeReceipt != first.Token {
+			t.Fatal("missing settlement")
+		}
+	}
+	sendDeal(t, w, c, "invite", b, 0)
+	if s := w.Snapshot(c, epoch); s.Exchange == nil || s.ExchangeReceipt != "" {
+		t.Fatal("receipt leaked to a third character")
 	}
 }
 

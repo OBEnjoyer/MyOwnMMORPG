@@ -346,6 +346,7 @@ earn no XP or quest progress.
 
 ## Player exchanges
 
+The server advertises `state.exchanges_enabled` to all players.
 Only the two participants see `state.exchange`. The object carries
 `partner`, `phase`, `token`, `revision`, `expires_tick`, `mine` and
 `theirs`. Each offer carries an item `id`, a `count` and a `confirmed`
@@ -373,6 +374,10 @@ check. The server writes both inventories in one transaction. Pending
 offers never remove items. When `exchange` disappears, a matching
 `state.exchange_receipt` means the transfer succeeded. The receipt
 holds only the most recent successful token for that connection.
+The server rejects another invitation involving either player until
+the next tick, so one snapshot can show the receipt with the panel
+closed. The client pauses its Confirm button for two seconds when
+the partner changes a stack. The server enforces consent by revision.
 Inventory balances persist across login. Offers, confirmations and
 receipts do not. There is no XP or story credit for receiving an item.
 

@@ -8,6 +8,9 @@ var deadline: int
 var step := "join"
 var next_ms := 0
 var capture := ""
+# (10, 8) is Milo's spawn. Clicking another player's tile now offers an
+# exchange, so walk to the empty lane beside the quarry instead.
+const QUARRY_APPROACH := Vector2i(11, 9)
 
 
 func _initialize() -> void:
@@ -165,10 +168,10 @@ func _process(_delta: float) -> bool:
 			if game.state.inventory.wood == 1 and game.state.xp.woodcutting == 10:
 				_later("to quarry", 500)
 		"to quarry":
-			_click(Vector2i(10, 8))
+			_click(QUARRY_APPROACH)
 			step = "near quarry"
 		"near quarry":
-			if tile == Vector2i(10, 8):
+			if tile == QUARRY_APPROACH:
 				_later("rock", 900)
 		"rock":
 			_click(Vector2i(12, 6), 0.3)

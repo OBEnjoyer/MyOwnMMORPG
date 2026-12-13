@@ -118,6 +118,36 @@ func send_deposit_all(revision: int) -> bool:
 	return _send(Protocol.encode_deposit_all(revision))
 
 
+## DEV-008 exchange. Every message names the open exchange by its token; the
+## server checks neighbours, stock and revisions.
+func send_exchange_invite(player_name: String) -> bool:
+	if not Protocol.is_valid_name(player_name):
+		return false
+	return _send(Protocol.encode_exchange_invite(player_name))
+
+
+func send_exchange(kind: String, token: String) -> bool:
+	if not kind in ["exchange_join", "exchange_cancel"] or not _valid_token(token):
+		return false
+	return _send(Protocol.encode_exchange_token(kind, token))
+
+
+func send_exchange_offer(token: String, revision: int, id: String, count: int) -> bool:
+	if not _valid_token(token) or revision < 0 or id == "" or id.length() > 32 or count < 1 or count > 9999:
+		return false
+	return _send(Protocol.encode_exchange_offer(token, revision, id, count))
+
+
+func send_exchange_confirm(token: String, revision: int) -> bool:
+	if not _valid_token(token) or revision < 0:
+		return false
+	return _send(Protocol.encode_exchange_confirm(token, revision))
+
+
+static func _valid_token(token: String) -> bool:
+	return not token.is_empty() and token.length() <= 64
+
+
 func _process(delta: float) -> void:
 	match status:
 		Status.WAITING:

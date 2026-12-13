@@ -149,9 +149,9 @@ workbench count stored equipment toward each character’s one-copy
 limit.
 
 DEV-008 also adds [player exchanges](TECHNICAL_ARCHITECTURE.md#player-exchanges)
-to the server. Two neighbours can exchange materials, supplies and
-marks. Both must confirm the latest offers. Independent review,
-client controls and a two-player Godot playthrough are pending.
+to the [running game](README.md#exchange-with-another-player). Two
+neighbours can exchange materials, supplies and marks. Both must
+confirm the latest offers. Invite a player by clicking their tile.
 
 ## Verification
 
@@ -325,6 +325,12 @@ client controls and a two-player Godot playthrough are pending.
   [Two sockets](server/exchange_test.go) completed an exchange in both
   local and test account modes. The goods survived restart. An earlier
   confirmation could not authorize a later transaction.
+- In a [live exchange](tools/tests/exchange_loop.gd), Fern clicked Pip's
+  tile and cancelled, then accepted Pip's invitation. Reducing the offer
+  from two ore to one cleared Fern's confirmation. Both players received
+  matching receipts for one ore in return for two logs, with unchanged
+  XP and quests. A separate server test ensures an immediate invitation
+  from a third player cannot hide either receipt.
 - The original seven live checks in `TestClientLoop` passed together at 1600×900,
   including the extended workshop route through all four deliveries.
 - One earlier rendered gathering run failed the combined willow animation and
@@ -335,7 +341,7 @@ client controls and a two-player Godot playthrough are pending.
 
 ## Next integration
 
-Keep trunks and branches clear of the player during camera turns. Test
-two-character exchanges in Godot with explicit agreement and cancellation.
+Keep trunks and branches clear of the player during camera turns.
+Test the clothier's side story alongside the main quest line.
 Account recovery and further equipment animations are pending.
 No public access or deployment.

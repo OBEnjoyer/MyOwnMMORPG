@@ -26,6 +26,11 @@ type ExchangeView struct {
 	Theirs      Offer  `json:"theirs"`
 }
 
+type exchangeReceipt struct {
+	token string
+	tick  uint64
+}
+
 type exchange struct {
 	token    string
 	members  [2]string
@@ -80,6 +85,13 @@ func (w *World) exchangeOrder(k string, cmd Command) error {
 	e := w.exchanges[k]
 	if cmd.Type == "exchange_invite" {
 		b := strings.ToLower(cmd.ID)
+		// A receipt must be broadcast with the old panel closed. A second
+		// invite in this tick would replace it before either side saw it.
+		for _, participant := range []string{k, b} {
+			if r, ok := w.receipts[participant]; ok && r.tick == w.tick {
+				return errors.New("Choose an available villager next to you.")
+			}
+		}
 		if e != nil || w.exchanges[b] != nil || !w.canExchange(k, b) {
 			return errors.New("Choose an available villager next to you.")
 		}
@@ -159,7 +171,7 @@ func (w *World) exchangeOrder(k string, cmd Command) error {
 	// A closed panel alone cannot distinguish a successful transfer from a
 	// cancellation. Only participants get their most recent settled token.
 	for _, name := range e.members {
-		w.receipts[name] = e.token
+		w.receipts[name] = exchangeReceipt{token: e.token, tick: w.tick}
 	}
 	return nil
 }

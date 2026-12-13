@@ -89,6 +89,10 @@ func _ready() -> void:
 	hud.trade_requested.connect(_trade)
 	hud.bank_transfer_requested.connect(_bank_transfer)
 	hud.bank_deposit_all_requested.connect(_bank_deposit_all)
+	hud.exchange_join_requested.connect(func(token: String) -> void: _exchange_sent(net.send_exchange("exchange_join", token)))
+	hud.exchange_cancel_requested.connect(func(token: String) -> void: _exchange_sent(net.send_exchange("exchange_cancel", token)))
+	hud.exchange_offer_requested.connect(func(token: String, revision: int, id: String, count: int) -> void: _exchange_sent(net.send_exchange_offer(token, revision, id, count)))
+	hud.exchange_confirm_requested.connect(func(token: String, revision: int) -> void: _exchange_sent(net.send_exchange_confirm(token, revision)))
 	hud.gear_craft_requested.connect(func(id: String) -> void: _order("craft", id))
 	hud.event_accepted.connect(func(id: String) -> void: _answer_event("event_accept", id))
 	hud.event_dismissed.connect(func(id: String) -> void: _answer_event("event_dismiss", id))
@@ -371,8 +375,20 @@ func _on_state(s: Dictionary) -> void:
 				pass
 			"node_regrown":
 				pass
-			"inventory_banked":
+			"inventory_banked", "inventory_traded":
 				hud.pulse_count(e.item)   # moved, not earned: no gain line or chime
+			"exchange_opened":
+				if e.phase == "incoming":
+					hud.log_event("%s would like to exchange with you." % e.partner)
+				else:
+					hud.log_event("You invited %s to exchange." % e.partner)
+			"exchange_joined":
+				hud.log_event("Exchange with %s open: choose what each of you gives." % e.partner)
+			"exchange_closed":
+				if e.settled:
+					hud.log_event("Exchange complete: gave %s, received %s." % [ExchangePanel.describe(e.gave), ExchangePanel.describe(e.got)], "gain")
+				else:
+					hud.log_event("Exchange with %s closed. Nothing changed hands." % e.partner)
 			"inventory_changed":
 				if e.delta > 0:
 					var label: String = Hud.ITEM_NAMES.get(e.item, e.item)
@@ -435,6 +451,7 @@ func _on_state(s: Dictionary) -> void:
 	_sync_event()
 	_sync_merchant()
 	_sync_bank()
+	hud.exchange.refresh(state.exchange, state.inventory, state.tick)
 	_sync_gear()
 	workshop.refresh(state)
 	sprite.refresh(state.encounter)
@@ -647,6 +664,63 @@ func _bank_deposit_all(revision: int) -> void:
 		hud.log_event("Your strongbox can't be reached right now.", "warn")
 
 
+# --- DEV-008 exchange ----------------------------------------------------------
+
+## Exchanges ship with the strongbox server; older servers have neither.
+func _exchanges_enabled() -> bool:
+	return not state.bank.is_empty()
+
+
+## Another villager standing on this tile, or "".
+func _peer_at(t: Vector2i) -> String:
+	for pname: String in state.players:
+		if pname != state.you and Vector2i(state.players[pname].x, state.players[pname].y) == t:
+			return pname
+	return ""
+
+
+## Why an exchange with this villager can't start now, or "" when it can.
+## The server checks again; this only explains before anything is sent.
+func exchange_blocker(peer: String) -> String:
+	var me := state.local_player()
+	var them: Dictionary = state.players.get(peer, {})
+	if me.is_empty() or them.is_empty():
+		return "%s is not here." % peer
+	if not state.exchange.is_empty():
+		return "Finish your current exchange first."
+	if not Grid.is_adjacent(Vector2i(me.x, me.y), Vector2i(them.x, them.y)):
+		return "Stand beside %s to offer an exchange." % peer
+	if me.action != "idle":
+		return "Finish what you are doing first."
+	if them.action != "idle":
+		return "%s is busy." % peer
+	return ""
+
+
+## A click on another villager: invite them when standing beside them,
+## otherwise walk to the nearest free tile beside them (no invite on arrival).
+func offer_exchange(peer: String) -> void:
+	var why := exchange_blocker(peer)
+	if why == "":
+		if not net.send_exchange_invite(peer):
+			hud.log_event("Not connected.", "warn")
+		return
+	var me := state.local_player()
+	var them: Dictionary = state.players.get(peer, {})
+	if not me.is_empty() and not them.is_empty() and state.exchange.is_empty() and not Grid.is_adjacent(Vector2i(me.x, me.y), Vector2i(them.x, them.y)):
+		var route := Grid.approach_path(Vector2i(me.x, me.y), Vector2i(them.x, them.y), state.blocked_tiles())
+		if not route.is_empty() and net.send_move(route[-1]):
+			_gather_target = ""
+			overlay.set_route(route)
+			overlay.pulse(route[-1], TileOverlay.ROUTE)
+	hud.log_event(why, "warn")
+
+
+func _exchange_sent(ok: bool) -> void:
+	if not ok:
+		hud.exchange.release("Not connected.")
+
+
 func _send_chat(channel: String, text: String) -> void:
 	if not state.has_friends:
 		hud.add_chat(channel, "Bellwater", "Chat is not available on this server yet.")
@@ -673,6 +747,7 @@ func _on_server_error(code: String, message: String) -> void:
 	if code == "hello":
 		hud.show_banner(message)
 	hud.bank.release(message if message != "" else "Your strongbox changed. Try again.")
+	hud.exchange.release(message if message != "" else "The exchange changed. Check the offers again.")
 	if code in ["busy", "invalid", "storage"]:
 		_gather_target = ""
 		overlay.clear_route()
@@ -984,7 +1059,12 @@ func _click(screen_pos: Vector2) -> void:
 	var gp: Variant = rig.ground_point(screen_pos)
 	if gp == null:
 		return
-	_request_move(Grid.world_to_tile(gp))
+	var t := Grid.world_to_tile(gp)
+	var peer := _peer_at(t)
+	if peer != "" and _exchanges_enabled():
+		offer_exchange(peer)
+		return
+	_request_move(t)
 
 
 func _request_move(t: Vector2i) -> void:
@@ -1107,12 +1187,14 @@ func _update_hover() -> void:
 		return
 	var walkable := Grid.is_walkable(t, state.blocked_tiles())
 	overlay.show_hover(t, walkable)
-	var peer := ""
-	for pname: String in state.players:
-		if pname != state.you and Vector2i(state.players[pname].x, state.players[pname].y) == t:
-			peer = pname
+	var peer := _peer_at(t)
 	if peer != "":
-		hud.show_tooltip(peer, mouse)
+		var hint := ""
+		if _exchanges_enabled():
+			var why := exchange_blocker(peer)
+			hint = "   Offer an exchange" if why == "" else "   " + why
+			Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
+		hud.show_tooltip(peer + hint, mouse)
 	elif not walkable:
 		hud.show_tooltip("Blocked" if not Grid.is_house(t) else "Cottage", mouse)
 	else:

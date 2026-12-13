@@ -192,7 +192,7 @@ func (p plan) action() string {
 type World struct {
 	exchanges   map[string]*exchange
 	inviteAfter map[string]uint64
-	receipts    map[string]string
+	receipts    map[string]exchangeReceipt
 	save        Save
 	active      map[string]plan
 	running     map[string]bool
@@ -211,7 +211,7 @@ func New(s Save, commit func(Save) error) (*World, error) {
 		active: make(map[string]plan), running: make(map[string]bool),
 		exchanges:   make(map[string]*exchange),
 		inviteAfter: make(map[string]uint64),
-		receipts:    make(map[string]string),
+		receipts:    make(map[string]exchangeReceipt),
 	}, nil
 }
 
@@ -658,32 +658,33 @@ type Node struct {
 	Ready bool `json:"ready"`
 }
 type State struct {
-	Exchange        *ExchangeView  `json:"exchange,omitempty"`
-	ExchangeReceipt string         `json:"exchange_receipt,omitempty"`
-	Type            string         `json:"type"`
-	Version         int            `json:"v"`
-	Tick            uint64         `json:"tick"`
-	You             string         `json:"you"`
-	Players         []Player       `json:"players"`
-	Nodes           []Node         `json:"nodes"`
-	Inventory       Inventory      `json:"inventory"`
-	XP              XP             `json:"xp"`
-	Workshop        Workshop       `json:"workshop"`
-	Encounter       Encounter      `json:"encounter"`
-	Quests          []Quest        `json:"quests"`
-	Skills          []Skill        `json:"skills"`
-	Activities      []Node         `json:"activities"`
-	Recipes         []Recipe       `json:"recipes"`
-	Project         Project        `json:"project"`
-	Monsters        []MonsterState `json:"monsters"`
-	World           Sky            `json:"world"`
-	Blocked         []Tile         `json:"blocked"`
-	Friends         []string       `json:"friends"`
-	Event           *Event         `json:"event,omitempty"`
-	Merchant        Merchant       `json:"merchant"`
-	Map             MapView        `json:"map"`
-	Bank            BankView       `json:"bank"`
-	GearRecipes     []Recipe       `json:"gear_recipes"`
+	ExchangesEnabled bool           `json:"exchanges_enabled"`
+	Exchange         *ExchangeView  `json:"exchange,omitempty"`
+	ExchangeReceipt  string         `json:"exchange_receipt,omitempty"`
+	Type             string         `json:"type"`
+	Version          int            `json:"v"`
+	Tick             uint64         `json:"tick"`
+	You              string         `json:"you"`
+	Players          []Player       `json:"players"`
+	Nodes            []Node         `json:"nodes"`
+	Inventory        Inventory      `json:"inventory"`
+	XP               XP             `json:"xp"`
+	Workshop         Workshop       `json:"workshop"`
+	Encounter        Encounter      `json:"encounter"`
+	Quests           []Quest        `json:"quests"`
+	Skills           []Skill        `json:"skills"`
+	Activities       []Node         `json:"activities"`
+	Recipes          []Recipe       `json:"recipes"`
+	Project          Project        `json:"project"`
+	Monsters         []MonsterState `json:"monsters"`
+	World            Sky            `json:"world"`
+	Blocked          []Tile         `json:"blocked"`
+	Friends          []string       `json:"friends"`
+	Event            *Event         `json:"event,omitempty"`
+	Merchant         Merchant       `json:"merchant"`
+	Map              MapView        `json:"map"`
+	Bank             BankView       `json:"bank"`
+	GearRecipes      []Recipe       `json:"gear_recipes"`
 }
 
 func (w *World) Snapshot(key string, now time.Time) State {
@@ -698,7 +699,8 @@ func (w *World) Snapshot(key string, now time.Time) State {
 	s.Map = me.mapView()
 	s.Bank = BankView{bankCounter, me.Bank}
 	s.Exchange = w.exchangeView(key)
-	s.ExchangeReceipt = w.receipts[key]
+	s.ExchangesEnabled = true
+	s.ExchangeReceipt = w.receipts[key].token
 	s.Blocked = me.Quests.blocked()
 	s.Friends = w.save.friendsOf(key)
 	s.Event = me.Happenings.offer()
