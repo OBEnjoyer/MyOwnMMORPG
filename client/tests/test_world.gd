@@ -1058,6 +1058,29 @@ func test_foliage_clears_the_camera_line() -> void:
 	world.free()
 
 
+## The village bell tower's roof points up, and the bell square is paved
+## right across (both were inverted or patchy before).
+func test_bell_tower_spire_and_square_paving() -> void:
+	var world := _world()
+	var tower: Node3D = world.find_child("BellTower", true, false)
+	var top := 0.0
+	var foot := 0.0
+	for mi: MeshInstance3D in tower.find_children("*", "MeshInstance3D", true, false):
+		for v: Vector3 in mi.mesh.get_faces():
+			if v.y > 12.4 and v.y < 12.9:
+				top = maxf(top, Vector2(v.x, v.z).length())
+			if v.y > 9.15 and v.y < 9.21:   # the roof's base ring (the cap below reaches 2.05 m)
+				foot = maxf(foot, Vector2(v.x, v.z).length())
+	t.check(top < 0.6 and foot > 2.1, "the spire narrows to its tip (%.2f m wide near the top, %.2f m at the foot)" % [top, foot])
+	var patchy := 0
+	for x in range(5, 14):
+		for z in range(-5, -2):
+			if world.ground_at(x, z).g < 0.85 or world.lane_weight(x, z) < 0.95:
+				patchy += 1
+	t.eq(patchy, 0, "cobbles cover the bell square inside its edges")
+	world.free()
+
+
 ## DEV-035 Larkcross: the open town east of Bracken Rise, against the server
 ## prototype's map (lark-01 regions.go and larkcross_test.go).
 func test_larkcross_town() -> void:

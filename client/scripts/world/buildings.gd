@@ -418,7 +418,7 @@ static func bell_tower(parent: Node3D, pos: Vector3) -> Node3D:
 		b.box(Vector3(2.2, 0.9, 0.12), Vector3(0, 7.15, s * 1.12), mats.masonry)
 		b.box(Vector3(0.12, 0.9, 2.2), Vector3(s * 1.12, 7.15, 0), mats.masonry)
 	b.box(Vector3(2.9, 0.16, 2.9), Vector3(0, 9.1, 0), mats.timber)
-	b.cylinder(0.0, 2.15, 3.6, Vector3(0, 10.98, 0), slate, Vector3(0, 45, 0), 4)
+	b.cylinder(2.15, 0.0, 3.6, Vector3(0, 10.98, 0), slate, Vector3(0, 45, 0), 4)   # broad over the belfry, rising to the finial
 	b.cylinder(0.03, 0.03, 0.9, Vector3(0, 13.1, 0), mats.brass, Vector3.ZERO, 8)
 	b.cylinder(0.11, 0.11, 0.05, Vector3(0, 12.95, 0), mats.brass, Vector3.ZERO, 12)
 	b.beam(Vector3(-1.0, 8.5, 0), Vector3(1.0, 8.5, 0), 0.16, mats.timber)

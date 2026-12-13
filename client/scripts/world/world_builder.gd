@@ -605,7 +605,7 @@ func _paint_splat() -> void:
 				if x >= (s[3] as Rect2).position.x and x <= (s[3] as Rect2).end.x:
 					cobble = maxf(cobble, _band(x, z, s[0], s[1], s[2] + wobble * 0.5))
 			if x > 3.6 and x < 14.4 and z > -6.4 and z < -1.6:
-				cobble = maxf(cobble, 1.0 - smoothstep(-0.2, 0.3, _rect_dist(x, z, Vector2(4.0, -6.0), Vector2(14.0, -2.0)) + wobble))
+				cobble = maxf(cobble, 1.0 - smoothstep(-0.2, 0.3, _rect_signed(x, z, Vector2(4.0, -6.0), Vector2(14.0, -2.0)) + wobble))
 			if x > TOWN_SQUARE_MIN.x - 0.4 and x < TOWN_SQUARE_MAX.x + 0.4 and z > TOWN_SQUARE_MIN.y - 0.4 and z < TOWN_SQUARE_MAX.y + 0.4:
 				cobble = maxf(cobble, 1.0 - smoothstep(-0.2, 0.2, _rect_signed(x, z, TOWN_SQUARE_MIN, TOWN_SQUARE_MAX) + wobble * 0.5))   # DEV-035 Larkcross square
 			# trodden dirt where the road meets the cobbles and around doors
@@ -671,7 +671,7 @@ func lane_weight(x: float, z: float, include_square: bool = true) -> float:
 	for s in EARTH_LANES + COBBLE_ROADS:
 		best = maxf(best, _band(x, z, s[0], s[1], s[2]))
 	if include_square and x > 3.6 and x < 14.4 and z > -6.4 and z < -1.6:
-		best = maxf(best, 1.0 - smoothstep(-0.2, 0.3, _rect_dist(x, z, Vector2(4.0, -6.0), Vector2(14.0, -2.0))))
+		best = maxf(best, 1.0 - smoothstep(-0.2, 0.3, _rect_signed(x, z, Vector2(4.0, -6.0), Vector2(14.0, -2.0))))
 	if include_square and _rect_dist(x, z, TOWN_SQUARE_MIN, TOWN_SQUARE_MAX) < 0.3:
 		best = maxf(best, 1.0 - smoothstep(-0.2, 0.2, _rect_signed(x, z, TOWN_SQUARE_MIN, TOWN_SQUARE_MAX)))
 	return best
