@@ -133,7 +133,7 @@ stalls. Clicking the corner targets a 1 m pick area over (1,1).
   Larkcross tower (41,11), Tamsin Rill's window (47,10 and 47,11), Nella,
   Iven, the strongbox, the workshop, the landing and the reed sprite. It is
   far from Larkcross, the tower story, both traders and the rare recipes.
-- [`valley.txt`](valley.txt) is the server's walkability for columns 0 to
+- [`valley.txt`](../valley.txt) is the server's walkability for columns 0 to
   32, generated from `server/game` at 08312a2. Those columns are unchanged
   at 643c46d. Regenerate it if the valley changes.
 

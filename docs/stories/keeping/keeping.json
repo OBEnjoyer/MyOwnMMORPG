@@ -4,7 +4,7 @@
   "journal": "Wenna Hale keeps an oatcake for a sister who left on the last ferry before the bell cracked. Somewhere under the turf by the well lies the floor where the two of them sat out the rain.",
   "complete_note": "Wenna set the drain-stone back as a seat and sowed Bryony's cornflowers round the old byre floor.",
   "fixture": {
-    "map": "valley.txt",
+    "map": "../valley.txt",
     "source": "server/game at 08312a2, columns 0-32. The valley is unchanged at 643c46d.",
     "spawn": {"x": 10, "y": 8}
   },
