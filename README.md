@@ -8,9 +8,9 @@ to bring the village bells back into service.
 
 ## Try the local server
 
-The Go server supports shared movement, woodcutting, mining and saved progress.
-Two headless Godot peers have completed the gathering loop. The graphical
-client is still in development.
+The Go server supports shared movement, woodcutting, mining, crafting and
+saved progress. Two headless Godot clients have crossed the village and
+harvested materials. The graphical client is still in development.
 
 With Go 1.26 or newer, run these from the repository root.
 
@@ -19,10 +19,14 @@ go test ./...
 go run ./server
 ```
 
-The server listens on `ws://127.0.0.1:8787/ws` and stores the village in
-`data/bellwater.db`. Stop it with Ctrl+C. Use `go run ./server -port 8791
--save data/second.db` to start a separate village. Character names select
-local save slots without passwords. Keep the server on your computer.
+Use the numeric address `ws://127.0.0.1:8787/ws`. The server rejects
+`localhost` and browser origins. Stop it with Ctrl+C. Character names
+select local save slots without passwords. Keep the server on your computer.
+
+The server stores progress in `data/bellwater.db` and upgrades version 1
+saves when opened. Back up the file with the server stopped before changing
+versions. To start a separate village, run
+`go run ./server -port 8791 -save data/second.db`.
 
 To include the Godot 4.8 smoke test in PowerShell, set
 `$env:GODOT_BIN = (Get-Command godot).Source` and run

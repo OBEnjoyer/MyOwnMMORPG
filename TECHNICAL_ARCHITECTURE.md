@@ -35,16 +35,46 @@ letters, digits or underscores. A name selects a local save slot.
 
 Each snapshot replaces previous state. A shortened example follows. Players
 and resources are public to the village. Only the receiving character's
-inventory and XP appear. Actions are `idle`, `walk` and `gather`.
+inventory and XP appear. Visible actions are `idle`, `walk`, `gather` and
+`craft`. Routes break ties east, west, south, then north.
 
 ```json
 {"type":"state","v":1,"tick":1,"you":"Fern","players":[{"name":"Fern","x":10,"y":8,"action":"idle"}],"nodes":[{"id":"t1","kind":"tree","x":7,"y":7,"ready":true}],"inventory":{"wood":0,"ore":0},"xp":{"woodcutting":0,"mining":0}}
 {"type":"error","code":"invalid","message":"Choose an open tile."}
 ```
 
+Error codes are `hello` for join failures, `invalid` for rejected orders,
+`busy` for a lost harvest, `storage` for a failed save and `rate` when
+disconnecting a client for too many commands. Clients must also handle
+transport loss without receiving an error. A five-second WebSocket ping
+uses a 1.5-second reply deadline to reclaim stalled slots.
+
+## Workshop extension
+
+```json
+{"type":"craft","id":"badge"}
+{"type":"equip","id":"badge"}
+{"type":"unequip","id":"badge"}
+```
+
+The [catalog](server/game/content/bellwater.json) supplies the nodes and
+the `workshop` field of each snapshot. It is embedded at build time and
+validated for duplicate IDs, positions, costs, sources and reachability.
+Crafting walks to the workshop at (10,6) and takes six steps there.
+One wood and one ore become a badge and 20 crafting XP in a single commit.
+Canceling, walking away or disconnecting before completion costs nothing.
+
+An owned badge is either in `inventory.badge` or worn as
+`players[].equipped` with value `badge`. Empty equipment is an empty string.
+Wearing the badge cuts a harvest from four to three steps. Each raw
+material stacks up to 9,999. Only one badge per character is allowed.
+
 ## Storage boundary
 
 The server uses a versioned JSON record in a local bbolt database.
+Save format 2 upgrades format 1 in a transaction with new counters at zero
+and an empty equipment slot. Older servers cannot read the new version.
+The wire format remains v1 with additive fields.
 A mutex serializes joins, commands, steps and disconnects. Each step with
 movement or rewards commits once before sending snapshots. Resource timers
 are absolute milliseconds on the server clock. Four gathering steps award

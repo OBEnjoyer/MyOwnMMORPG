@@ -216,7 +216,7 @@ func TestBadSaveRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err = s.Update(func(tx *bolt.Tx) error {
-		return tx.Bucket(bucket).Put(key, []byte(`{"version":2,"slots":{},"ready_at":{}}`))
+		return tx.Bucket(bucket).Put(key, []byte(`{"version":99,"slots":{},"ready_at":{}}`))
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -244,4 +244,43 @@ func TestSlowReaderDoesNotBlock(t *testing.T) {
 	if ctx.Err() == nil {
 		t.Fatal("backlogged socket was not canceled")
 	}
+}
+
+func TestUnresponsiveClientReleasesName(t *testing.T) {
+	s, w, err := openVillage(filepath.Join(t.TempDir(), "heartbeat.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	h := newHub(w)
+	h.heartbeat = 100 * time.Millisecond
+	ts := httptest.NewServer(h)
+	t.Cleanup(ts.Close)
+	url := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws"
+	silent := dial(t, url)
+	silent.hello("Pip")
+	// The client no longer polls and therefore cannot answer Ping.
+	deadline := time.Now().Add(3 * time.Second)
+	for len(h.slots) > 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(h.slots) > 0 {
+		t.Fatal("heartbeat did not evict stalled peer")
+	}
+	resumed := dial(t, url)
+	resumed.hello("Pip")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go h.run(ctx)
+	resumed.until(func(r response) bool { return r.Tick >= 3 })
+}
+
+func TestCommandBudgetReportsReason(t *testing.T) {
+	url, _ := village(t, filepath.Join(t.TempDir(), "rate.db"))
+	c := dial(t, url)
+	c.hello("Pip")
+	for range 21 {
+		c.send(`{"type":"stop"}`)
+	}
+	c.until(func(r response) bool { return r.Code == "rate" })
 }

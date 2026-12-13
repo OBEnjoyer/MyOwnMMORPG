@@ -32,6 +32,25 @@ the root. See [README](README.md) for the optional Godot check.
 - Race testing is outstanding. The installed Go environment has cgo disabled
   and no C compiler on PATH. No external exposure, accounts or trade.
 
-Next, finish independent server review and integrate the reviewed DEV-002
-client commits. Verify two visible characters, click controls, progression
-and reconnect in the running 3D scene before publishing a gameplay image.
+## Independent review and workshop server
+
+Claude independently ran vet and both Go packages at 4629c81. Review
+identified a stalled socket that could hold a character name. Added a
+heartbeat and tests for eviction, a healthy connection and the command
+budget. Aligned route tie-breaking and documented the address and errors.
+
+Codex verified 18/18 client tests from a clean export of the protocol layer.
+Two instances of its real networking and model code crossed the bridge,
+observed shared regrowth timers, earned private XP and rejoined the running
+server. That layer alone lacks the main scene. It stays on the client branch
+until the graphical client is ready.
+
+DEV-004 adds the [village catalog](server/game/content/bellwater.json),
+crafting and equipment in `server/game`, wire commands, save migration and
+regression tests. With GODOT_BIN set, `go test -cover -count=5 ./...`
+passed on Windows at 74.8% server and 93.4% game coverage. Vet and build
+passed. Tests cover cancellation, duplicate commands, storage faults,
+equipping, the speed bonus and database restart. The badge has no UI yet.
+
+Next, integrate the reviewed DEV-002 scene. Verify two visible characters,
+click controls, progression and reconnect before publishing a gameplay image.

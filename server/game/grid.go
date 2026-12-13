@@ -17,11 +17,6 @@ type Resource struct {
 	Tile
 }
 
-var resources = [...]Resource{
-	{"t1", "tree", Tile{7, 7}}, {"t2", "tree", Tile{4, 10}}, {"t3", "tree", Tile{12, 12}},
-	{"r1", "rock", Tile{12, 6}}, {"r2", "rock", Tile{17, 7}}, {"r3", "rock", Tile{18, 10}},
-}
-
 func resource(id string) (Resource, bool) {
 	for _, r := range resources {
 		if r.ID == id {
@@ -31,7 +26,7 @@ func resource(id string) (Resource, bool) {
 	return Resource{}, false
 }
 
-func (p Tile) open() bool {
+func (p Tile) ground() bool {
 	if p.X < 0 || p.Y < 0 || p.X >= Width || p.Y >= Height {
 		return false
 	}
@@ -39,6 +34,13 @@ func (p Tile) open() bool {
 		return false
 	}
 	if p.Y >= 3 && p.Y <= 5 && ((p.X >= 3 && p.X <= 5) || (p.X >= 9 && p.X <= 11)) {
+		return false
+	}
+	return true
+}
+
+func (p Tile) open() bool {
+	if !p.ground() {
 		return false
 	}
 	for _, r := range resources {
@@ -50,7 +52,7 @@ func (p Tile) open() bool {
 }
 
 func (p Tile) neighbors() [4]Tile {
-	return [4]Tile{{p.X + 1, p.Y}, {p.X, p.Y + 1}, {p.X - 1, p.Y}, {p.X, p.Y - 1}}
+	return [4]Tile{{p.X + 1, p.Y}, {p.X - 1, p.Y}, {p.X, p.Y + 1}, {p.X, p.Y - 1}}
 }
 
 func (p Tile) adjacent(other Tile) bool {

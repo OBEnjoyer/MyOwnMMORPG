@@ -35,14 +35,15 @@ func (p peer) send(packet any) {
 }
 
 type hub struct {
-	mu     sync.Mutex
-	world  *game.World
-	online map[string]peer
-	slots  chan struct{}
+	mu        sync.Mutex
+	world     *game.World
+	online    map[string]peer
+	slots     chan struct{}
+	heartbeat time.Duration
 }
 
 func newHub(w *game.World) *hub {
-	return &hub{world: w, online: map[string]peer{}, slots: make(chan struct{}, maxClients)}
+	return &hub{world: w, online: map[string]peer{}, slots: make(chan struct{}, maxClients), heartbeat: 5 * time.Second}
 }
 
 func (h *hub) advance(now time.Time) {
@@ -102,12 +103,23 @@ func write(ctx context.Context, c *websocket.Conn, msg any) error {
 	return wsjson.Write(ctx, c, msg)
 }
 
-func sendLoop(ctx context.Context, c *websocket.Conn, p peer) {
+func sendLoop(ctx context.Context, c *websocket.Conn, p peer, interval time.Duration) {
 	defer p.cancel()
+	clock := time.NewTicker(interval)
+	defer clock.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-clock.C:
+			// Read runs concurrently and processes control frames. Cancel the
+			// session if the client vanishes without closing its connection.
+			pingCtx, done := context.WithTimeout(ctx, min(interval, 1500*time.Millisecond))
+			err := c.Ping(pingCtx)
+			done()
+			if err != nil {
+				return
+			}
 		case msg := <-p.out:
 			if err := write(ctx, c, msg); err != nil {
 				return
@@ -171,7 +183,7 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer h.leave(k)
-	go sendLoop(ctx, c, p)
+	go sendLoop(ctx, c, p, h.heartbeat)
 	window := time.Now()
 	count := 0
 	for {
@@ -186,6 +198,7 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		count++
 		if count > 20 {
+			write(ctx, c, problem{"error", "rate", "Too many commands. Reconnect and try again."})
 			return
 		}
 		if err == nil {
