@@ -31,7 +31,7 @@ func _check(ok: bool, message: String) -> void:
 		failures += 1
 
 
-func _update(job: Array, tick: int, action: String, elapsed: int, flags := 0) -> String:
+func _packet(job: Array, tick: int, action: String, elapsed: int, flags: int) -> Dictionary:
 	var site := {"id": job[2], "kind": job[1], "x": TARGET.x, "y": TARGET.y, "skill": job[0],
 		"item": job[3], "ready": (flags & 1) == 0}
 	var player := {"name": "Fern", "x": STAND.x, "y": STAND.y, "action": action,
@@ -46,6 +46,17 @@ func _update(job: Array, tick: int, action: String, elapsed: int, flags := 0) ->
 		packet.inventory[job[3]] = 1
 	if flags & 4:
 		packet.xp[job[0]] = 25
+	return packet
+
+
+func _update(job: Array, tick: int, action: String, elapsed: int, flags := 0) -> String:
+	var packet := _packet(job, tick, action, elapsed, flags)
+	if flags == 7:
+		packet.players[0].harvest_id = job[2]
+	return _apply_packet(packet)
+
+
+func _apply_packet(packet: Dictionary) -> String:
 	var parsed := Protocol.parse(JSON.stringify(packet))
 	_check(parsed.ok, "snapshot parses")
 	if not parsed.ok:
@@ -255,7 +266,7 @@ func _stress() -> void:
 
 
 # The target can be depleted by somebody else on the same tick we stop.
-# For the local pose, use the confirmed item from observe(), even on mute.
+# Use the public winner for the pose, even on mute. Older parsers lack that field.
 func _harvest_pose(actor: CharacterView) -> void:
 	if not actor.has_method("confirm_harvest"):
 		_check(not OS.get_cmdline_user_args().has("--require-harvest"), "MOTION-14 required")
@@ -291,7 +302,8 @@ func _harvest_pose(actor: CharacterView) -> void:
 				if kind != "herb":
 					_check(site == job[2], "pending tool settle " + kind)
 				if not site.is_empty():
-					actor.call("confirm_harvest", site == job[2] and item == job[3])
+					var fallback: String = job[2] if item == job[3] else ""
+					actor.call("confirm_harvest", site == state.local_player().get("harvest_id", fallback))
 				actor._process(dt)
 				_check((item == job[3]) == won, "result requires local gain and XP")
 				_check(audio._result.playing == (won and not muted), "result and mute " + outcome)
@@ -307,6 +319,82 @@ func _harvest_pose(actor: CharacterView) -> void:
 			await process_frame
 	_check(cases == 48 and poses == 18 and sounds == 12, "harvest outcomes")
 	print("Gather harvest %d outcomes, %d held tools, %d audible results" % [cases, poses, sounds])
+
+
+# Two actors see the same public winner. Only the local player has
+# inventory and XP deltas, and a coincident delta cannot change the winner.
+func _shared_site(actor: CharacterView) -> void:
+	if not state.local_player().has("harvest_id") or not actor.has_method("confirm_harvest"):
+		_check(not OS.get_cmdline_user_args().has("--require-winner"), "winner parser and motion required")
+		return
+	for job: Array in JOBS:
+		for marker in ["", "wrong-site", 3, "x".repeat(33)]:
+			_start(job, job[4] - 1)
+			var result := _packet(job, 12, "idle", 0, 7)
+			result.players[0].harvest_id = marker
+			_check(_apply_packet(result).is_empty() and not audio._result.playing, "invalid or mismatched winner")
+		for flags in [3, 5, 6]:
+			_start(job, job[4] - 1)
+			var partial := _packet(job, 12, "idle", 0, flags)
+			partial.players[0].harvest_id = job[2]
+			_check(_apply_packet(partial).is_empty() and not audio._result.playing, "winner alone cannot reward")
+	var peer := CharacterView.new()
+	root.add_child(peer)
+	peer.setup("Wren", false, TARGET + Vector2i.RIGHT)
+	peer.set_process(false)
+	var cases := 0
+	var sounds := 0
+	var poses := 0
+	for job: Array in JOBS:
+		var steps: int = job[4]
+		var kind: String = "herb" if job[1] == "forage" else job[1]
+		for view: CharacterView in [actor, peer]:
+			view.gather_kind = kind
+			view.gather_target = Grid.tile_to_world(TARGET)
+		for winner: String in ["Wren", "Fern"]:
+			for muted: bool in [false, true]:
+				audio.stop_all()
+				audio.set_enabled(not muted)
+				state.reset()
+				for tick: int in [1, 2, 3]:
+					var done := tick == 3
+					var raw := _packet(job, tick, "idle" if done else "gather", steps - 3 + tick, 7 if done else 0)
+					var other: Dictionary = raw.players[0].duplicate(true)
+					other.name = "Wren"
+					other.x = peer.tile.x
+					raw.players.push_front(other)
+					if done:
+						for row: Dictionary in raw.players:
+							if row.name == winner:
+								row.harvest_id = job[2]
+					var item := _apply_packet(raw)
+					for view: CharacterView in [actor, peer]:
+						var p: Dictionary = state.players[view.player_name]
+						view.set_server_state(view.tile, p.action)
+						view.set_work(p.gather, "")
+						var site: String = view.call("harvest_node")
+						if not site.is_empty():
+							view.call("confirm_harvest", p.harvest_id == site)
+						for frame in (1 if done else 15):
+							view._process(1.0 / 60.0)
+							audio.sync_view(view, view.consume_impact())
+						if done and kind != "herb":
+							var held: bool = view._props[kind].visible
+							_check(held == (view.player_name == winner), "only winner holds the tool")
+							poses += int(held)
+					var local_win := done and winner == "Fern"
+					_check(item == (job[3] if local_win else ""), "only consume the local winner's item")
+					_check(audio._result.playing == (local_win and not muted), "winner-only sound " + winner)
+					if done:
+						sounds += int(audio._result.playing)
+						audio.set_enabled(false)
+						audio.set_enabled(true)
+						_check(_apply_packet(raw).is_empty() and not audio._result.playing, "no replay of winner")
+						cases += 1
+		await process_frame
+	peer.free()
+	_check(cases == 16 and sounds == 4 and poses == 12, "shared site coverage")
+	print("Gather shared site %d contests, %d results, %d winning tools" % [cases, sounds, poses])
 
 
 ## Drive the actual rig, consuming its contact flag only once per frame.
@@ -417,6 +505,7 @@ func _rig_checks() -> void:
 		print("MOTION-05 plucks %d, maximum offset %.1f ms, %.1f mm" % [plucks, 1000 * worst_time, 1000 * worst_height])
 		_check(plucks == 9 and worst_time < 0.05 and worst_height < 0.01, "grasp matches the low wrist")
 	await _harvest_pose(actor)
+	await _shared_site(actor)
 	actor.free()
 	print("Rig: %d jobs at 24/60/120 fps, %d matched contacts" % [runs, contacts])
 
