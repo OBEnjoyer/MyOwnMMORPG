@@ -6,6 +6,7 @@ extends CanvasLayer
 signal minimap_clicked(tile: Vector2i)
 signal accept_requested(id: String)
 signal complete_requested(id: String)
+signal run_toggled(on: bool)
 
 const INK := Color("f6ead2")
 const INK_DIM := Color("cbb994")
@@ -54,6 +55,8 @@ var _gather := {}
 var _gather_age := 0.0
 var _skill_titles := SKILL_NAMES.duplicate()
 var _pack_tabs := {}
+var _run_button: Button
+var _run_glyph: Glyph
 var _empty_label: Label
 var _gear_box: GridContainer
 var _skills_scroll: ScrollContainer
@@ -325,20 +328,66 @@ func _build_minimap() -> void:
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(col)
 	var p := _panel("Map")
-	var v := VBoxContainer.new()
-	p.add_child(v)
-	var head := HBoxContainer.new()
-	head.add_child(_label("Bellwater Green", 15, GOLD, true))
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(spacer)
-	head.add_child(_label("N \u2191", 13, INK_DIM))
-	v.add_child(head)
+	var sb: StyleBoxFlat = _root.theme.get_stylebox("panel", "PanelContainer").duplicate()
+	sb.set_content_margin_all(8)
+	p.add_theme_stylebox_override("panel", sb)
+	var holder := Control.new()
+	holder.name = "MapHolder"
+	holder.custom_minimum_size = Vector2(COLUMN_WIDTH - 16.0, Minimap.DIAMETER)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(holder)
 	minimap = Minimap.new()
 	minimap.tile_clicked.connect(func(t: Vector2i) -> void: minimap_clicked.emit(t))
-	v.add_child(minimap)
+	minimap.position = Vector2((COLUMN_WIDTH - 16.0 - Minimap.DIAMETER) * 0.5 + 18.0, 0)
+	minimap.size = Vector2(Minimap.DIAMETER, Minimap.DIAMETER)
+	holder.add_child(minimap)
+	var place := _label("Bellwater", 13, GOLD, true)
+	place.position = Vector2(2, 0)
+	holder.add_child(place)
+	_run_button = Button.new()
+	_run_button.name = "RunToggle"
+	_run_button.toggle_mode = true
+	_run_button.focus_mode = Control.FOCUS_ALL
+	_run_button.tooltip_text = "Run (toggle)"
+	_run_button.custom_minimum_size = Vector2(48, 48)
+	_run_button.size = Vector2(48, 48)
+	_run_button.position = Vector2(4, Minimap.DIAMETER - 52)
+	for state_name: String in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		var bs := StyleBoxFlat.new()
+		var on := state_name in ["pressed", "hover_pressed"]
+		bs.bg_color = Color(0.36, 0.27, 0.12, 0.96) if on else Color(0.12, 0.09, 0.06, 0.94)
+		bs.border_color = Color("e2b664") if on or state_name == "focus" else Color("8a6a3a")
+		bs.set_border_width_all(2)
+		bs.set_corner_radius_all(24)
+		if state_name == "focus":
+			bs.bg_color = Color(0, 0, 0, 0)
+		_run_button.add_theme_stylebox_override(state_name, bs)
+	_run_glyph = Glyph.new("walk", 30)
+	_run_glyph.position = Vector2(9, 9)
+	_run_button.add_child(_run_glyph)
+	_run_button.toggled.connect(func(on: bool) -> void:
+		_run_glyph.kind = "run" if on else "walk"
+		_run_button.tooltip_text = "Running (click to walk)" if on else "Walking (click to run)"
+		run_toggled.emit(on)
+	)
+	holder.add_child(_run_button)
 	col.add_child(p)
 
+
+## Reflects the server's run state without emitting run_toggled.
+func set_running(on: bool) -> void:
+	_run_button.set_pressed_no_signal(on)
+	_run_glyph.kind = "run" if on else "walk"
+	_run_button.tooltip_text = "Running (click to walk)" if on else "Walking (click to run)"
+
+
+func is_running() -> bool:
+	return _run_button.button_pressed
+
+
+## Names shown as friends (green) on the minimap.
+func set_friends(names: Array) -> void:
+	minimap.set_friends(names)
 
 ## Right column below the map: a pack panel (Satchel and Gear tabs, each a
 ## bounded slot grid) and a separate skills panel with its own scroll, so
@@ -437,8 +486,8 @@ func set_equipment(slots: Dictionary) -> void:
 		if cell == null:
 			continue
 		var item := str(slots.get(slot, ""))
-		var icon: Glyph = cell.get_node("Icon")
-		var caption: Label = cell.get_node("Caption")
+		var icon: Glyph = cell.find_child("Icon", true, false)
+		var caption: Label = cell.find_child("Caption", true, false)
 		icon.visible = item != ""
 		icon.kind = ITEM_GLYPHS.get(item, "bell")
 		caption.text = ITEM_NAMES.get(item, slot.capitalize()) if item != "" else slot.capitalize()

@@ -117,8 +117,10 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	var many: Dictionary = s3.duplicate(true)
 	many.tick = 8
 	many.skills = []
-	for i in 9:
-		many.skills.append({"id": "skill%d" % i, "name": "Skill %d" % i, "xp": i, "level": 1, "floor": 0, "next": 20, "perk": ""})
+	var combat := ["attack", "strength", "defence", "magic"]
+	for i in 19:
+		var sid: String = combat[i] if i < combat.size() else "skill%d" % i
+		many.skills.append({"id": sid, "name": sid.capitalize(), "xp": i, "level": 1, "floor": 0, "next": 20, "perk": ""})
 	many.inventory = {"wood": 1, "ore": 1, "fish": 1, "herbs": 1, "inlay": 1, "badge": 1}
 	server.send_all(many)
 	await _pump(server, 100, func() -> bool: return main.state.tick == 8)
@@ -131,6 +133,12 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	t.check(skills_box.get_global_rect().end.y <= 900.0, "skills area ends on screen")
 	t.check(first_skill.get_global_rect().position.y < 900.0 - 30.0, "first skill row visible at 900p")
 	t.eq(main.hud._items_box.get_child_count(), 6, "satchel shows held items only")
+	t.eq(main.hud.skills_panel.get_child_count(), 19, "19 skill cells")
+	t.eq(SkillsPanel.glyph_for("defence"), "defence", "combat skills have their own icons")
+	var last_skill: Control = main.hud.skills_panel.get_child(18)
+	main.hud._skills_scroll.ensure_control_visible(last_skill)
+	await _pump(server, 2)
+	t.check(last_skill.get_global_rect().end.y <= skills_box.get_global_rect().end.y + 1.0, "last skill reachable by scrolling")
 	main.hud.journal.selected = "old"
 	main.hud.set_quests(main.state.quests, main.state.skills)
 	await _pump(server, 2)
@@ -152,6 +160,22 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	hud.set_counts({"wood": 2, "willow": 1}, {})
 	t.check(hud._counts["wood"] != old_wood and not hud._counts.values().has(old_wood), "rebuilt rows drop stale labels")
 	t.eq((hud._counts["willow"] as Label).text, "1", "willow row")
+
+	# Gear slots and the run toggle.
+	hud.set_equipment({"trinket": "badge"})
+	var trinket: Control = hud._gear_box.get_node("Trinket")
+	t.check((trinket.find_child("Icon", true, false) as Glyph).visible, "equipped badge shows an icon")
+	t.eq((trinket.find_child("Caption", true, false) as Label).text, "Bellmaker badge", "equipped badge caption")
+	hud.set_equipment({})
+	t.check(not (trinket.find_child("Icon", true, false) as Glyph).visible, "cleared slot hides the icon")
+	t.eq((trinket.find_child("Caption", true, false) as Label).text, "Trinket", "cleared slot caption")
+	var toggles: Array = []
+	hud.run_toggled.connect(func(on: bool) -> void: toggles.append(on))
+	hud._run_button.button_pressed = true
+	t.eq(toggles, [true], "run toggle emits once")
+	hud.set_running(false)
+	t.check(not hud.is_running() and toggles.size() == 1, "set_running reflects state silently")
+	t.check(WorldBuilder.map_texture != null and WorldBuilder.map_bounds.size.x > 0.0, "minimap terrain painted")
 
 	main.queue_free()
 	await t.process_frame
