@@ -11,6 +11,7 @@ var hud: Hud
 var overlay: TileOverlay
 var characters := {}   # name -> CharacterView
 var node_views := {}   # id -> ResourceNodeView
+var activity_views := {}  # id -> ActivityView
 
 var _gather_target := ""
 var _hovered_node: ResourceNodeView
@@ -45,6 +46,8 @@ func _ready() -> void:
 	hud.minimap.state = state
 	hud.minimap.path_tiles = world.path_tiles
 	hud.minimap_clicked.connect(_request_move)
+	hud.accept_requested.connect(func(id: String) -> void: _send_quest("accept", id))
+	hud.complete_requested.connect(func(id: String) -> void: _send_quest("complete", id))
 	hud.set_counts({}, {})
 	net = NetClient.new()
 	net.name = "Net"
@@ -91,6 +94,10 @@ func _run_auto(delta: float) -> void:
 			_request_gather(node_views.get(parts[1]))
 		"move":
 			_request_move(Vector2i(parts[1].to_int(), parts[2].to_int()))
+		"accept", "complete":
+			_send_quest(parts[0], parts[1])
+		"fish", "forage":
+			_request_activity(activity_views.get(parts[1]))
 
 
 func _quit(code: int) -> void:
@@ -168,19 +175,33 @@ func _on_state(s: Dictionary) -> void:
 					hud.pulse_count(e.item)
 			"xp_changed":
 				if e.delta > 0:
-					var skill: String = Hud.SKILL_NAMES.get(e.skill, e.skill)
+					var skill: String = _skill_name(e.skill)
 					hud.log_event("+%d %s xp (%d total)" % [e.delta, skill, e.total], "gain")
 					_popup("+%d xp" % e.delta, Color("ffd36b"), 0.35)
-					hud.pulse_count(e.skill)
+			"level_up":
+				hud.log_event("%s reached level %d!" % [e.name, e.level], "gain")
+				_popup("%s level %d" % [e.name, e.level], Color("ffe9a8"), 0.7)
+			"quest_status":
+				match e.to:
+					"active":
+						hud.log_event("Quest started: %s" % e.title, "gain")
+					"complete":
+						hud.log_event("Quest complete: %s" % e.title, "gain")
+						_popup("Quest complete", Color("b8f0a8"), 0.7)
+					"available":
+						hud.log_event("New quest available: %s" % e.title)
 	_sync_nodes()
+	_sync_activities()
 	_sync_characters()
-	hud.set_counts(state.inventory, state.xp)
+	hud.set_counts(state.inventory, state.xp, state.skills)
+	hud.set_quests(state.quests, state.skills)
 	hud.set_peers(state.players.size())
 	_update_action_text()
 
 
 func _on_server_error(code: String, message: String) -> void:
 	_report.errors.append({"code": code, "message": message})
+	hud.journal.clear_pending()
 	hud.log_event(message if message != "" else code, "warn")
 	if code == "hello":
 		hud.show_banner(message)
@@ -254,6 +275,18 @@ func _update_peer_targets() -> void:
 			view.gather_kind = best.kind
 			if Engine.get_process_frames() % 30 == 0:
 				best.nudge()
+			continue
+		# Activities (fishing pool, herb patch) use the same "gather" action.
+		var spot: ActivityView = activity_views.get(target_id)
+		if spot == null:
+			for aid: String in activity_views:
+				var av: ActivityView = activity_views[aid]
+				if av.tile == view.tile or Grid.is_adjacent(av.tile, view.tile):
+					spot = av
+					break
+		if spot != null:
+			view.gather_target = spot.global_position
+			view.gather_kind = "fish" if spot.skill == "fishing" else "herb"
 
 
 func _update_action_text() -> void:
@@ -269,6 +302,10 @@ func _update_action_text() -> void:
 			else:
 				hud.set_action("bell", "Walking")
 		"gather":
+			if activity_views.has(_gather_target):
+				var av: ActivityView = activity_views[_gather_target]
+				hud.set_action("fish" if av.skill == "fishing" else "herb", ("Fishing at the %s…" if av.skill == "fishing" else "Foraging %s…") % av.display.to_lower())
+				return
 			var kind := "tree"
 			if node_views.has(_gather_target):
 				kind = node_views[_gather_target].kind
@@ -294,6 +331,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					overlay.clear_route()
 					_gather_target = ""
 					hud.log_event("Stopped.")
+			KEY_J:
+				hud.toggle_journal()
 			KEY_EQUAL:
 				if event.ctrl_pressed:
 					_scale_ui(0.1)
@@ -310,6 +349,10 @@ func _click(screen_pos: Vector2) -> void:
 	if nv != null:
 		_request_gather(nv)
 		return
+	var av := _pick_activity(screen_pos)
+	if av != null:
+		_request_activity(av)
+		return
 	var gp: Variant = rig.ground_point(screen_pos)
 	if gp == null:
 		return
@@ -322,6 +365,10 @@ func _request_move(t: Vector2i) -> void:
 	var tiles := state.node_tiles()
 	if tiles.has(t):
 		_request_gather(node_views.get(tiles[t]))
+		return
+	var acts := state.activity_tiles()
+	if acts.has(t):
+		_request_activity(activity_views.get(acts[t]))
 		return
 	if not Grid.is_walkable(t, tiles):
 		overlay.pulse(t, TileOverlay.BLOCKED)
@@ -382,6 +429,14 @@ func _update_hover() -> void:
 		overlay.hide_hover()
 		var status := "" if nv.ready_state else "  (regrowing)"
 		hud.show_tooltip("%s %s%s" % [ResourceNodeView.verb(nv.kind), ResourceNodeView.display_name(nv.kind), status], mouse)
+		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
+		return
+	var av := _pick_activity(mouse) if state.has_state else null
+	for aid: String in activity_views:
+		activity_views[aid].set_hovered(activity_views[aid] == av)
+	if av != null:
+		overlay.hide_hover()
+		hud.show_tooltip("%s %s%s" % [av.verb(), av.display, "" if av.ready_state else "  (recovering)"], mouse)
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 		return
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
@@ -456,3 +511,69 @@ func _capture() -> void:
 	var err := img.save_png(config.screenshot_path)
 	print("Screenshot %s -> %s" % ["saved" if err == OK else "failed (%d)" % err, config.screenshot_path])
 	_quit(0 if err == OK else 1)
+
+
+# --- Quests, skills and activities ---------------------------------------------
+
+func _skill_name(id: String) -> String:
+	for s: Dictionary in state.skills:
+		if s.id == id:
+			return s.name
+	return Hud.SKILL_NAMES.get(id, id.capitalize())
+
+
+func _send_quest(kind: String, id: String) -> void:
+	var q := state.quest(id)
+	var allowed: bool = (kind == "accept" and q.get("status") == "available") or (kind == "complete" and q.get("status") == "active")
+	if not allowed or not net.send_intent(kind, id):
+		hud.journal.clear_pending()
+		hud.log_event("That quest can't be %s right now." % ("accepted" if kind == "accept" else "completed"), "warn")
+
+
+func _sync_activities() -> void:
+	for aid: String in state.activities:
+		var a: Dictionary = state.activities[aid]
+		var view: ActivityView = activity_views.get(aid)
+		if view == null:
+			view = ActivityView.new()
+			world.add_child(view)
+			view.setup(a)
+			activity_views[aid] = view
+		else:
+			view.set_ready_state(a.ready)
+	for aid: String in activity_views.keys():
+		if not state.activities.has(aid):
+			activity_views[aid].queue_free()
+			activity_views.erase(aid)
+
+
+func _request_activity(av: ActivityView) -> void:
+	if av == null:
+		return
+	if not av.ready_state:
+		hud.log_event("%s needs a moment to recover." % av.display, "warn")
+		overlay.pulse(av.tile, TileOverlay.BLOCKED)
+		return
+	if net.send_intent(av.intent(), av.activity_id):
+		_gather_target = av.activity_id
+		var me := state.local_player()
+		var start := Vector2i(me.x, me.y)
+		var route := Grid.approach_path(start, av.tile, state.node_tiles())
+		if Grid.is_walkable(av.tile, state.node_tiles()):
+			route = Grid.find_path(start, av.tile, state.node_tiles())
+		overlay.set_route(route)
+		overlay.pulse(av.tile, Color(0.6, 0.9, 1.0, 0.9))
+
+
+func _pick_activity(screen_pos: Vector2) -> ActivityView:
+	var origin := rig.camera.project_ray_origin(screen_pos)
+	var dir := rig.camera.project_ray_normal(screen_pos)
+	var best: ActivityView = null
+	var best_d := 0.45
+	for aid: String in activity_views:
+		var av: ActivityView = activity_views[aid]
+		var d := av.ray_distance(origin, dir)
+		if d < best_d:
+			best_d = d
+			best = av
+	return best

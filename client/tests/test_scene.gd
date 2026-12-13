@@ -57,9 +57,44 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	await _pump(server, 200, func() -> bool: return main.state.tick == 4)
 	t.eq(main.state.inventory.get("wood"), 1, "inventory updated")
 	t.eq((main.hud._counts["wood"] as Label).text, "1", "HUD wood count")
-	t.eq((main.hud._counts["woodcutting"] as Label).text, "10 xp", "HUD xp")
+	t.eq(main.hud.skills_panel.row_text("woodcutting"), "|10 xp", "HUD xp from flat map when no skill details")
 	t.check(not main.characters.has("Oak"), "departed peer removed")
 	t.check(not main.node_views.has("r1"), "missing node removed")
+
+	# Journal: Accept on an available quest sends exactly one accept intent;
+	# a completed quest offers no button at all.
+	var s3 := MockServer.state(5, "Fern", 8, 7, 1)
+	s3["quests"] = [
+		{"id": "frame", "title": "A Frame for the Bell", "description": "d", "status": "available", "objectives": [], "rewards": {"crafting": 20}, "requires": ""},
+		{"id": "old", "title": "Old", "description": "", "status": "complete", "objectives": [], "rewards": {}, "requires": ""},
+	]
+	s3["skills"] = [{"id": "crafting", "name": "Crafting", "xp": 0, "level": 1, "floor": 0, "next": 20, "perk": ""}]
+	s3["activities"] = [{"id": "pool", "name": "Silverfin pool", "x": 15, "y": 10, "skill": "fishing", "ready": true}]
+	server.send_all(s3)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 5)
+	await _pump(server, 3)
+	t.eq(main.activity_views.size(), 1, "activity spot shown")
+	t.eq(main.hud.skills_panel.row_text("crafting"), "Lv 1|0 xp", "skills panel row")
+	main.hud.toggle_journal()
+	main.hud.journal.selected = "frame"
+	main.hud.journal.update_quests(main.state.quests, {})
+	await _pump(server, 2)
+	var btn: Button = main.hud.journal.action_button()
+	t.check(btn != null and not btn.disabled, "accept button enabled")
+	var before: int = server.raw.size()
+	btn.pressed.emit()
+	await _pump(server, 2)
+	var again: Button = main.hud.journal.action_button()
+	t.check(again == null or again.disabled, "button disabled while waiting for the server")
+	await _pump(server, 100, func() -> bool: return server.raw.size() > before)
+	t.eq(server.raw[-1], '{"type":"accept","id":"frame"}', "accept intent sent")
+	main.hud.journal.selected = "old"
+	main.hud.journal.update_quests(main.state.quests, {})
+	await _pump(server, 2)
+	t.check(main.hud.journal.action_button() == null, "completed quest has no action button")
+	main._request_activity(main.activity_views["pool"])
+	await _pump(server, 100, func() -> bool: return server.raw[-1].contains("fish"))
+	t.eq(server.raw[-1], '{"type":"fish","id":"pool"}', "fish intent sent")
 
 	main.queue_free()
 	await t.process_frame

@@ -1,24 +1,44 @@
 extends SceneTree
 ## Headless client test runner.
 ##   godot --headless --path client --script res://tests/run_tests.gd
-## Exit code 0 when every test passes.
+## Exit code 0 when every test passes. Any engine or script error raised while
+## a test runs (which would silently abort that test) counts as a failure.
 
 const SUITES := [
 	"res://tests/test_protocol.gd",
 	"res://tests/test_grid.gd",
 	"res://tests/test_world_state.gd",
 	"res://tests/test_config.gd",
+	"res://tests/test_progression.gd",
 	"res://tests/test_net_client.gd",
 	"res://tests/test_scene.gd",
 ]
+
+
+class ErrorCounter:
+	extends Logger
+	var count := 0
+	var last := ""
+
+	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == Logger.ERROR_TYPE_WARNING:
+			return
+		count += 1
+		last = "%s (%s:%d %s)" % [rationale if rationale != "" else code, file.get_file(), line, function]
+
+	func _log_message(_message: String, _error: bool) -> void:
+		pass
+
 
 var passed := 0
 var failed := 0
 var _current := ""
 var _failures: PackedStringArray = []
+var _errors := ErrorCounter.new()
 
 
 func _initialize() -> void:
+	OS.add_logger(_errors)
 	_run.call_deferred()
 
 
@@ -30,7 +50,10 @@ func _run() -> void:
 		_current = path
 		if not check(ResourceLoader.exists(path), "suite missing"):
 			continue
-		var suite: Object = load(path).new()
+		var script: Script = load(path)
+		if not check(script != null and script.can_instantiate(), "suite failed to compile"):
+			continue
+		var suite: Object = script.new()
 		suite.set("t", self)
 		for m: Dictionary in suite.get_method_list():
 			var mname: String = m.name
@@ -38,7 +61,10 @@ func _run() -> void:
 				continue
 			_current = "%s::%s" % [path.get_file().get_basename(), mname]
 			var before := failed
+			var errors_before := _errors.count
 			await suite.call(mname)
+			if _errors.count > errors_before:
+				check(false, "engine/script error during test: %s" % _errors.last)
 			if failed == before:
 				passed += 1
 				print("  ok   ", _current)
@@ -47,6 +73,7 @@ func _run() -> void:
 	print("\n%d passed, %d failed" % [passed, failed])
 	for f in _failures:
 		print("  FAIL ", f)
+	OS.remove_logger(_errors)
 	quit(1 if failed > 0 else 0)
 
 

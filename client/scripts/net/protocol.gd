@@ -5,8 +5,10 @@ extends RefCounted
 ## data, it never invents state.
 
 const VERSION := 1
-const ACTIONS := ["idle", "walk", "gather"]
+const ACTIONS := ["idle", "walk", "gather", "fish", "forage", "craft"]
 const NODE_KINDS := ["tree", "rock"]
+const QUEST_STATUSES := ["locked", "available", "active", "complete"]
+const MAX_TEXT := 400
 const MAX_MESSAGE_BYTES := 65536
 const MAX_ENTITIES := 512
 
@@ -34,6 +36,11 @@ static func encode_gather(node_id: String) -> String:
 
 static func encode_stop() -> String:
 	return _encode({"type": "stop"})
+
+
+## Generic id intent: accept/complete (quests), fish/forage (activities).
+static func encode_id_intent(kind: String, id: String) -> String:
+	return _encode({"type": kind, "id": id})
 
 
 ## Keeps "type" first on the wire (insertion order, no key sorting).
@@ -99,7 +106,10 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 		if typeof(action) != TYPE_STRING or not ACTIONS.has(action):
 			action = "idle"
 		seen_names[pname] = true
-		players.append({"name": pname, "x": tile.x, "y": tile.y, "action": action})
+		var player := {"name": pname, "x": tile.x, "y": tile.y, "action": action}
+		if p.has("equipped"):
+			player["equipped"] = _as_text(p.get("equipped"), "").substr(0, 32)
+		players.append(player)
 
 	var nodes: Array = []
 	var raw_nodes: Variant = msg.get("nodes", [])
@@ -130,19 +140,121 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 			"ready": typeof(n.get("ready")) == TYPE_BOOL and bool(n.get("ready")),
 		})
 
-	return {
-		"ok": true,
-		"type": "state",
-		"state": {
-			"v": VERSION,
-			"tick": int(msg.get("tick")),
-			"you": you,
-			"players": players,
-			"nodes": nodes,
-			"inventory": _counter_map(msg.get("inventory", {})),
-			"xp": _counter_map(msg.get("xp", {})),
-		},
+	var state := {
+		"v": VERSION,
+		"tick": int(msg.get("tick")),
+		"you": you,
+		"players": players,
+		"nodes": nodes,
+		"inventory": _counter_map(msg.get("inventory", {})),
+		"xp": _counter_map(msg.get("xp", {})),
 	}
+	# Additive v1 sections. Present only when the server sent them, so a
+	# server that sends them on change only keeps the last known values.
+	if msg.has("quests"):
+		state["quests"] = _parse_quests(msg.get("quests"))
+	if msg.has("skills"):
+		state["skills"] = _parse_skills(msg.get("skills"))
+	if msg.has("activities"):
+		state["activities"] = _parse_activities(msg.get("activities"))
+	return {"ok": true, "type": "state", "state": state}
+
+
+static func _parse_quests(raw: Variant) -> Array:
+	var out: Array = []
+	if typeof(raw) != TYPE_ARRAY:
+		return out
+	var seen := {}
+	for entry: Variant in (raw as Array).slice(0, 128):
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var q: Dictionary = entry
+		var qid := _as_text(q.get("id"), "")
+		var status := _as_text(q.get("status"), "")
+		if qid == "" or qid.length() > 48 or seen.has(qid) or not QUEST_STATUSES.has(status):
+			continue
+		seen[qid] = true
+		var objectives: Array = []
+		var raw_obj: Variant = q.get("objectives", [])
+		if typeof(raw_obj) == TYPE_ARRAY:
+			for o: Variant in (raw_obj as Array).slice(0, 16):
+				if typeof(o) != TYPE_DICTIONARY:
+					continue
+				var req: Variant = o.get("required")
+				var cur: Variant = o.get("current")
+				if not _is_integral(req) or not _is_integral(cur) or int(req) < 0 or int(cur) < 0:
+					continue
+				objectives.append({"label": _as_text(o.get("label"), "Objective").substr(0, 120), "current": int(cur), "required": int(req)})
+		out.append({
+			"id": qid,
+			"title": _as_text(q.get("title"), qid).substr(0, 80),
+			"description": _as_text(q.get("description"), "").substr(0, MAX_TEXT),
+			"status": status,
+			"objectives": objectives,
+			"rewards": _counter_map(q.get("rewards", {})),
+			"requires": _as_text(q.get("requires"), "").substr(0, 160),
+		})
+	return out
+
+
+static func _parse_skills(raw: Variant) -> Array:
+	var out: Array = []
+	if typeof(raw) != TYPE_ARRAY:
+		return out
+	var seen := {}
+	for entry: Variant in (raw as Array).slice(0, 64):
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var s: Dictionary = entry
+		var sid := _as_text(s.get("id"), "")
+		if sid == "" or sid.length() > 32 or seen.has(sid):
+			continue
+		var nums := {}
+		var ok := true
+		for k in ["xp", "level", "floor", "next"]:
+			var v: Variant = s.get(k)
+			if not _is_integral(v) or int(v) < 0:
+				ok = false
+				break
+			nums[k] = int(v)
+		if not ok:
+			continue
+		seen[sid] = true
+		out.append({
+			"id": sid,
+			"name": _as_text(s.get("name"), sid.capitalize()).substr(0, 40),
+			"xp": nums.xp, "level": nums.level, "floor": nums.floor, "next": nums.next,
+			"perk": _as_text(s.get("perk"), "").substr(0, 160),
+		})
+	return out
+
+
+static func _parse_activities(raw: Variant) -> Array:
+	var out: Array = []
+	if typeof(raw) != TYPE_ARRAY:
+		return out
+	var seen := {}
+	for entry: Variant in (raw as Array).slice(0, MAX_ENTITIES):
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var a: Dictionary = entry
+		var aid := _as_text(a.get("id"), "")
+		if aid == "" or aid.length() > 32 or seen.has(aid):
+			continue
+		if not _is_integral(a.get("x")) or not _is_integral(a.get("y")):
+			continue
+		var tile := Vector2i(int(a.get("x")), int(a.get("y")))
+		if not Grid.in_bounds(tile):
+			continue
+		seen[aid] = true
+		out.append({
+			"id": aid,
+			"name": _as_text(a.get("name"), aid).substr(0, 60),
+			"x": tile.x, "y": tile.y,
+			"skill": _as_text(a.get("skill"), "").substr(0, 32),
+			"ready": typeof(a.get("ready")) == TYPE_BOOL and bool(a.get("ready")),
+		})
+	return out
 
 
 static func _counter_map(raw: Variant) -> Dictionary:

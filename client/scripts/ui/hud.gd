@@ -4,14 +4,17 @@ extends CanvasLayer
 ## current action, event log, cursor tooltip and connection banner.
 
 signal minimap_clicked(tile: Vector2i)
+signal accept_requested(id: String)
+signal complete_requested(id: String)
 
 const INK := Color("f6ead2")
 const INK_DIM := Color("cbb994")
 const GOLD := Color("e2b664")
 const PANEL := Color(0.13, 0.1, 0.075, 0.86)
-const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore"}
-const SKILL_NAMES := {"woodcutting": "Woodcutting", "mining": "Mining"}
-const SKILL_GLYPHS := {"woodcutting": "axe", "mining": "pick"}
+const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore", "fish": "Silverfin trout", "herbs": "Meadow herbs", "inlay": "Brass inlay", "badge": "Bellmaker badge"}
+const ITEM_GLYPHS := {"wood": "wood", "ore": "ore", "fish": "fish", "herbs": "herb", "inlay": "bell", "badge": "bell"}
+const BASE_ITEMS := ["wood", "ore"]
+const SKILL_NAMES := {"woodcutting": "Woodcutting", "mining": "Mining", "crafting": "Crafting", "harmony": "Harmony", "fishing": "Fishing", "foraging": "Foraging"}
 
 var minimap: Minimap
 var _root: Control
@@ -29,6 +32,10 @@ var _tooltip_label: Label
 var _heading_font: SystemFont
 var _body_font: SystemFont
 var _peers_label: Label
+var skills_panel: SkillsPanel
+var journal: QuestJournal
+var _items_box: VBoxContainer
+var _item_keys: PackedStringArray = []
 
 
 func _ready() -> void:
@@ -49,6 +56,7 @@ func _ready() -> void:
 	_build_action_bar()
 	_build_log()
 	_build_banner()
+	_build_journal()
 	_build_tooltip()
 	_place.call_deferred()
 
@@ -66,6 +74,9 @@ func _place() -> void:
 	_log.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 20)
 	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 18)
+	journal.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	journal.grow_vertical = Control.GROW_DIRECTION_BOTH
+	journal.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 
 
 # --- Public API ----------------------------------------------------------------
@@ -84,11 +95,33 @@ func show_banner(text: String) -> void:
 	_banner.visible = text != ""
 
 
-func set_counts(inventory: Dictionary, xp: Dictionary) -> void:
-	for k: String in ITEM_NAMES:
+func set_counts(inventory: Dictionary, xp: Dictionary, skills: Array = []) -> void:
+	var keys := PackedStringArray()
+	for k: String in BASE_ITEMS:
+		keys.append(k)
+	for k: String in inventory:
+		if not keys.has(k) and (int(inventory[k]) > 0 or ITEM_NAMES.has(k)):
+			keys.append(k)
+	if keys != _item_keys:
+		_item_keys = keys
+		for c in _items_box.get_children():
+			c.queue_free()
+		for k in keys:
+			_items_box.add_child(_count_row(k, ITEM_GLYPHS.get(k, "ore"), ITEM_NAMES.get(k, k.capitalize()), "0"))
+	for k in keys:
 		_set_count(k, str(int(inventory.get(k, 0))))
-	for k: String in SKILL_NAMES:
-		_set_count(k, "%d xp" % int(xp.get(k, 0)))
+	skills_panel.update_skills(skills, xp)
+
+
+func set_quests(quests: Array, skills: Array) -> void:
+	var names := SKILL_NAMES.duplicate()
+	for s: Dictionary in skills:
+		names[s.id] = s.name
+	journal.update_quests(quests, names)
+
+
+func toggle_journal() -> void:
+	journal.toggle()
 
 
 func set_peers(count: int) -> void:
@@ -142,7 +175,7 @@ func pulse_count(key: String) -> void:
 
 
 func is_over_ui(screen_pos: Vector2) -> bool:
-	for c: Control in [_root.get_node("Identity"), _root.get_node("RightColumn"), _root.get_node("ActionBar")]:
+	for c: Control in [_root.get_node("Identity"), _root.get_node("RightColumn"), _root.get_node("ActionBar"), journal]:
 		if c.visible and c.get_global_rect().has_point(screen_pos):
 			return true
 	return false
@@ -236,14 +269,25 @@ func _build_satchel() -> void:
 	v.add_theme_constant_override("separation", 6)
 	p.add_child(v)
 	v.add_child(_label("Satchel", 16, GOLD, true))
-	for k: String in ITEM_NAMES:
-		v.add_child(_count_row(k, k, ITEM_NAMES[k], "0"))
+	_items_box = VBoxContainer.new()
+	_items_box.add_theme_constant_override("separation", 6)
+	v.add_child(_items_box)
 	var sep := HSeparator.new()
 	sep.add_theme_color_override("separator", Color(0.7, 0.55, 0.3, 0.4))
 	v.add_child(sep)
-	v.add_child(_label("Skills", 16, GOLD, true))
-	for k: String in SKILL_NAMES:
-		v.add_child(_count_row(k, SKILL_GLYPHS[k], SKILL_NAMES[k], "0 xp"))
+	var head := HBoxContainer.new()
+	var sk := _label("Skills", 16, GOLD, true)
+	sk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(sk)
+	var jb := Button.new()
+	jb.name = "JournalButton"
+	jb.text = "Journal (J)"
+	jb.tooltip_text = "Open the quest journal"
+	jb.pressed.connect(toggle_journal)
+	head.add_child(jb)
+	v.add_child(head)
+	skills_panel = SkillsPanel.new()
+	v.add_child(skills_panel)
 	col.add_child(p)
 
 
@@ -328,3 +372,10 @@ func _build_tooltip() -> void:
 	_tooltip.add_child(_tooltip_label)
 	_tooltip.visible = false
 	_root.add_child(_tooltip)
+
+
+func _build_journal() -> void:
+	journal = QuestJournal.new()
+	journal.accept_requested.connect(func(id: String) -> void: accept_requested.emit(id))
+	journal.complete_requested.connect(func(id: String) -> void: complete_requested.emit(id))
+	_root.add_child(journal)

@@ -9,6 +9,9 @@ var players := {}    # name -> {x, y, action}
 var nodes := {}      # id -> {kind, x, y, ready}
 var inventory := {}  # item -> count
 var xp := {}         # skill -> total xp
+var quests: Array = []      # ordered quest dictionaries (server order)
+var skills: Array = []      # ordered skill dictionaries
+var activities := {}        # id -> {name, x, y, skill, ready}
 
 
 ## Forget everything (used on reconnect so the next snapshot rebuilds the view
@@ -21,6 +24,9 @@ func reset() -> void:
 	nodes.clear()
 	inventory.clear()
 	xp.clear()
+	quests.clear()
+	skills.clear()
+	activities.clear()
 
 
 ## Applies a normalised state from Protocol.parse. Returns change events.
@@ -33,7 +39,7 @@ func apply(s: Dictionary) -> Array:
 
 	var new_players := {}
 	for p: Dictionary in s.players:
-		new_players[p.name] = {"x": p.x, "y": p.y, "action": p.action}
+		new_players[p.name] = {"x": p.x, "y": p.y, "action": p.action, "equipped": p.get("equipped", "")}
 	var new_nodes := {}
 	for n: Dictionary in s.nodes:
 		new_nodes[n.id] = {"kind": n.kind, "x": n.x, "y": n.y, "ready": n.ready}
@@ -57,6 +63,14 @@ func apply(s: Dictionary) -> Array:
 					events.append({"type": "node_regrown", "id": nid})
 		_diff_counters(inventory, s.inventory, "inventory_changed", "item", events)
 		_diff_counters(xp, s.xp, "xp_changed", "skill", events)
+		if s.has("quests"):
+			_diff_quests(s.quests, events)
+		if s.has("skills"):
+			_diff_skills(s.skills, events)
+		if s.has("activities"):
+			for a: Dictionary in s.activities:
+				if activities.has(a.id) and activities[a.id].ready != a.ready:
+					events.append({"type": "activity_ready" if a.ready else "activity_spent", "id": a.id})
 
 	has_state = true
 	tick = int(s.tick)
@@ -65,6 +79,14 @@ func apply(s: Dictionary) -> Array:
 	nodes = new_nodes
 	inventory = s.inventory.duplicate()
 	xp = s.xp.duplicate()
+	if s.has("quests"):
+		quests = s.quests.duplicate(true)
+	if s.has("skills"):
+		skills = s.skills.duplicate(true)
+	if s.has("activities"):
+		activities.clear()
+		for a: Dictionary in s.activities:
+			activities[a.id] = a.duplicate()
 	return events
 
 
@@ -89,3 +111,44 @@ func _diff_counters(old: Dictionary, new: Dictionary, event_type: String, key_na
 		var delta: int = int(new.get(k, 0)) - int(old.get(k, 0))
 		if delta != 0:
 			events.append({"type": event_type, key_name: k, "delta": delta, "total": int(new.get(k, 0))})
+
+
+func quest(id: String) -> Dictionary:
+	for q: Dictionary in quests:
+		if q.id == id:
+			return q
+	return {}
+
+
+func activity_tiles() -> Dictionary:
+	var out := {}
+	for aid: String in activities:
+		out[Vector2i(activities[aid].x, activities[aid].y)] = aid
+	return out
+
+
+## Tiles that block the movement preview: resource nodes and activity spots.
+func blocked_tiles() -> Dictionary:
+	var out := node_tiles()
+	for t: Vector2i in activity_tiles():
+		out[t] = activity_tiles()[t]
+	return out
+
+
+func _diff_quests(new_quests: Array, events: Array) -> void:
+	var old := {}
+	for q: Dictionary in quests:
+		old[q.id] = q.status
+	for q: Dictionary in new_quests:
+		var was: String = old.get(q.id, "")
+		if was != "" and was != q.status:
+			events.append({"type": "quest_status", "id": q.id, "title": q.title, "from": was, "to": q.status})
+
+
+func _diff_skills(new_skills: Array, events: Array) -> void:
+	var old := {}
+	for s: Dictionary in skills:
+		old[s.id] = s.level
+	for s: Dictionary in new_skills:
+		if old.has(s.id) and int(s.level) > int(old[s.id]):
+			events.append({"type": "level_up", "skill": s.id, "name": s.name, "level": s.level})
