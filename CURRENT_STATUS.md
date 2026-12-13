@@ -57,8 +57,16 @@ restored the current copy and denied the old password and spent code.
 A [second drill](server/checkpoint_test.go) closed and reopened a
 separate index database between backups. The new password, inventory
 and XP survived. A concurrent opener and a resume after an interrupted
-run both failed. The two databases share one test machine. An
-independently protected service and crash recovery remain pending.
+run both failed.
+
+In a [separate process test](server/interruption_test.go), the village
+exited during a willow cut after a password reset and the first quest.
+The supervising test still held the index lock. It validated the working
+file and prepared a new checkpoint. The old backup, old password, spent
+code and second quest claim all failed. Fern kept 20 Woodcutting,
+20 Mining and 10 Crafting XP. Restarting the cut earned 25 Woodcutting XP.
+Both processes ran on the same PC. Losing the supervisor or the machine
+still requires a separate recovery plan.
 
 The desktop client has [two connected villagers](docs/screenshots/bellwater-villagers.png),
 click movement, gathering, fishing, foraging, a scrollable inventory and

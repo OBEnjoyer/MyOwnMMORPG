@@ -180,6 +180,27 @@ the backup defeats this check. A real service needs independent
 protection for the index and a procedure to reconcile interrupted
 sessions. The test adds no command to the game or release server.
 
+### The village process exits mid-harvest
+
+Run `go test ./server -run '^TestAccountCheckpointWorkerExit$' -count=1`.
+The [parent test](../server/interruption_test.go) keeps exclusive access
+to the index. It starts a copy of the test executable in a private
+directory with the working database. Generated inputs travel through
+standard input. The child resets the account over encrypted loopback,
+logs in, finishes the first story and starts chopping willow. After
+two ticks of work it exits with the socket and database still open.
+
+The parent waits for that specific exit, then checks the database
+pages, accounts and saved world before recording a new backup. On
+restart, the old backup, password and recovery code must all fail.
+The new login must show the completed story, its items and XP, an
+available willow and no pending work. A second quest claim fails.
+Cutting the willow from the start awards one log and 25 XP.
+
+This covers a worker exit after committed writes on one PC. The
+parent and private working directory must survive. Loss of the index,
+power failure and interruption during a disk write remain untested.
+
 The public client, certificate provisioning and renewal, multi-source
 abuse controls, player-facing recovery, operational backups, security review and a
 separate-PC test are outstanding. There is no public listener or deployment.

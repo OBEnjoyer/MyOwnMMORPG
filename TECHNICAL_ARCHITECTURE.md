@@ -352,8 +352,14 @@ The [checkpoint drill](docs/account-pilot.md#reopening-the-checkpoint-index)
 uses an exclusive index database in the test harness. A successful
 restore consumes a digest before the next session starts. A clean stop
 publishes the verified backup before writing its digest. A failed or
-interrupted run can leave an unusable backup. This protocol is confined
-to tests and cannot recover an interrupted live service.
+interrupted run can leave an unusable backup.
+
+In the [process exit test](server/interruption_test.go) the parent holds
+the index lock throughout. Its child runs the village on the private
+working copy. When the child exits during a harvest, the parent waits
+for process termination, validates that copy and checkpoints it before
+resuming play. This assumes the working directory remains trusted and
+the parent survives. The protocol is confined to automated tests.
 
 The editor integration harness passes the account endpoint and temporary
 public root directly to the test. Each attempt begins on a fresh verified
