@@ -28,6 +28,10 @@ uniform float cobble_scale = 0.55;
 uniform float rock_scale = 0.3;
 uniform vec3 grass_tint : source_color = vec3(0.80, 0.86, 0.66);
 uniform vec3 dry_tint : source_color = vec3(1.18, 1.05, 0.72);
+// The library rock reads pale under strong sun; weather it toward grey-brown,
+// with moss on its flatter faces.
+uniform vec3 rock_tint : source_color = vec3(0.74, 0.71, 0.64);
+uniform float rock_moss = 0.35;
 uniform float blend_sharpness = 6.0;
 
 varying vec3 wpos;
@@ -79,6 +83,8 @@ void fragment() {
 	vec3 r_alb = mix(texture(rock_albedo, r_uv_top).rgb, texture(rock_albedo, r_uv_side).rgb, side);
 	vec3 r_n = mix(unpack_n(texture(rock_normal, r_uv_top).rgb), unpack_n(texture(rock_normal, r_uv_side).rgb), side);
 	float r_r = mix(texture(rock_rough, r_uv_top).r, texture(rock_rough, r_uv_side).r, side);
+	r_alb *= rock_tint;
+	r_alb = mix(r_alb, g_alb * 0.62, (1.0 - side) * rock_moss * smoothstep(0.35, 0.75, m2));
 
 	// Slopes reveal rock regardless of paint.
 	float slope_rock = smoothstep(0.78, 0.6, wnormal.y);

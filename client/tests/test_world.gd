@@ -158,6 +158,19 @@ func test_lowmere_marsh_rocks_and_mist() -> void:
 		var p := card.position
 		t.check(p.z > Grid.ESCARPMENT_Y and p.x < 14.0 and p.y - maxf(world.height_at(p.x, p.z), 0.0) < 0.8, "mist hangs low over the marsh at %s" % p)
 		t.eq(card.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "mist casts no shadow")
+		t.check(card.material_override == world.mist_material, "every card uses the mist shader")
+	var uniforms := world.mist_material.shader.get_shader_uniform_list().map(func(u: Dictionary) -> String: return u.name)
+	t.check(uniforms.has("density") and uniforms.has("soft_depth"), "the mist shader compiles: %s" % [uniforms])
+	var terrain_uniforms := (world.get_node("Terrain").material_override as ShaderMaterial).shader.get_shader_uniform_list().map(func(u: Dictionary) -> String: return u.name)
+	t.check(terrain_uniforms.has("rock_tint") and terrain_uniforms.has("rock_moss"), "the terrain shader compiles with its rock weathering")
+	t.eq(world.mist_material.get_shader_parameter("density"), WorldBuilder.MIST_DENSITY.clear, "clear weather starts with a thin mist")
+	world.set_mist_weather("mist")
+	world._process(1.0)
+	var easing: float = world.mist_material.get_shader_parameter("density")
+	t.check(easing > WorldBuilder.MIST_DENSITY.clear and easing < WorldBuilder.MIST_DENSITY.mist, "mist eases in rather than snapping")
+	for k in 40:
+		world._process(0.5)
+	t.check(is_equal_approx(world.mist_material.get_shader_parameter("density"), WorldBuilder.MIST_DENSITY.mist), "and settles at the misty-weather density")
 	world.free()
 
 
@@ -327,6 +340,11 @@ func _check_horizon(world: WorldBuilder) -> void:
 			if absf(o.x - Horizon.RIVER_X) < 6.0 or absf(o.z - Horizon.ROAD_Z) < 4.0:
 				t.check(false, "%s tree at %s blocks the far river or road" % [nm, o])
 	t.check(world.horizon.far_height(Horizon.RIVER_X, 120.0) < Horizon.WATER_Y, "far river channel stays below the water")
+	var edge := Horizon.RIVER_HALF + 0.5   # the far river plane's half width
+	for z: float in [-150.0, -60.0, -20.0, 50.0, 80.0, 120.0, 170.0]:
+		for side: float in [-1.0, 1.0]:
+			t.check(world.horizon.far_height(Horizon.RIVER_X + side * edge, z) > Horizon.WATER_Y + 0.1, "land covers the far river's edge at z %s" % z)
+		t.check(world.horizon.far_height(Horizon.RIVER_X, z) < Horizon.WATER_Y, "and the channel stays wet at z %s" % z)
 
 
 func _check_quality(world: WorldBuilder) -> void:

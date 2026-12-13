@@ -91,9 +91,11 @@ func far_height(x: float, z: float) -> float:
 	var hills := (noise.get_noise_2d(x, z) * 0.5 + 0.5) * lerpf(3.0, 14.0, smoothstep(30.0, 110.0, r))
 	var mountains := smoothstep(95.0, 160.0, r) * (ridge.get_noise_2d(x, z) * 0.5 + 0.5) * 78.0
 	var h := 1.2 + hills + mountains
-	# the river keeps its channel down the valley
+	# the river keeps its channel down the valley; its banks stand just above
+	# the water so the far river plane's straight edges always sit under land
 	var rd := absf(x - RIVER_X)
-	h = lerpf(-0.6, h, smoothstep(RIVER_HALF - 0.6, 12.0 + r * 0.04, rd))
+	var valley := lerpf(0.12, h, smoothstep(RIVER_HALF, 12.0 + r * 0.04, rd))
+	h = lerpf(-0.6, valley, smoothstep(RIVER_HALF - 1.4, RIVER_HALF - 0.1, rd))
 	# the road runs along a gentle level strip
 	h = lerpf(minf(h, 1.4), h, smoothstep(2.0, 10.0, absf(z - ROAD_Z)) if r < 120.0 else 1.0)
 	return h

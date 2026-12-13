@@ -114,6 +114,9 @@ func _process(delta: float) -> void:
 		_swing_south_gate(delta)
 	if not gate_leaves.is_empty():
 		_swing_gate(delta)
+	if mist_material != null and _mist_now != _mist_target:
+		_mist_now = move_toward(_mist_now, _mist_target, delta * 0.01)   # about 15 s between weathers
+		mist_material.set_shader_parameter("density", _mist_now)
 
 
 # --- Height field ------------------------------------------------------------
@@ -201,9 +204,9 @@ func _lowmere_ground(x: float, z: float, lane: float) -> Vector3:
 	var patch := smoothstep(0.05, 0.45, noise.get_noise_2d(x * 0.42 + 40.0, z * 0.42))
 	var east := smoothstep(Grid.RIVER_X - 1.0, Grid.RIVER_X + 3.0, x)
 	var marsh := patch * (1.0 - east) * south
-	var crop := smoothstep(-0.3, 0.3, noise.get_noise_2d(x * 0.5 - 30.0, z * 0.5))   # broader outcrops in the east
+	var crop := smoothstep(0.05, 0.4, noise.get_noise_2d(x * 0.5 - 30.0, z * 0.5))   # stony patches in turf, east
 	var stone := crop * east * south
-	return Vector3(marsh * 0.62, marsh * 0.4 + stone * 0.25, stone * 0.7)
+	return Vector3(marsh * 0.62, marsh * 0.4 + stone * 0.22, stone * 0.55)
 
 
 # --- Paths -------------------------------------------------------------------
@@ -246,6 +249,17 @@ func _build_environment() -> void:
 func set_world(world: Dictionary) -> void:
 	if atmosphere != null:
 		atmosphere.set_world(world)
+	set_mist_weather(str(world.get("weather", "clear")))
+
+
+## Eases the marsh mist toward the density for the server's weather; the
+## first call (at build) sets it at once.
+func set_mist_weather(weather: String) -> void:
+	_mist_target = float(MIST_DENSITY.get(weather, MIST_DENSITY.clear))
+	if _mist_now < 0.0 and mist_material != null:
+		_mist_now = _mist_target
+		mist_material.set_shader_parameter("density", _mist_now)
+
 
 # --- Terrain -----------------------------------------------------------------
 
@@ -694,6 +708,11 @@ func _swing_gate(delta: float) -> void:
 var south_gate_leaves: Array[Node3D] = []
 ## Low mist cards over the Lowmere marsh.
 var marsh_mist: Array[MeshInstance3D] = []
+var mist_material: ShaderMaterial
+## Marsh mist density per server weather: thickest in mist, thin in rain.
+const MIST_DENSITY := {"clear": 0.14, "cloudy": 0.17, "rain": 0.1, "mist": 0.3}
+var _mist_now := -1.0
+var _mist_target := 0.14
 var _south_open := false
 var _south_angle := 0.0
 
@@ -777,7 +796,8 @@ func _build_lowmere() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 2918
 	var reeds := [Pbr.plain(Color("6f7f45"), 0.7), Pbr.plain(Color("8a8a4e"), 0.75), Pbr.plain(Color("5d6e3c"), 0.7)]
-	var tints: Array[Material] = [Pbr.material("rock", Color(0.7, 0.67, 0.6)), Pbr.material("rock", Color(0.58, 0.56, 0.52))]
+	var tints: Array[Material] = [Pbr.material("rock", Color(0.56, 0.54, 0.49)), Pbr.material("rock", Color(0.47, 0.46, 0.42))]
+	var moss := Pbr.plain(Color(0.31, 0.4, 0.17), 0.95)
 	for y in range(Grid.ESCARPMENT_Y + 1, Grid.HEIGHT):
 		for x in Grid.WIDTH:
 			# reeds stand at tile corners, clear of every tile centre a player walks to
@@ -789,7 +809,7 @@ func _build_lowmere() -> void:
 					var tall := r.randf_range(0.45, 1.05)
 					var lean := Vector3(r.randf_range(-9, 9), r.randf() * 360.0, r.randf_range(-9, 9))
 					b.cylinder(0.009, 0.003, tall, Vector3(p.x, height_at(p.x, p.y) + tall * 0.5 - 0.04, p.y), reeds[r.randi() % reeds.size()], lean, 4)
-			# flat stones bedded into the eastern turf, flush enough to walk over
+			# rounded stones bedded deep in the eastern turf, a few centimetres proud
 			var spot := Vector2(x + r.randf_range(-0.4, 0.4), y + r.randf_range(-0.4, 0.4))
 			var near := lane_weight(spot.x, spot.y)
 			var s := r.randf_range(0.12, 0.24)
@@ -797,7 +817,11 @@ func _build_lowmere() -> void:
 				var e := spot + Vector2.from_angle(k * TAU / 8.0) * s * 1.5
 				near = maxf(near, lane_weight(e.x, e.y))
 			if near < 0.02 and _lowmere_ground(spot.x, spot.y, near).z > 0.3 and r.randf() < 0.55 and _site_clear(spot, 0.9 + s * 1.5):
-				_stone(b, Vector3(spot.x, height_at(spot.x, spot.y) - 0.01, spot.y), Basis(Vector3.UP, r.randf() * TAU), Vector3(s * 1.4, 0.035, s), tints[r.randi() % tints.size()])
+				var frame := Basis.from_euler(Vector3(r.randf_range(-0.15, 0.15), r.randf() * TAU, r.randf_range(-0.15, 0.15)))
+				var c := Vector3(spot.x, height_at(spot.x, spot.y) - s * 0.3, spot.y)
+				_stone(b, c, frame, Vector3(s * 1.25, s * 0.55, s), tints[r.randi() % tints.size()])
+				if r.randf() < 0.4:
+					_stone(b, c + frame.y * s * 0.5, frame, Vector3(s * 0.7, 0.03, s * 0.6), moss)
 	# a waymark cairn on the knoll where the track gives out
 	var base := Vector3(HILL_CAIRN.x, height_at(HILL_CAIRN.x, HILL_CAIRN.y) - 0.05, HILL_CAIRN.y)
 	var lift := 0.0
@@ -821,29 +845,16 @@ func _site_clear(p: Vector2, clearance: float) -> bool:
 
 ## A few soft, low cards of mist over the marsh, lit like the ground so they
 ## darken at night. Cheap at every quality level: no volumetric fog needed.
+## shaders/mist.gdshader fades them into the ground, at grazing angles and
+## near the camera, so they never show as cards or strips.
 func _build_marsh_mist() -> void:
 	var holder := Node3D.new()
 	holder.name = "MarshMist"
 	add_child(holder)
-	var grad := Gradient.new()
-	grad.set_color(0, Color(1, 1, 1, 1))
-	grad.set_color(1, Color(1, 1, 1, 0))
-	var tex := GradientTexture2D.new()
-	tex.gradient = grad
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(0.5, 0.0)
-	tex.width = 128
-	tex.height = 128
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.93, 0.9, 0.82, 0.2)
-	mat.albedo_texture = tex
-	mat.roughness = 1.0
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA   # thin out as the camera nears
-	mat.distance_fade_min_distance = 2.0
-	mat.distance_fade_max_distance = 7.0
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/mist.gdshader")
+	mist_material = mat
+	set_mist_weather("clear")
 	var r := RandomNumberGenerator.new()
 	r.seed = 2919
 	for i in 16:
