@@ -164,10 +164,10 @@ commits both. A failed write discards the copy. A retry sees either an
 active quest with no reward or a completed quest with all rewards.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 8 upgrades formats 1 through 7 in a transaction. It adds shared
+Save format 9 upgrades formats 1 through 8 in a transaction. It retains shared
 monster rest deadlines and preserves
 timers, items, XP, journals and ferry contributions. A character on ground
-now occupied by a resource moves to the nearest open tile. Other invalid
+now occupied by a resource or creature moves to the nearest open tile. Other invalid
 locations still fail validation. Older servers cannot read the new version.
 The wire format remains v1 with additive fields.
 A mutex serializes joins, commands, steps and disconnects. Each step with

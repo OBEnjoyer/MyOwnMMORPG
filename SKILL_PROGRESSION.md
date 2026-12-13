@@ -42,7 +42,7 @@ You can keep the new materials while their production uses are in design.
 
 ## Active encounter skills
 
-Four additional server tracks bring the grid to 19. Attack, Strength and
+Four combat tracks bring the grid to 19. Attack, Strength and
 Magic improve quick, power and spark respectively. Defence reduces pulse
 damage. At levels 2, 4 and every second level thereafter, the matching
 bonus increases by one up to +3 quick, +4 power, +4 spark or 2 protection.

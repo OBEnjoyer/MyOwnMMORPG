@@ -77,7 +77,7 @@ func TestClientLoop(t *testing.T) {
 		if !filepath.IsAbs(capture) || filepath.Ext(capture) != ".png" {
 			t.Fatal("BELLWATER_CAPTURE must be an absolute .png path")
 		}
-		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing"} {
+		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire"} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
 			}
@@ -120,6 +120,9 @@ func TestClientLoop(t *testing.T) {
 	})
 	t.Run("gathering", func(t *testing.T) {
 		scene(t, realtimeVillage(t), "res://tests/gathering_loop.gd", "PASS cancellation, personal speed, willow reward, sustained fishing and HUD")
+	})
+	t.Run("monsters", func(t *testing.T) {
+		scene(t, realtimeVillage(t), "res://tests/monster_loop.gd", "PASS two victories, loot, four techniques and server XP")
 	})
 	t.Run("workshop", func(t *testing.T) {
 		want := "PASS three quests, workshop, equipment, cooking, reed guard and skill XP"

@@ -59,11 +59,26 @@ player. Each name selects a persistent character on this computer.
 The server saves completion and all quest XP in one transaction.*
 
 Activities can be repeated. **Every quest is once per character.**
-You can play [three stories and train 15 independent skills](SKILL_PROGRESSION.md).
-The grid also shows four combat skills. The server supports
-[two active encounters](COMBAT_DESIGN.md#creatures-of-the-crossing).
-Their controls are still in development.
+You can play [three stories and train 19 independent skills](SKILL_PROGRESSION.md).
 Try weaving a sail or restoring a fitting after the first crossing.
+
+### Creatures of the crossing
+
+Press **M** to open the field guide. Hover over a creature to check the
+rare drop odds. Select it in the guide or click its model to approach.
+Use **1** Quick, **2** Power or **4** Spark when ready. Watch the pulse
+bar and press **3** Ward during the warning. **Esc** retreats.
+
+![The Glimmer moth signals its pulse while Fern prepares a ward](docs/screenshots/bellwater-glimmer.png)
+
+*The Glimmer moth gives you a second to react. Win with a mix of moves to
+train Attack, Strength, Defence and Magic in one encounter.*
+
+![Mireback facing Fern on the far bank with the Ward prompt active](docs/screenshots/bellwater-mire.png)
+
+*The Mireback hits harder and more frequently. Try Quick between wards.
+The [encounter guide](COMBAT_DESIGN.md#creatures-of-the-crossing) lists
+damage, timing and the odds of moon glass and heartwood.*
 
 ### Gathering at your own pace
 
@@ -104,8 +119,7 @@ shortens the wait for depleted resources to return for everyone.*
 
 ## Direction
 
-The [roadmap](DEVELOPMENT_ROADMAP.md) covers monster controls, more
-gear and loot traders, connected regions,
+The [roadmap](DEVELOPMENT_ROADMAP.md) covers more gear, loot traders, connected regions,
 quest-gated dungeons and scalable graphics. Click the map or ground to walk.
 The run toggle is visible but does not yet change movement speed. WASD
 and arrow movement are planned. The [world design](GAME_DESIGN_DOCUMENT.md) calls
@@ -128,7 +142,7 @@ interface organization. Bellwater uses its own world, stories and layout.
 Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
 origins. Names are local slots without passwords. Keep the prototype on
 loopback. Stop the server with Ctrl+C. Back up `data/bellwater.db` while
-the server is stopped before changing versions. Older formats 1–7 upgrade
+the server is stopped before changing versions. Older formats 1–8 upgrade
 on open. To run a separate village use `go run ./server -port 8791 -save data/second.db`.
 
 ## Art and verification
@@ -162,7 +176,7 @@ $env:BELLWATER_CLIENT_TEST = '1'
 go test ./server -run 'TestGodotPeer|TestClientLoop' -count=1 -v
 ```
 
-For a separate run from a fresh character through all 15 skills and four
+For a separate run from a fresh character through the original 15 skills and four
 ferry deliveries, use the same environment and run
 ```powershell
 $env:BELLWATER_FULL_TRADES = '1'
@@ -173,7 +187,8 @@ Remove-Item Env:BELLWATER_FULL_TRADES
 For real frames, set `BELLWATER_CAPTURE` to a new absolute PNG filename
 before running the Go tests. The scene test saves the connected players
 there and adds `-alder.png`, `-ore.png`, `-journal.png`, `-workshop.png`
-`-sprite.png`, `-chopping.png`, `-willow.png` and `-fishing.png` beside it.
+`-sprite.png`, `-chopping.png`, `-willow.png`, `-fishing.png`, `-glimmer.png`
+and `-mire.png` beside it.
 The extended run also adds `-ferry.png`. Use a fresh filename for each
 run. Tests use temporary villages and leave your own save untouched.
 

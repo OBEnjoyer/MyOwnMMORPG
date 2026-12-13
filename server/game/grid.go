@@ -58,6 +58,11 @@ func (p Tile) open() bool {
 			return false
 		}
 	}
+	for _, m := range monsters {
+		if p == m.Tile {
+			return false
+		}
+	}
 	return true
 }
 
