@@ -24,6 +24,8 @@ signal exchange_join_requested(token: String)
 signal exchange_cancel_requested(token: String)
 signal exchange_offer_requested(token: String, revision: int, id: String, count: int)
 signal exchange_confirm_requested(token: String, revision: int)
+signal dye_buy_requested(id: String)
+signal dye_wear_requested(id: String)
 
 const INK := Color("f6ead2")
 const INK_DIM := Color("cbb994")
@@ -108,6 +110,7 @@ var event_card: EventCard
 var trader: TraderPanel
 var bank: BankPanel
 var exchange: ExchangePanel
+var clothier: ClothierPanel
 var gear_panel: GearPanel
 var _gear_effects := {}   # item id -> battle effect text from state.gear_recipes
 
@@ -162,6 +165,9 @@ func _place() -> void:
 	exchange.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	exchange.grow_vertical = Control.GROW_DIRECTION_BOTH
 	exchange.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	clothier.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	clothier.grow_vertical = Control.GROW_DIRECTION_BOTH
+	clothier.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	gear_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	gear_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	gear_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
@@ -323,7 +329,7 @@ func pulse_count(key: String) -> void:
 
 
 func is_over_ui(screen_pos: Vector2) -> bool:
-	for c: Control in [_root.get_node("Identity"), _root.get_node("RightColumn"), _root.get_node("ActionBar"), journal, chat, event_card, trader, gear_panel, bank, exchange]:
+	for c: Control in [_root.get_node("Identity"), _root.get_node("RightColumn"), _root.get_node("ActionBar"), journal, chat, event_card, trader, gear_panel, bank, exchange, clothier]:
 		if c.visible and c.get_global_rect().has_point(screen_pos):
 			return true
 	return false
@@ -847,6 +853,19 @@ func _build_social() -> void:
 		if gear_panel.visible:
 			bank.hide()
 	)
+	clothier = ClothierPanel.new()
+	_root.add_child(clothier)
+	clothier.buy_requested.connect(func(id: String) -> void: dye_buy_requested.emit(id))
+	clothier.wear_requested.connect(func(id: String) -> void: dye_wear_requested.emit(id))
+	# The dye book is another centre panel: one at a time.
+	var centre: Array[Control] = [trader, gear_panel, bank, clothier]
+	for panel: Control in centre:
+		panel.visibility_changed.connect(func() -> void:
+			if panel.visible:
+				for other: Control in centre:
+					if other != panel:
+						other.hide()
+		)
 	exchange = ExchangePanel.new()
 	_root.add_child(exchange)
 	exchange.join_requested.connect(func(token: String) -> void: exchange_join_requested.emit(token))
@@ -856,10 +875,10 @@ func _build_social() -> void:
 	# An open exchange owns the centre of the screen until it ends.
 	exchange.visibility_changed.connect(func() -> void:
 		if exchange.visible:
-			for other: Control in [trader, gear_panel, bank]:
+			for other: Control in [trader, gear_panel, bank, clothier]:
 				other.hide()
 	)
-	for other: Control in [trader, gear_panel, bank]:
+	for other: Control in [trader, gear_panel, bank, clothier]:
 		other.visibility_changed.connect(func() -> void:
 			if other.visible and exchange.visible:
 				other.hide.call_deferred()

@@ -180,6 +180,8 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 		if action == "duel" and p.get("monster_id") in MONSTER_IDS:
 			player.monster_id = p.monster_id
 			player.technique = _as_text(p.get("technique"), "").left(12)
+		if typeof(p.get("dye")) == TYPE_STRING and (p.dye as String).length() <= 16:
+			player.dye = p.dye   # DEV-026 selected colour id; unknown ids render as home
 		if p.get("running") is bool:
 			player.running = p.running
 		if p.get("gear") is Dictionary:
@@ -262,6 +264,12 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 		var x := _parse_exchange(msg.exchange)
 		if not x.is_empty():
 			state.exchange = x
+	if msg.get("exchanges_enabled") is bool:
+		state.exchanges_enabled = msg.exchanges_enabled
+	if msg.has("clothier"):
+		var shop := _parse_clothier(msg.clothier)
+		if not shop.is_empty():
+			state.clothier = shop
 	if typeof(msg.get("exchange_receipt")) == TYPE_STRING and (msg.exchange_receipt as String).length() <= 64:
 		state.exchange_receipt = msg.exchange_receipt
 	# DEV-022: an optional event offer; absent means no offer.
@@ -650,6 +658,32 @@ static func _parse_bank(raw: Variant) -> Dictionary:
 		if items[key] == 0:
 			items.erase(key)
 	return {"x": tile.x, "y": tile.y, "items": items, "revision": int(raw.revision)}
+
+
+## DEV-026 clothier {x, y, name, options:[{id, name, price, requires?, owned}]};
+## {} when malformed. Options keep the server's order; bad rows are dropped.
+static func _parse_clothier(raw: Variant) -> Dictionary:
+	if typeof(raw) != TYPE_DICTIONARY or not _valid_numbers(raw, ["x", "y"]) or typeof(raw.get("name")) != TYPE_STRING:
+		return {}
+	var tile := Vector2i(int(raw.x), int(raw.y))
+	if not Grid.in_bounds(tile) or typeof(raw.get("options")) != TYPE_ARRAY:
+		return {}
+	var options: Array = []
+	var seen := {}
+	for o: Variant in (raw.options as Array).slice(0, 16):
+		if typeof(o) != TYPE_DICTIONARY or typeof(o.get("id")) != TYPE_STRING or typeof(o.get("name")) != TYPE_STRING or not _valid_numbers(o, ["price"]):
+			continue
+		var id: String = o.id
+		if id == "" or id.length() > 16 or seen.has(id):
+			continue
+		seen[id] = true
+		var row := {"id": id, "name": _as_text(o.name, id).left(40), "price": int(o.price), "owned": o.get("owned") == true}
+		if typeof(o.get("requires")) == TYPE_STRING and (o.requires as String) != "":
+			row.requires = (o.requires as String).left(32)
+		options.append(row)
+	if options.is_empty():
+		return {}
+	return {"x": tile.x, "y": tile.y, "name": _as_text(raw.name, "").left(40), "options": options}
 
 
 const EXCHANGE_PHASES := ["incoming", "outgoing", "editing"]

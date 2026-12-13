@@ -9,6 +9,8 @@ const HIDE := preload("res://assets/materials/leather.tres")
 const SNAP_DISTANCE := 3.0
 const STEP_SECONDS := 0.25
 const COATS := ["388b90", "be6641", "86769f", "c7994d", "4b779d", "799558", "b1505d"]
+## DEV-026 colours from the clothier; "home" keeps the villager's own coat.
+const DYES := {"kingfisher": "2b78a6", "madder": "9e3b2f", "saffron": "d29c2c"}
 const HAIR := ["422a1c", "72482b", "c19454", "813c20", "281e1a", "8e8277"]
 const SKIN := ["e4af88", "c28a62", "965b3c", "643c29", "edb599"]
 static var _materials := {}
@@ -24,6 +26,9 @@ var guarding := false
 var running := false
 var shield := false   # a guard on the left forearm (GearView), for its carry pose
 var carry := ""   # hand item shown by GearView (tidebrand, reed_staff) for carry poses
+var dye := "home"
+var _body: MeshInstance3D
+var _seed := 0
 var _technique := ""
 var _strike := 0.0
 var _recovery := 0
@@ -58,6 +63,8 @@ func setup(p_name: String, p_local: bool, p_tile: Vector2i) -> void:
 	for index in _rig.get_bone_count():
 		_joints[_rig.get_bone_name(index)] = index
 	var body: MeshInstance3D = _rig.find_children("*", "MeshInstance3D", true, false)[0]
+	_body = body
+	_seed = seed_value
 	_dress(body, seed_value)
 	var grip := BoneAttachment3D.new()
 	_rig.add_child(grip)
@@ -152,8 +159,19 @@ func is_moving() -> bool:
 	return _speed > 0.05
 
 
+## Re-dyes the coat and cape for the colour this villager wears (players[].dye).
+## Unknown ids keep the villager's own colours.
+func set_dye(id: String) -> void:
+	var next := id if DYES.has(id) else "home"
+	if next == dye:
+		return
+	dye = next
+	if _body != null:
+		_dress(_body, _seed)
+
+
 func _dress(body: MeshInstance3D, h: int) -> void:
-	var coat := Color(COATS[h % COATS.size()])
+	var coat := Color(DYES.get(dye, COATS[h % COATS.size()]))
 	var hair := Color(HAIR[(h >> 5) % HAIR.size()])
 	var skin := Color(SKIN[(h >> 11) % SKIN.size()])
 	var colors := {
