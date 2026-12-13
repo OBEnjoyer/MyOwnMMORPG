@@ -75,7 +75,9 @@ each earn it on their own.
 Every monster has an original silhouette,
 behavior, common rewards and explicit server-rolled rare odds. Weak
 creatures have extremely low chances. Stronger ones offer better odds.
-Make upgrades for weapons, armor, amulets, boots, gloves and capes.
+At the workbench, make a Tidebrand, Reed coat, Toll amulet, Fen boots,
+Kiln gloves and Wake cape. Their effects combine across slots. All six
+use ordinary materials and guaranteed monster drops. Rare luck is optional.
 Give other towns distinct wares and magic staves.
 
 Connect biomes and cities with roads, NPC shops and places to change

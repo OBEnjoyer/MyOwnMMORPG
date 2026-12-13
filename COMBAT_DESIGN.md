@@ -69,12 +69,21 @@ victories earn enough for her 12-mark staff. Equip it from the satchel.
 It adds two damage to Spark at every level and leaves recovery unchanged.
 You can wear the badge at the same time.
 
-Players start each fight with 12 HP. The badge reduces unguarded pulse
+The [workbench patterns](SKILL_PROGRESSION.md#equipment-patterns)
+let one character combine effects. A Tidebrand user can wear Kiln
+gloves for stronger Quick moves. A staff user with a Toll amulet
+deals six damage with Spark before skill bonuses. Changing equipment
+during a fight ends the encounter.
+
+Players normally start each fight with 12 HP. Fen boots raise this to 14.
+A Wake cape extends the Ward window from four to five ticks.
+The badge and Reed coat each reduce unguarded pulse
 damage by one. Damage never drops below one unless a ward absorbs it.
 The last tick of the warning still accepts a ward. A final hit resolves
 before a simultaneous pulse. Power alone can win the introductory fight.
 A fresh, unequipped character can beat the Mireback by alternating quick
-moves and timely wards. Repeating power alone loses that fight.
+moves and timely wards. Repeating Power alone loses that fight for
+a new character, even with Tidebrand and a badge.
 
 Each victory grants one common item and an independent server roll for
 the rare item. Each successful technique earns skill XP once per victory.

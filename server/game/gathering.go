@@ -66,7 +66,7 @@ func (info GatherInfo) eligible(c Character) error {
 
 func (p plan) player(c Character) Player {
 	v := Player{Name: c.Name, Tile: c.Tile, Action: p.action(), Equipped: c.Equipped}
-	v.Gear = Gear{Hand: c.Hand, Trinket: c.Equipped}
+	v.Gear = Gear{Hand: c.Hand, Trinket: c.Equipped, Apparel: c.Apparel}
 	if v.Action == "duel" && p.battle.id != "" {
 		v.MonsterID = p.battle.id
 		v.Technique = p.battle.last

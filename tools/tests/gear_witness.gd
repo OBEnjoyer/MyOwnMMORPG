@@ -1,0 +1,42 @@
+extends SceneTree
+## A second running scene observes a remote player's skinned coat. Do not
+## accept the HUD or network dictionary alone as evidence of a visible change.
+
+
+func _initialize() -> void:
+	var config := ClientConfig.from_args(OS.get_cmdline_user_args())
+	if not config.url.begins_with("ws://127.0.0.1:") or config.url == ClientConfig.DEFAULT_URL:
+		quit(1)
+		return
+	config.show_title = false
+	var scene = load("res://scenes/main.tscn").instantiate()
+	scene.config = config
+	root.add_child(scene)
+	current_scene = scene
+	var until := Time.get_ticks_msec() + 90000
+	var moved := false
+	var changed := false
+	var original: Variant = null
+	while Time.get_ticks_msec() < until:
+		await process_frame
+		if not scene.state.has_state:
+			continue
+		if not moved:
+			scene._request_move(Vector2i(11, 8))
+			moved = true
+		if not scene.characters.has("Fern"):
+			continue
+		var gear: GearView = scene.characters.Fern.get_node("Gear")
+		var color: Variant = gear.part_color("Coat")
+		if original == null and color != null:
+			original = color
+		if color == Color("7c8a4a") and original != color and gear.worn.get("body", "") == "reed_coat":
+			changed = true
+		if changed and color == original and not gear.worn.has("body"):
+			scene.queue_free()
+			await create_timer(0.15).timeout
+			print("PASS remote coat changed and restored")
+			quit(0)
+			return
+	printerr("Remote coat did not change and return to its original fabric")
+	quit(1)

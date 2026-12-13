@@ -171,7 +171,7 @@ commits both. A failed write discards the copy. A retry sees either an
 active quest with no reward or a completed quest with all rewards.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 12 upgrades formats 1 through 11 in a transaction. Characters
+Save format 13 upgrades formats 1 through 12 in a transaction. Characters
 without a friend list start with an empty one. The upgrade retains shared
 monster rest deadlines and preserves
 timers, items, XP, journals and ferry contributions. A character on ground
@@ -279,11 +279,29 @@ stock, ownership and purse capacity, then commits one exchange. A new
 request after settlement is a new trade. No XP or quest credit is given.
 `inventory.marks` is private and capped at 9,999.
 
-`equip` and `unequip` take `id` of `badge` or `reed_staff`. A character
+`equip` and `unequip` take an item `id` such as `badge` or `reed_staff`. A character
 can own one of each. Moving one into `players[].gear` removes it from
 inventory and vice versa. `gear.hand` holds the staff and `gear.trinket`
 mirrors the legacy `equipped` field. An empty slot is an empty string.
 Other players see the worn items but cannot inspect the satchel.
+
+## Equipment patterns
+
+`state.gear_recipes` is a separate list from the nine ordinary workshop
+recipes. Each [pattern](server/game/gear.go) declares `id`, `name`, `skill`,
+`level`, `inputs`, `steps`, `xp`, `slot`, `effect` and workbench `x`, `y`.
+Steps include the receiving player's production bonus. Send
+`{"type":"craft","id":"reed_coat"}`. The server checks the level,
+ingredients and unique ownership before routing and again at completion.
+The input debit, new item and XP share one commit. `players[].craft_id`
+identifies the pattern during work.
+
+`gear` also reports `body`, `amulet`, `boots`, `gloves` and `cape`. Old
+saves start with these slots empty. Taking off a hand item is required
+before wearing another. Wrong-slot values, duplicate ownership and
+unknown items fail save validation. The server applies combat effects
+to the challenger and publishes adjusted `guard_steps` and `player_max_hp`
+to spectators during the encounter. Equipment cannot affect gathering.
 
 ## Future boundaries
 

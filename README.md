@@ -143,6 +143,25 @@ to equip it and click the [Weapon slot](docs/screenshots/bellwater-staff.png)
 to remove it. The staff adds two damage to Spark. The badge fits in
 a separate slot. The Gear tab shows each worn item.*
 
+### Wear what you make
+
+Gather river mint twice. In **B → Village activities**, tend the flax
+beds twice and weave one sailcloth. That earns 20 Weaving XP. Press
+**G** or choose **Gear → Gear crafting** to see your first unlocked coat.
+
+![The workbench shows six equipment patterns, materials and skill levels](docs/screenshots/bellwater-patterns.png)
+
+*Use the sailcloth and remaining flax for a Reed coat. Click it in your
+satchel to wear it. [Both players see the fabric change](docs/screenshots/bellwater-coat.png).*
+
+![A connected villager wearing six crafted pieces and a bellmaker’s badge](docs/screenshots/bellwater-outfit.png)
+
+*Fern earned the set through harvesting, production and three monster
+victories. The test advanced server ticks between actions, then rejoined
+the save in Godot. The gear comparison uses fixed daylight. See the
+[cape from behind](docs/screenshots/bellwater-cape.png) and
+[all six patterns and their effects](SKILL_PROGRESSION.md#equipment-patterns).*
+
 ### Workshop and shared goals
 
 ![Village activities showing badge ingredients and skill XP](docs/screenshots/bellwater-workshop.png)
@@ -190,7 +209,7 @@ connected to one village.*
 
 ## Direction
 
-The [roadmap](DEVELOPMENT_ROADMAP.md) covers craftable gear, more shops,
+The [roadmap](DEVELOPMENT_ROADMAP.md) covers gear-specific animation, more shops,
 connected regions and quest-gated dungeons.
 See the [world playtest checklist](docs/world-experience.md) for the
 planned sign-in, exploration and progression tests.
@@ -211,7 +230,7 @@ interface organization. Bellwater uses its own world, stories and layout.
 Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
 origins. Names are local slots without passwords. Keep the prototype on
 loopback. Stop the server with Ctrl+C. Back up `data/bellwater.db` while
-the server is stopped before changing versions. Older formats 1–11 upgrade
+the server is stopped before changing versions. Older formats 1–12 upgrade
 on open. To run a separate village use `go run ./server -port 8791 -save data/second.db`.
 
 ## Art and verification
@@ -250,7 +269,7 @@ and a trade from a fresh character, run the extended checks.
 
 ```powershell
 $env:BELLWATER_FULL_TRADES = '1'
-go test ./server -run 'TestClientLoop/(workshop|events|market)' -count=1 -timeout 12m -v
+go test ./server -run 'TestClientLoop/(workshop|events|market|gear|outfit)' -count=1 -timeout 12m -v
 Remove-Item Env:BELLWATER_FULL_TRADES
 ```
 
@@ -261,8 +280,9 @@ there and adds `-alder.png`, `-ore.png`, `-journal.png`, `-workshop.png`
 `-mire.png`, `-title.png`, `-guide.png`, `-friends.png` and `-chat.png` beside it.
 The rendered valley and sky tests save `-valley.png` and `-sky.png`.
 The optional [crowd test](docs/performance.md) saves `-square.png`.
-Extended checks add
-`-ferry.png`, `-event.png`, `-trader.png` and `-staff.png`. Use a fresh
+The earned set adds `-outfit.png` and `-cape.png`. Extended checks add
+`-ferry.png`, `-event.png`, `-trader.png`, `-staff.png`, `-patterns.png`
+and `-coat.png`. Use a fresh
 filename for each run. Tests use temporary villages and leave your
 own save untouched.
 

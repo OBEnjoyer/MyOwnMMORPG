@@ -6,6 +6,7 @@ import (
 )
 
 type Gear struct {
+	Apparel
 	Hand    string `json:"hand"`
 	Trinket string `json:"trinket"`
 }
@@ -97,26 +98,6 @@ func (c *Character) exchange(side, id string) error {
 	} else {
 		c.Inventory.Marks -= item.Price
 		c.Inventory.ReedStaff++
-	}
-	return nil
-}
-
-func (c *Character) staff(action string) error {
-	switch action {
-	case "equip":
-		if c.Inventory.ReedStaff != 1 || c.Hand != "" {
-			return errors.New("You need a staff and a free hand.")
-		}
-		c.Hand = "reed_staff"
-		c.Inventory.ReedStaff = 0
-	case "unequip":
-		if c.Hand != "reed_staff" || c.Inventory.ReedStaff != 0 {
-			return errors.New("No staff equipped.")
-		}
-		c.Hand = ""
-		c.Inventory.ReedStaff = 1
-	default:
-		return errors.New("Unknown equipment action.")
 	}
 	return nil
 }

@@ -1,0 +1,118 @@
+package game
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+)
+
+// Apparel is embedded in both the durable character and its public gear view.
+// The existing hand and badge fields keep their original save keys.
+type Apparel struct {
+	Body   string `json:"body"`
+	Amulet string `json:"amulet"`
+	Boots  string `json:"boots"`
+	Gloves string `json:"gloves"`
+	Cape   string `json:"cape"`
+}
+
+var patterns = []Recipe{
+	{ID: "reed_coat", Name: "Reed coat", Slot: "body", Inputs: map[string]int{"cloth": 1, "flax": 1}, Skill: "weaving", Level: 2, Steps: 8, XP: 25, Effect: "Take 1 less damage per unguarded pulse."},
+	{ID: "tidebrand", Name: "Tidebrand", Slot: "hand", Inputs: map[string]int{"rivets": 2, "willow": 1, "tin": 1}, Skill: "smithing", Level: 2, Steps: 10, XP: 30, Effect: "+2 Power damage."},
+	{ID: "toll_amulet", Name: "Toll amulet", Slot: "amulet", Inputs: map[string]int{"plate": 1, "dust": 1}, Skill: "engraving", Level: 2, Steps: 8, XP: 25, Effect: "+1 Spark damage."},
+	{ID: "fen_boots", Name: "Fen boots", Slot: "boots", Inputs: map[string]int{"cloth": 1, "peat": 1}, Skill: "crafting", Level: 2, Steps: 8, XP: 25, Effect: "+2 starting health against monsters."},
+	{ID: "kiln_gloves", Name: "Kiln gloves", Slot: "gloves", Inputs: map[string]int{"cloth": 1, "rivets": 1}, Skill: "crafting", Level: 2, Steps: 8, XP: 25, Effect: "+1 Quick damage."},
+	{ID: "wake_cape", Name: "Wake cape", Slot: "cape", Inputs: map[string]int{"cloth": 2, "sage": 1, "dust": 1}, Skill: "weaving", Level: 3, Steps: 12, XP: 35, Effect: "Ward up to 1 tick earlier."},
+}
+
+func pattern(id string) (Recipe, bool) {
+	for _, r := range patterns {
+		if r.ID == id {
+			r.Tile = workshop.Tile
+			return r, true
+		}
+	}
+	return Recipe{}, false
+}
+
+func (c Character) gearList() []Recipe {
+	out := make([]Recipe, len(patterns))
+	for i, r := range patterns {
+		r.Tile = workshop.Tile
+		r.Inputs = maps.Clone(r.Inputs)
+		r.Steps = r.duration(c.XP)
+		out[i] = r
+	}
+	return out
+}
+
+func (c *Character) slot(id string) *string {
+	switch id {
+	case "reed_staff", "tidebrand":
+		return &c.Hand
+	case "reed_coat":
+		return &c.Body
+	case "toll_amulet":
+		return &c.Amulet
+	case "fen_boots":
+		return &c.Boots
+	case "kiln_gloves":
+		return &c.Gloves
+	case "wake_cape":
+		return &c.Cape
+	}
+	return nil
+}
+
+func (c Character) validGear() bool {
+	for _, slot := range []*string{&c.Hand, &c.Body, &c.Amulet, &c.Boots, &c.Gloves, &c.Cape} {
+		if *slot != "" && c.slot(*slot) != slot {
+			return false
+		}
+	}
+	for _, id := range []string{"reed_staff", "tidebrand", "reed_coat", "toll_amulet", "fen_boots", "kiln_gloves", "wake_cape"} {
+		n := *c.Inventory.stack(id)
+		if n < 0 || n > 1 || n == 1 && *c.slot(id) == id {
+			return false
+		}
+	}
+	return true
+}
+
+func (c *Character) wear(action, id string) error {
+	slot := c.slot(id)
+	count := c.Inventory.stack(id)
+	if slot == nil || count == nil {
+		return errors.New("Unknown equipment.")
+	}
+	switch action {
+	case "equip":
+		if *slot != "" {
+			return errors.New("Remove the worn item first.")
+		}
+		if *count != 1 {
+			return errors.New("That item is missing from your satchel.")
+		}
+		*slot, *count = id, 0
+	case "unequip":
+		if *slot != id || *count != 0 {
+			return errors.New("That item is not worn.")
+		}
+		*slot, *count = "", 1
+	default:
+		return errors.New("Unknown equipment action.")
+	}
+	return nil
+}
+
+func (r Recipe) canMake(c Character) error {
+	if r.Slot != "" {
+		if skillLevel(*c.XP.counter(r.Skill)) < r.Level {
+			return fmt.Errorf("Requires level %d %s.", r.Level, r.Skill)
+		}
+		if *c.slot(r.ID) == r.ID || *c.Inventory.stack(r.ID) != 0 {
+			return errors.New("You already own that item.")
+		}
+	}
+	return r.eligible(c.Inventory)
+}

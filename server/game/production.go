@@ -6,8 +6,7 @@ const MaxStack = 9999
 
 func (c Character) validItems() bool {
 	b := c.Inventory
-	if b.Marks < 0 || b.Marks > MaxStack || b.ReedStaff < 0 || b.ReedStaff > 1 ||
-		(c.Hand != "" && (c.Hand != "reed_staff" || b.ReedStaff != 0)) {
+	if b.Marks < 0 || b.Marks > MaxStack || !c.validGear() {
 		return false
 	}
 	for _, r := range recipes {

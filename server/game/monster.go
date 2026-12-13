@@ -67,6 +67,18 @@ func (w *World) fighter(id string) string {
 	return ""
 }
 
+// Apply the challenger's worn bonuses to a copy. The fields shown to a
+// spectator must describe this fight even when their own gear differs.
+func (m Monster) facing(c Character) Monster {
+	if c.Boots == "fen_boots" {
+		m.PlayerMaxHP += 2
+	}
+	if c.Cape == "wake_cape" {
+		m.GuardSteps++
+	}
+	return m
+}
+
 func (w *World) opponents(now time.Time) []MonsterState {
 	out := make([]MonsterState, 0, len(monsters))
 	for _, m := range monsters {
@@ -77,6 +89,7 @@ func (w *World) opponents(now time.Time) []MonsterState {
 			view.HP = 0
 		} else if k := w.fighter(m.ID); k != "" {
 			b := w.active[k].battle
+			view.Monster = m.facing(w.save.Slots[k])
 			view.Phase = "duel"
 			view.Opponent = w.save.Slots[k].Name
 			view.HP = b.hp
@@ -103,7 +116,7 @@ func (w *World) technique(k, id string) error {
 	case "quick", "power", "spark":
 	case "ward":
 		m, _ := beast(b.id)
-		if b.pulseIn > m.GuardSteps || b.guarding {
+		if b.pulseIn > m.facing(w.save.Slots[k]).GuardSteps || b.guarding {
 			return errors.New("Ward during the pulse warning.")
 		}
 	default:
@@ -154,6 +167,7 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 		*p = plan{}
 		return false, "Another villager finished or claimed this encounter."
 	}
+	m = m.facing(*c)
 	if b.hp == 0 {
 		b.hp = m.MaxHP
 		b.playerHP = m.PlayerMaxHP
@@ -177,16 +191,25 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 		switch b.last {
 		case "quick":
 			b.hp -= 2 + min(3, skillLevel(c.XP.Attack)/2)
+			if c.Gloves == "kiln_gloves" {
+				b.hp--
+			}
 			b.recovery = 2
 			b.usedQuick = true
 		case "power":
 			b.hp -= 4 + min(4, skillLevel(c.XP.Strength)/2)
+			if c.Hand == "tidebrand" {
+				b.hp -= 2
+			}
 			b.recovery = 5
 			b.usedPower = true
 		case "spark":
 			b.hp -= 3 + min(4, skillLevel(c.XP.Magic)/2)
 			if c.Hand == "reed_staff" {
 				b.hp -= 2
+			}
+			if c.Amulet == "toll_amulet" {
+				b.hp--
 			}
 			b.recovery = 3
 			b.usedSpark = true
@@ -216,6 +239,9 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 		} else {
 			protection := min(2, skillLevel(c.XP.Defence)/2)
 			if c.Equipped == "badge" {
+				protection++
+			}
+			if c.Body == "reed_coat" {
 				protection++
 			}
 			b.playerHP -= max(1, m.Damage-protection)

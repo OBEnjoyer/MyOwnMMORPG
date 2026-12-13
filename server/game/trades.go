@@ -24,6 +24,9 @@ type Recipe struct {
 	Tool   string         `json:"tool"`
 	Steps  int            `json:"steps"`
 	XP     int            `json:"xp"`
+	Slot   string         `json:"slot,omitempty"`
+	Level  int            `json:"level,omitempty"`
+	Effect string         `json:"effect,omitempty"`
 }
 
 var recipes []Recipe
@@ -51,10 +54,16 @@ func loadRecipes(data []byte) ([]Recipe, error) {
 	}
 	var bag Inventory
 	var xp XP
+	var character Character
 	// Recipes are listed in dependency order. Every input must be obtainable
 	// from basic practice or an earlier recipe. This also rules out cycles.
 	available := map[string]bool{"wood": true, "ore": true, "fish": true, "herbs": true, "inlay": true}
 	for _, r := range list {
+		// Gear has separate ownership and level rules. A stack recipe
+		// cannot manufacture a unique item or override a gear pattern.
+		if character.slot(r.ID) != nil || r.Slot != "" || r.Level != 0 || r.Effect != "" {
+			return nil, fmt.Errorf("gear in stack recipe %q", r.ID)
+		}
 		if r.Name == "" || available[r.ID] || bag.stack(r.ID) == nil || xp.counter(r.Skill) == nil ||
 			len(r.Inputs) == 0 || r.Steps < 2 || r.Steps > 60 || r.XP < 1 || r.XP > 1000 {
 			return nil, fmt.Errorf("invalid trade %q", r.ID)
@@ -81,7 +90,7 @@ func recipe(id string) (Recipe, bool) {
 			return r, true
 		}
 	}
-	return Recipe{}, false
+	return pattern(id)
 }
 
 func (b *Inventory) stack(id string) *int {
@@ -132,6 +141,20 @@ func (b *Inventory) stack(id string) *int {
 		return &b.Chart
 	case "bellwork":
 		return &b.Bellwork
+	case "reed_staff":
+		return &b.ReedStaff
+	case "tidebrand":
+		return &b.Tidebrand
+	case "reed_coat":
+		return &b.ReedCoat
+	case "toll_amulet":
+		return &b.TollAmulet
+	case "fen_boots":
+		return &b.FenBoots
+	case "kiln_gloves":
+		return &b.KilnGloves
+	case "wake_cape":
+		return &b.WakeCape
 	}
 	return nil
 }
@@ -162,7 +185,7 @@ func (r Recipe) finish(c *Character) error {
 	if c.Tile != r.Tile {
 		return errors.New("Visit the work site first.")
 	}
-	if err := r.eligible(c.Inventory); err != nil {
+	if err := r.canMake(*c); err != nil {
 		return err
 	}
 	for item, n := range r.Inputs {

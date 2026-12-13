@@ -1,6 +1,6 @@
 extends SceneTree
-## Earn the full price with ordinary harvests, then exercise the actual
-## merchant, satchel and equipment controls against a clean village.
+## Exercise the merchant, workshop, satchel and gear controls against a
+## clean village. Both routes start at zero and use live inventory.
 var scene
 var prefix := ""
 
@@ -70,8 +70,24 @@ func _trade(side: String, item: String, marks: int) -> void:
 	await _wait_for(func(): return scene.state.inventory.marks == marks, "trade " + item)
 
 
+func _return_to_square() -> void:
+	scene._request_move(Vector2i(10, 7))
+	await _wait_for(func(): return scene.state.local_player().x == 10 and scene.state.local_player().y == 7, "square approach")
+	scene._request_move(Vector2i(10, 8))
+	await _wait_for(func(): return scene.state.local_player().x == 10 and scene.state.local_player().y == 8, "square")
+	scene.rig._yaw_goal = -12.0
+	scene.rig._pitch_goal = 17.0
+	scene.rig._dist_goal = 4.3
+	await create_timer(1.6).timeout
+
+
 func _initialize() -> void:
-	var config := ClientConfig.from_args(OS.get_cmdline_user_args())
+	var args := OS.get_cmdline_user_args()
+	var gear := args.has("--gear")
+	var outfit := args.has("--outfit")
+	args.erase("--outfit")
+	args.erase("--gear")
+	var config := ClientConfig.from_args(args)
 	if not config.url.begins_with("ws://127.0.0.1:") or config.url == ClientConfig.DEFAULT_URL:
 		_fail("use a fresh isolated world")
 		return
@@ -83,11 +99,17 @@ func _initialize() -> void:
 	root.add_child(scene)
 	current_scene = scene
 	await _wait_for(func(): return scene.state.has_state and scene.merchant_view != null, "merchant")
+	if outfit:
+		await _inspect_outfit()
+		return
 	if scene.state.inventory.get("marks", -1) != 0 or scene.state.xp.woodcutting != 0:
 		_fail("expected a fresh character")
 		return
 	scene.hud._run_button.button_pressed = true
 	await _wait_for(func(): return scene.state.local_player().running, "run")
+	if gear:
+		await _gear_route()
+		return
 	scene._send_quest("accept", "frame")
 	await _wait_for(func(): return scene.state.quest("frame").status == "active", "quest")
 	await _harvest("t1", "wood")
@@ -126,6 +148,10 @@ func _initialize() -> void:
 	await _wait_for(func(): return not scene.hud.trader.visible, "close trader")
 	await _click(scene.hud._items_box.get_node("Item_reed_staff").get_global_rect().get_center())
 	await _wait_for(func(): return scene.state.local_player().gear.hand == "reed_staff", "staff equip")
+	await _return_to_square()
+	if not scene.characters.Fern.get_node("Gear").pieces().has("reed_staff"):
+		_fail("missing carried staff")
+		return
 	await _click(scene.hud._pack_tabs.Gear.get_global_rect().get_center())
 	await create_timer(2.5).timeout
 	await _shot("staff")
@@ -140,4 +166,110 @@ func _initialize() -> void:
 	scene.queue_free()
 	await create_timer(0.15).timeout
 	print("PASS seven sales, twelve marks, staff purchase, wear and removal")
+	quit(0)
+
+
+func _workshop(item: String) -> void:
+	var shop = scene.workshop
+	var old := int(scene.state.inventory.get(item, 0))
+	shop.toggle()
+	await process_frame
+	var button: Button = shop.choices[item]
+	shop.scroll.ensure_control_visible(button)
+	await process_frame
+	if button.disabled or not button.is_visible_in_tree():
+		_fail("unavailable recipe " + item)
+		return
+	await _click(button.get_global_rect().get_center())
+	await _wait_for(func(): return scene.state.inventory.get(item, 0) == old + 1, item)
+	shop.close()
+
+
+func _gear_route() -> void:
+	var hud = scene.hud
+	await _wait_for(func(): return scene.characters.has("Milo"), "second player")
+	var local_gear: GearView = scene.characters.Fern.get_node("Gear")
+	var base: Variant = local_gear.part_color("Coat")
+	if scene.state.gear_recipes.size() != 6:
+		_fail("expected six gear recipes")
+		return
+	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
+	await _click(hud._craft_gear_button.get_global_rect().get_center())
+	await create_timer(0.4).timeout
+	var panel: Control = hud.gear_panel
+	await _wait_for(func(): return panel.find_child("gear_reed_coat", true, false) != null, "coat row")
+	var craft: Button = panel.find_child("gear_reed_coat", true, false).find_child("Craft", true, false)
+	if not panel.visible or not craft.disabled:
+		_fail("level gate")
+		return
+	await _click(panel.find_child("Close", true, false).get_global_rect().get_center())
+	await _click(hud._pack_tabs.Satchel.get_global_rect().get_center())
+	for i in 2:
+		await _wait_for(func(): return scene.state.activities.herbs.ready, "mint regrowth")
+		scene._request_activity(scene.activity_views.herbs)
+		await _wait_for(func(): return scene.state.inventory.herbs == 1, "gather mint")
+		await _workshop("flax")
+	await _workshop("cloth")
+	if scene.state.xp.weaving != 20 or scene.state.inventory.flax != 1:
+		_fail("weaving unlock")
+		return
+	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
+	await _click(hud._craft_gear_button.get_global_rect().get_center())
+	await _wait_for(func(): return panel.visible and not craft.disabled, "recipe available")
+	await create_timer(2.5).timeout
+	if not root.get_visible_rect().encloses(panel.get_global_rect()):
+		_fail("gear panel outside viewport")
+		return
+	await _shot("patterns")
+	await _click(craft.get_global_rect().get_center(), 0.35)
+	await _wait_for(func(): return scene.state.inventory.reed_coat == 1, "coat")
+	if not craft.disabled or scene.state.inventory.flax != 0 or scene.state.inventory.cloth != 0 or scene.state.xp.weaving != 45:
+		_fail("cost, XP or ownership")
+		return
+	await _click(panel.find_child("Close", true, false).get_global_rect().get_center())
+	await _click(hud._pack_tabs.Satchel.get_global_rect().get_center())
+	await _click(hud._items_box.get_node("Item_reed_coat").get_global_rect().get_center())
+	await _wait_for(func(): return scene.state.local_player().gear.body == "reed_coat", "wear")
+	await _return_to_square()
+	if local_gear.part_color("Coat") != Color("7c8a4a") or local_gear.part_color("Coat") == base:
+		_fail("coat not shown on avatar")
+		return
+	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
+	await create_timer(2.5).timeout
+	await _shot("coat")
+	await _click(hud._gear_box.get_node("Body").get_global_rect().get_center())
+	await _wait_for(func(): return scene.state.inventory.reed_coat == 1 and scene.state.local_player().gear.body == "", "remove")
+	if scene.state.xp.weaving != 45 or local_gear.part_color("Coat") != base:
+		_fail("unexpected XP or color from wearing")
+		return
+	await create_timer(0.65).timeout
+	scene.queue_free()
+	await create_timer(0.15).timeout
+	print("PASS mint to flax, cloth, coat, wear and removal")
+	quit(0)
+
+
+func _inspect_outfit() -> void:
+	await _return_to_square()
+	var worn: GearView = scene.characters.Fern.get_node("Gear")
+	if worn.worn.size() != 7 or scene.state.xp.strength != 45 or scene.state.xp.defence != 25:
+		_fail("earned save incomplete")
+		return
+	for id in ["tidebrand", "toll_amulet", "kiln_gloves"]:
+		if not worn.pieces().has(id):
+			_fail("missing " + id)
+			return
+	if worn.part_color("Coat") != Color("7c8a4a") or worn.part_color("Cape") != Color("2a5873") or worn.part_color("Hide") != Color("5a5236"):
+		_fail("wrong fabric on equipped character")
+		return
+	await _click(scene.hud._pack_tabs.Gear.get_global_rect().get_center())
+	await create_timer(0.7).timeout
+	await _shot("outfit")
+	scene.rig._yaw_goal = -135.0
+	scene.rig._dist_goal = 3.6
+	await create_timer(1.4).timeout
+	await _shot("cape")
+	scene.queue_free()
+	await create_timer(0.15).timeout
+	print("PASS complete earned outfit")
 	quit(0)

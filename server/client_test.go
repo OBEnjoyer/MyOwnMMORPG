@@ -27,6 +27,12 @@ func TestClientLoop(t *testing.T) {
 	}
 	dir := t.TempDir()
 	project := filepath.Join(dir, "client")
+	// The external QA scripts use types from this particular client. Keep
+	// both fixed throughout a long run, including later subtests.
+	testDir := filepath.Join(dir, "tests")
+	if err := os.CopyFS(testDir, os.DirFS("../tools/tests")); err != nil {
+		t.Fatal(err)
+	}
 	// Import a clean copy. Leave editor caches and local settings alone.
 	source := os.DirFS("../client")
 	err := fs.WalkDir(source, ".", func(path string, d fs.DirEntry, err error) error {
@@ -77,22 +83,18 @@ func TestClientLoop(t *testing.T) {
 	run(t, "PASS local selector", "--headless", "--script", "res://tests/welcome_check.gd")
 	manifest := run(t, "grid_tiles", "--headless", "--script", "res://tests/collision_manifest.gd")
 	checkScenery(t, manifest)
-	testDir, err := filepath.Abs("../tools/tests")
-	if err != nil {
-		t.Fatal(err)
-	}
 	capture := os.Getenv("BELLWATER_CAPTURE")
 	if capture != "" {
 		if !filepath.IsAbs(capture) || filepath.Ext(capture) != ".png" {
 			t.Fatal("BELLWATER_CAPTURE must be an absolute .png path")
 		}
-		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide", "-friends", "-chat", "-valley", "-event", "-trader", "-staff", "-square", "-sky"} {
+		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide", "-friends", "-chat", "-valley", "-event", "-trader", "-staff", "-square", "-sky", "-patterns", "-coat", "-outfit", "-cape"} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
 			}
 		}
 	}
-	scene := func(t *testing.T, url, script, want string) {
+	scene := func(t *testing.T, url, script, want string, extra ...string) {
 		t.Helper()
 		mode := "--headless"
 		if capture != "" {
@@ -101,11 +103,16 @@ func TestClientLoop(t *testing.T) {
 		args := []string{mode, "--audio-driver", "Dummy", "--resolution", "1600x900", "--script", script, "--", "--url=" + url, "--name=Fern"}
 		if filepath.Base(script) == "market_loop.gd" {
 			args = append(args, "--camera=10,8,43,25,6.2")
+			if capture != "" {
+				// Hold daylight for before/after material comparisons. Server
+				// time, inventory and player poses remain live.
+				args = append(args, "--sky=630,clear")
+			}
 		}
 		if capture != "" {
 			args = append(args, "--screenshot="+capture)
 		}
-		run(t, want, args...)
+		run(t, want, append(args, extra...)...)
 	}
 	t.Run("network", func(t *testing.T) {
 		url := realtimeVillage(t)
@@ -171,6 +178,34 @@ func TestClientLoop(t *testing.T) {
 		}
 		scene(t, realtimeVillage(t), filepath.Join(testDir, "market_loop.gd"), "PASS seven sales, twelve marks, staff purchase, wear and removal")
 	})
+	t.Run("gear", func(t *testing.T) {
+		if !extended {
+			t.Skip("set BELLWATER_FULL_TRADES=1 to make the coat")
+		}
+		url := realtimeVillage(t)
+		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Second)
+		defer cancel()
+		witness := exec.CommandContext(ctx, bin, "--headless", "--path", project, "--script", filepath.Join(testDir, "gear_witness.gd"), "--", "--url="+url, "--name=Milo")
+		var output bytes.Buffer
+		witness.Stdout, witness.Stderr = &output, &output
+		if err := witness.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if t.Failed() {
+				cancel()
+			}
+			if err := witness.Wait(); err != nil || bytes.Contains(output.Bytes(), []byte("ERROR:")) || !bytes.Contains(output.Bytes(), []byte("PASS remote coat changed and restored")) {
+				t.Errorf("gear observer: %v\n%s", err, output.String())
+			} else {
+				t.Log("remote coat changed and restored")
+			}
+		}()
+		scene(t, url, filepath.Join(testDir, "market_loop.gd"), "PASS mint to flax, cloth, coat, wear and removal", "--gear")
+	})
+	t.Run("outfit", func(t *testing.T) {
+		scene(t, realtimeVillage(t, earnOutfit), filepath.Join(testDir, "market_loop.gd"), "PASS complete earned outfit", "--outfit")
+	})
 	t.Run("scene", func(t *testing.T) {
 		url := realtimeVillage(t)
 		ctx, cancel := context.WithCancel(t.Context())
@@ -225,10 +260,13 @@ func checkScenery(t *testing.T, output []byte) {
 	t.Fatal("missing collision manifest")
 }
 
-func realtimeVillage(t *testing.T) string {
+func realtimeVillage(t *testing.T, setup ...func(*testing.T, *game.World)) string {
 	s, w, err := openVillage(filepath.Join(t.TempDir(), "village.db"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, prepare := range setup {
+		prepare(t, w)
 	}
 	h := newHub(w)
 	ts := httptest.NewServer(h)

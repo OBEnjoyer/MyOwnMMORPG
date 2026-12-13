@@ -41,8 +41,8 @@ with the HUD on one GPU. The horizon is scenery.
 
 DEV-010 and DEV-012 add [three permanent quests and 15 skills](SKILL_PROGRESSION.md)
 to the game. Successful actions advance only active quests. A single
-character transaction commits terminal status and all XP. Save format 12
-migrates formats 1 through 11. Existing quests, equipment, items, timers and XP
+character transaction commits terminal status and all XP. Save format 13
+migrates formats 1 through 12. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 Press **B** for [Village activities](docs/screenshots/bellwater-workshop.png).
@@ -62,7 +62,7 @@ Progress and the target are visible to other villagers. Only the matching
 skill changes gathering duration. The new round minimap sits above separate
 inventory and skills panels. At 1600×900 all 19 skill cells are visible
 with the starter inventory. Larger inventories have independent scrolling.
-The Gear tab shows the badge and staff in separate slots.
+The Gear tab has seven usable slots. Head and Shield are placeholders.
 
 DEV-014 adds [Glimmer moth and Mireback](COMBAT_DESIGN.md#creatures-of-the-crossing)
 encounters. Press **M** or click either creature. Quick, Power, Ward and Spark
@@ -71,8 +71,13 @@ train Attack, Strength, Defence and Magic on victory.
 DEV-015 adds [Nella Vey’s shop](docs/screenshots/bellwater-trader.png).
 Sell one item at a time from 13 kinds of goods. Spend 12 marks on the
 [Reedglass staff](docs/screenshots/bellwater-staff.png). Equipping it
-adds two damage to Spark. The staff appears in the Gear tab.
-Worn item models and craftable combat upgrades remain in development.
+adds two damage to Spark. The staff appears in the hand and Gear tab.
+Open [Gear crafting](docs/screenshots/bellwater-patterns.png) with **G**.
+Six workbench patterns combine across slots. The coat, cape and boots
+change the colors of existing skinned surfaces. The hand item, gloves
+and amulet attach to bones. Everyone sees the [coat](docs/screenshots/bellwater-coat.png).
+The badge has no separate model. The cape obscures most of the amulet
+from the front. Dedicated poses and distinct garment cuts remain planned.
 
 DEV-018 opens on a [local name selector](docs/screenshots/bellwater-title.png)
 with an original 36-second instrumental loop and mute button. Press **H**
@@ -101,7 +106,7 @@ do not award XP. Choose **Take part** or **Not now** on the
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 81.7% server and 92.1% game coverage. `go vet ./...` and
+  passed with 82.2% server and 92.5% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
@@ -168,6 +173,23 @@ do not award XP. Choose **Take part** or **Not now** on the
   on the trader’s tile. Gear and marks survived restart.
 - The [square benchmark](docs/performance.md) measured 600 rendered
   frames with eight live connections and 12 server ticks.
+- Ten runs of gear, merchant and monster tests covered six skill gates,
+  one copy per character, failed saves, two clients, a version 12
+  upgrade, reconnect, restart and combat effects. The [earned set](server/gear_test.go)
+  route starts empty, dismisses gifts and needs no rare drops. A
+  16-player starting snapshot occupied about 13.5 KB.
+- The [outfit test](docs/screenshots/bellwater-outfit.png) joined an
+  earned save, verified all six crafted items plus the badge, and
+  inspected both the front and [back](docs/screenshots/bellwater-cape.png).
+  The equipment test holds the lighting at clear 10:30 for comparison.
+  The clock on the map continues to display live server time.
+- [The live workbench test](tools/tests/market_loop.gd) gathered mint
+  twice, made two flax and one sailcloth, unlocked the Reed coat at
+  20 Weaving XP and reached 45 XP after crafting. A second [Godot scene](tools/tests/gear_witness.gd)
+  confirmed the coat changed color and then returned to the original
+  material on removal. An earlier headless run mixed a stale client
+  with a newer test. The runner now copies both before import. The
+  matching headless and rendered runs passed.
 - The original seven live checks in `TestClientLoop` passed together at 1600×900,
   including the extended workshop route through all four deliveries.
 - One earlier rendered gathering run failed the combined willow animation and
@@ -178,6 +200,6 @@ do not award XP. Choose **Take part** or **Not now** on the
 
 ## Next integration
 
-Add craftable equipment and verify how it affects each encounter.
-Account UI and recovery are pending.
+Test the account selector against the encrypted loopback pilot.
+Recovery, more regions and individual equipment animations are pending.
 No public access or deployment.

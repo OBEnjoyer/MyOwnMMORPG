@@ -15,7 +15,7 @@ const (
 	Regrowth    = 8 * time.Second
 	HarvestXP   = 10
 	MaxSlots    = 256
-	SaveVersion = 12
+	SaveVersion = 13
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
@@ -24,32 +24,38 @@ var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
 func ValidName(name string) bool { return validName.MatchString(name) }
 
 type Inventory struct {
-	Wood      int `json:"wood"`
-	Ore       int `json:"ore"`
-	Badge     int `json:"badge"`
-	Chime     int `json:"chime"`
-	Fish      int `json:"fish"`
-	Herbs     int `json:"herbs"`
-	Inlay     int `json:"inlay"`
-	Stew      int `json:"stew"`
-	Flax      int `json:"flax"`
-	Cloth     int `json:"cloth"`
-	Board     int `json:"board"`
-	Rivets    int `json:"rivets"`
-	Plate     int `json:"plate"`
-	Skiff     int `json:"skiff"`
-	Chart     int `json:"chart"`
-	Bellwork  int `json:"bellwork"`
-	Willow    int `json:"willow"`
-	Tin       int `json:"tin"`
-	Perch     int `json:"perch"`
-	Sage      int `json:"sage"`
-	Dust      int `json:"dust"`
-	MoonGlass int `json:"moon_glass"`
-	Peat      int `json:"peat"`
-	Heartwood int `json:"heartwood"`
-	Marks     int `json:"marks"`
-	ReedStaff int `json:"reed_staff"`
+	Wood       int `json:"wood"`
+	Ore        int `json:"ore"`
+	Badge      int `json:"badge"`
+	Chime      int `json:"chime"`
+	Fish       int `json:"fish"`
+	Herbs      int `json:"herbs"`
+	Inlay      int `json:"inlay"`
+	Stew       int `json:"stew"`
+	Flax       int `json:"flax"`
+	Cloth      int `json:"cloth"`
+	Board      int `json:"board"`
+	Rivets     int `json:"rivets"`
+	Plate      int `json:"plate"`
+	Skiff      int `json:"skiff"`
+	Chart      int `json:"chart"`
+	Bellwork   int `json:"bellwork"`
+	Willow     int `json:"willow"`
+	Tin        int `json:"tin"`
+	Perch      int `json:"perch"`
+	Sage       int `json:"sage"`
+	Dust       int `json:"dust"`
+	MoonGlass  int `json:"moon_glass"`
+	Peat       int `json:"peat"`
+	Heartwood  int `json:"heartwood"`
+	Marks      int `json:"marks"`
+	ReedStaff  int `json:"reed_staff"`
+	Tidebrand  int `json:"tidebrand"`
+	ReedCoat   int `json:"reed_coat"`
+	TollAmulet int `json:"toll_amulet"`
+	FenBoots   int `json:"fen_boots"`
+	KilnGloves int `json:"kiln_gloves"`
+	WakeCape   int `json:"wake_cape"`
 }
 type XP struct {
 	Woodcutting  int `json:"woodcutting"`
@@ -75,10 +81,11 @@ type XP struct {
 type Character struct {
 	Name string `json:"name"`
 	Tile
-	Inventory  Inventory  `json:"inventory"`
-	XP         XP         `json:"xp"`
-	Equipped   string     `json:"equipped"`
-	Hand       string     `json:"hand"`
+	Inventory Inventory `json:"inventory"`
+	XP        XP        `json:"xp"`
+	Equipped  string    `json:"equipped"`
+	Hand      string    `json:"hand"`
+	Apparel
 	Quests     Journal    `json:"quests"`
 	Happenings Happenings `json:"happenings"`
 }
@@ -376,8 +383,9 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 		next.delivery = cmd.ID
 		goal = func(p Tile) bool { return p == landing }
 	case "craft", "equip", "unequip":
-		if cmd.ID == "reed_staff" && cmd.Type != "craft" {
-			if err := c.staff(cmd.Type); err != nil {
+		if cmd.Type != "craft" && c.slot(cmd.ID) != nil {
+			// Validate on a copy. Advance rechecks before committing ownership.
+			if err := c.wear(cmd.Type, cmd.ID); err != nil {
 				return err
 			}
 			next.production = cmd.Type
@@ -386,7 +394,7 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 			return nil
 		}
 		if r, ok := recipe(cmd.ID); ok && cmd.Type == "craft" {
-			if err := r.eligible(c.Inventory); err != nil {
+			if err := r.canMake(c); err != nil {
 				return err
 			}
 			if w.active[key].trade == r.ID {
@@ -525,8 +533,8 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 			p.elapsed++
 			if (p.production != "craft" && p.production != "inlay") || p.elapsed >= c.craftSteps() {
 				var err error
-				if p.item == "reed_staff" {
-					err = c.staff(p.production)
+				if p.item != "" {
+					err = c.wear(p.production, p.item)
 				} else {
 					err = c.produce(p.production)
 				}
@@ -597,27 +605,28 @@ type Node struct {
 	Ready bool `json:"ready"`
 }
 type State struct {
-	Type       string         `json:"type"`
-	Version    int            `json:"v"`
-	Tick       uint64         `json:"tick"`
-	You        string         `json:"you"`
-	Players    []Player       `json:"players"`
-	Nodes      []Node         `json:"nodes"`
-	Inventory  Inventory      `json:"inventory"`
-	XP         XP             `json:"xp"`
-	Workshop   Workshop       `json:"workshop"`
-	Encounter  Encounter      `json:"encounter"`
-	Quests     []Quest        `json:"quests"`
-	Skills     []Skill        `json:"skills"`
-	Activities []Node         `json:"activities"`
-	Recipes    []Recipe       `json:"recipes"`
-	Project    Project        `json:"project"`
-	Monsters   []MonsterState `json:"monsters"`
-	World      Sky            `json:"world"`
-	Blocked    []Tile         `json:"blocked"`
-	Friends    []string       `json:"friends"`
-	Event      *Event         `json:"event,omitempty"`
-	Merchant   Merchant       `json:"merchant"`
+	Type        string         `json:"type"`
+	Version     int            `json:"v"`
+	Tick        uint64         `json:"tick"`
+	You         string         `json:"you"`
+	Players     []Player       `json:"players"`
+	Nodes       []Node         `json:"nodes"`
+	Inventory   Inventory      `json:"inventory"`
+	XP          XP             `json:"xp"`
+	Workshop    Workshop       `json:"workshop"`
+	Encounter   Encounter      `json:"encounter"`
+	Quests      []Quest        `json:"quests"`
+	Skills      []Skill        `json:"skills"`
+	Activities  []Node         `json:"activities"`
+	Recipes     []Recipe       `json:"recipes"`
+	Project     Project        `json:"project"`
+	Monsters    []MonsterState `json:"monsters"`
+	World       Sky            `json:"world"`
+	Blocked     []Tile         `json:"blocked"`
+	Friends     []string       `json:"friends"`
+	Event       *Event         `json:"event,omitempty"`
+	Merchant    Merchant       `json:"merchant"`
+	GearRecipes []Recipe       `json:"gear_recipes"`
 }
 
 func (w *World) Snapshot(key string, now time.Time) State {
@@ -636,6 +645,7 @@ func (w *World) Snapshot(key string, now time.Time) State {
 	s.Quests = me.Quests.snapshot()
 	s.Skills = me.XP.skills()
 	s.Recipes = me.recipeList()
+	s.GearRecipes = me.gearList()
 	s.Project = w.save.project()
 	for _, k := range slices.Sorted(maps.Keys(w.active)) {
 		c := w.save.Slots[k]
