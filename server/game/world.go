@@ -321,9 +321,9 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 	case "deposit", "withdraw", "deposit_all":
 		return w.transfer(key, cmd)
 	case "buy", "sell":
-		offer, ok := listing(cmd.Type, cmd.ID)
+		merchant, offer, ok := c.counter(cmd.Type, cmd.ID)
 		if !ok {
-			return errors.New("Nella does not offer that trade.")
+			return errors.New("That trade is unavailable.")
 		}
 		if err := offer.available(c); err != nil {
 			return err
@@ -332,7 +332,7 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 			return nil
 		}
 		next.counter, next.item = cmd.Type, cmd.ID
-		goal = nella.Tile.adjacent
+		goal = merchant.Tile.adjacent
 	case "event_accept", "event_dismiss":
 		return w.resolveEvent(key, cmd)
 	case "friend_add", "friend_remove":
@@ -711,6 +711,7 @@ type State struct {
 	Friends          []string       `json:"friends"`
 	Event            *Event         `json:"event,omitempty"`
 	Merchant         Merchant       `json:"merchant"`
+	OtherMerchants   []Merchant     `json:"other_merchants,omitempty"`
 	Map              MapView        `json:"map"`
 	Bank             BankView       `json:"bank"`
 	GearRecipes      []Recipe       `json:"gear_recipes"`
@@ -772,6 +773,7 @@ func (w *World) snapshot(key string, now time.Time, players []Player) State {
 	s.Friends = w.save.friendsOf(key)
 	s.Event = me.Happenings.offer()
 	s.Merchant = nella.snapshot()
+	s.OtherMerchants = []Merchant{me.townCounter()}
 	s.Quests = me.Quests.snapshot()
 	s.Skills = me.XP.skills()
 	s.Recipes = me.recipeList()

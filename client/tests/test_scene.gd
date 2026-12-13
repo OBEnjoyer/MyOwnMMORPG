@@ -906,7 +906,7 @@ func _quest(id: String, status: String) -> Dictionary:
 
 func test_journal_scrolls_seven_stories_and_more() -> void:
 	var titles := ["A Frame for the Bell", "Where the Water Turns", "An Answer in the Reeds", "A Lantern for the Ridge", "A Thread of Night",
-		"A Colour for the Crossing", "Beneath the Ferry Wake", "Soundings Past the Old Weir and the Drowned Lane", "The Ninth Story"]
+		"A Colour for the Crossing", "Beneath the Ferry Wake", "Soundings Past the Old Weir and the Drowned Lane", "The Ninth Story", "The Long Measure"]   # DEV-036: a tenth story
 	var qs: Array = []
 	for i in titles.size():
 		var q := _quest("q%d" % i, "complete" if i < 7 else ("active" if i == 7 else "locked"))
@@ -920,7 +920,7 @@ func test_journal_scrolls_seven_stories_and_more() -> void:
 		await t.process_frame
 	var scroll: ScrollContainer = j.find_child("ListScroll", true, false)
 	var rows: Array = j._list.get_children()
-	t.check(j._list.get_combined_minimum_size().y > scroll.size.y, "nine stories overflow the list, so it scrolls")
+	t.check(j._list.get_combined_minimum_size().y > scroll.size.y, "ten stories overflow the list, so it scrolls")
 	t.eq(j.get_combined_minimum_size().x, 660.0, "long titles never widen the journal")
 	var fits := true
 	for b: Button in rows:
@@ -939,6 +939,8 @@ func test_journal_scrolls_seven_stories_and_more() -> void:
 	await t.process_frame
 	var bottom := scroll.scroll_vertical
 	t.check(bottom > 0, "the list scrolls down")
+	var last: Button = j._list.get_node("Quest_q9")
+	t.check(last.position.y >= bottom - 0.5 and last.position.y + last.size.y <= bottom + scroll.size.y + 0.5, "scrolled down, the tenth story shows whole")
 	(j._list.get_node("Quest_q8") as Button).pressed.emit()
 	for k in 3:
 		await t.process_frame
@@ -1358,4 +1360,114 @@ func test_clothier_in_the_scene() -> void:
 	t.eq(gear.part_color("Coat"), home_coat, "taking the coat off shows the villager's own colours, not madder")
 	main.hud.clothier.hide()
 	main.free()
+	server.stop()
+
+
+## DEV-037: Tamsin Rill serves from the Counting house window at (47, 11).
+## The view, hover, click target and counter follow the trader the player
+## chose, switch cleanly between traders, show an empty counter and pick up
+## her extra orders when the server adds them.
+func test_tamsin_window_in_the_scene() -> void:
+	var server = MockServer.new()
+	t.eq(server.start(), OK, "fixture listens")
+	t.root.size = Vector2i(1600, 900)
+	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	main.config = ClientConfig.from_args(PackedStringArray(["--name=Fern", "--url=ws://127.0.0.1:%d/ws" % server.port]))
+	t.root.add_child(main)
+	t.check(await _pump(server, 400, func() -> bool: return server.received.size() >= 1), "hello sent")
+	var s := MockServer.state(3, "Fern", 47, 8)
+	s.map = {"width": 56, "height": 29, "region": "larkcross"}
+	var blocked: Array = []
+	for p: Vector2i in Grid.permanent_solids():
+		blocked.append({"x": p.x, "y": p.y})
+	s.blocked = blocked
+	s.inventory = {"marks": 2, "board": 1}
+	var nella := {"id": "nella", "name": "Nella Vey", "x": 8, "y": 4, "offers": [{"id": "reed_staff", "name": "Reedglass staff", "side": "buy", "price": 12}]}
+	var counter := [{"id": "board", "name": "Alder board", "side": "sell", "price": 3},
+		{"id": "rivets", "name": "Copper rivets", "side": "sell", "price": 3},
+		{"id": "cloth", "name": "Sailcloth", "side": "sell", "price": 4}]
+	var tamsin := {"id": "tamsin", "name": "Tamsin Rill", "x": 47, "y": 11, "offers": counter.duplicate(true)}
+	s.merchant = nella
+	s.other_merchants = [tamsin]
+	server.send_all(s)
+	await _pump(server, 300, func() -> bool: return main.state.has_state)
+	await _pump(server, 3)
+	var shop: ShopView = main.other_merchant_views.get("tamsin")
+	t.check(shop != null and shop.tile == Vector2i(47, 11) and shop.facing == Vector2i(0, -1), "Tamsin gets a shop window facing the street")
+	var aim := Grid.tile_to_world(Vector2i(47, 11)) + Vector3(0, 1.1, -0.45)
+	t.check(shop.aim_point().is_equal_approx(aim), "her aim point is the shared test target (%s)" % shop.aim_point())
+	t.check(main.state.blocked_tiles().has(Vector2i(47, 11)) and Grid.is_walkable(Vector2i(47, 10), main.state.blocked_tiles()), "her tile is solid; the service tile in front is open")
+	var keeper: Node3D = shop.figure
+	var at: Vector3 = keeper.global_position
+	t.check(absf(at.x - 47.0) < 0.05 and at.z > 11.05 and at.z < 11.3, "she stands behind the counter, in front of the wall (%s)" % at)
+	# The pentice, posts and counter stay out of the street.
+	var reach := -INF
+	var ground: float = main.world.height_at(47.0, 10.0)
+	for mi: MeshInstance3D in main.world.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D and n.name.begins_with("Larkcross")):
+		var verts: PackedVector3Array = mi.mesh.get_faces()
+		for v in verts:
+			var w: Vector3 = mi.global_transform * v
+			if w.x > 45.5 and w.x < 49.5 and w.z < 11.0 and w.z > 9.0 and w.y < ground + 2.0 and w.y > ground + 0.05:
+				reach = maxf(reach, -w.z)
+	t.check(-reach >= 10.45, "nothing below head height stands past the block edge into (47, 10) (%.2f)" % -reach)
+	t.eq(main.state.scenery.size(), 207, "the window adds no tile to the shared scenery")
+	# From Codex's Market Street view, the window is picked, and its glint and tooltip follow.
+	var rig: CameraRig = main.rig
+	await _pump(server, 400, func() -> bool: return Vector2(rig.focus.x, rig.focus.z).distance_to(Vector2(47, 8)) < 0.1)
+	rig._yaw_goal = 156.0
+	rig._pitch_goal = 13.0
+	rig._dist_goal = 4.4
+	rig._apply(1.0)
+	var occ: Occlusion = main.world.occlusion
+	occ.update(rig.camera.global_position, occ.line_end(rig.camera, occ.villager))   # the camera stands in the inn block there: the inn fades
+	var spot: Vector2 = rig.camera.unproject_position(aim)
+	t.eq(main._merchant_at(spot), "tamsin", "the window is the target at %s" % spot)
+	main._update_hover(spot)
+	t.eq(main.hud._tooltip_label.text, "Trade with Tamsin Rill", "the hover names her")
+	t.check(main.hud._tooltip.visible and shop._glint.visible, "tooltip shown and the service tile glints")
+	# A click opens her counter: her own stock only, the same panel as Nella's.
+	var trader: TraderPanel = main.hud.trader
+	main._click(spot)
+	t.check(trader.visible and trader.merchant_id == "tamsin", "the window opens Tamsin's counter")
+	t.check(trader.find_child("sell_board", true, false) != null and trader.find_child("buy_reed_staff", true, false) == null, "her offers, none of Nella's")
+	t.check(trader.find_child("sell_plate", true, false) == null, "tower orders stay locked")
+	var mark: int = server.raw.size()
+	(trader.find_child("sell_board", true, false).get_node("Trade") as Button).pressed.emit()
+	await _pump(server, 200, func() -> bool: return server.raw.size() > mark)
+	t.eq(server.raw[-1], '{"type":"sell","id":"board"}', "the same sell order as at Nella's cart")
+	# Snapshots keep the chosen trader: no jump back to Nella's stock.
+	s.tick = 4
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 4)
+	t.eq(trader.merchant_id, "tamsin", "a snapshot keeps the counter on Tamsin")
+	# The measure is done: the server adds her tower orders.
+	s.tick = 5
+	tamsin.offers = counter + [{"id": "plate", "name": "Ferry crest plate", "side": "sell", "price": 5},
+		{"id": "chime", "name": "Reed chime", "side": "sell", "price": 9},
+		{"id": "bellwork", "name": "Restored bell fitting", "side": "sell", "price": 22}]
+	s.other_merchants = [tamsin]
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 5)
+	t.check(trader.find_child("sell_bellwork", true, false) != null and trader.find_child("sell_plate", true, false) != null, "unlocked orders appear on the open counter")
+	# An empty counter says so instead of showing a blank panel.
+	s.tick = 6
+	tamsin.offers = []
+	s.other_merchants = [tamsin]
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 6)
+	t.check(trader.visible and trader.find_child("EmptyStock", true, false) != null and trader.find_child("sell_board", true, false) == null, "an empty counter reads as empty")
+	# Switching to Nella shows only her stock.
+	trader.open(main.state.merchant_by_id("nella"), main.state.inventory)
+	t.check(trader.merchant_id == "nella" and trader.find_child("buy_reed_staff", true, false) != null and trader.find_child("EmptyStock", true, false) == null, "back at Nella, her stock and no stale note")
+	# Tamsin leaves the snapshot: her view goes, and her counter closes if open.
+	main._click(spot)
+	t.eq(trader.merchant_id, "tamsin", "clicking her window switches the open counter back")
+	s.tick = 7
+	s.other_merchants = []
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 7)
+	await _pump(server, 2)
+	t.check(not trader.visible and not main.other_merchant_views.has("tamsin") and main._merchant_at(spot) == "", "a vanished trader closes her counter and stops being a target")
+	main.free()
+	await t.process_frame
 	server.stop()

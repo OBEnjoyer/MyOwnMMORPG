@@ -183,45 +183,65 @@ func TestAccountClientHarness(t *testing.T) {
 		mode = "--windowed"
 		extra = append(extra, "--screenshot="+capture)
 	}
-	run := func(t *testing.T, profile, name, pass string, env []string, input string, args ...string) {
+	// Start both processes before awaiting either. Keep command output
+	// private, including on startup failure or a deadline.
+	start := func(t *testing.T, profile, name, pass string, env []string, input string, args ...string) func() {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Second)
-		defer cancel()
+		t.Cleanup(cancel)
 		cmd := exec.CommandContext(ctx, bin, append([]string{"--path", project, "--audio-driver", "Dummy", "--log-file", filepath.Join(profile, name+".log")}, args...)...)
 		cmd.Env = append(os.Environ(), "APPDATA="+profile, "LOCALAPPDATA="+profile, "XDG_DATA_HOME="+profile, "XDG_CONFIG_HOME="+profile)
 		cmd.Env = append(cmd.Env, env...)
 		if input != "" {
 			cmd.Stdin = strings.NewReader(input + "\n")
 		}
-		out, err := cmd.CombinedOutput()
-		if input != "" && bytes.Contains(out, []byte(input)) {
-			t.Fatal("generated input in client output")
+		var log bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &log, &log
+		if err := cmd.Start(); err != nil {
+			t.Fatal("client launch failed")
 		}
-		// Never relay arbitrary client output during authentication.
-		if err != nil || bytes.Contains(out, []byte("ERROR:")) || !bytes.Contains(out, []byte(pass)) {
-			out = bytes.ReplaceAll(out, []byte("\r\n"), []byte("\n"))
-			for i := 0; i <= 10; i++ {
-				if bytes.Contains(out, []byte(fmt.Sprintf("QA_STAGE %d\n", i))) {
-					t.Log("last account check", i)
-				}
+		finished := false
+		t.Cleanup(func() {
+			if !finished {
+				cancel()
+				_ = cmd.Wait()
 			}
-			for _, flag := range []string{"SCRIPT ERROR", "Parse Error", "TLS handshake error", "Invalid access", "Invalid call", "resource still in use"} {
-				if bytes.Contains(out, []byte(flag)) {
-					t.Log("category", flag)
-				}
+		})
+		return func() {
+			t.Helper()
+			err := cmd.Wait()
+			finished = true
+			cancel()
+			out := log.Bytes()
+			if input != "" && bytes.Contains(out, []byte(input)) {
+				t.Fatal("generated input in client output")
 			}
-			t.Fatalf("%s did not complete cleanly (%v). Account output withheld.", name, err)
+			// Never relay arbitrary client output during authentication.
+			if err != nil || bytes.Contains(out, []byte("ERROR:")) || !bytes.Contains(out, []byte(pass)) {
+				out = bytes.ReplaceAll(out, []byte("\r\n"), []byte("\n"))
+				for i := 0; i <= 10; i++ {
+					if bytes.Contains(out, []byte(fmt.Sprintf("QA_STAGE %d\n", i))) {
+						t.Log("last account check", i)
+					}
+				}
+				for _, flag := range []string{"SCRIPT ERROR", "Parse Error", "TLS handshake error", "Invalid access", "Invalid call", "resource still in use"} {
+					if bytes.Contains(out, []byte(flag)) {
+						t.Log("category", flag)
+					}
+				}
+				t.Fatalf("%s did not complete cleanly (%v). Account output withheld.", name, err)
+			}
+			t.Log(name, "passed")
 		}
-		t.Log(name, "passed")
 	}
-	run(t, dir, "import", "", nil, "", "--headless", "--import")
+	start(t, dir, "import", "", nil, "", "--headless", "--import")()
 	script, err := filepath.Abs("../tools/tests/account_loop.gd")
 	if err != nil {
 		t.Fatal(err)
 	}
 	args := []string{mode, "--resolution", "1600x900", "--script", script, "--"}
 	t.Run("scenes", func(t *testing.T) {
-		run(t, dir, "account client", "PASS authenticated account", accountTestEnv(t, dir), "", append(args, extra...)...)
+		start(t, dir, "account client", "PASS authenticated account", accountTestEnv(t, dir), "", append(args, extra...)...)()
 	})
 	// Each subtest's cleanup stops the WSS village before the next
 	// process starts. Keep only the account database across restarts.
@@ -233,43 +253,55 @@ func TestAccountClientHarness(t *testing.T) {
 		return hex.EncodeToString(raw[:])
 	}
 	fern, pip := generated(), generated()
-	for _, trial := range []struct{ phase, profile, input string }{
-		{"register", first, fern},
-		{"resume", first, fern},
-		{"fresh", first, pip},
-		{"different-profile", second, fern},
+	type launch struct{ phase, profile, input string }
+	for _, group := range [][]launch{
+		{{"register", first, fern}},
+		{{"resume", first, fern}},
+		{{"fresh", first, pip}},
+		{{"different-profile", second, fern}},
+		{{"visit-fern", first, fern}, {"visit-pip", second, pip}},
+		{{"return-fern", second, fern}},
+		{{"return-pip", first, pip}},
 	} {
-		if !t.Run(trial.phase, func(t *testing.T) {
+		if !t.Run(group[0].phase, func(t *testing.T) {
 			url, root := accountEndpointAt(t, db)
 			ca := filepath.Join(t.TempDir(), "root.crt")
 			if err := os.WriteFile(ca, root, 0600); err != nil {
 				t.Fatal(err)
 			}
 			env := []string{"BELLWATER_QA_CA=" + ca, "BELLWATER_QA_WSS=" + url}
-			run(t, trial.profile, trial.phase, "PASS account launch", env, trial.input, "--headless", "--resolution", "1600x900", "--script", script, "--", "--qa-launch="+trial.phase)
-			// Include Godot logs, settings, and all user:// files. Never
-			// echo a matching path or content on failure.
-			err := filepath.WalkDir(trial.profile, func(path string, d os.DirEntry, err error) error {
-				if err != nil {
-					return err
-				}
-				if strings.Contains(path, fern) || strings.Contains(path, pip) {
-					return denied
-				}
-				if d.IsDir() {
+			var waits []func()
+			for _, trial := range group {
+				waits = append(waits, start(t, trial.profile, trial.phase, "PASS account launch", env, trial.input, "--headless", "--resolution", "1600x900", "--script", script, "--", "--qa-launch="+trial.phase))
+			}
+			for _, wait := range waits {
+				wait()
+			}
+			for _, trial := range group {
+				// Include Godot logs, settings, and all user:// files. Never
+				// echo a matching path or content on failure.
+				err := filepath.WalkDir(trial.profile, func(path string, d os.DirEntry, err error) error {
+					if err != nil {
+						return err
+					}
+					if strings.Contains(path, fern) || strings.Contains(path, pip) {
+						return denied
+					}
+					if d.IsDir() {
+						return nil
+					}
+					if !d.Type().IsRegular() {
+						return denied
+					}
+					data, err := os.ReadFile(path)
+					if err != nil || bytes.Contains(data, []byte(fern)) || bytes.Contains(data, []byte(pip)) {
+						return denied
+					}
 					return nil
+				})
+				if err != nil {
+					t.Fatal("could not verify clean client profile")
 				}
-				if !d.Type().IsRegular() {
-					return denied
-				}
-				data, err := os.ReadFile(path)
-				if err != nil || bytes.Contains(data, []byte(fern)) || bytes.Contains(data, []byte(pip)) {
-					return denied
-				}
-				return nil
-			})
-			if err != nil {
-				t.Fatal("could not verify clean client profile")
 			}
 		}) {
 			return

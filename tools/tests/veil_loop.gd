@@ -61,6 +61,10 @@ func _key(code: Key) -> void:
 
 
 func _initialize() -> void:
+	if DisplayServer.get_name() == "headless":
+		# The dummy display resets the root to 64x64 on the first frame.
+		await process_frame
+		root.size = Vector2i(1600, 900)
 	var cfg := ClientConfig.from_args(OS.get_cmdline_user_args())
 	if not cfg.url.begins_with("ws://127.0.0.1:") or cfg.url == ClientConfig.DEFAULT_URL:
 		_fail("isolated loopback required")

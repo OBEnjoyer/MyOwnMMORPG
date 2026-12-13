@@ -166,7 +166,9 @@ changing clothes nor earning equipment opens a completed quest.
 | The Long Measure (`measure`) | Plane a board, forge rivets, step on the village bridge and visit the Larkcross tower steps | 25 Carpentry, 25 Smithing and 20 Navigation XP |
 
 The first five stories follow one another. Completing the frame also
-opens [The Long Measure](README.md#the-long-measure). Finishing the river survey
+opens [The Long Measure](README.md#the-long-measure). That survey adds three
+offers at [Tamsin’s window](README.md#tamsins-window). Selling what you
+made leaves your XP and workshop credit intact. Finishing the river survey
 opens [the clothier's side story](README.md#a-colour-for-the-crossing)
 and [the skiff journey](README.md#beneath-the-ferry-wake).
 Finishing that journey unlocks [The Cold Light Below](README.md#the-cold-light-below).

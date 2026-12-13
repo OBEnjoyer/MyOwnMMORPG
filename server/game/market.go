@@ -62,13 +62,46 @@ func (m Merchant) snapshot() Merchant {
 	return m
 }
 
-func listing(side, id string) (Listing, bool) {
-	for _, offer := range nella.Offers {
+// The window sits inside the store footprint. Only its north neighbor
+// is open, so the normal counter route stops on the street at (47,10).
+var tamsin = Merchant{"tamsin", "Tamsin Rill", Tile{47, 11}, []Listing{
+	{"board", "Alder board", "sell", 3},
+	{"rivets", "Copper rivets", "sell", 3},
+	{"cloth", "Sailcloth", "sell", 4},
+}}
+
+var towerOrders = []Listing{
+	{"plate", "Ferry crest plate", "sell", 5},
+	{"chime", "Reed chime", "sell", 9},
+	{"bellwork", "Restored bell fitting", "sell", 22},
+}
+
+func (c Character) townCounter() Merchant {
+	m := tamsin.snapshot()
+	if c.Quests["measure"].Status == "complete" {
+		m.Offers = append(m.Offers, towerOrders...)
+	}
+	return m
+}
+
+func (m Merchant) listing(side, id string) (Listing, bool) {
+	for _, offer := range m.Offers {
 		if side == offer.Side && id == offer.ID {
 			return offer, true
 		}
 	}
 	return Listing{}, false
+}
+
+// The v1 order contains just side and item. Each such pair belongs
+// to one counter. Resolve it again at settlement using the same rules.
+func (c Character) counter(side, id string) (Merchant, Listing, bool) {
+	if offer, ok := nella.listing(side, id); ok {
+		return nella, offer, true
+	}
+	m := c.townCounter()
+	offer, ok := m.listing(side, id)
+	return m, offer, ok
 }
 
 func (item Listing) available(c Character) error {
@@ -95,12 +128,12 @@ func (item Listing) available(c Character) error {
 }
 
 func (c *Character) exchange(side, id string) error {
-	if !c.Tile.adjacent(nella.Tile) {
-		return errors.New("Move closer to Nella.")
-	}
-	item, ok := listing(side, id)
+	merchant, item, ok := c.counter(side, id)
 	if !ok {
-		return errors.New("Nella does not offer that trade.")
+		return errors.New("That trade is unavailable.")
+	}
+	if !c.Tile.adjacent(merchant.Tile) {
+		return errors.New("Move closer to the trader.")
 	}
 	if err := item.available(*c); err != nil {
 		return err

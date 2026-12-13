@@ -39,6 +39,13 @@ var _stance := {}            # pelvis and feet from CombatMotion, empty outside 
 var _lag_lean := 0.0         # the mantle trails the chest a little
 var _lag_twist := 0.0
 var _frame := 0.0
+## MOTION-02: a successful harvest settles for a moment with the tool in hand.
+var _finish_time := 9.0
+var _finish_kind := ""
+var _last_work := {}         # the last chop, mine or fishing pose, for the settle
+const LINE_SEGMENTS := 10
+var _line_tension := 0.0
+var _line_sag := 0.0
 var _recovery := 0
 var _recipe := ""
 var _work_id := ""
@@ -100,6 +107,10 @@ func setup(p_name: String, p_local: bool, p_tile: Vector2i) -> void:
 func set_server_state(p_tile: Vector2i, p_action: String) -> void:
 	tile = p_tile
 	if action != p_action:
+		# Ending the work near its end (not walking off early) is a finished harvest.
+		var done := action == "gather" and p_action == "idle" and _duration > 0.0 and _progress() >= 0.88
+		_finish_time = 0.0 if done and GatherMotion.FEET.has(gather_kind) and not _last_work.is_empty() else 9.0
+		_finish_kind = gather_kind
 		_activity_time = 0.0
 		_impact_index = -1
 		_impact = false
@@ -120,14 +131,35 @@ func set_work(gather: Dictionary, recipe: String) -> void:
 	var elapsed := float(gather.get("elapsed", 0)) * 0.25
 	if _duration > 0.0 and absf(_activity_time - elapsed) > 0.32:
 		_activity_time = elapsed
-		_impact_index = floori(elapsed / _stroke_period() - 0.64)
+		_impact_index = _stroke_index(elapsed)
 
 
+func _stroke_base() -> float:
+	return 1.33 if gather_kind == "tree" else 1.54
+
+
+## Seconds between contacts: the server's window split into whole strokes.
 func _stroke_period() -> float:
-	var base := 1.33 if gather_kind == "tree" else 1.54
+	var base := _stroke_base()
 	if _duration <= 0.0:
 		return base
 	return _duration / maxf(1.0, roundf(_duration / base))
+
+
+## Seconds one swing takes. A long gap between contacts adds a breath after
+## the swing rather than slowing it; only a very short window quickens it.
+func stroke_pace() -> float:
+	return minf(_stroke_base(), _stroke_period())
+
+
+## How many contacts have happened by time t (-1 before the first).
+func _stroke_index(t: float) -> int:
+	return floori((t - GatherMotion.CONTACT * stroke_pace()) / _stroke_period())
+
+
+## The swing's phase 0..1 at time t; it holds at rest during the breath.
+func _stroke_phase(t: float) -> float:
+	return minf(fposmod(t, _stroke_period()) / stroke_pace(), 1.0)
 
 
 func consume_impact() -> bool:
@@ -137,15 +169,19 @@ func consume_impact() -> bool:
 
 
 func _make_float() -> void:
+	# The line is a chain of thin segments so it can sag slack or pull taut.
 	var thread := CylinderMesh.new()
 	thread.top_radius = 0.002
 	thread.bottom_radius = 0.002
 	thread.height = 1.0
 	thread.radial_segments = 5
-	_line.mesh = thread
-	_line.material_override = _material("Line", Color("dbcba7"))
-	_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_line)
+	for i in LINE_SEGMENTS:
+		var piece := MeshInstance3D.new()
+		piece.mesh = thread
+		piece.material_override = _material("Line", Color("dbcba7"))
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_line.add_child(piece)
 	var float_mesh := SphereMesh.new()
 	float_mesh.radius = 0.039
 	float_mesh.height = 0.108
@@ -161,17 +197,49 @@ func _fishing_line(fishing: bool) -> void:
 	_float.visible = fishing
 	if not fishing:
 		return
-	var rod: Node3D = _props.fish
-	var tip := to_local(rod.to_global(Vector3(0, 1.26, 0)))
+	var tip := rod_tip()
+	var squeeze := clampf(_duration / GatherMotion.CAST_SPAN, 0.35, 1.0) if _duration > 0.0 else 1.0
+	var progress := _progress()
 	var landing := to_local(gather_target) + Vector3(0.0, -0.075 + 0.024 * sin(_clock * 5.3), 0.11)
-	var cast := smoothstep(0.18, 0.61, _activity_time)
-	var reel := smoothstep(0.79, 1.0, _progress())
-	_float.position = (tip + Vector3.DOWN * 0.3).lerp(landing, cast * (1.0 - reel))
-	var delta := _float.position - tip
-	var axis := delta.normalized()
-	var orientation := Quaternion(Vector3.UP, axis)
-	_line.transform = Transform3D(Basis(orientation).scaled_local(Vector3(1, delta.length(), 1)), tip + delta * 0.5)
+	# Under tension the float is pulled down and twitches before the rod responds.
+	var bite := smoothstep(GatherMotion.BITE, GatherMotion.BITE + 0.03, progress) * (1.0 - smoothstep(GatherMotion.REEL, GatherMotion.REEL + 0.04, progress))
+	landing.y -= bite * (0.05 + 0.012 * sin(_clock * 23.0))
+	var flight := smoothstep(0.36 * squeeze, 0.62 * squeeze, _activity_time)
+	var reel := smoothstep(GatherMotion.REEL, 1.0, progress)
+	var hang := tip + Vector3.DOWN * 0.3
+	var at := hang.lerp(landing, flight * (1.0 - reel))
+	at.y += 0.45 * 4.0 * flight * (1.0 - flight) * (1.0 - reel)   # the arc of the cast
+	_float.position = at
+	_line_tension = GatherMotion.line_tension(_activity_time, progress, _duration)
+	var span := tip.distance_to(at)
+	_line_sag = (1.0 - _line_tension) * 0.16 * clampf(span / 2.0, 0.3, 1.0)
+	var side := Vector3(at.z - tip.z, 0.0, tip.x - at.x).normalized() if span > 0.01 else Vector3.RIGHT
+	var last := tip
+	for i in LINE_SEGMENTS:
+		var u := float(i + 1) / LINE_SEGMENTS
+		var p := tip.lerp(at, u) + Vector3.DOWN * _line_sag * 4.0 * u * (1.0 - u)
+		p += side * (1.0 - _line_tension) * 0.02 * sin(_clock * 1.7 + u * 3.0) * u * (1.0 - u) * 4.0
+		var piece: MeshInstance3D = _line.get_child(i)
+		var delta := p - last
+		var length := maxf(delta.length(), 0.0005)
+		piece.transform = Transform3D(Basis(Quaternion(Vector3.UP, delta / length)).scaled_local(Vector3(1, length, 1)), last + delta * 0.5)
+		last = p
 
+
+## The fishing rod's tip in this villager's space, straight from the rig.
+func rod_tip() -> Vector3:
+	var rod: Node3D = _props.fish
+	var hand := _rig.global_transform * _rig.get_bone_global_pose(_joints["WristR"])
+	return to_local(hand * rod.transform * Vector3(0, 1.26, 0))
+
+
+## 0 for a slack fishing line, 1 under load; and how far it sags (metres).
+func line_tension() -> float:
+	return _line_tension
+
+
+func line_sag() -> float:
+	return _line_sag
 
 func _progress() -> float:
 	return clampf(_activity_time / _duration, 0.0, 1.0) if _duration > 0.0 else 0.5
@@ -343,6 +411,7 @@ func _process(delta: float) -> void:
 	_technique_time += delta
 	_prev_time += delta
 	_track_guard(delta)
+	_finish_time += delta
 	var target := Grid.tile_to_world(tile)
 	var offset := target - position
 	var flat := Vector2(offset.x, offset.z)
@@ -357,20 +426,24 @@ func _process(delta: float) -> void:
 	# A move still finishes after the fight ends on it (standing still);
 	# walking away cuts it and blends straight into the stride.
 	var fighting := action == "duel" or (action == "idle" and _speed < 0.05 and is_striking())
-	if gathering or fighting:
+	var finishing := action == "idle" and _speed < 0.05 and not fighting and _finish_time < GatherMotion.FINISH
+	if gathering or fighting or finishing:
 		var facing := gather_target - position
 		flat = Vector2(facing.x, facing.z)
 	if flat.length() > 0.001:
 		rotation.y = lerp_angle(rotation.y, atan2(flat.x, flat.y), 1.0 - exp(-delta * 14.0))
 	for kind: String in _props:
-		_props[kind].visible = gathering and kind == gather_kind
+		_props[kind].visible = (gathering and kind == gather_kind) or (finishing and kind == _finish_kind)
 	_clock += delta
 	_activity_time += delta
 	_stride = fmod(_stride + travel.length() * TAU / (3.38 if running else 2.45), TAU)
 	# Fighting blends faster so a strike keeps its snap.
-	_weight = 1.0 - exp(-delta * (30.0 if fighting else 19.0))
-	_update_gesture(delta, not gathering and not fighting and action == "idle" and _speed < 0.05)
-	_pose(gathering, fighting)
+	var rate := 30.0 if fighting else 19.0
+	if gathering:
+		rate = lerpf(7.0, 19.0, smoothstep(0.0, 0.35, _activity_time))   # ease into the work
+	_weight = 1.0 - exp(-delta * rate)
+	_update_gesture(delta, not gathering and not fighting and not finishing and action == "idle" and _speed < 0.05)
+	_pose(gathering, fighting, finishing)
 	_fishing_line(gathering and gather_kind == "fish")
 
 
@@ -415,7 +488,7 @@ func _rotate(joint: String, pitch: float, yaw := 0.0, roll := 0.0) -> void:
 	_rig.set_bone_pose_rotation(index, _rig.get_bone_pose_rotation(index).slerp(goal, _weight))
 
 
-func _pose(gathering: bool, fighting := false) -> void:
+func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 	var breath := sin(_clock * 2.35)
 	var stride := sin(_stride) * _speed
 	var sway := sin(_clock * 1.35)
@@ -435,25 +508,15 @@ func _pose(gathering: bool, fighting := false) -> void:
 	var roll_r := 0.0
 	var roll_l := 0.0
 	var hip_yaw := 0.0
+	var m := {}   # a full-body pose from GatherMotion or CombatMotion
 	_stance = {}
 	if gathering:
 		gaze = 0.0
 		match gather_kind:
 			"fish":
-				# Lift the rod, cast, wait with small wrist corrections, then reel.
-				var draw := smoothstep(0.0, 0.23, _activity_time) - smoothstep(0.23, 0.53, _activity_time)
-				var settle := smoothstep(0.5, 0.89, _activity_time)
-				var tug := smoothstep(0.70, 0.83, _progress())
-				var reel := sin(17.0 * _activity_time) * tug
-				right = -0.43 - draw * 0.67 - tug * 0.28 - beat * 0.045
-				bend_r = -0.54 - draw * 0.38 - tug * 0.27
-				wrist = 0.94 - 0.12 * settle - 0.16 * tug
-				left = -0.35 - settle * 0.07 + 0.12 * reel
-				bend_l = -0.94 + beat * 0.10 + 0.23 * reel
-				reach = 0.38
-				lean = 0.11 - 0.17 * (tug + draw)
-				nod = 0.24 + 0.14 * settle
-				twist = -0.13 - 0.11 * draw
+				# Cast, settle and wait, feel the line take tension, set the hook, reel.
+				m = GatherMotion.fish(_activity_time, _progress(), _duration, _clock)
+				_last_work = m
 			"herb", "forage":
 				var pluck := smoothstep(-0.6, 0.7, sin(_activity_time * 4.4))
 				crouch = 1.43 + 0.37 * pluck
@@ -465,52 +528,26 @@ func _pose(gathering: bool, fighting := false) -> void:
 				twist = -0.25
 				nod = 0.28
 			_:
-				# Plant, raise, accelerate into contact, follow through and recover.
-				var chop := gather_kind == "tree"
-				var cycle := _activity_time / _stroke_period()
-				var phase := fmod(cycle, 1.0)
-				var windup := smoothstep(0.0, 0.46, phase)
-				var stroke := smoothstep(0.46, 0.68, phase)
-				var load := windup - stroke
-				var hit := stroke - smoothstep(0.72, 1.0, phase)
-				var impact := floori(cycle - 0.64)
+				# Anticipate, lift, hips lead into contact, recoil, pull free, recover.
+				var impact := _stroke_index(_activity_time)
 				if impact != _impact_index:
 					_impact_index = impact
 					_impact = impact >= 0
-				crouch = 0.22 + hit * (0.16 if chop else 0.48)
-				lean = 0.16 - 0.17 * load + hit * (0.26 if chop else 0.54)
-				twist = (0.40 * load - 0.31 * hit) if chop else (-0.14 * hit)
-				right = -0.72 - 0.62 * load - 0.29 * hit
-				bend_r = -0.58 - 0.38 * load + 0.46 * hit
-				left = -0.42 - 0.41 * load - 0.35 * hit
-				bend_l = -0.65 - 0.32 * load + 0.15 * hit
-				reach = 0.21 + 0.12 * hit
-				wrist = 0.82 + 0.06 * load + (0.23 if chop else 0.43) * hit
-				nod = 0.12 if chop else 0.34
+				m = GatherMotion.stroke(gather_kind, _stroke_phase(_activity_time))
+				_last_work = m
 	elif fighting:
 		# MOTION-01: stance, the four techniques, Ward brace and absorb.
-		var m := CombatMotion.pose(_technique, _technique_time, _guard_time, _release_time, carry, shield, _clock)
+		m = CombatMotion.pose(_technique, _technique_time, _guard_time, _release_time, carry, shield, _clock)
 		if _prev_technique != "" and _technique_time < CombatMotion.BLEND:
 			var was := CombatMotion.pose(_prev_technique, _prev_time, _guard_time, _release_time, carry, shield, _clock)
 			m = CombatMotion.mix(was, m, smoothstep(0.0, CombatMotion.BLEND, _technique_time))
-		right = m.right
-		left = m.left
-		bend_r = m.bend_r
-		bend_l = m.bend_l
-		roll_r = m.roll_r
-		roll_l = m.roll_l
-		twist = m.twist
-		lean = m.lean
-		nod = m.nod
-		gaze = m.gaze
-		reach = m.reach
-		crouch = m.crouch
-		hip_yaw = m.hip_yaw
-		wrist_l = m.wrist_l
 		# A staff is aimed: the wrist takes whatever keeps the shaft at the
 		# authored angle, so it reads the same whatever the arm is doing.
-		wrist = clampf(m.aim - (lean + right + bend_r), -1.4, 1.4) if CombatMotion.variant(carry) == "staff" else m.wrist
-		_stance = m
+		if CombatMotion.variant(carry) == "staff":
+			m.wrist = clampf(m.aim - (m.lean + m.right + m.bend_r), -1.4, 1.4)
+	elif finishing:
+		# MOTION-02: the harvest is done; the tool rests and the body straightens.
+		m = GatherMotion.finish(_finish_kind, _finish_time, _last_work)
 	elif action in ["craft", "inlay", "trade"]:
 		var sweep := cos(_activity_time * 5.1)
 		lean = 0.31
@@ -592,6 +629,25 @@ func _pose(gathering: bool, fighting := false) -> void:
 		right = -0.08 - 0.26 * stride
 		bend_r = -0.42 - 0.3 * _speed
 		wrist = -0.04 + 0.04 * breath
+	if not m.is_empty():
+		# One full-body pose: joints here, pelvis and planted feet via _stance.
+		right = m.get("right", right)
+		left = m.get("left", left)
+		bend_r = m.get("bend_r", bend_r)
+		bend_l = m.get("bend_l", bend_l)
+		roll_r = m.get("roll_r", 0.0)
+		roll_l = m.get("roll_l", 0.0)
+		wrist = m.get("wrist", wrist)
+		wrist_l = m.get("wrist_l", wrist_l)
+		twist = m.get("twist", twist)
+		lean = m.get("lean", lean)
+		nod = m.get("nod", nod)
+		reach = m.get("reach", reach)
+		crouch = m.get("crouch", crouch)
+		hip_yaw = m.get("hip_yaw", 0.0)
+		# Eyes stay on the work or the foe while the hips and chest turn.
+		gaze = m.get("gaze", -0.9 * hip_yaw - 0.3 * twist)
+		_stance = m
 	var hip := 0.0
 	var g := gesture_weight()
 	if g > 0.0:
@@ -631,7 +687,7 @@ func _pose(gathering: bool, fighting := false) -> void:
 				wrist = lerpf(wrist, 0.3 + 0.16 * sin(gt * 13.0), g)
 				nod = lerpf(nod, 0.12, g)
 				gaze = lerpf(gaze, -0.18, g)
-	if shield and not gathering and not fighting and action != "duel" and not action in ["craft", "inlay", "trade"]:
+	if shield and not gathering and not fighting and not finishing and action != "duel" and not action in ["craft", "inlay", "trade"]:
 		# A buckler rides the left forearm, carried a little forward and
 		# across the body; that arm swings far less than a free one.
 		left = -0.2 + 0.12 * stride
@@ -652,7 +708,7 @@ func _pose(gathering: bool, fighting := false) -> void:
 	_lag_lean = lerpf(_lag_lean, lean, trail)
 	_lag_twist = lerpf(_lag_twist, twist + hip_yaw, trail)
 	_rotate("Mantle", 0.05 - 0.74 * _lag_lean + 0.22 * _speed + 0.047 * sin(_clock * 3.3), -(_lag_twist - hip_yaw) * 0.6)
-	var abduct := -0.08 if carry == "tidebrand" and not gathering and not fighting and action != "duel" else 0.0
+	var abduct := -0.08 if carry == "tidebrand" and not gathering and not fighting and not finishing and action != "duel" else 0.0
 	_rotate("ArmR", right, 0.18 * reach, -0.058 + abduct + 0.02 * breath + roll_r)
 	_rotate("ArmL", left, -reach, 0.135 - 0.02 * breath + roll_l)
 	_rotate("ElbowR", bend_r, reach, 0.0)

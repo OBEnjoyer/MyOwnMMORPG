@@ -32,6 +32,9 @@ var has_friends := false
 var event := {}
 ## The trader and their offers (state.merchant), kept until replaced.
 var merchant := {}
+## DEV-037: other traders in the same shape (state.other_merchants), kept
+## until replaced; [] from servers without them.
+var other_merchants: Array = []
 ## DEV-023 map size, the player's region and the Starwell gate (state.map),
 ## kept until replaced; {} from servers before the eastern expansion.
 var map := {}
@@ -73,6 +76,7 @@ func reset() -> void:
 	world.clear()
 	event.clear()
 	merchant.clear()
+	other_merchants.clear()
 	bank.clear()
 	exchange.clear()
 	exchange_receipt = ""
@@ -196,6 +200,8 @@ func apply(s: Dictionary) -> Array:
 	event = s.get("event", {}).duplicate()   # absent clears the offer
 	if s.has("merchant"):
 		merchant = s.merchant.duplicate(true)
+	if s.has("other_merchants"):
+		other_merchants = s.other_merchants.duplicate(true)
 	if s.has("bank"):
 		bank = s.bank.duplicate(true)
 	exchange = s.get("exchange", {}).duplicate(true)   # absent ends the offer
@@ -341,6 +347,8 @@ func blocked_tiles() -> Dictionary:
 		out[Vector2i(m.x, m.y)] = m.id
 	if not merchant.is_empty():
 		out[Vector2i(merchant.x, merchant.y)] = merchant.id
+	for m: Dictionary in other_merchants:
+		out[Vector2i(m.x, m.y)] = m.id
 	if map.has("gate") and not map.gate.open:
 		out[Vector2i(map.gate.x, map.gate.y)] = "gate"
 	if map.has("south_gate") and not map.south_gate.open:
@@ -367,3 +375,18 @@ func _diff_skills(new_skills: Array, events: Array) -> void:
 	for s: Dictionary in new_skills:
 		if old.has(s.id) and int(s.level) > int(old[s.id]):
 			events.append({"type": "level_up", "skill": s.id, "name": s.name, "level": s.level})
+
+
+## Every trader in the snapshot: Nella first, then the others (DEV-037).
+func merchants() -> Array:
+	var out: Array = [] if merchant.is_empty() else [merchant]
+	out.append_array(other_merchants)
+	return out
+
+
+## The trader with this id, or {} when the snapshot has none.
+func merchant_by_id(id: String) -> Dictionary:
+	for m: Dictionary in merchants():
+		if str(m.id) == id:
+			return m
+	return {}

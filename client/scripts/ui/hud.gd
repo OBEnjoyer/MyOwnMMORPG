@@ -33,7 +33,11 @@ signal modal_changed(open: bool)
 const INK := Color("f6ead2")
 const INK_DIM := Color("cbb994")
 const GOLD := Color("e2b664")
-const PANEL := Color(0.13, 0.1, 0.075, 0.86)
+## Quiet surfaces are dark river green; warm brass marks what can be used
+## and pale linen carries text (docs/design-bible.md, "A common visual language").
+const PANEL := Color(0.065, 0.1, 0.09, 0.88)
+const SLOT_EMPTY := Color(0.05, 0.08, 0.07, 0.78)
+const SLOT_FILLED := Color(0.1, 0.14, 0.125, 0.94)
 const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore", "fish": "Silverfin trout", "herbs": "Meadow herbs", "inlay": "Brass inlay", "badge": "Bellmaker badge", "willow": "Willow logs", "tin": "Tin ore", "perch": "River perch", "sage": "Wild sage", "dust": "Glimmer dust", "marks": "Marks", "reed_staff": "Reedglass staff", "rain_staff": "Rainchord staff",
 	"rowan": "Rowan logs", "sunstone": "Sunstone", "heather": "Ridge heather", "dace": "Pool dace",
 	"yew": "Bog yew", "shale": "Blue shale", "eel": "Lantern eel", "myrtle": "Bog myrtle",
@@ -215,6 +219,12 @@ func set_counts(inventory: Dictionary, xp: Dictionary, skills: Array = []) -> vo
 		if not keys.has(k) and int(inventory[k]) > 0:
 			keys.append(k)
 	if keys != _item_keys:
+		# A new item rebuilds the grid; keep the player's place: the same
+		# item keeps keyboard focus and the scroll stays where it was.
+		var vp := get_viewport()
+		var focused := vp.gui_get_focus_owner() if vp != null else null
+		var focus_key := str(focused.name).trim_prefix("Item_") if focused != null and focused.get_parent() == _items_box else ""
+		var scroll := _satchel_scroll.scroll_vertical
 		for k in _item_keys:
 			_counts.erase(k)   # rows below are rebuilt; never pulse a freed label
 		_item_keys = keys
@@ -223,6 +233,7 @@ func set_counts(inventory: Dictionary, xp: Dictionary, skills: Array = []) -> vo
 			c.queue_free()
 		for k in keys:
 			_items_box.add_child(_count_row(k, ITEM_GLYPHS.get(k, "ore"), ITEM_NAMES.get(k, k.capitalize()), "0"))
+		_restore_bag_place.call_deferred(focus_key, scroll)
 	for k in keys:
 		_set_count(k, str(int(inventory.get(k, 0))))
 	_empty_label.visible = keys.is_empty()
@@ -381,7 +392,7 @@ func _make_theme() -> Theme:
 	t.set_stylebox("panel", "PanelContainer", sb)
 	t.set_color("font_color", "Label", INK)
 	# Every hover tooltip in the HUD shares the cursor tooltip's look.
-	var tip := UiStyle.box(Color(0.1, 0.075, 0.055, 0.97), Color("b48a4a"), 6, 1, 8.0)
+	var tip := UiStyle.box(Color(0.055, 0.085, 0.075, 0.97), Color("b48a4a"), 6, 1, 8.0)
 	tip.content_margin_top = 5
 	tip.content_margin_bottom = 6
 	tip.shadow_color = Color(0, 0, 0, 0.4)
@@ -759,8 +770,8 @@ func set_equipment(slots: Dictionary) -> void:
 
 func _slot_style(filled: bool) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.22, 0.17, 0.12, 0.92) if filled else Color(0.12, 0.09, 0.07, 0.75)
-	sb.border_color = Color("8c6a3c") if filled else Color("4d3b25")
+	sb.bg_color = SLOT_FILLED if filled else SLOT_EMPTY
+	sb.border_color = Color("6e5a36") if filled else Color("2c443b")
 	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(7)
 	sb.set_content_margin_all(2)
@@ -871,7 +882,7 @@ func item_tooltip(key: String, count: int) -> String:
 func _hover_slot(cell: PanelContainer) -> void:
 	var normal: StyleBox = cell.get_theme_stylebox("panel")
 	var hot := _slot_style(true)
-	hot.bg_color = Color(0.29, 0.22, 0.14, 0.96)
+	hot.bg_color = Color(0.15, 0.2, 0.17, 0.97)
 	hot.border_color = GOLD
 	var ring := hot.duplicate() as StyleBoxFlat
 	ring.border_color = UiStyle.FOCUS
@@ -1112,8 +1123,16 @@ func _build_banner() -> void:
 	sb.bg_color = Color(0.32, 0.12, 0.08, 0.9)
 	sb.border_color = Color("e08a5a")
 	_banner.add_theme_stylebox_override("panel", sb)
+	# A warning shape beside the words, so the banner reads in grayscale too.
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	_banner.add_child(row)
+	var mark := TabIcon.new("warning", 22)
+	mark.name = "Warning"
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(mark)
 	_banner_label = _label("", 16, INK)
-	_banner.add_child(_banner_label)
+	row.add_child(_banner_label)
 	_banner.visible = false
 	_root.add_child(_banner)
 
@@ -1194,3 +1213,13 @@ func _on_journal_visibility() -> void:
 		if back != null and is_instance_valid(back) and back.is_visible_in_tree() and back.focus_mode != Control.FOCUS_NONE:
 			back.grab_focus.call_deferred()
 	modal_changed.emit(journal.visible)
+
+
+func _restore_bag_place(focus_key: String, scroll: int) -> void:
+	if not is_inside_tree():
+		return
+	_satchel_scroll.scroll_vertical = scroll
+	if focus_key != "":
+		var cell := _items_box.get_node_or_null("Item_" + focus_key) as Control
+		if cell != null and cell.focus_mode != Control.FOCUS_NONE and cell.is_visible_in_tree():
+			cell.grab_focus()

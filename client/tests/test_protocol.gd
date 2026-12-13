@@ -114,3 +114,28 @@ func _scribble(v: Variant) -> void:
 		for item: Variant in v:
 			_scribble(item)
 		(v as Array).append("scribbled")
+
+
+## DEV-037: other traders arrive as an array in the merchant shape; bad
+## entries, repeats, Nella's own id and anything past the cap are dropped.
+func test_other_merchants() -> void:
+	var base: Dictionary = JSON.parse_string(SAMPLE)
+	base.merchant = {"id": "nella", "name": "Nella Vey", "x": 8, "y": 4, "offers": []}
+	var tamsin := {"id": "tamsin", "name": "Tamsin Rill", "x": 47, "y": 11, "offers": [{"id": "board", "name": "Alder board", "side": "sell", "price": 3}]}
+	base.other_merchants = [tamsin, tamsin, {"id": "nella", "x": 9, "y": 4}, {"id": "lost", "x": 99, "y": 99}, "junk",
+		{"id": "a", "x": 47, "y": 8}, {"id": "b", "x": 47, "y": 8}, {"id": "c", "x": 47, "y": 8}]
+	var r := Protocol.parse(JSON.stringify(base))
+	t.check(r.ok, "a snapshot with other traders parses")
+	var others: Array = r.state.other_merchants
+	t.eq(others.map(func(m: Dictionary) -> String: return m.id), ["tamsin"], "only Tamsin survives: repeats, Nella's id, off-grid and junk drop, and the cap counts raw entries")
+	t.eq(others[0].offers[0], {"id": "board", "name": "Alder board", "side": "sell", "price": 3}, "her offers parse like Nella's")
+	base.erase("other_merchants")
+	t.check(not Protocol.parse(JSON.stringify(base)).state.has("other_merchants"), "an older server sends none and keeps the field absent")
+	base.other_merchants = []
+	t.eq(Protocol.parse(JSON.stringify(base)).state.other_merchants, [], "an empty array clears the list")
+	var ws := WorldState.new()
+	base.other_merchants = [tamsin]
+	ws.apply(Protocol.parse(JSON.stringify(base)).state)
+	t.eq(ws.merchants().map(func(m: Dictionary) -> String: return m.id), ["nella", "tamsin"], "Nella first, then the others")
+	t.eq(ws.merchant_by_id("tamsin").name, "Tamsin Rill", "found by id")
+	t.check(ws.merchant_by_id("nobody").is_empty() and ws.blocked_tiles().has(Vector2i(47, 11)), "unknown ids are empty; her window tile is solid")

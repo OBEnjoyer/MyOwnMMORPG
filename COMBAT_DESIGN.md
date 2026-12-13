@@ -83,6 +83,13 @@ instead of playing a late hit. Live play tests use a silent audio
 driver. Listening and rendered timing review are still pending.
 Reprise in the design bible is a proposal only.
 
+The [scene check](client/tests/combat_scene_check.gd) places the
+villager and moth almost directly behind one another at four window
+sizes. Each new number moves clear of earlier labels. A line points
+back to its target. The [independent check](client/tests/qa_battle.gd)
+measures the label bounds and repeats the first move at a tick seen
+before reconnecting. Accept it once on the new connection.
+
 ### Current controls
 
 Open **M** or click a creature. During a duel, click for Quick,

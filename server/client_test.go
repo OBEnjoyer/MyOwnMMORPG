@@ -97,17 +97,39 @@ func TestClientLoop(t *testing.T) {
 			"-field-spark", "-field-ward", "-field-finish",
 			"-east-road", "-larkcross", "-belfry", "-market-street", "-town", "-town-low",
 			"-measure", "-measure-tower", "-measure-done",
+			"-tamsin", "-town-sales", "-tower-orders",
 		} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
 			}
 		}
 	}
+	// The headless display resets the root window to 64x64 on startup
+	// despite --resolution. Give tests that use real pointer events a
+	// normal canvas on the first frame, before joining the duel. Leave
+	// windowed runs and their capture scripts unchanged.
+	duelScript := func(t *testing.T, script string) string {
+		t.Helper()
+		driver := filepath.Join(t.TempDir(), "viewport.gd")
+		body := `extends "` + script + `"
+
+func _initialize() -> void:
+	super._initialize()
+	await process_frame
+	root.size = Vector2i(1600, 900)
+`
+		if err := os.WriteFile(driver, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return driver
+	}
 	scene := func(t *testing.T, url, script, want string, extra ...string) {
 		t.Helper()
 		mode := "--headless"
 		if capture != "" {
 			mode = "--windowed"
+		} else if script == "res://tests/monster_loop.gd" {
+			script = duelScript(t, script)
 		}
 		args := []string{mode, "--audio-driver", "Dummy", "--resolution", "1600x900", "--script", script, "--", "--url=" + url, "--name=Fern"}
 		if filepath.Base(script) == "market_loop.gd" {
@@ -236,7 +258,10 @@ func TestClientLoop(t *testing.T) {
 		gearRoute(t, realtimeVillage(t), "--field", "PASS field pointer, Ward, six contacts and one victory", "PASS field observer, six contacts and private rewards")
 	})
 	t.Run("fieldroute", func(t *testing.T) {
-		run(t, "PASS two fights from the playfield", "--headless", "--resolution", "1600x900", "--script", "res://tests/combat_live.gd", "--", "--url="+realtimeVillage(t), "--name=Fern")
+		run(t, "PASS two fights from the playfield", "--headless", "--audio-driver", "Dummy", "--script", duelScript(t, "res://tests/combat_live.gd"), "--", "--url="+realtimeVillage(t), "--name=Fern")
+	})
+	t.Run("observer", func(t *testing.T) {
+		run(t, "PASS two clients, ordered combat, journal, spectator privacy and reconnect", "--headless", "--audio-driver", "Dummy", "--script", "res://tests/qa_observer.gd", "--", "--url="+realtimeVillage(t))
 	})
 	t.Run("gear", func(t *testing.T) {
 		if !extended {
@@ -287,6 +312,9 @@ func TestClientLoop(t *testing.T) {
 	})
 	t.Run("measure", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnMeasureSupplies), filepath.Join(testDir, "soundings_loop.gd"), "PASS workshop, bridge stride, tower and one claim", "--measure")
+	})
+	t.Run("tamsin", func(t *testing.T) {
+		scene(t, realtimeVillage(t, earnTowerGoods), filepath.Join(testDir, "market_loop.gd"), "PASS Tamsin, workshop sales and return to Nella", "--tamsin")
 	})
 	t.Run("hollow", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnHollow), filepath.Join(testDir, "hollow_loop.gd"), "PASS Bellglass Hollow, three beats, counter, reconnect and return")

@@ -295,3 +295,91 @@ func test_item_tooltips_counts_and_keyboard() -> void:
 	await _frames(2)
 	t.check(hud.get_viewport().gui_get_focus_owner() == null, "and leaves no control focused")
 	hud.free()
+
+
+func test_materials_and_keyboard_access() -> void:
+	t.root.size = Vector2i(1280, 720)
+	var hud := Hud.new()
+	t.root.add_child(hud)
+	await _frames()
+	# Quiet surfaces lean river green; usable controls stay warm bronze.
+	t.check(Hud.PANEL.g > Hud.PANEL.r and Hud.PANEL.g >= Hud.PANEL.b, "panels are dark river green (%s)" % Hud.PANEL)
+	var tab_box: StyleBoxFlat = hud.side_panel.tab("gear").get_theme_stylebox("normal")
+	t.check(tab_box.bg_color.r > tab_box.bg_color.g and tab_box.border_color.r > tab_box.border_color.b, "tabs are warm bronze with a brass edge")
+	# Every icon draws at small and large sizes without errors.
+	var host := Control.new()
+	hud._root.add_child(host)
+	for k: String in TabIcon.KINDS:
+		for px in [16.0, 28.0, 64.0]:
+			host.add_child(TabIcon.new(k, px))
+	for k: String in ["coin", "bell", "wood", "ore", "fish", "herb"]:
+		host.add_child(Glyph.new(k, 40.0))
+	await _frames(2)
+	t.eq(host.get_child_count(), TabIcon.KINDS.size() * 3 + 6, "icons built")
+	host.free()
+	# A focused tab names itself in the header; leaving restores the page info.
+	hud.set_counts({"wood": 2}, {})
+	var info: Label = hud.side_panel.find_child("Info", true, false)
+	var before := info.text
+	hud.side_panel.tab("skills").grab_focus()
+	t.eq(info.text, "Skills (F3), Enter opens", "keyboard focus names the tab")
+	hud.get_viewport().gui_release_focus()
+	t.eq(info.text, before, "and the page info returns")
+	# The journal opens with focus on the shown story; Down walks the list.
+	var quests := _quests(4)
+	hud.set_quests(quests, [])
+	hud.journal.select("q1")
+	hud.toggle_journal()
+	await _frames(3)
+	var focus := hud.get_viewport().gui_get_focus_owner()
+	t.check(focus != null and focus.name == "Quest_q1", "the shown story has focus (%s)" % (focus.name if focus != null else "none"))
+	var down := InputEventKey.new()
+	down.keycode = KEY_DOWN
+	down.physical_keycode = KEY_DOWN
+	down.pressed = true
+	t.root.push_input(down)
+	await _frames(2)
+	focus = hud.get_viewport().gui_get_focus_owner()
+	t.check(focus != null and focus.name == "Quest_q2", "Down moves to the next story (%s)" % (focus.name if focus != null else "none"))
+	hud.toggle_journal()
+	await _frames(2)
+	t.check(hud.get_viewport().gui_get_focus_owner() == null, "closing hands focus back to the world")
+	# A new item rebuilds the bag but keeps the focused item and the scroll.
+	var many := {}
+	for k: String in ["wood", "ore", "fish", "herbs", "willow", "tin", "perch", "sage", "dust", "rowan", "yew", "eel", "peat", "heather", "dace", "myrtle", "shale", "sunstone", "tidebrand"]:
+		many[k] = 1
+	hud.set_counts(many, {})
+	hud.side_panel.select("bag")
+	await _frames(3)
+	var worn: Control = hud._items_box.get_node("Item_tidebrand")
+	worn.grab_focus()
+	hud._satchel_scroll.scroll_vertical = 40
+	await t.process_frame
+	var kept := hud._satchel_scroll.scroll_vertical
+	many["chitin"] = 1
+	hud.set_counts(many, {})
+	await _frames(3)
+	focus = hud.get_viewport().gui_get_focus_owner()
+	t.check(focus != null and focus.name == "Item_tidebrand" and focus != worn, "the same item keeps focus after a rebuild")
+	t.check(kept > 0 and hud._satchel_scroll.scroll_vertical == kept, "the bag keeps its scroll (%d, was %d)" % [hud._satchel_scroll.scroll_vertical, kept])
+	t.eq(hud.side_panel.current, "bag", "and its tab")
+	hud.get_viewport().gui_release_focus()
+	hud.free()
+	t.root.size = Vector2i(1600, 900)
+
+
+func test_warning_banner_has_a_shape() -> void:
+	t.root.size = Vector2i(1024, 576)
+	var hud := Hud.new()
+	t.root.add_child(hud)
+	await _frames()
+	hud.show_banner("Connection lost. Reconnecting")
+	await _frames(2)
+	var banner: Control = hud._root.get_node("Banner")
+	var mark: TabIcon = banner.find_child("Warning", true, false)
+	t.check(banner.visible and mark != null and mark.is_visible_in_tree() and mark.kind == "warning", "the banner carries a warning shape, not only a colour")
+	t.check(Rect2(Vector2.ZERO, hud._root.size).encloses(banner.get_global_rect()), "banner on screen at 1024x576")
+	hud.show_banner("")
+	t.check(not banner.visible, "an empty message hides it")
+	hud.free()
+	t.root.size = Vector2i(1600, 900)

@@ -161,6 +161,12 @@ frame. Linn needs a board and rivets for a survey of the road between
 the bridge and the tower. The traveller keeps both pieces. The survey
 rewards three skills once and leaves the river stories available.
 
+[Tamsin Rill](README.md#tamsins-window) buys finished goods in the
+Larkcross counting house. Her first three offers give new makers a
+reason to walk east. Completing the survey opens three more orders
+for that character. The player can keep a fitting for the ferry or
+sell it for marks. Sales can repeat and grant no skill or story credit.
+
 Connect biomes and cities with roads, NPC shops and places to change
 clothes. Permanent quest completions can open dungeons and secret areas.
 Keep early training available regardless of other players’ progress.

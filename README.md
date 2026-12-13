@@ -1,7 +1,7 @@
 # MyOwnMMORPG · Bellwater
 
 **Build note.** The east road now leads to [Larkcross](#larkcross).
-The [controls](#getting-around) describe the new tabbed panel on main.
+Look for [Tamsin’s window](#tamsins-window) south of Market Street.
 The screenshots show earlier runs, before the panel, town, playfield
 combat, corrected village spire and new paving. Updated captures and
 frame times are pending. Existing ZIPs keep their original controls.
@@ -75,6 +75,7 @@ on this computer. Use `--name=Fern` to skip the selector during testing.
 | Replay the [optional guide](docs/screenshots/bellwater-guide.png) | H |
 | Focus chat or leave the text field | Enter or Esc |
 | Open Bag, Gear, Skills or Quests | Click a tab under the map or press **F1**, **F2**, **F3** or **F4** respectively |
+| Choose a story from the keyboard | Press **J**, use **Up** or **Down**, then press **Enter** or **Space** |
 | Fold the open page | Choose its tab or shortcut again |
 | Read a story or claim its reward | Open **F4** and choose a title, or open the full journal with **J** |
 | Adjust graphics | Click **Graphics** in the top left to cycle Low, Medium, High and Ultra |
@@ -333,6 +334,23 @@ objectives count in any order after you accept.
 4. Open **J** and complete the story once for **25 Carpentry, 25 Smithing
    and 20 Navigation XP**. Each workshop task also grants 15 practice XP.
 
+### Tamsin’s window
+
+From the crossing, walk three tiles east and turn south. Look for a
+carpenter’s square above the counter. Click **Tamsin Rill** at (47,11)
+and choose a sale. Your character walks to (47,10) to hand over one
+item. If you made a board and rivets for Linn, selling both earns
+six ferry marks. You keep your survey progress.
+
+| When Tamsin buys | Payment per item |
+| --- | --- |
+| From the first visit | Alder board 3, copper rivets 3, sailcloth 4 |
+| After completing The Long Measure | Ferry crest plate 5, reed chime 9, restored bell fitting 22 |
+
+You can sell more goods whenever you like. Only crafting earns practice
+XP. To spend the marks on a staff, follow the west road back to
+[Nella’s cart](#trading-with-nella).
+
 ### Creatures of the crossing
 
 For your first fight, head southwest to the Glimmer moth at (3,12).
@@ -360,6 +378,8 @@ in order, including the final hit, blocked damage and actual healing.
 Quick, Power and Spark use different full-body movements. Ward plants
 the feet and raises the arms. Each confirmed contact triggers a cue
 for the [combat sound generator](client/scripts/audio/combat_sfx.gd).
+When two hits land together, a line points each number back to its
+target. Move keys and icons grow on small screens.
 The images below predate these poses and the current controls.
 
 ![The Glimmer moth signals its pulse while Fern prepares a ward](docs/screenshots/bellwater-glimmer.png)
@@ -408,6 +428,11 @@ or raise the camera to see the tree, rock or fishing spot before clicking.
 
 *Only Fishing levels shorten the wait for a catch. An equipped badge helps
 with the reed sprite but has no effect on gathering.*
+
+The current cast leaves slack in the line until the float dips.
+Watch the line tighten before the character reels in. Chopping and
+mining now include a weight shift before contact and a brief rest
+between swings. The screenshots above predate those changes.
 
 At level 2, try [willow](docs/screenshots/bellwater-willow.png) and tin
 east of the bridge, perch upriver or sage on the far bank. Each earns
@@ -635,8 +660,8 @@ come from running the game.
 
 The [roadmap](DEVELOPMENT_ROADMAP.md) covers gear-specific animation, more shops,
 connected regions and quest-gated dungeons. Larkcross is open for
-exploration and [Linn’s survey](#the-long-measure). A buyer for workshop
-goods is in development.
+exploration, [Linn’s survey](#the-long-measure) and
+[workshop sales](#tamsins-window).
 See the [world playtest checklist](docs/world-experience.md) for the
 planned sign-in, exploration and progression tests.
 
@@ -651,7 +676,10 @@ character, gathers a log, then signs back in to the same server save.*
 A [four-launch test](docs/account-pilot.md#four-separate-launches) restarts
 the server between Godot processes. Fern returned with the same quest,
 items, position and XP, even from a different client profile. Pip started
-with an empty satchel. Both profiles were on one PC.
+with an empty satchel. A [second test](docs/account-pilot.md#two-signed-in-players)
+signs them in together. Fern adds Pip as a friend, Pip gathers a log,
+and they watch each other move. They then switch profiles and sign
+back in after server restarts. Both profiles are on one PC.
 
 [Server tests](docs/account-pilot.md#saved-recovery-codes) also reset a
 test account with a single-use code and check its quest rewards after
@@ -729,7 +757,10 @@ poses and sound generation.
 ```sh
 godot --headless --path client --script res://tests/qa_battle.gd
 godot --headless --path client --script res://tests/combat_check.gd
+godot --headless --audio-driver Dummy --path client --script res://tests/combat_scene_check.gd
+godot --headless --audio-driver Dummy --path client --script res://tests/qa_camera.gd
 godot --headless --path client --script res://tests/motion_check.gd
+godot --headless --path client --script res://tests/gather_check.gd
 godot --headless --audio-driver Dummy --path client --script res://tests/combat_audio.gd
 ```
 
@@ -765,9 +796,11 @@ go test ./server -run 'TestGodotPeer|TestClientLoop' -count=1 -timeout 20m -v
 For a shorter check, keep the two environment variables above and run
 the playfield fights. The first starts two clients and compares every
 contact. The second takes on the Glimmer moth and Mireback in sequence.
+The observer test checks both views after closing the journal and
+reconnecting.
 
 ```powershell
-go test ./server -run 'TestClientLoop/field' -count=1 -timeout 8m -v
+go test ./server -run 'TestClientLoop/(field|observer)' -count=1 -timeout 8m -v
 ```
 
 For the original 15 skills, all four ferry deliveries, two event choices
@@ -811,6 +844,9 @@ The [town route](tools/tests/lowmere_loop.gd) saves `-east-road.png`,
 `-larkcross.png`, `-belfry.png` and `-market-street.png`.
 The [tower story](tools/tests/soundings_loop.gd) uses `-measure-tower.png`,
 `-measure.png` and `-measure-done.png`.
+The [market test](tools/tests/market_loop.gd) adds `-town-sales.png`,
+`-tower-orders.png` and `-tamsin.png`. The [playfield fight](tools/tests/field_loop.gd)
+adds `-field-spark.png`, `-field-ward.png` and `-field-finish.png`.
 The [Hollow test](tools/tests/hollow_loop.gd) saves `-hollow-gate.png`,
 `-hollow-fade.png`, `-hollow-wall.png`, `-hollow-pillar.png`, `-hollow.png`,
 `-toll.png`, `-echo.png`, `-aftertone.png`, `-counter.png` and `-weaver-loot.png`.
