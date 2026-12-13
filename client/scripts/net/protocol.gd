@@ -257,6 +257,13 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 		var m := _parse_map(msg.map)
 		if not m.is_empty():
 			state.map = m
+	# DEV-008 exchange: present only while an offer is open; absent ends it.
+	if msg.has("exchange"):
+		var x := _parse_exchange(msg.exchange)
+		if not x.is_empty():
+			state.exchange = x
+	if typeof(msg.get("exchange_receipt")) == TYPE_STRING and (msg.exchange_receipt as String).length() <= 64:
+		state.exchange_receipt = msg.exchange_receipt
 	# DEV-022: an optional event offer; absent means no offer.
 	var ev := _parse_event(msg.get("event"))
 	if not ev.is_empty():
@@ -643,6 +650,53 @@ static func _parse_bank(raw: Variant) -> Dictionary:
 		if items[key] == 0:
 			items.erase(key)
 	return {"x": tile.x, "y": tile.y, "items": items, "revision": int(raw.revision)}
+
+
+const EXCHANGE_PHASES := ["incoming", "outgoing", "editing"]
+
+
+## DEV-008 exchange between two neighbours: {token, phase, partner, revision,
+## expires_tick, mine:{id,count,confirmed}, theirs:{...}}; {} when malformed.
+## An empty offer is id "" with count 0. The token is only echoed back to the
+## server, never shown.
+static func _parse_exchange(raw: Variant) -> Dictionary:
+	if typeof(raw) != TYPE_DICTIONARY or not _valid_numbers(raw, ["revision", "expires_tick"]):
+		return {}
+	var token: Variant = raw.get("token")
+	var partner: Variant = raw.get("partner")
+	if typeof(token) != TYPE_STRING or (token as String).is_empty() or (token as String).length() > 64:
+		return {}
+	if typeof(partner) != TYPE_STRING or not is_valid_name(partner) or not raw.get("phase") in EXCHANGE_PHASES:
+		return {}
+	var sides := {}
+	for side: String in ["mine", "theirs"]:
+		var o: Variant = raw.get(side)
+		if typeof(o) != TYPE_DICTIONARY or typeof(o.get("id")) != TYPE_STRING or not _valid_numbers(o, ["count"]):
+			return {}
+		var id: String = o.id
+		var count := int(o.count)
+		if id.length() > 32 or count > 9999 or (id == "") != (count == 0):
+			return {}
+		sides[side] = {"id": id, "count": count, "confirmed": o.get("confirmed") == true}
+	return {"token": token, "phase": raw.phase, "partner": partner, "revision": int(raw.revision),
+		"expires_tick": int(raw.expires_tick), "mine": sides.mine, "theirs": sides.theirs}
+
+
+static func encode_exchange_invite(player_name: String) -> String:
+	return _encode({"type": "exchange_invite", "name": player_name})
+
+
+## exchange_join (the invited player accepts) or exchange_cancel (either side).
+static func encode_exchange_token(kind: String, token: String) -> String:
+	return _encode({"type": kind, "token": token})
+
+
+static func encode_exchange_offer(token: String, revision: int, id: String, count: int) -> String:
+	return _encode({"type": "exchange_offer", "token": token, "revision": revision, "id": id, "count": count})
+
+
+static func encode_exchange_confirm(token: String, revision: int) -> String:
+	return _encode({"type": "exchange_confirm", "token": token, "revision": revision})
 
 
 ## A strongbox transfer of one item stack: deposit or withdraw.

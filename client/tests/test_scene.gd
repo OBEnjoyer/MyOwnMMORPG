@@ -908,3 +908,72 @@ func test_strongbox_fits_every_stack() -> void:
 		t.check(box.encloses(count.get_global_rect()) and count.text == "3" and digits.x < box.size.x * 0.5, "the count is drawn inside its own cell at %s" % res)
 		hud.free()
 	t.root.size = Vector2i(1600, 900)
+
+
+func _logged(main: Node, part: String) -> bool:
+	for l: Label in main.hud._log.get_children():
+		if l.text.contains(part):
+			return true
+	return false
+
+
+func test_exchange_in_the_scene() -> void:
+	var server = MockServer.new()
+	t.eq(server.start(), OK, "fixture listens")
+	t.root.size = Vector2i(1600, 900)
+	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	main.config = ClientConfig.from_args(PackedStringArray(["--name=Fern", "--url=ws://127.0.0.1:%d/ws" % server.port]))
+	t.root.add_child(main)
+	t.check(await _pump(server, 400, func() -> bool: return server.received.size() >= 1), "hello sent")
+	var s := MockServer.state(4, "Fern", 10, 8)
+	s.players.append({"name": "Wren", "x": 12, "y": 8, "action": "idle"})
+	s.inventory = {"wood": 2, "ore": 0}
+	s.bank = {"x": 6, "y": 5, "items": {}, "revision": 0}
+	server.send_all(s)
+	await _pump(server, 300, func() -> bool: return main.state.has_state)
+	await _pump(server, 3)
+	t.check(main.exchange_blocker("Wren").contains("Stand beside"), "a distant villager: walk beside them first")
+	var mark: int = server.raw.size()
+	main.offer_exchange("Wren")
+	await _pump(server, 200, func() -> bool: return server.raw.size() > mark)
+	t.eq(server.raw[-1], '{"type":"move","x":11,"y":8}', "walks to the free tile beside Wren, without inviting")
+	s.tick = 5
+	s.players[0].x = 11
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 5)
+	await _pump(server, 3)
+	t.eq(main.exchange_blocker("Wren"), "", "beside an idle villager an exchange can start")
+	mark = server.raw.size()
+	var at: Vector2 = main.rig.camera.unproject_position(Grid.tile_to_world(Vector2i(12, 8)))
+	main._click(at)
+	await _pump(server, 200, func() -> bool: return server.raw.size() > mark)
+	t.eq(server.raw[-1], '{"type":"exchange_invite","name":"Wren"}', "clicking Wren invites them")
+	s.tick = 6
+	s.exchange = {"token": "tok9", "phase": "outgoing", "partner": "Wren", "revision": 0, "expires_tick": 86,
+		"mine": {"id": "", "count": 0, "confirmed": false}, "theirs": {"id": "", "count": 0, "confirmed": false}}
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 6)
+	await _pump(server, 3)
+	t.check(main.hud.exchange.visible and _logged(main, "You invited Wren"), "the wait is shown and logged")
+	s.tick = 7
+	s.exchange.phase = "editing"
+	s.exchange.revision = 2
+	s.exchange.mine = {"id": "wood", "count": 2, "confirmed": true}
+	s.exchange.theirs = {"id": "ore", "count": 3, "confirmed": true}
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 7)
+	await _pump(server, 3)
+	t.check((main.hud.exchange.find_child("Editor", true, false) as Control).visible, "the editor opens")
+	s.tick = 8
+	s.erase("exchange")
+	s.exchange_receipt = "tok9"
+	s.inventory = {"wood": 0, "ore": 3}
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 8)
+	await _pump(server, 3)
+	t.check(not main.hud.exchange.visible, "the panel closes when it settles")
+	t.check(_logged(main, "Exchange complete: gave 2 Alder logs, received 3 Russet ore."), "the log states exactly what changed hands")
+	var shown: String = main._reward.text if is_instance_valid(main._reward) else ""
+	t.check(not shown.contains("+3"), "a trade pops no gathering gain (%s)" % shown)
+	main.free()
+	server.stop()

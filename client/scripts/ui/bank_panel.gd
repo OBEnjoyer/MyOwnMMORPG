@@ -202,38 +202,44 @@ func _fill(grid: GridContainer, items: Dictionary, kind: String) -> void:
 	var keys := items.keys()
 	keys.sort()
 	for id: String in keys:
-		var cell := Button.new()
-		cell.name = "%s_%s" % [kind, id]
-		cell.custom_minimum_size = Vector2(CELL, CELL)
-		cell.focus_mode = Control.FOCUS_NONE
-		for look: String in ["normal", "hover", "pressed", "disabled"]:
-			cell.add_theme_stylebox_override(look, _cell_style(look))
-		# The icon is centred and the count sits in the bottom-right corner,
-		# both inside the cell whatever its final size (as in the satchel).
-		var middle := CenterContainer.new()
-		middle.name = "Icon"
-		middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		var icon := Glyph.new(str(Hud.ITEM_GLYPHS.get(id, "bell")), CELL - 20.0)
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		icon.modulate = Hud.TIER_TINTS.get(id, Color.WHITE)
-		middle.add_child(icon)
-		cell.add_child(middle)
-		var count := Label.new()
-		count.name = "Count"
-		count.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		count.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-		count.add_theme_font_size_override("font_size", 14)
-		count.add_theme_color_override("font_color", INK)
-		count.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-		count.add_theme_constant_override("outline_size", 4)
-		count.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		count.offset_right = -5.0
-		count.offset_bottom = -2.0
-		cell.add_child(count)
+		var cell := item_cell("%s_%s" % [kind, id], id)
 		cell.pressed.connect(_move.bind(kind, id))
 		grid.add_child(cell)
+
+
+## A framed item slot shared by the strongbox and the exchange: the icon is
+## centred and the count (child "Count") sits in the bottom-right corner,
+## both inside the cell whatever its final size (as in the satchel).
+static func item_cell(cell_name: String, id: String) -> Button:
+	var cell := Button.new()
+	cell.name = cell_name
+	cell.custom_minimum_size = Vector2(CELL, CELL)
+	cell.focus_mode = Control.FOCUS_NONE
+	for look: String in ["normal", "hover", "pressed", "disabled"]:
+		cell.add_theme_stylebox_override(look, _cell_style(look))
+	var middle := CenterContainer.new()
+	middle.name = "Icon"
+	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var icon := Glyph.new(str(Hud.ITEM_GLYPHS.get(id, "bell")), CELL - 20.0)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.modulate = Hud.TIER_TINTS.get(id, Color.WHITE)
+	middle.add_child(icon)
+	cell.add_child(middle)
+	var count := Label.new()
+	count.name = "Count"
+	count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	count.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	count.add_theme_font_size_override("font_size", 14)
+	count.add_theme_color_override("font_color", INK)
+	count.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	count.add_theme_constant_override("outline_size", 4)
+	count.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	count.offset_right = -5.0
+	count.offset_bottom = -2.0
+	cell.add_child(count)
+	return cell
 
 
 ## A framed slot like the satchel's: brighter rim on hover, dim when the
