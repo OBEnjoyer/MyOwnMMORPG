@@ -294,3 +294,26 @@ func test_social_ui() -> void:
 	t.check(SpeechBubble.hold_for(5) < SpeechBubble.hold_for(60), "longer lines stay longer")
 	speaker.free()
 	hud.free()
+
+
+func test_hud_panels_do_not_overlap() -> void:
+	for res: Vector2i in [Vector2i(1280, 720), Vector2i(1280, 1024), Vector2i(1600, 900), Vector2i(2560, 1080)]:
+		t.root.size = res
+		var hud := Hud.new()
+		t.root.add_child(hud)
+		for i in 4:
+			await t.process_frame
+		hud.log_event("A line in the log")
+		await t.process_frame
+		var panels := {"identity": hud._root.get_node("Identity"), "right": hud._root.get_node("RightColumn"),
+			"action": hud._root.get_node("ActionBar"), "chat": hud.chat}
+		var names := panels.keys()
+		for i in names.size():
+			for j in range(i + 1, names.size()):
+				var a: Rect2 = (panels[names[i]] as Control).get_global_rect()
+				var b: Rect2 = (panels[names[j]] as Control).get_global_rect()
+				t.check(not a.intersects(b), "%s and %s apart at %s (%s / %s)" % [names[i], names[j], res, a, b])
+		var screen := Rect2(Vector2.ZERO, hud._root.size)   # canvas_items stretch: UI units, not pixels
+		t.check(screen.encloses(hud.chat.get_global_rect()), "chat on screen at %s (%s)" % [res, hud.chat.get_global_rect()])
+		hud.free()
+	t.root.size = Vector2i(1600, 900)
