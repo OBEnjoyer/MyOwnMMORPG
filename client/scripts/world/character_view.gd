@@ -55,6 +55,8 @@ var _react_time := 9.0
 var _react_power := 0.0
 var _mend_time := 9.0
 var _final_hold := false
+var _won := false            # MOTION-08: this villager landed the finishing blow
+var _victory_time := 9.0     # seconds of settle since that strike played out
 var exertion := 0.0          # 0 rested .. 1 winded
 var _breath_phase := 0.0
 ## MOTION-04: locomotion that leans into turns, shifts weight on starting and
@@ -136,6 +138,8 @@ func set_server_state(p_tile: Vector2i, p_action: String) -> void:
 		_impact = false
 		guarding = false
 		threat = false
+		if p_action != "idle":
+			_won = false   # only a fight ending where the villager stands settles
 	action = p_action
 
 
@@ -428,6 +432,9 @@ func react_to_impact(info: Dictionary) -> void:
 			if not (_technique == kind and is_striking() and _technique_time < CombatMotion.CONTACT[kind] + 0.2):
 				_begin(kind)
 			_final_hold = final
+			if final:
+				_won = true
+				_victory_time = 0.0
 		"hurt":
 			_react_kind = "down" if final else "hurt"
 			_react_time = 0.0
@@ -487,7 +494,16 @@ func _process(delta: float) -> void:
 	# walking away cuts it and blends straight into the stride.
 	var fighting := action == "duel" or (action == "idle" and _speed < 0.05 and is_striking())
 	var finishing := action == "idle" and _speed < 0.05 and not fighting and _finish_time < GatherMotion.FINISH
-	if gathering or fighting or finishing:
+	# MOTION-08: once the finishing strike has played out, a won fight
+	# settles; walking off cuts it.
+	if _won and action == "idle" and not fighting:
+		if _speed > 0.05:
+			_won = false
+		else:
+			_victory_time += delta
+			_won = _victory_time < CombatMotion.VICTORY
+	var settling := _won and action == "idle" and not fighting
+	if gathering or fighting or finishing or settling:
 		var facing := gather_target - position
 		flat = Vector2(facing.x, facing.z)
 	if flat.length() > 0.001:
@@ -514,8 +530,8 @@ func _process(delta: float) -> void:
 		exertion = minf(1.0, exertion + delta * 0.05)
 	exertion = maxf(0.0, exertion - delta * (0.015 if fighting or gathering else 0.08))
 	_breath_phase += delta * (2.35 + 1.5 * exertion)
-	_update_gesture(delta, not gathering and not fighting and not finishing and action == "idle" and _speed < 0.05)
-	_pose(gathering, fighting, finishing)
+	_update_gesture(delta, not gathering and not fighting and not finishing and not settling and action == "idle" and _speed < 0.05)
+	_pose(gathering, fighting, finishing, settling)
 	_fishing_line(gathering and gather_kind == "fish")
 
 
@@ -560,7 +576,7 @@ func _rotate(joint: String, pitch: float, yaw := 0.0, roll := 0.0) -> void:
 	_rig.set_bone_pose_rotation(index, _rig.get_bone_pose_rotation(index).slerp(goal, _weight))
 
 
-func _pose(gathering: bool, fighting := false, finishing := false) -> void:
+func _pose(gathering: bool, fighting := false, finishing := false, settling := false) -> void:
 	var breath := sin(_breath_phase)
 	var heave := 1.0 + 2.2 * exertion   # a winded chest moves more
 	var stride := sin(_stride) * _speed
@@ -619,6 +635,11 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 	elif finishing:
 		# MOTION-02: the harvest is done; the tool rests and the body straightens.
 		m = GatherMotion.finish(_finish_kind, _finish_time, _last_work)
+	elif settling:
+		# MOTION-08: the fight is won; breathe out, lower the guard, straighten.
+		m = CombatMotion.settle(carry, shield, _victory_time)
+		if CombatMotion.variant(carry) == "staff":
+			m.wrist = clampf(m.aim - (m.lean + m.right + m.bend_r), -1.4, 1.4)
 	elif action in ["craft", "inlay", "trade"]:
 		var sweep := cos(_activity_time * 5.1)
 		lean = 0.31
@@ -779,7 +800,7 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 				wrist = lerpf(wrist, 0.3 + 0.16 * sin(gt * 13.0), g)
 				nod = lerpf(nod, 0.12, g)
 				gaze = lerpf(gaze, -0.18, g)
-	if shield and not gathering and not fighting and not finishing and action != "duel" and not action in ["craft", "inlay", "trade"]:
+	if shield and not gathering and not fighting and not finishing and not settling and action != "duel" and not action in ["craft", "inlay", "trade"]:
 		# A buckler rides the left forearm, carried a little forward and
 		# across the body; that arm swings far less than a free one.
 		left = -0.2 + 0.12 * stride * (1.0 - 0.35 * _run_blend)

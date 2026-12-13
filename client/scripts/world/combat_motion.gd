@@ -258,6 +258,66 @@ static func alert(pose: Dictionary, w: float, clock: float) -> Dictionary:
 	return out
 
 
+## MOTION-08: the fight is won. From the end of the finishing strike the
+## villager lets the breath go, drops the guard and looks down at the fallen
+## foe, then straightens, rolls the shoulders back once and ends exactly on
+## the idle carry for their gear, so idle takes over without a jump.
+const VICTORY := 1.8
+const LOWER := {
+	"hand": {
+		"right": -0.18, "bend_r": -0.6, "roll_r": 0.04, "wrist": 0.1,
+		"left": -0.12, "bend_l": -0.55, "roll_l": -0.03, "wrist_l": 0.08,
+		"aim": -1.3, "twist": 0.04, "lean": 0.15, "nod": 0.24, "reach": 0.06,
+		"crouch": 0.14, "sink": 0.02, "shift_z": 0.0, "shift_x": -0.01, "hip_yaw": -0.1,
+		"foot_r": -0.08, "foot_l": 0.11, "lift_r": 0.0, "lift_l": 0.0, "toe_l": 0.0,
+	},
+	# The blade comes down, its point dipping toward the ground ahead.
+	"blade": {"right": -0.3, "bend_r": -0.4, "wrist": 0.5},
+	# The staff is grounded upright by the right foot, the left hand on it too.
+	"staff": {"aim": -1.5, "right": -0.22, "bend_r": -0.95, "left": -0.4, "bend_l": -1.1, "roll_l": -0.25, "wrist_l": 0.2},
+}
+## Where each carry ends: CharacterView's resting values for that gear, with
+## the idle weight on the right leg. A staff's wrist follows its aim.
+const REST := {
+	"": {
+		"right": 0.06, "bend_r": -0.18, "roll_r": 0.0, "wrist": 0.07,
+		"left": 0.06, "bend_l": -0.18, "roll_l": 0.0, "wrist_l": 0.06,
+		"aim": -PI * 0.5, "twist": 0.0, "lean": 0.018, "nod": 0.0, "reach": 0.0,
+		"crouch": 0.0, "sink": 0.0, "shift_z": 0.0, "shift_x": -0.03, "hip_yaw": 0.0,
+		"foot_r": 0.0, "foot_l": 0.07, "lift_r": 0.0, "lift_l": 0.022, "toe_l": 0.3,
+	},
+	"tidebrand": {"right": -0.08, "bend_r": -0.42, "wrist": -0.04},
+	"reed_staff": {"right": -0.24, "bend_r": -1.16},
+	"rain_staff": {"right": -0.2, "bend_r": -1.7, "aim": -2.482},   # shouldered: wrist -0.6
+}
+const SHIELD_REST := {"left": -0.2, "bend_l": -1.02}   # the buckler arm's carry
+
+
+## The won-fight settle, t seconds after the finishing strike played out.
+static func settle(carry: String, shield: bool, t: float) -> Dictionary:
+	var low: Dictionary = (LOWER.hand as Dictionary).duplicate()
+	low.merge(LOWER.get(variant(carry), {}), true)
+	var rest: Dictionary = (REST[""] as Dictionary).duplicate()
+	rest.merge(REST.get(carry, {}), true)
+	if shield:
+		low.merge(SHIELD_REST, true)
+		rest.merge(SHIELD_REST, true)
+	var out := mix(stance(carry, shield), low, smoothstep(0.0, 0.55, t))
+	out = mix(out, rest, smoothstep(0.85, VICTORY, t))
+	# The breath goes out as the guard drops; then the chest opens and the
+	# shoulders roll back once before the body is still.
+	var exhale := sin(clampf(t / 0.9, 0.0, 1.0) * PI)
+	out.sink += 0.012 * exhale
+	out.nod += 0.04 * exhale
+	var u := clampf((t - 0.8) / 0.7, 0.0, 1.0)
+	var roll := sin(u * PI)
+	out.lean -= 0.07 * roll
+	out.reach -= 0.08 * roll
+	out.twist += 0.05 * roll * sin(u * TAU)
+	out.gaze = -0.9 * out.hip_yaw - 0.3 * out.twist
+	return out
+
+
 ## How strongly a confirmed contact moves the body, 0..1.
 static func reaction_power(info: Dictionary) -> float:
 	var amount := float(info.get("amount", 0))
