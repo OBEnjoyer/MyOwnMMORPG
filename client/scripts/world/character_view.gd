@@ -501,7 +501,7 @@ func _process(delta: float) -> void:
 	# Fighting blends faster so a strike keeps its snap.
 	var rate := 30.0 if fighting else 19.0
 	if gathering:
-		rate = lerpf(7.0, 19.0, smoothstep(0.0, 0.35, _activity_time))   # ease into the work
+		rate = lerpf(5.0, 19.0, smoothstep(0.0, 0.45, _activity_time))   # ease into the work
 	_weight = 1.0 - exp(-delta * rate)
 	# Effort winds the villager; rest brings the breath back down.
 	if running and travel.length() > 0.001:
@@ -587,15 +587,8 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 				m = GatherMotion.fish(_activity_time, _progress(), _duration, _clock)
 				_last_work = m
 			"herb", "forage":
-				var pluck := smoothstep(-0.6, 0.7, sin(_activity_time * 4.4))
-				crouch = 1.43 + 0.37 * pluck
-				lean = 1.04 + 0.24 * pluck
-				right = -1.5 + 0.31 * pluck
-				bend_r = -0.61 + 0.53 * pluck
-				left = -1.19
-				bend_l = -0.31 - 0.18 * pluck
-				twist = -0.25
-				nod = 0.28
+				# MOTION-05: down on one knee; reach, grasp, pull with a twist, stow.
+				m = GatherMotion.forage(_activity_time)
 			_:
 				# Anticipate, lift, hips lead into contact, recoil, pull free, recover.
 				var impact := _stroke_index(_activity_time)
@@ -679,6 +672,10 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 				bend_l = -0.62
 				lean = 0.17
 				nod = 0.05
+		# MOTION-05: the feet are planted and the weight moves with the work.
+		_stance = GatherMotion.craft_stance(_recipe, beat, sweep)
+		if _recipe == "flax":
+			crouch = 0.0   # the kneel stance lowers the body instead
 	elif carry == "reed_staff":
 		# A walking staff: forearm forward, the shaft kept upright and planted
 		# with the opposite foot, so it does not swing like a pendulum.
