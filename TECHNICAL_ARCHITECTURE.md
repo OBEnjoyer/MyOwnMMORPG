@@ -265,6 +265,13 @@ Argon2id verifiers and atomic registration. The normal server accepts
 local names only and rejects account commands. The account handler runs
 only in isolated WSS tests. No runtime flag enables it.
 
+[Single-use recovery](docs/account-pilot.md#saved-recovery-codes)
+requires a disconnected character. Credential changes exclude concurrent
+sign-ins while leaving simulation ticks free. Recovery digests live in
+a separate optional account bucket. Existing accounts start without a
+code. Validation rejects malformed entries and orphaned keys. Recovery
+never joins the world or rewrites the gameplay save.
+
 The editor integration harness passes the account endpoint and temporary
 public root directly to the test. Each attempt begins on a fresh verified
 connection. The panel requires an explicit choice and clears secrets

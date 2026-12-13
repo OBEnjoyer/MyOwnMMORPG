@@ -195,6 +195,9 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		write(ctx, c, msg)
 		return
 	}
+	if k == "" { // Account maintenance never joins the world.
+		return
+	}
 	defer h.leave(k)
 	c.SetReadLimit(1024)
 	go sendLoop(ctx, c, p, h.heartbeat)

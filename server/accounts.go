@@ -59,8 +59,11 @@ func validateIdentities(b *bolt.Bucket, s game.Save) error {
 }
 
 type accountGate struct {
-	store    *store
-	workers  chan struct{}
+	store   *store
+	workers chan struct{}
+	// Keep a verified sign-in and its world join together relative to
+	// credential rotation. This lock never blocks the village clock.
+	access   sync.RWMutex
 	mu       sync.Mutex
 	window   time.Time
 	attempts int
@@ -109,23 +112,30 @@ func (a *accountGate) register(k string, record verifier) func(game.Save) error 
 	}
 }
 
+func (a *accountGate) acquire(name, password string) bool {
+	n := utf8.RuneCountInString(password)
+	if !game.ValidName(name) || n < 15 || n > 128 || !a.allow(time.Now()) {
+		return false
+	}
+	select {
+	case a.workers <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
 // Do hashing outside the world lock. Always derive once for a well-formed
 // request, including an unknown username or duplicate registration.
 func (a *accountGate) authorize(fields map[string]any) (string, func(game.Save) error, error) {
 	op, _ := fields["type"].(string)
 	name, _ := fields["username"].(string)
 	password, _ := fields["password"].(string)
-	n := utf8.RuneCountInString(password)
 	if len(fields) != 4 || fields["world"] != worldID || (op != "login" && op != "register") ||
-		!game.ValidName(name) || n < 15 || n > 128 || !a.allow(time.Now()) {
+		!a.acquire(name, password) {
 		return "", nil, denied
 	}
-	select {
-	case a.workers <- struct{}{}:
-		defer func() { <-a.workers }()
-	default:
-		return "", nil, denied
-	}
+	defer func() { <-a.workers }()
 	k := strings.ToLower(name)
 	var v verifier
 	v[0] = verifierVersion
@@ -209,6 +219,18 @@ func (h *hub) handshake(ctx context.Context, c *websocket.Conn, p peer) (string,
 		if i == 0 {
 			return "", denied
 		}
+		if fields["type"] == "issue_recovery" || fields["type"] == "recover" {
+			reply, err := h.recovery(fields)
+			clear(fields)
+			if err != nil {
+				return "", denied
+			}
+			// A recovery response ends the socket without a game session.
+			_ = write(ctx, c, reply)
+			return "", nil
+		}
+		h.accounts.access.RLock()
+		defer h.accounts.access.RUnlock()
 		name, register, err := h.accounts.authorize(fields)
 		clear(fields)
 		if err != nil {

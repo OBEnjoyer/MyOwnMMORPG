@@ -91,7 +91,7 @@ func openStore(path string, accounts bool) (*store, *game.World, error) {
 // Local servers and offline copies must never expose account worlds.
 func villageBucket(tx *bolt.Tx, accounts bool) (*bolt.Bucket, error) {
 	if accounts && tx.Bucket(bucket) != nil ||
-		!accounts && (tx.Bucket(accountWorld) != nil || tx.Bucket(identities) != nil) {
+		!accounts && (tx.Bucket(accountWorld) != nil || tx.Bucket(identities) != nil || tx.Bucket(recoveryCodes) != nil) {
 		return nil, errors.New("incompatible village mode")
 	}
 	if accounts {
@@ -113,6 +113,9 @@ func readVillage(tx *bolt.Tx, b *bolt.Bucket, accounts bool, saved *game.Save) (
 	}
 	if accounts {
 		if err := validateIdentities(tx.Bucket(identities), *saved); err != nil {
+			return false, err
+		}
+		if err := validateRecovery(tx); err != nil {
 			return false, err
 		}
 	}

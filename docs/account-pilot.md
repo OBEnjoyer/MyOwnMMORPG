@@ -52,6 +52,43 @@ inform the verifier design. The [authentication guide](https://cheatsheetseries.
 and [WebSocket guidance](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html)
 cover error handling, request limits and transport.
 
+## Saved recovery codes
+
+Only [automated tests](../server/recovery_test.go) use these two
+requests. They require the same verified WSS socket, first availability
+probe and exact world as sign-in. The character must be offline. There
+is no recovery UI and no email service. The pilot uses generated inputs.
+
+| Request type | Required fields besides `type` | Action |
+| --- | --- | --- |
+| `issue_recovery` | `world`, `username`, `password` | Recheck the current password and replace any prior code |
+| `recover` | `world`, `username`, `code`, `new_password` | Consume one code and replace both the password verifier and code |
+
+On success the sole response has `type` equal to `recovery` and a
+new `code`. The socket closes. Login still requires a separate manual
+action. A rejected operation returns the usual generic error.
+The new password follows the normal length limits and must differ
+from both the code and the old password. Both operations share the
+sign-in attempt budget and worker limit.
+
+The [server](../server/recovery.go) generates 160 random bits and sends
+32 Base32 characters once. It stores only a SHA-256 digest bound to the
+canonical account name. A reset uses a fresh salt and the same Argon2id
+parameters as registration. The transaction rechecks the code before
+replacing it. Login and reset cannot race between verification and world
+entry. Gameplay continues during password hashing.
+
+If the reply is lost after commit, the new password is already active.
+A test can request another code with that password. Restoring an older
+account backup can restore an older verifier and a previously used code.
+Before real use we need a restore policy that prevents this, independent
+recovery notifications, secure offline handling and a reviewed enrollment
+flow. No player should provide account data in this build.
+
+The pilot draws on the [NIST guidance on saved recovery codes](https://pages.nist.gov/800-63-4/sp800-63b.html)
+and the [OWASP password reset guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html).
+It does not implement a complete identity service.
+
 ## Godot on encrypted loopback
 
 The [Go harness](../server/account_client_test.go) creates a new root
@@ -100,5 +137,5 @@ original and backup. This tests restoration of the whole database.
 Backups contain account verifiers. Keep them private and outside Git.
 
 The public client, certificate provisioning and renewal, multi-source
-abuse controls, account recovery, operational backups, security review and a
+abuse controls, player-facing recovery, operational backups, security review and a
 separate-PC test are outstanding. There is no public listener or deployment.
