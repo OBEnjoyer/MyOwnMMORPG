@@ -77,7 +77,7 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	t.eq(main.activity_views.size(), 1, "activity spot shown")
 	t.eq(main.hud.skills_panel.row_text("crafting"), "Lv 1|0 xp", "skills panel row")
 	main.hud.toggle_journal()
-	main.hud.journal.selected = "frame"
+	main.hud.journal.select("frame")
 	main.hud.set_quests(main.state.quests, main.state.skills)
 	await _pump(server, 2)
 	var btn: Button = main.hud.journal.action_button()
@@ -139,7 +139,7 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	main.hud._skills_scroll.ensure_control_visible(last_skill)
 	await _pump(server, 2)
 	t.check(last_skill.get_global_rect().end.y <= skills_box.get_global_rect().end.y + 1.0, "last skill reachable by scrolling")
-	main.hud.journal.selected = "old"
+	main.hud.journal.select("old")
 	main.hud.set_quests(main.state.quests, main.state.skills)
 	await _pump(server, 2)
 	t.check(main.hud.journal.action_button() == null, "completed quest has no action button")
@@ -646,6 +646,47 @@ func test_bracken_rise_in_the_scene() -> void:
 	await _pump(server, 3)
 	t.check(main.world._gate_open and not main.state.blocked_tiles().has(Grid.GATE), "opened for this character")
 	t.eq(main.hud.region_name(), "The Starwell", "region follows the server")
+	main.free()
+	await t.process_frame
+	server.stop()
+
+
+func _quest(id: String, status: String) -> Dictionary:
+	return {"id": id, "title": id.capitalize(), "description": "", "status": status, "objectives": [], "rewards": {}, "requires": ""}
+
+
+func test_journal_opens_on_the_active_quest() -> void:
+	var j := QuestJournal.new()
+	t.root.add_child(j)
+	j.update_quests([_quest("echo", "complete"), _quest("lantern", "active"), _quest("thread", "locked")], {})
+	t.eq(j.selected, "lantern", "the active quest is shown first")
+	j.update_quests([_quest("echo", "complete"), _quest("lantern", "complete"), _quest("thread", "available")], {})
+	t.eq(j.selected, "lantern", "a just-completed quest stays shown, without an action")
+	t.check(j.action_button() == null, "no claim button on a completed quest")
+	j.select("echo")
+	j.update_quests([_quest("echo", "complete"), _quest("lantern", "complete"), _quest("thread", "active")], {})
+	t.eq(j.selected, "echo", "a quest the player picked stays shown")
+	j.reset_selection()
+	t.eq(j.selected, "thread", "a fresh session opens on the active quest again")
+	j.free()
+	# Through main: a reconnect's first snapshot resets the pick.
+	var server = MockServer.new()
+	t.eq(server.start(), OK, "fixture listens")
+	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	main.config = ClientConfig.from_args(PackedStringArray(["--name=Fern", "--url=ws://127.0.0.1:%d/ws" % server.port]))
+	t.root.add_child(main)
+	await _pump(server, 400, func() -> bool: return server.received.size() >= 1)
+	var s := MockServer.state(3, "Fern", 10, 8)
+	s.quests = [_quest("echo", "complete"), _quest("lantern", "active")]
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.has_state)
+	main.hud.journal.select("echo")
+	main.state.reset()   # as on reconnect: the next snapshot is a first state
+	s.tick = 1
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.has_state)
+	await _pump(server, 2)
+	t.eq(main.hud.journal.selected, "lantern", "after a reconnect the journal shows the active quest")
 	main.free()
 	await t.process_frame
 	server.stop()

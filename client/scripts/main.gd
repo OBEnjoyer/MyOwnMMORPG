@@ -351,6 +351,7 @@ func _on_state(s: Dictionary) -> void:
 		match e.type:
 			"first_state":
 				_ever_connected = true
+				hud.journal.reset_selection()   # a fresh reconnect opens on the active quest
 				if _guide_requested:
 					introduction.replay()
 					_guide_requested = false
