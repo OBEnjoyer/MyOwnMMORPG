@@ -34,7 +34,7 @@ func (c Character) canProduce(action string) error {
 		if action == "inlay" && c.Inventory.Inlay >= MaxStack {
 			return errors.New("No room for another inlay.")
 		}
-		if action == "craft" && (c.Inventory.Badge > 0 || c.Equipped != "") {
+		if action == "craft" && (c.Inventory.Badge > 0 || c.Equipped != "" || c.Bank.Items.Badge != 0) {
 			return errors.New("You already own a bellmaker's badge.")
 		}
 		if c.Inventory.Wood < workshop.Wood || c.Inventory.Ore < workshop.Ore {

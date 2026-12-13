@@ -15,7 +15,7 @@ const (
 	Regrowth    = 8 * time.Second
 	HarvestXP   = 10
 	MaxSlots    = 256
-	SaveVersion = 16
+	SaveVersion = 17
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
@@ -89,6 +89,7 @@ type XP struct {
 type Character struct {
 	Name string `json:"name"`
 	Tile
+	Bank      Bank      `json:"bank"`
 	Inventory Inventory `json:"inventory"`
 	XP        XP        `json:"xp"`
 	Equipped  string    `json:"equipped"`
@@ -128,7 +129,7 @@ func (s Save) Validate() error {
 			return err
 		}
 		if !validName.MatchString(c.Name) || strings.ToLower(c.Name) != k || !c.Quests.walkable(c.Tile) ||
-			!c.validItems() || !c.Happenings.valid() {
+			!c.validItems() || !c.validBank() || !c.Happenings.valid() {
 			return errors.New("invalid character in save")
 		}
 	}
@@ -264,7 +265,9 @@ func (w *World) Leave(key string) {
 }
 
 type Command struct {
-	Type string
+	Type     string
+	Revision int
+	Count    int
 	Tile
 	ID      string
 	Enabled bool
@@ -280,6 +283,8 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 	var goal func(Tile) bool
 	var next plan
 	switch cmd.Type {
+	case "deposit", "withdraw", "deposit_all":
+		return w.transfer(key, cmd)
 	case "buy", "sell":
 		offer, ok := listing(cmd.Type, cmd.ID)
 		if !ok {
@@ -651,6 +656,7 @@ type State struct {
 	Event       *Event         `json:"event,omitempty"`
 	Merchant    Merchant       `json:"merchant"`
 	Map         MapView        `json:"map"`
+	Bank        BankView       `json:"bank"`
 	GearRecipes []Recipe       `json:"gear_recipes"`
 }
 
@@ -664,6 +670,7 @@ func (w *World) Snapshot(key string, now time.Time) State {
 		s.World = skyAt(now, w.tick)
 	}
 	s.Map = me.mapView()
+	s.Bank = BankView{bankCounter, me.Bank}
 	s.Blocked = me.Quests.blocked()
 	s.Friends = w.save.friendsOf(key)
 	s.Event = me.Happenings.offer()

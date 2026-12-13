@@ -798,3 +798,55 @@ func test_trader_and_gear_clicks() -> void:
 	_click(hud._gear_box.get_node("Head"))
 	t.eq(wears, [["equip", "reed_staff"], ["unequip", "reed_staff"]], "only wearable items equip; only filled slots unequip")
 	hud.free()
+
+func test_strongbox_in_the_scene() -> void:
+	var server = MockServer.new()
+	t.eq(server.start(), OK, "fixture listens")
+	t.root.size = Vector2i(1600, 900)
+	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	main.config = ClientConfig.from_args(PackedStringArray(["--name=Fern", "--url=ws://127.0.0.1:%d/ws" % server.port]))
+	t.root.add_child(main)
+	t.check(await _pump(server, 400, func() -> bool: return server.received.size() >= 1), "hello sent")
+	var s := MockServer.state(4, "Fern", 10, 8)
+	s.inventory = {"wood": 6, "fish": 2}
+	s.bank = {"x": 6, "y": 5, "items": {"ore": 9}, "revision": 1}
+	server.send_all(s)
+	await _pump(server, 300, func() -> bool: return main.state.has_state)
+	await _pump(server, 3)
+	t.check(main.strongbox_view != null and main.strongbox_view.tile == Vector2i(6, 5), "the strongbox stands beside its tile")
+	t.check(Grid.is_walkable(Vector2i(6, 5), main.state.blocked_tiles()), "the bank tile stays clear to stand on")
+	t.check(main.strongbox_view.position.x < 6.0 - 0.2, "the chest sits against the cottage wall (x %.2f)" % main.strongbox_view.position.x)
+	var mark: int = server.raw.size()
+	main.open_strongbox()
+	await _pump(server, 200, func() -> bool: return server.raw.size() > mark)
+	t.eq(server.raw[-1], '{"type":"move","x":6,"y":5}', "a click on the chest walks to it")
+	t.check(not main.hud.bank.visible, "it opens on arrival, not before")
+	s.tick = 5
+	s.players[0].x = 6
+	s.players[0].y = 5
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 5)
+	await _pump(server, 3)
+	t.check(main.hud.bank.visible, "arriving opens the strongbox")
+	mark = server.raw.size()
+	(main.hud.bank.find_child("deposit_wood", true, false) as Button).pressed.emit()
+	await _pump(server, 200, func() -> bool: return server.raw.size() > mark)
+	t.eq(server.raw[-1], '{"type":"deposit","id":"wood","count":1,"revision":1}', "deposit sent with the bank revision")
+	s.tick = 6
+	s.inventory = {"wood": 5, "fish": 2}
+	s.bank = {"x": 6, "y": 5, "items": {"ore": 9, "wood": 1}, "revision": 2}
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 6)
+	await _pump(server, 3)
+	t.check(main.hud.bank.find_child("withdraw_wood", true, false) != null and not main.hud.bank.pending, "the strongbox shows the new stack")
+	s.tick = 7
+	s.inventory = {"wood": 5, "fish": 2, "ore": 9}
+	s.bank = {"x": 6, "y": 5, "items": {"wood": 1}, "revision": 3}
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 7)
+	await _pump(server, 3)
+	var shown: String = main._reward.text if is_instance_valid(main._reward) else ""
+	t.check(not shown.contains("+9"), "withdrawing pops no gathering gain (%s)" % shown)
+	main.hud.bank.hide()
+	main.free()
+	server.stop()

@@ -218,3 +218,70 @@ func test_veilfin_view_follows_rhythm() -> void:
 		tip_lift = maxf(tip_lift, absf(v._wings[0].rotation.z + v._wings[1].rotation.z + v._wings[2].rotation.z))
 	t.check(tip_lift < 0.7, "fin tips lift gently, never folding upright (%.2f rad)" % tip_lift)
 	v.free()
+
+
+func test_strongbox_state_and_requests() -> void:
+	var s := _state(1, ',"bank":{"x":6,"y":5,"items":{"wood":4,"marks":12,"tidebrand":1,"empty":0,"bad":-2},"revision":3}')
+	t.eq(s.bank, {"x": 6, "y": 5, "items": {"wood": 4, "marks": 12, "tidebrand": 1}, "revision": 3}, "bank parsed; empty and negative stacks dropped")
+	for bad: String in [',"bank":{"x":99,"y":5,"items":{},"revision":1}', ',"bank":{"x":6,"y":5,"items":{},"revision":-1}', ',"bank":{"x":6,"y":5,"items":{}}', ',"bank":"vault"']:
+		t.check(not Protocol.parse(BASE % [2, bad]).state.has("bank"), "malformed bank ignored: %s" % bad)
+	t.eq(Protocol.encode_bank("deposit", "wood", 4, 3), '{"type":"deposit","id":"wood","count":4,"revision":3}', "deposit encoding")
+	t.eq(Protocol.encode_deposit_all(3), '{"type":"deposit_all","revision":3}', "deposit-all encoding")
+	var net := NetClient.new()
+	t.check(not net.send_bank("steal", "wood", 1, 3) and not net.send_bank("deposit", "wood", 0, 3) and not net.send_bank("withdraw", "wood", 10000, 3) and not net.send_bank("deposit", "", 1, 3) and not net.send_bank("deposit", "wood", 1, -1), "malformed transfers never leave the client")
+	net.free()
+	var ws := WorldState.new()
+	ws.apply(s)
+	t.eq(ws.bank_tile(), Vector2i(6, 5), "bank tile")
+	t.check(not ws.at_bank(), "Fern is not at the strongbox")
+	var moved: Dictionary = Protocol.parse(BASE.replace('"x":10,"y":8', '"x":6,"y":5') % [2, ',"bank":{"x":6,"y":5,"items":{"wood":4,"marks":12,"tidebrand":1},"revision":3}']).state
+	ws.apply(moved)
+	t.check(ws.at_bank(), "standing idle on the tile")
+	moved.tick = 3
+	moved.inventory = {"fish": 2}
+	moved.bank = {"x": 6, "y": 5, "items": {"wood": 4}, "revision": 4}
+	var kinds := ws.apply(moved).map(func(e: Dictionary) -> String: return e.type)
+	t.check(kinds.has("bank_changed") and kinds.has("inventory_banked") and not kinds.has("inventory_changed"), "a withdrawal is reported as moved, not earned (%s)" % [kinds])
+	ws.apply(_state(4, ''))
+	t.eq(ws.bank.revision, 4, "bank kept when a snapshot omits it")
+	ws.reset()
+	t.check(ws.bank.is_empty() and ws.bank_tile() == Vector2i(-1, -1), "reset clears the bank")
+
+
+func test_strongbox_panel() -> void:
+	var panel := BankPanel.new()
+	t.root.add_child(panel)
+	var sent: Array = []
+	panel.transfer_requested.connect(func(kind: String, id: String, count: int, rev: int) -> void: sent.append([kind, id, count, rev]))
+	panel.deposit_all_requested.connect(func(rev: int) -> void: sent.append(["all", rev]))
+	var bank := {"x": 6, "y": 5, "items": {"wood": 3}, "revision": 7}
+	panel.open(bank, {"fish": 12, "marks": 0}, false)
+	var deposit_fish: Button = panel.find_child("deposit_fish", true, false)
+	t.check(deposit_fish != null and panel.find_child("withdraw_wood", true, false) != null, "both sides list their items")
+	t.check(panel.find_child("deposit_marks", true, false) == null, "empty stacks are not shown")
+	t.check(deposit_fish.disabled and (panel.find_child("DepositAll", true, false) as Button).disabled, "away from the strongbox nothing can be moved")
+	t.check((panel.find_child("Note", true, false) as Label).text.contains("Stand at"), "and the panel says why")
+	deposit_fish.pressed.emit()
+	t.eq(sent.size(), 0, "a disabled click sends nothing")
+	panel.refresh(bank, {"fish": 12}, true)
+	(panel.find_child("Amount5", true, false) as Button).pressed.emit()
+	deposit_fish.pressed.emit()
+	deposit_fish.pressed.emit()   # a double click while the first is in flight
+	t.eq(sent, [["deposit", "fish", 5, 7]], "one request with the chosen amount and the current revision")
+	t.check(deposit_fish.disabled and panel.pending, "controls wait for the server's answer")
+	panel.refresh(bank, {"fish": 12}, true)
+	t.check(panel.pending, "an unchanged revision is not an answer")
+	bank = {"x": 6, "y": 5, "items": {"wood": 3, "fish": 5}, "revision": 8}
+	panel.refresh(bank, {"fish": 7}, true)
+	t.check(not panel.pending and not (panel.find_child("deposit_fish", true, false) as Button).disabled, "a newer revision frees the controls")
+	(panel.find_child("AmountAll", true, false) as Button).pressed.emit()
+	(panel.find_child("withdraw_wood", true, false) as Button).pressed.emit()
+	t.eq(sent[-1], ["withdraw", "wood", 3, 8], "All withdraws the whole stack")
+	panel._process(BankPanel.PENDING_SECONDS + 0.1)
+	t.check(not panel.pending, "an answer that never comes does not lock the strongbox")
+	(panel.find_child("DepositAll", true, false) as Button).pressed.emit()
+	t.eq(sent[-1], ["all", 8], "deposit the whole satchel")
+	t.eq(panel.count_for(20000), 9999 if panel.amount == 0 else panel.amount, "a single move never exceeds 9999")
+	panel.refresh({}, {}, false)
+	t.check(not panel.visible, "a server without a bank closes the panel")
+	panel.free()

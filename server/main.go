@@ -219,6 +219,8 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, game.ErrStorage) {
 			log.Printf("order: %v", err)
 			p.send(problem{"error", "storage", "Save failed. No changes made."})
+		} else if errors.Is(err, game.ErrBankStale) {
+			p.send(problem{"error", "stale", game.ErrBankStale.Error()})
 		} else if err != nil {
 			p.send(problem{"error", "invalid", err.Error()})
 		}

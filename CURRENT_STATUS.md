@@ -133,10 +133,20 @@ guard protects against the first missed pulse of a fight. Both attach
 to the character rig. The guard arm moves forward while walking and
 the guard disappears during gathering.
 
+DEV-008 adds a [strongbox](README.md#leave-supplies-at-the-cottage) at
+the west cottage. Only the character using the chest receives its
+balances. Transfers move supplies, marks and spare gear without XP.
+Local names still offer no protection against someone else on the
+same computer using the same name. The chest is easiest to see from
+the north. At small window sizes, a long item list can extend beyond
+the panel. Gear in storage still counts as owned on the server even
+if a recipe or shop button appears available. Direct player exchanges
+are in separate server tests.
+
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 82.7% server and 93.1% game coverage. `go vet ./...` and
+  passed with 83.4% server and 93.4% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
@@ -249,7 +259,7 @@ the guard disappears during gathering.
   one copy per character, failed saves, two clients, a version 12
   upgrade, reconnect, restart and combat effects. The [earned set](server/gear_test.go)
   route starts empty, dismisses gifts and needs no rare drops. A
-  16-player starting snapshot with the ridge items occupied 17,084 bytes.
+  16-player starting snapshot including the strongbox occupied 17,593 bytes.
 - The [outfit test](docs/screenshots/bellwater-outfit.png) joined an
   earned save, verified the first six crafted items plus the badge, and
   inspected both the front and [back](docs/screenshots/bellwater-cape.png).
@@ -273,6 +283,14 @@ the guard disappears during gathering.
   The next two unguarded pulses dealt one and three. Retreat cleared
   the effects and gave no XP. Longer ingredient lists can still be
   cut short in the panel. See the [recipes](SKILL_PROGRESSION.md#equipment-patterns).
+- The [strongbox tests](server/game/bank_test.go) covered all 40 item
+  types, duplicate gear, interrupted writes and overfilled stacks.
+  [Two connections](server/bank_test.go) checked version 16 migration,
+  independent balances, restart and stale instructions in both local
+  and test account modes. The [running client](tools/tests/bank_loop.gd)
+  used earned goods, split seven logs, moved marks and willow, deposited
+  the satchel and withdrew supplies. A second character saw an empty
+  strongbox. The first still owned the same goods after reconnect.
 - The original seven live checks in `TestClientLoop` passed together at 1600×900,
   including the extended workshop route through all four deliveries.
 - One earlier rendered gathering run failed the combined willow animation and
@@ -283,6 +301,7 @@ the guard disappears during gathering.
 
 ## Next integration
 
-Test private storage, item transfers and reconnects at the west cottage.
+Verify camera clearance around the cottage and the ridge. Test
+two-character exchanges with explicit agreement and cancellation.
 Account recovery and further equipment animations are pending.
 No public access or deployment.

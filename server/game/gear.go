@@ -118,7 +118,7 @@ func (r Recipe) canMake(c Character) error {
 		if skillLevel(*c.XP.counter(r.Skill)) < r.Level {
 			return fmt.Errorf("Requires level %d %s.", r.Level, r.Skill)
 		}
-		if *c.slot(r.ID) == r.ID || *c.Inventory.stack(r.ID) != 0 {
+		if *c.slot(r.ID) == r.ID || *c.Inventory.stack(r.ID) != 0 || *c.Bank.Items.stack(r.ID) != 0 {
 			return errors.New("You already own that item.")
 		}
 	}

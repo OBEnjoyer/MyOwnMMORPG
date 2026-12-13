@@ -75,7 +75,7 @@ func (item Listing) available(c Character) error {
 			return errors.New("Make room for the marks first.")
 		}
 	case "buy":
-		if item.ID != "reed_staff" || c.Inventory.ReedStaff != 0 || c.Hand == item.ID {
+		if item.ID != "reed_staff" || c.Inventory.ReedStaff != 0 || c.Hand == item.ID || c.Bank.Items.ReedStaff != 0 {
 			return errors.New("You already own that staff.")
 		}
 		if c.Inventory.Marks < item.Price {

@@ -144,6 +144,9 @@ func (s *Save) MigrateOccupancy() error {
 		}
 	}
 	for k, c := range s.Slots {
+		if s.Version < 17 && c.Bank != (Bank{}) {
+			return errors.New("unexpected earlier storage")
+		}
 		if s.Version < 16 && (c.Shield != "" || c.Head != "" || c.Inventory.DuskCirclet != 0 || c.Inventory.BrackenGuard != 0) {
 			return errors.New("new gear in an earlier save")
 		}

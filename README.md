@@ -6,8 +6,9 @@
 The characters wear textured clothing and move on an original animated
 mesh. The round map shows the crossing. Satchel and Gear sit above the
 skill grid. For these captures the test client shows the ridge gate at
-dusk, the Starwell mosaic at night and the other ridge scenes, square
-and gear in clear daylight. The clock and weather icon still follow the server.*
+dusk and the Starwell mosaic at night. The other ridge scenes, village
+square, gear and strongbox use clear daylight. The clock and weather
+icon still follow the server.*
 
 Bellwater is an original, classless human sandbox MMORPG in development.
 One character can learn every skill. The playable build is a local world
@@ -200,6 +201,23 @@ On the east road, Fern carries the [staff upright](docs/screenshots/bellwater-st
 and [Tidebrand low](docs/screenshots/bellwater-tidebrand-walk.png).
 Gathering puts the held item away.
 
+### Leave supplies at the cottage
+
+Click the [oak chest](docs/screenshots/bellwater-strongbox.png) against
+the west cottage, just across the lane from Nella. Your character
+walks up to the strongbox and opens it.
+
+![Fern splitting alder logs and marks between Satchel and Strongbox](docs/screenshots/bellwater-bank.png)
+
+Choose **1**, **5**, **10** or **All**, then click a stack on the left
+to deposit or on the right to withdraw. **Deposit satchel** puts
+everything away except worn gear. Withdraw ingredients and marks
+before using them at the workshop or shop. Banked gear still counts
+toward the one-copy limit.
+
+The strongbox belongs to the character. Keep this build on your
+computer. Anyone using the same local test name can resume that save.
+
 ### Wear what you make
 
 Gather river mint twice. In **B → Village activities**, tend the flax
@@ -358,6 +376,7 @@ there and adds `-alder.png`, `-ore.png`, `-journal.png`, `-workshop.png`
 `-mire.png`, `-title.png`, `-guide.png`, `-friends.png` and `-chat.png` beside it.
 The rendered valley and sky tests save `-valley.png` and `-sky.png`.
 The guide adds `-guide-trader.png` and `-guide-gear.png`.
+The strongbox check saves `-strongbox.png` and `-bank.png`.
 The eastern route adds `-bracken.png`, `-lantern.png`, `-starwell.png` and `-rowan.png`.
 The fifth story adds `-starlight.png`, `-veilfin.png`, `-rush.png`, `-thread.png` and `-dace.png`.
 The optional [crowd test](docs/performance.md) saves `-square.png`.

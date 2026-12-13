@@ -249,6 +249,10 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 		state.friends = names
 	if msg.has("merchant"):
 		state.merchant = _parse_merchant(msg.merchant)
+	if msg.has("bank"):
+		var bank := _parse_bank(msg.bank)
+		if not bank.is_empty():
+			state.bank = bank
 	if msg.has("map"):
 		var m := _parse_map(msg.map)
 		if not m.is_empty():
@@ -624,6 +628,31 @@ static func _parse_encounter(raw: Variant) -> Dictionary:
 	e.merge({"id": "reed", "phase": raw.phase, "opponent": _as_text(raw.get("opponent"), "").left(16),
 		"guarding": raw.get("guarding") is bool and raw.guarding})
 	return e
+
+
+## DEV-008: a character's private strongbox {x, y, items, revision}; {}
+## when malformed. Items use the inventory's counter rules.
+static func _parse_bank(raw: Variant) -> Dictionary:
+	if typeof(raw) != TYPE_DICTIONARY or not _valid_numbers(raw, ["x", "y", "revision"]):
+		return {}
+	var tile := Vector2i(int(raw.x), int(raw.y))
+	if not Grid.in_bounds(tile) or int(raw.revision) < 0:
+		return {}
+	var items := _counter_map(raw.get("items", {}))
+	for key: String in items.keys():
+		if items[key] == 0:
+			items.erase(key)
+	return {"x": tile.x, "y": tile.y, "items": items, "revision": int(raw.revision)}
+
+
+## A strongbox transfer of one item stack: deposit or withdraw.
+static func encode_bank(kind: String, id: String, count: int, revision: int) -> String:
+	return _encode({"type": kind, "id": id, "count": count, "revision": revision})
+
+
+## Moves the whole satchel into the strongbox; worn gear stays worn.
+static func encode_deposit_all(revision: int) -> String:
+	return _encode({"type": "deposit_all", "revision": revision})
 
 
 static func _counter_map(raw: Variant) -> Dictionary:

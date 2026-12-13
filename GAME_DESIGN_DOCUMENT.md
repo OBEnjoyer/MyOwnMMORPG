@@ -89,6 +89,10 @@ adds a reason to return after the lantern story. Pair a Veil scale and
 sunstone with a Ferry crest plate to make a Dusk circlet, or bind two
 rowan logs with hill heather and rivets for a Bracken guard. All eight
 patterns use gathered materials, crafted goods or guaranteed drops.
+The cottage west of Nella keeps a personal strongbox. A villager can
+leave ferry marks, supplies and spare gear there between trips. The
+strongbox never draws from a worn slot. A banked item still belongs
+to the same character and counts toward one-copy limits.
 Give other towns distinct wares and magic staves.
 
 Connect biomes and cities with roads, NPC shops and places to change

@@ -195,7 +195,7 @@ commits both. A failed write discards the copy. A retry sees either an
 active quest with no reward or a completed quest with all rewards.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 16 upgrades formats 1 through 15 in a transaction. Characters
+Save format 17 upgrades formats 1 through 16 in a transaction. Characters
 without a friend list start with an empty one. The upgrade retains shared
 monster rest deadlines and preserves
 timers, items, XP, journals and ferry contributions. A character on ground
@@ -315,6 +315,34 @@ can own one of each. Moving one into `players[].gear` removes it from
 inventory and vice versa. `gear.hand` holds the staff and `gear.trinket`
 mirrors the legacy `equipped` field. An empty slot is an empty string.
 Other players see the worn items but cannot inspect the satchel.
+
+## Personal strongbox
+
+Only the owner receives `state.bank`. The `x` and `y` fields mark
+the service tile (6,5), `items` uses the same keys as `inventory`,
+and `revision` counts successful transfers for this character.
+Earlier saves start with empty storage and revision zero. Local test
+names still select local saves. Account tests use a separate database.
+
+Walk to the tile using `move`. Wait for an idle snapshot. Send the
+current revision with each request and wait for a newer snapshot
+before moving the next stack.
+
+| Intent | Effect |
+| --- | --- |
+| `{"type":"deposit","id":"wood","count":5,"revision":0}` | Move five logs from satchel to strongbox |
+| `{"type":"withdraw","id":"wood","count":1,"revision":1}` | Take one log back |
+| `{"type":"deposit_all","revision":2}` | Move every stack in the satchel, including marks |
+
+The [server](server/game/bank.go) checks both stacks and the full
+quantity on a character copy. The ordinary stack limit is 9,999 per
+location. Unique gear, including the badge and staff, can exist only
+once across worn gear, satchel and storage. The server commits the
+two balances and revision together. A stale revision returns `stale`,
+a rejected quantity or location returns `invalid`, and a failed write
+returns `storage`. All three leave the balances unchanged.
+Banked goods cannot fund a purchase, recipe or delivery. Transfers
+earn no XP or quest progress.
 
 ## Equipment patterns
 

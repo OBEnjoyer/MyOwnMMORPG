@@ -65,6 +65,24 @@ func decode(data []byte) (game.Command, error) {
 	}
 	cmd.Type, _ = fields["type"].(string)
 	switch cmd.Type {
+	case "deposit", "withdraw", "deposit_all":
+		rev, ok := fields["revision"].(float64)
+		if !ok || rev < 0 || rev > game.MaxBankRevision || math.Trunc(rev) != rev {
+			return cmd, invalid
+		}
+		cmd.Revision = int(rev)
+		if cmd.Type == "deposit_all" {
+			if len(fields) != 2 {
+				return cmd, invalid
+			}
+			break
+		}
+		n, ok := fields["count"].(float64)
+		cmd.ID, _ = fields["id"].(string)
+		if len(fields) != 4 || !ok || n < 1 || n > game.MaxStack || n != math.Trunc(n) || !game.ValidName(cmd.ID) {
+			return cmd, invalid
+		}
+		cmd.Count = int(n)
 	case "chat":
 		cmd.Channel, _ = fields["channel"].(string)
 		cmd.Text, _ = fields["text"].(string)
