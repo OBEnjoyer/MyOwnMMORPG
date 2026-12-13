@@ -73,6 +73,7 @@ func _ready() -> void:
 	outer.add_child(body)
 	var list_scroll := ScrollContainer.new()
 	list_scroll.name = "ListScroll"
+	list_scroll.follow_focus = true   # Up and Down keep the chosen story in view
 	_list_scroll = list_scroll
 	list_scroll.custom_minimum_size = Vector2(210, 370)
 	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -84,6 +85,7 @@ func _ready() -> void:
 	body.add_child(VSeparator.new())
 	var scroll := ScrollContainer.new()
 	scroll.name = "DetailScroll"
+	scroll.follow_focus = true
 	scroll.custom_minimum_size = Vector2(380, 370)
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL

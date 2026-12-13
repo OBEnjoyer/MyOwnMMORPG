@@ -412,3 +412,97 @@ func test_empty_gear_slots_show_a_ghost() -> void:
 	t.check((weapon.find_child("Ghost", true, false) as Control).visible, "removing it brings the ghost back")
 	hud.free()
 	t.root.size = Vector2i(1600, 900)
+
+
+func _push_key(code: Key) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = code
+		e.physical_keycode = code
+		e.pressed = down
+		t.root.push_input(e)
+	await t.process_frame
+
+
+func _in_view(scroll: ScrollContainer, c: Control) -> bool:
+	return scroll.get_global_rect().grow(0.5).encloses(c.get_global_rect())
+
+
+## DEV-040 adds an eleventh story (Story.md). Twelve here leave headroom.
+## Keyboard focus must never walk out of sight in any long HUD list.
+func test_keyboard_focus_stays_in_view_in_long_lists() -> void:
+	for res: Vector2i in [Vector2i(1024, 576), Vector2i(3440, 1440)]:
+		t.root.size = res
+		var hud := Hud.new()
+		t.root.add_child(hud)
+		await _frames()
+		var quests := _quests(12)
+		quests[11] = {"id": "millrace", "title": "A Knock in the Millrace", "status": "active", "description": "", "requires": "colours", "rewards": {"fishing": 25, "defence": 35, "attack": 20},
+			"objectives": [{"label": "Follow the thread", "current": 1, "required": 1}, {"label": "Find the den", "current": 0, "required": 1}, {"label": "Defeat the racehob", "current": 0, "required": 1}]}
+		hud.set_quests(quests, [{"id": "fishing", "name": "Fishing"}, {"id": "defence", "name": "Defence"}, {"id": "attack", "name": "Attack"}])
+		# Journal: Down from the first story reaches the twelfth and keeps it in view.
+		hud.journal.select("q0")
+		hud.toggle_journal()
+		await _frames(4)
+		var list: ScrollContainer = hud.journal.find_child("ListScroll", true, false)
+		(hud.journal.find_child("Quest_q0", true, false) as Control).grab_focus()
+		for i in 11:
+			await _push_key(KEY_DOWN)
+		await _frames(2)
+		var last: Control = hud.journal.find_child("Quest_millrace", true, false)
+		t.check(last.has_focus(), "Down walks to the twelfth story at %s (%s)" % [res, hud.get_viewport().gui_get_focus_owner()])
+		t.check(_in_view(list, last), "and the focused row is in view at %s" % res)
+		hud.journal.select("millrace")
+		await _frames(2)
+		t.eq(hud.journal.find_children("Objective*", "VBoxContainer", true, false).size(), 3, "three ordered objectives show")
+		hud.toggle_journal()
+		await _frames(2)
+		# Quests page summary.
+		hud.side_panel.select("quests")
+		await _frames(2)
+		var qscroll: ScrollContainer = hud.find_child("QuestScroll", true, false)
+		var row: Control = hud.find_child("Row_millrace", true, false)
+		row.grab_focus()
+		await _frames(2)
+		t.check(_in_view(qscroll, row), "the last summary row scrolls into view with focus at %s" % res)
+		hud.get_viewport().gui_release_focus()
+		# Bag with every known item.
+		var bag := {}
+		for k: String in Hud.ITEM_NAMES:
+			bag[k] = 3
+		hud.set_counts(bag, {})
+		hud.side_panel.select("bag")
+		await _frames(2)
+		var bag_scroll: ScrollContainer = hud.find_child("SatchelScroll", true, false)
+		var items: Array = hud._items_box.get_children().filter(func(c: Control) -> bool: return c.focus_mode == Control.FOCUS_ALL)
+		var last_item: Control = items[-1]
+		last_item.grab_focus()
+		await _frames(2)
+		t.check(_in_view(bag_scroll, last_item), "the last of %d reachable bag items scrolls into view with focus at %s" % [items.size(), res])
+		hud.get_viewport().gui_release_focus()
+		# Friend list.
+		var names: Array = []
+		for i in 14:
+			names.append("Friend%d" % i)
+		hud.chat.show_tab("friends")
+		hud.set_friends(names, [])
+		await _frames(2)
+		var fscroll: ScrollContainer = hud.chat.find_child("FriendScroll", true, false)
+		var rm: Control = hud.chat._friend_list.get_child(13).get_node("Remove")
+		rm.grab_focus()
+		await _frames(2)
+		t.check(_in_view(fscroll, rm), "the last friend's Remove scrolls into view at %s" % res)
+		hud.get_viewport().gui_release_focus()
+		# A crowded strongbox.
+		var vault := {}
+		for k: String in Hud.ITEM_NAMES:
+			vault[k] = 2
+		hud.bank.open({"x": 6, "y": 5, "items": vault, "revision": 1}, {"wood": 1}, true)
+		await _frames(3)
+		var bscroll: ScrollContainer = hud.bank.find_child("BankScroll", true, false)
+		var cells: Array = (bscroll.get_child(0) as Control).get_children()
+		(cells[-1] as Control).grab_focus()
+		await _frames(2)
+		t.check(_in_view(bscroll, cells[-1]), "the last strongbox stack scrolls into view at %s" % res)
+		hud.free()
+	t.root.size = Vector2i(1600, 900)

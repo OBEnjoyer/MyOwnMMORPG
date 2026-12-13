@@ -658,6 +658,7 @@ func _build_satchel() -> void:
 	bag.add_theme_constant_override("separation", 6)
 	_satchel_scroll = ScrollContainer.new()
 	_satchel_scroll.name = "SatchelScroll"
+	_satchel_scroll.follow_focus = true   # keyboard focus never leaves the view
 	_satchel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_satchel_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	bag.add_child(_satchel_scroll)
@@ -674,6 +675,7 @@ func _build_satchel() -> void:
 	# Gear
 	var gear_scroll := ScrollContainer.new()
 	gear_scroll.name = "GearScroll"
+	gear_scroll.follow_focus = true
 	gear_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var gear := VBoxContainer.new()
 	gear.name = "GearPage"
@@ -711,6 +713,7 @@ func _build_satchel() -> void:
 	quests.add_theme_constant_override("separation", 6)
 	var qscroll := ScrollContainer.new()
 	qscroll.name = "QuestScroll"
+	qscroll.follow_focus = true
 	qscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	qscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	quests.add_child(qscroll)

@@ -157,6 +157,7 @@ func _init() -> void:
 	_friend_box.add_child(_friend_count)
 	var fs := ScrollContainer.new()
 	fs.name = "FriendScroll"
+	fs.follow_focus = true
 	fs.custom_minimum_size = Vector2(0, LOG_HEIGHT - 36)
 	fs.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_friend_box.add_child(fs)

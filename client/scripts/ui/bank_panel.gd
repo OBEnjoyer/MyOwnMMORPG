@@ -115,6 +115,7 @@ func _column(parent: Control, heading: String, grid_name: String, scroll_name: S
 	grid.custom_minimum_size = Vector2(COLUMNS * (CELL + 4), CELL)
 	var scroll := ScrollContainer.new()
 	scroll.name = scroll_name
+	scroll.follow_focus = true   # Tab through a long strongbox keeps the stack in view
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size.x = COLUMNS * (CELL + 4) + 14   # room for the scroll bar
