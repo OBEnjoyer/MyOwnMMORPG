@@ -86,7 +86,7 @@ func TestClientLoop(t *testing.T) {
 		if !filepath.IsAbs(capture) || filepath.Ext(capture) != ".png" {
 			t.Fatal("BELLWATER_CAPTURE must be an absolute .png path")
 		}
-		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide", "-friends", "-chat"} {
+		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide", "-friends", "-chat", "-valley", "-event", "-trader", "-staff", "-square", "-sky"} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
 			}
@@ -99,6 +99,9 @@ func TestClientLoop(t *testing.T) {
 			mode = "--windowed"
 		}
 		args := []string{mode, "--audio-driver", "Dummy", "--resolution", "1600x900", "--script", script, "--", "--url=" + url, "--name=Fern"}
+		if filepath.Base(script) == "market_loop.gd" {
+			args = append(args, "--camera=10,8,43,25,6.2")
+		}
 		if capture != "" {
 			args = append(args, "--screenshot="+capture)
 		}
@@ -108,11 +111,65 @@ func TestClientLoop(t *testing.T) {
 		url := realtimeVillage(t)
 		run(t, "PASS two clients", "--headless", "--script", filepath.Join(testDir, "client_loop.gd"), "--", url)
 	})
+	t.Run("valley", func(t *testing.T) {
+		if capture == "" {
+			t.Skip("requires a rendered capture")
+		}
+		dest := strings.TrimSuffix(capture, ".png") + "-valley.png"
+		run(t, "Screenshot saved", "--windowed", "--resolution", "1600x900", "--audio-driver", "Dummy", "--", "--url="+realtimeVillage(t), "--name=Fern", "--auto=move:15:8", "--camera=15,8,90,7,3.2", "--screenshot="+dest, "--screenshot-delay=6", "--quit-after=16")
+	})
+	t.Run("sky", func(t *testing.T) {
+		if capture == "" {
+			t.Skip("requires a rendered capture")
+		}
+		dest := strings.TrimSuffix(capture, ".png") + "-sky.png"
+		run(t, "Screenshot saved", "--windowed", "--resolution", "1600x900", "--audio-driver", "Dummy", "--", "--url="+realtimeVillage(t), "--name=Fern", "--auto=move:15:8", "--camera=15,8,180,-24,2.35", "--screenshot="+dest, "--screenshot-delay=6", "--quit-after=16")
+	})
+	t.Run("crowd", func(t *testing.T) {
+		if capture == "" || os.Getenv("BELLWATER_CROWD") != "1" {
+			t.Skip("requires BELLWATER_CROWD=1 and a capture path")
+		}
+		url := realtimeVillage(t)
+		for _, name := range []string{"Milo", "Robin", "Kit", "Lark", "Bay", "Tess", "Parsley"} {
+			peer := dial(t, url)
+			peer.hello(name)
+			// Drain state broadcasts and respond to heartbeat pings. The test
+			// context is canceled before the per-socket cleanup callbacks run.
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				for {
+					if _, _, err := peer.conn.Read(t.Context()); err != nil {
+						return
+					}
+				}
+			}()
+			t.Cleanup(func() { <-done })
+		}
+		out := run(t, "PASS eight players", "--windowed", "--disable-vsync", "--resolution", "1600x900", "--audio-driver", "Dummy", "--script", filepath.Join(testDir, "crowd.gd"), "--", "--url="+url, "--name=Fern", "--sky=630,clear", "--quality=high", "--screenshot="+capture)
+		for line := range bytes.Lines(out) {
+			if bytes.HasPrefix(line, []byte("SQUARE ")) {
+				t.Logf("%s", line)
+			}
+		}
+	})
 	t.Run("arrival", func(t *testing.T) {
 		scene(t, realtimeVillage(t), filepath.Join(testDir, "arrival_loop.gd"), "PASS local title, guide, shared scenery, run, keyboard and bridge")
 	})
 	t.Run("social", func(t *testing.T) {
 		scene(t, realtimeVillage(t), filepath.Join(testDir, "social_loop.gd"), "PASS shared sky, chat, speech, private friends and map")
+	})
+	t.Run("events", func(t *testing.T) {
+		if !extended {
+			t.Skip("set BELLWATER_FULL_TRADES=1 for two full harvest cycles")
+		}
+		scene(t, realtimeVillage(t), filepath.Join(testDir, "event_loop.gd"), "PASS two village events, one gift, no XP and clean dismissal")
+	})
+	t.Run("market", func(t *testing.T) {
+		if !extended {
+			t.Skip("set BELLWATER_FULL_TRADES=1 for a full trading run")
+		}
+		scene(t, realtimeVillage(t), filepath.Join(testDir, "market_loop.gd"), "PASS seven sales, twelve marks, staff purchase, wear and removal")
 	})
 	t.Run("scene", func(t *testing.T) {
 		url := realtimeVillage(t)

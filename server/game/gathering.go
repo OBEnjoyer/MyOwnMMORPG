@@ -66,6 +66,7 @@ func (info GatherInfo) eligible(c Character) error {
 
 func (p plan) player(c Character) Player {
 	v := Player{Name: c.Name, Tile: c.Tile, Action: p.action(), Equipped: c.Equipped}
+	v.Gear = Gear{Hand: c.Hand, Trinket: c.Equipped}
 	if v.Action == "duel" && p.battle.id != "" {
 		v.MonsterID = p.battle.id
 		v.Technique = p.battle.last
@@ -116,6 +117,9 @@ func (s *Save) MigrateOccupancy() error {
 		for _, m := range monsters {
 			occupied[m.Tile] = true
 		}
+	}
+	if s.Version < 12 {
+		occupied[nella.Tile] = true
 	}
 	for k, c := range s.Slots {
 		if !occupied[c.Tile] {

@@ -51,6 +51,7 @@ on this computer. Use `--name=Fern` to skip the selector during testing.
 | Walk | Click the ground or round map, or use WASD or the arrow keys relative to the camera |
 | Run or walk | Click the figure beside the map. The server confirms the change |
 | Turn, tilt and zoom | Right-drag, Q/E to turn, R/F to tilt, mouse wheel to zoom |
+| [Look up at the sky](docs/screenshots/bellwater-sky.png) | Zoom in close and hold F. Press Home to reset |
 | Replay the [optional guide](docs/screenshots/bellwater-guide.png) | H |
 | Focus chat or leave the text field | Enter or Esc |
 | Adjust graphics | Click **Graphics** in the top left to cycle Low, Medium, High and Ultra |
@@ -119,6 +120,29 @@ east of the bridge, perch upriver or sage on the far bank. Each earns
 25 XP. Compare the [alder timer](docs/screenshots/bellwater-chopping.png)
 with the durations in the [skill guide](SKILL_PROGRESSION.md).
 
+After three to seven harvests, a villager may ask for help. Choose
+**Take part** for one surprise item or **Not now** to carry on.
+You can leave the card open and decide after reconnecting.
+
+![An optional event offers a choice after harvesting](docs/screenshots/bellwater-event.png)
+
+*The server saves the [offer](TECHNICAL_ARCHITECTURE.md#optional-events)
+with its reward. A gift gives no XP and cannot complete a quest objective.*
+
+### Trading with Nella
+
+Click **Nella Vey** by the gold pennant northwest of the workshop.
+Choose a sale and your character walks over to the cart. Glimmer dust
+earns three marks and Mireback peat earns seven. Prefer gathering?
+Sell one alder log, one russet ore, three willow and two tin for 12 marks.
+
+![Nella's counter with 12 ferry marks available](docs/screenshots/bellwater-trader.png)
+
+*Spend 12 marks on a Reedglass staff. Click the staff in your satchel
+to equip it and click the [Weapon slot](docs/screenshots/bellwater-staff.png)
+to remove it. The staff adds two damage to Spark. The badge fits in
+a separate slot. The Gear tab shows each worn item.*
+
 ### Workshop and shared goals
 
 ![Village activities showing badge ingredients and skill XP](docs/screenshots/bellwater-workshop.png)
@@ -156,15 +180,18 @@ private and you can remove someone while they’re away. The
 The map shows the shared time and weather. One day lasts 24 real minutes.
 Watch for birds, breaching fish and a passing sailboat. These details
 are local to each client. Buildings fade when they block the camera.
-See [graphics settings and frame times](docs/performance.md) for the
-first measurements. Night scenes can be very dark, especially in cloud.
+
+![Fern on the crossing in evening rain](docs/screenshots/bellwater-rain.png)
+
+*The distant hills beyond the water are scenery. Play stays within the
+village and its riverbanks. The [frame time measurements](docs/performance.md)
+include a run with [eight players](docs/screenshots/bellwater-square.png)
+connected to one village.*
 
 ## Direction
 
-The [roadmap](DEVELOPMENT_ROADMAP.md) covers more gear, loot traders,
-connected regions and quest-gated dungeons. The server can now offer
-[optional village events](TECHNICAL_ARCHITECTURE.md#optional-events)
-after gathering. The event controls are pending.
+The [roadmap](DEVELOPMENT_ROADMAP.md) covers craftable gear, more shops,
+connected regions and quest-gated dungeons.
 See the [world playtest checklist](docs/world-experience.md) for the
 planned sign-in, exploration and progression tests.
 
@@ -184,7 +211,7 @@ interface organization. Bellwater uses its own world, stories and layout.
 Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
 origins. Names are local slots without passwords. Keep the prototype on
 loopback. Stop the server with Ctrl+C. Back up `data/bellwater.db` while
-the server is stopped before changing versions. Older formats 1–10 upgrade
+the server is stopped before changing versions. Older formats 1–11 upgrade
 on open. To run a separate village use `go run ./server -port 8791 -save data/second.db`.
 
 ## Art and verification
@@ -218,11 +245,12 @@ $env:BELLWATER_CLIENT_TEST = '1'
 go test ./server -run 'TestGodotPeer|TestClientLoop' -count=1 -v
 ```
 
-For a separate run from a fresh character through the original 15 skills and four
-ferry deliveries, use the same environment and run
+For the original 15 skills, all four ferry deliveries, two event choices
+and a trade from a fresh character, run the extended checks.
+
 ```powershell
 $env:BELLWATER_FULL_TRADES = '1'
-go test ./server -run 'TestClientLoop/workshop' -count=1 -timeout 5m -v
+go test ./server -run 'TestClientLoop/(workshop|events|market)' -count=1 -timeout 12m -v
 Remove-Item Env:BELLWATER_FULL_TRADES
 ```
 
@@ -231,8 +259,12 @@ before running the Go tests. The scene test saves the connected players
 there and adds `-alder.png`, `-ore.png`, `-journal.png`, `-workshop.png`
 `-sprite.png`, `-chopping.png`, `-willow.png`, `-fishing.png`, `-glimmer.png`
 `-mire.png`, `-title.png`, `-guide.png`, `-friends.png` and `-chat.png` beside it.
-The extended run also adds `-ferry.png`. Use a fresh filename for each
-run. Tests use temporary villages and leave your own save untouched.
+The rendered valley and sky tests save `-valley.png` and `-sky.png`.
+The optional [crowd test](docs/performance.md) saves `-square.png`.
+Extended checks add
+`-ferry.png`, `-event.png`, `-trader.png` and `-staff.png`. Use a fresh
+filename for each run. Tests use temporary villages and leave your
+own save untouched.
 
 [Status](CURRENT_STATUS.md) · [Roadmap](DEVELOPMENT_ROADMAP.md) ·
 [Design](GAME_DESIGN_DOCUMENT.md) · [Architecture](TECHNICAL_ARCHITECTURE.md)

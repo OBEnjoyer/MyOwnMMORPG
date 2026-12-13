@@ -67,7 +67,7 @@ func (p Tile) ground() bool {
 }
 
 func (p Tile) open() bool {
-	if !p.ground() {
+	if !p.ground() || p == nella.Tile {
 		return false
 	}
 	for _, a := range activities {

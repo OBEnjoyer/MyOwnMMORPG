@@ -17,10 +17,42 @@ measurements overlap and should not be added.
 | High | 2.84 | 3.72 | 2.65 | 3.65 |
 | Ultra | 4.63 | 5.12 | 4.53 | 5.05 |
 
-This is one short run of the environment without players or a HUD.
-It does not establish a minimum GPU or expected multiplayer frame rate.
-A crowded street, shoreline, dungeon, rain, startup and memory use need
+## With the distant landscape
+
+The same camera at 67127c5 includes the new landscape, with one run
+at 10:30 in clear weather and another at 21:00 in rain. Each cell
+reports the median and 95th percentile in milliseconds across 240 frames.
+
+| Preset | Clear frame | Clear GPU | Rain frame | Rain GPU |
+| --- | ---: | ---: | ---: | ---: |
+| Low | 1.05 / 1.80 | 0.80 / 1.28 | 0.95 / 1.51 | 0.82 / 1.32 |
+| Medium | 2.28 / 3.16 | 2.17 / 3.09 | 2.48 / 3.18 | 2.22 / 3.11 |
+| High | 2.93 / 3.72 | 2.68 / 3.67 | 3.02 / 3.86 | 2.95 / 3.77 |
+| Ultra | 4.65 / 5.13 | 4.55 / 5.07 | 4.95 / 5.41 | 4.85 / 5.34 |
+
+These short samples cover the environment without players or a HUD.
+Time of day and weather both change between samples. They cannot
+isolate the cost of rain or establish a minimum GPU for multiplayer.
+A crowded street, shoreline, dungeon, startup and memory use need
 separate measurements. Compare the same camera and weather on each device.
+
+## Eight players in the square
+
+The [connected probe](../tools/tests/crowd.gd) ran client revision 5c7d25d with seven
+other sockets in a fresh village. The [rendered client](screenshots/bellwater-square.png)
+displayed all eight idle characters and the HUD at 1600×900 on High.
+The sky preview held clear daylight at 10:30 while the server clock
+continued normally. After two seconds of warm-up, the probe recorded
+600 frames across 12 server ticks on the same RTX 3080.
+
+| Measurement | Median | 95th percentile | Maximum |
+| --- | ---: | ---: | ---: |
+| Frame interval | 4.79 ms | 5.81 ms | 9.71 ms |
+| GPU time | 2.89 ms | 3.82 ms | 4.17 ms |
+
+Godot reported 288 MiB of video memory in use at the end of the sample.
+Peak usage was unmeasured. The server ran on the same machine.
+The other seven connections sent no new actions during measurement.
 
 ## Repeat the test
 
@@ -31,8 +63,20 @@ godot --headless --path client --import
 godot --windowed --resolution 1600x900 --disable-vsync --audio-driver Dummy --path client --script res://tests/perf_probe.gd -- --frames=240 --sky=630,clear
 ```
 
-The probe prints JSON. Headless rendering cannot measure GPU time.
+Use `--sky=1260,rain` for the second view. The probe prints JSON.
+Headless rendering cannot measure GPU time.
 For an ordinary session click **Graphics** in the village to cycle the
 saved preset. A one-run override such as `--quality=low` goes after `--`.
 The presets adjust render scale, grass, shadows, fog, light effects and
 rain. The server uses the same timing and collision rules at every level.
+
+For the connected run, use PowerShell with a fresh output path.
+
+```powershell
+$env:GODOT_BIN = (Get-Command godot).Source
+$env:BELLWATER_CLIENT_TEST = '1'
+$env:BELLWATER_CROWD = '1'
+$env:BELLWATER_CAPTURE = Join-Path $env:TEMP ("bellwater-" + [guid]::NewGuid() + ".png")
+go test ./server -run 'TestClientLoop/crowd' -count=1 -timeout 5m -v
+Remove-Item Env:BELLWATER_CROWD, Env:BELLWATER_CAPTURE, Env:BELLWATER_CLIENT_TEST
+```

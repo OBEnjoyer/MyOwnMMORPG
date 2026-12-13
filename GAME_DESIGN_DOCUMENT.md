@@ -68,12 +68,15 @@ and the personal stories remain available to players who arrive later.
 The [Glimmer moth and Mireback](COMBAT_DESIGN.md#creatures-of-the-crossing)
 use readable cues and timed responses.
 Train Attack, Strength, Defence and Magic alongside existing Harmony.
-The badge reduces damage. Future gear will also improve offense.
+The badge reduces damage. Nella Vey trades gathered items and monster
+loot for ferry marks. Her Reedglass staff costs 12 marks and strengthens
+Spark while equipped. A peaceful gatherer and a monster hunter can
+each earn it on their own.
 Every monster has an original silhouette,
 behavior, common rewards and explicit server-rolled rare odds. Weak
 creatures have extremely low chances. Stronger ones offer better odds.
 Make upgrades for weapons, armor, amulets, boots, gloves and capes.
-Town merchants will stock magic staves.
+Give other towns distinct wares and magic staves.
 
 Connect biomes and cities with roads, NPC shops and places to change
 clothes. Permanent quest completions can open dungeons and secret areas.

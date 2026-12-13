@@ -15,7 +15,7 @@ const (
 	Regrowth    = 8 * time.Second
 	HarvestXP   = 10
 	MaxSlots    = 256
-	SaveVersion = 11
+	SaveVersion = 12
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
@@ -48,6 +48,8 @@ type Inventory struct {
 	MoonGlass int `json:"moon_glass"`
 	Peat      int `json:"peat"`
 	Heartwood int `json:"heartwood"`
+	Marks     int `json:"marks"`
+	ReedStaff int `json:"reed_staff"`
 }
 type XP struct {
 	Woodcutting  int `json:"woodcutting"`
@@ -76,6 +78,7 @@ type Character struct {
 	Inventory  Inventory  `json:"inventory"`
 	XP         XP         `json:"xp"`
 	Equipped   string     `json:"equipped"`
+	Hand       string     `json:"hand"`
 	Quests     Journal    `json:"quests"`
 	Happenings Happenings `json:"happenings"`
 }
@@ -138,6 +141,8 @@ type plan struct {
 	target     string
 	production string
 	trade      string
+	counter    string
+	item       string
 	delivery   string
 	challenge  bool
 	duel       duel
@@ -152,6 +157,9 @@ func (p plan) action() string {
 	}
 	if p.target != "" {
 		return "gather"
+	}
+	if p.counter != "" {
+		return "trade"
 	}
 	if p.trade != "" || p.production == "inlay" || p.delivery != "" {
 		return "craft"
@@ -257,6 +265,19 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 	var goal func(Tile) bool
 	var next plan
 	switch cmd.Type {
+	case "buy", "sell":
+		offer, ok := listing(cmd.Type, cmd.ID)
+		if !ok {
+			return errors.New("Nella does not offer that trade.")
+		}
+		if err := offer.available(c); err != nil {
+			return err
+		}
+		if prior := w.active[key]; prior.counter == cmd.Type && prior.item == cmd.ID {
+			return nil
+		}
+		next.counter, next.item = cmd.Type, cmd.ID
+		goal = nella.Tile.adjacent
 	case "event_accept", "event_dismiss":
 		return w.resolveEvent(key, cmd)
 	case "friend_add", "friend_remove":
@@ -355,6 +376,15 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 		next.delivery = cmd.ID
 		goal = func(p Tile) bool { return p == landing }
 	case "craft", "equip", "unequip":
+		if cmd.ID == "reed_staff" && cmd.Type != "craft" {
+			if err := c.staff(cmd.Type); err != nil {
+				return err
+			}
+			next.production = cmd.Type
+			next.item = cmd.ID
+			w.active[key] = next
+			return nil
+		}
 		if r, ok := recipe(cmd.ID); ok && cmd.Type == "craft" {
 			if err := r.eligible(c.Inventory); err != nil {
 				return err
@@ -473,6 +503,13 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 				}
 				p = plan{}
 			}
+		} else if p.counter != "" {
+			if err := c.exchange(p.counter, p.item); err != nil {
+				notices = append(notices, Notice{k, err.Error()})
+			} else {
+				changed = true
+			}
+			p = plan{}
 		} else if p.trade != "" {
 			r, _ := recipe(p.trade)
 			p.elapsed++
@@ -487,7 +524,13 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 		} else if p.production != "" {
 			p.elapsed++
 			if (p.production != "craft" && p.production != "inlay") || p.elapsed >= c.craftSteps() {
-				if err := c.produce(p.production); err != nil {
+				var err error
+				if p.item == "reed_staff" {
+					err = c.staff(p.production)
+				} else {
+					err = c.produce(p.production)
+				}
+				if err != nil {
 					notices = append(notices, Notice{k, err.Error()})
 				} else {
 					changed = true
@@ -542,6 +585,7 @@ type Player struct {
 	Tile
 	Action    string          `json:"action"`
 	Equipped  string          `json:"equipped"`
+	Gear      Gear            `json:"gear"`
 	Gather    *GatherProgress `json:"gather,omitempty"`
 	CraftID   string          `json:"craft_id,omitempty"`
 	MonsterID string          `json:"monster_id,omitempty"`
@@ -573,6 +617,7 @@ type State struct {
 	Blocked    []Tile         `json:"blocked"`
 	Friends    []string       `json:"friends"`
 	Event      *Event         `json:"event,omitempty"`
+	Merchant   Merchant       `json:"merchant"`
 }
 
 func (w *World) Snapshot(key string, now time.Time) State {
@@ -587,6 +632,7 @@ func (w *World) Snapshot(key string, now time.Time) State {
 	s.Blocked = Scenery()
 	s.Friends = w.save.friendsOf(key)
 	s.Event = me.Happenings.offer()
+	s.Merchant = nella.snapshot()
 	s.Quests = me.Quests.snapshot()
 	s.Skills = me.XP.skills()
 	s.Recipes = me.recipeList()

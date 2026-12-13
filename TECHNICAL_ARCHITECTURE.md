@@ -171,11 +171,11 @@ commits both. A failed write discards the copy. A retry sees either an
 active quest with no reward or a completed quest with all rewards.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 11 upgrades formats 1 through 10 in a transaction. Characters
+Save format 12 upgrades formats 1 through 11 in a transaction. Characters
 without a friend list start with an empty one. The upgrade retains shared
 monster rest deadlines and preserves
 timers, items, XP, journals and ferry contributions. A character on ground
-now occupied by a resource or creature moves to the nearest open tile. Other invalid
+now occupied by a resource, creature or trader moves to the nearest open tile. Other invalid
 locations still fail validation. Older servers cannot read the new version.
 The wire format remains v1 with additive fields.
 A mutex serializes joins, commands, steps and disconnects. Each step with
@@ -262,6 +262,28 @@ of wood, ore, fish or herbs stays private until acceptance. A full
 stack leaves the offer open. Dismissal grants nothing. A gift never
 counts as practice or a quest objective. The three permanent stories
 remain separate from these repeatable opportunities.
+
+## Nella's counter
+
+`state.merchant` supplies `id`, `name`, `x`, `y` and `offers`. Each offer
+contains `id`, `name`, `side` and `price`. Sides are from the player's
+perspective. Send `{"type":"sell","id":"dust"}` to sell one glimmer
+dust or `{"type":"buy","id":"reed_staff"}` to buy a Reedglass staff.
+The server owns the [price list](server/game/market.go). The client
+cannot choose a quantity, price, balance or destination.
+
+The trader occupies (8,4). An order checks available inventory and
+routes to an adjacent tile. A repeat of the same outstanding request
+keeps the original route. At the counter, the server rechecks distance,
+stock, ownership and purse capacity, then commits one exchange. A new
+request after settlement is a new trade. No XP or quest credit is given.
+`inventory.marks` is private and capped at 9,999.
+
+`equip` and `unequip` take `id` of `badge` or `reed_staff`. A character
+can own one of each. Moving one into `players[].gear` removes it from
+inventory and vice versa. `gear.hand` holds the staff and `gear.trinket`
+mirrors the legacy `equipped` field. An empty slot is an empty string.
+Other players see the worn items but cannot inspect the satchel.
 
 ## Future boundaries
 

@@ -61,8 +61,13 @@ another move. A tick is 250 ms. There is no automatic attack.
 | --- | --- | ---: | --- |
 | `quick` | 2 damage | 2 | Attack |
 | `power` | 4 damage | 5 | Strength |
-| `spark` | 3 damage | 3 | Magic |
+| `spark` | 3 damage, or 5 with a Reedglass staff | 3 | Magic |
 | `ward` | Absorb the next pulse during its last four ticks | 1 | Defence |
+
+Nella Vey buys dust for 3 marks and peat for 7. Four Glimmer moth
+victories earn enough for her 12-mark staff. Equip it from the satchel.
+It adds two damage to Spark at every level and leaves recovery unchanged.
+You can wear the badge at the same time.
 
 Players start each fight with 12 HP. The badge reduces unguarded pulse
 damage by one. Damage never drops below one unless a ward absorbs it.

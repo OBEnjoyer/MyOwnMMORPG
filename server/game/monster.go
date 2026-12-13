@@ -185,6 +185,9 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 			b.usedPower = true
 		case "spark":
 			b.hp -= 3 + min(4, skillLevel(c.XP.Magic)/2)
+			if c.Hand == "reed_staff" {
+				b.hp -= 2
+			}
 			b.recovery = 3
 			b.usedSpark = true
 		case "ward":

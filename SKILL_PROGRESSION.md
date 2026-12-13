@@ -72,6 +72,18 @@ building the skiff. Open **B → Ferry bell** to deliver those, the restored
 fitting and the reed chime. Any villager can fill an open slot. Once
 fitted, a part stays in the ledger across logins and restarts.
 
+## Earning ferry marks
+
+After **A Frame for the Bell**, keep the first log and ore for a badge
+or sell them for one mark each. Willow and tin each sell for two. Three
+willow, two tin, the log and the ore cover the full 12-mark staff price.
+Selling, buying and changing equipment leave every skill unchanged.
+The staff boosts Spark damage. It has no effect on training speed.
+
+A completed harvest can also open an [optional event](TECHNICAL_ARCHITECTURE.md#optional-events).
+Accepting awards an item, never XP or story credit. You can dismiss it
+and continue gathering without a penalty.
+
 ## A single journey per character
 
 | Quest | Objectives after acceptance | Permanent award |

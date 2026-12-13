@@ -11,14 +11,12 @@ takes priority. This document cannot authorize development.
 
 Bellwater is a classless human sandbox in development. The current build
 is local only. Gathering uses skill-only timing, visible interruptible
-progress and level-gated resource tiers. Larger regions,
-scalable quality and Windows delivery
+progress and level-gated resource tiers. Larger regions and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
 The unsigned ZIP has no public release. The packaging handoff reports a
 two-client extraction and restart test at 7b682cd. That package predates
-the server's run control. Public accounts, trader controls and the event
-panel remain planned. Keep test saves isolated.
+the server's run control, trading and optional events. Keep test saves isolated.
 The current build has no credential entry or public listener.
 
 DEV-007 adds an [isolated account pilot](docs/account-pilot.md). The
@@ -37,12 +35,14 @@ from 3e5cdd8 adds timber framing, slate roofs, lamps, bridge railings,
 fences and village landmarks. The forest now uses animated leaf cards,
 bark textures and instanced broadleaf trees, conifers and shrubs.
 Four [graphics presets](docs/performance.md) adjust render scale, shadows,
-grass and lighting. Measurements cover one fixed view on one GPU.
+grass and lighting. Measurements include the distant landscape in
+clear daylight and a rainy night, plus a separate eight-player run
+with the HUD on one GPU. The horizon is scenery.
 
 DEV-010 and DEV-012 add [three permanent quests and 15 skills](SKILL_PROGRESSION.md)
 to the game. Successful actions advance only active quests. A single
-character transaction commits terminal status and all XP. Save format 11
-migrates formats 1 through 10. Existing quests, equipment, items, timers and XP
+character transaction commits terminal status and all XP. Save format 12
+migrates formats 1 through 11. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 Press **B** for [Village activities](docs/screenshots/bellwater-workshop.png).
@@ -62,24 +62,30 @@ Progress and the target are visible to other villagers. Only the matching
 skill changes gathering duration. The new round minimap sits above separate
 inventory and skills panels. At 1600×900 all 19 skill cells are visible
 with the starter inventory. Larger inventories have independent scrolling.
-The Gear tab shows the equipped badge.
+The Gear tab shows the badge and staff in separate slots.
 
 DEV-014 adds [Glimmer moth and Mireback](COMBAT_DESIGN.md#creatures-of-the-crossing)
 encounters. Press **M** or click either creature. Quick, Power, Ward and Spark
 train Attack, Strength, Defence and Magic on victory.
 
+DEV-015 adds [Nella Vey’s shop](docs/screenshots/bellwater-trader.png).
+Sell one item at a time from 13 kinds of goods. Spend 12 marks on the
+[Reedglass staff](docs/screenshots/bellwater-staff.png). Equipping it
+adds two damage to Spark. The staff appears in the Gear tab.
+Worn item models and craftable combat upgrades remain in development.
+
 DEV-018 opens on a [local name selector](docs/screenshots/bellwater-title.png)
 with an original 36-second instrumental loop and mute button. Press **H**
-to replay the skippable guide. Its panel occupies too much vertical space.
-Quitting directly from the title can leave the audio resource in use at
-shutdown. Entering the village before exit passed without that warning.
-The workshop can cover the upper part of the open chat panel. Collapse
-chat before opening Village activities if the controls overlap.
+to replay the [skippable guide](docs/screenshots/bellwater-guide.png).
+The five pages fit their text. Closing the window stops the theme and
+allows an audio mix to finish before exiting.
+Opening Village activities folds the chat to keep its controls clear.
 
 DEV-019 and DEV-020 add a server clock, weather, scenery checks, keyboard
 travel and running. The map clock, sky and weather follow live snapshots.
 Birds, jumping fish and a sailing punt are local scenery. Houses fade
-when they obstruct the camera. Cloudy nights can be very dark.
+when they obstruct the camera. A cool fill light helps on cloudy nights.
+Zoom in close and hold **F** for a [view above the trees](docs/screenshots/bellwater-sky.png).
 Walk with WASD or arrows, click the map or ground and switch pace with
 the button beside the map. Skill tooltips now show resource unlocks.
 
@@ -89,12 +95,13 @@ server keeps friend choices private across logins and stores no chat history.
 
 DEV-022 has three [optional server events](TECHNICAL_ARCHITECTURE.md#optional-events)
 with persistent offers, dismissal and one randomly chosen gift. They
-do not award XP. The event controls still need integration.
+do not award XP. Choose **Take part** or **Not now** on the
+[event card](docs/screenshots/bellwater-event.png).
 
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 82.2% server and 92.3% game coverage. `go vet ./...` and
+  passed with 81.7% server and 92.1% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
@@ -128,8 +135,11 @@ do not award XP. The event controls still need integration.
   the first story and verified level 2 Mining at 20 XP. It accepted the
   second story, fished, foraged, completed it and verified 25 XP each in
   Fishing and Foraging. The third story unlocked. Completed quests had no
-  further action. A clean Godot import passed the UI tests, the check of all 11
+  further action. A clean Godot import passed 41 tests, the check of all 11
   material presets and 33 maps, and the skin, clothing and motion tests.
+  Three separate title-only exits through the client’s `--quit-after=2`
+  option completed without leaked audio warnings. Godot's own forced
+  exit option bypasses the normal shutdown path.
 - `TestClientLoop/workshop` passed headless and rendered. Fern completed
   three quests, crafted and equipped the badge, cooked stew and used
   [Guard now](docs/screenshots/bellwater-sprite.png). Final totals included
@@ -148,7 +158,17 @@ do not award XP. The event controls still need integration.
   disconnects, throttling, queue pressure and no saved chat transcript.
   Event tests covered duplicate claims, full stacks, a version 10 save,
   failed saves, dismissal and restart without a second payout.
-- All seven live checks in `TestClientLoop` passed together at 1600×900,
+- The rendered [event test](tools/tests/event_loop.gd) accepted one offer
+  and declined the next with no XP change. The [counter test](tools/tests/market_loop.gd)
+  caught a 1,077-pixel-tall panel on a 900-pixel screen. The fix passed
+  at 1600×900 with seven sales, a 12-mark purchase and staff equip and
+  removal. Buttons stayed active across server updates. Layout tests
+  covered 1024×600 and 1280×720. Server tests covered price checks,
+  interruption, duplicate orders, failed writes and a version 11 save
+  on the trader’s tile. Gear and marks survived restart.
+- The [square benchmark](docs/performance.md) measured 600 rendered
+  frames with eight live connections and 12 server ticks.
+- The original seven live checks in `TestClientLoop` passed together at 1600×900,
   including the extended workshop route through all four deliveries.
 - One earlier rendered gathering run failed the combined willow animation and
   XP assertion. The isolated headless test and a fresh rendered run
@@ -158,6 +178,6 @@ do not award XP. The event controls still need integration.
 
 ## Next integration
 
-Check night readability, event controls and loot trading. Measure a
-busier scene. Account UI and recovery are pending.
+Add craftable equipment and verify how it affects each encounter.
+Account UI and recovery are pending.
 No public access or deployment.
