@@ -2,6 +2,10 @@ extends Sfx
 ## Inherits Sound, the Master bus and quit path. The detailed impact
 ## path aligns with the rig. impact_cue remains available for direct use.
 
+## Full local emphasis during the windup and on contact. Observers only
+## lower the soundscape when a voice actually plays, scaled by proximity.
+signal combat_focus(strength: float)
+
 const Render := preload("res://scripts/audio/pcm_render.gd")
 const TAKES := 4
 const VOICES := 4
@@ -96,6 +100,8 @@ func confirmed_impact(info: Dictionary) -> void:
 	_pending.append({"left": _barrier, "kind": kind, "amount": amount, "local": local_target,
 		"source": source})
 	set_process(true)
+	if mine:
+		combat_focus.emit(1.0)
 
 
 ## Optional, idempotent on each accepted state. Build one of each cue
@@ -184,6 +190,7 @@ func _play_impact(kind: String, amount: int, local_target: bool, reach: float) -
 		var gain: float = TRIM_DB[kind] + weight * 2.0
 		voice.volume_db = minf(-15.0, gain + (1.0 if local_target else 0.0)) + linear_to_db(reach)
 		voice.play()
+		combat_focus.emit(reach)
 		return
 
 

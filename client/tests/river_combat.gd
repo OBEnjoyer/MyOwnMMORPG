@@ -67,6 +67,39 @@ func _peak(seconds: float) -> float:
 	return peak
 
 
+func _observer_mix(fx: Effects, r: River) -> void:
+	r.set_enabled(true)
+	fx.set_enabled(true, false)
+	r._phrase_wait = 0.0
+	# Move the listener, keeping the sound source at (14, 8).
+	fx.set_listener(Vector2i(22, 8))
+	_send(45, [["quick", 2, "Wren"]])
+	_check(r._duck == 1.0 and r._hold == 0.0, "out of range preserves weather")
+	fx.set_listener(Vector2i(18, 8))
+	_send(46, [["quick", 2, "Wren"]])
+	var mid := r._duck
+	_check(mid < 1.0 and mid > River.DUCK and fx._impacts[2].playing, "soft observer duck")
+	fx.set_listener(Vector2i(15, 8))
+	_send(47, [["hurt", 2, "Wren"]])
+	var near := r._duck
+	_check(near < mid and near > River.DUCK and r._phrase_wait == 0.0, "nearby preserves phrase")
+	for i in 10:
+		r._process(0.1)
+	_check(r._duck == 1.0, "river recovered")
+	_send(48, [["quick", 2, "Wren"]])
+	_check(r._duck == 1.0, "no reduction for dropped peer voice")
+	_send(49, [["ward", 0, "Fern"]])
+	_check(r._duck == River.DUCK and r._phrase_wait >= 5.0, "local emphasis")
+	r._process(0.1)
+	var hold := r._hold
+	fx.stop_all()
+	fx.set_listener(Vector2i(15, 8))
+	_send(50, [["quick", 2, "Wren"]])
+	_check(r._duck == River.DUCK and r._hold == hold, "peer cannot extend local emphasis")
+	print("Observer mix at 1/4/8 tiles %.3f %.3f 1.000, local %.3f" % [near, mid, r._duck])
+	fx.stop_all()
+
+
 func _run() -> void:
 	var main: Node
 	var fx: Effects
@@ -100,7 +133,6 @@ func _run() -> void:
 	var cue := Signal(panel, "impact_cue") if real else fixture
 	var r := River.new()
 	root.add_child(r)
-	cue.connect(r.impact_cue)
 	if main == null:
 		if real and panel.has_signal("impact"):
 			panel.connect("impact", fx.confirmed_impact)
@@ -109,6 +141,11 @@ func _run() -> void:
 	var delayed := panel.has_signal("impact") and panel.is_connected("impact", fx.confirmed_impact)
 	_check(delayed != cue.is_connected(fx.impact_cue), "exactly one combat audio route")
 	_check(delayed or not OS.get_cmdline_user_args().has("--require-contact"), "contact route required")
+	if delayed:
+		fx.combat_focus.connect(r.combat_focus)
+		fx.set_listener(Vector2i(14, 8))
+	else:
+		cue.connect(r.impact_cue)
 	print("River combat route ", "contact" if delayed else "immediate")
 	cue.connect(func(kind: String, amount: int, local: bool) -> void: received.append([kind, amount, local]))
 	r.set_enabled(true)
@@ -146,6 +183,8 @@ func _run() -> void:
 	_send(42, [["ward", 0, "Wren"]])
 	_check(received.back() == ["ward", 0, false], "observed ward")
 	fx.stop_all()
+	if delayed:
+		fx.set_listener(Vector2i(14, 8))
 	state.reset()
 	if real:
 		panel.call("reset_impacts")
@@ -174,13 +213,15 @@ func _run() -> void:
 	var muted := await _peak(0.18)
 	_check(muted == 0.0, "mute holds across signal")
 	AudioServer.remove_bus_effect(0, slot)
+	if delayed:
+		_observer_mix(fx, r)
 	print("Source %s, peaks dBFS ambient %.2f pair %.2f crowd %.2f, %d active, muted %.4f" % [
 		"Encounter" if real else "fixture", linear_to_db(background), linear_to_db(contact),
 		linear_to_db(crowd), active, muted])
 	r.set_enabled(true)
 	fx.set_enabled(true, false)
 	await create_timer(0.1).timeout
-	_send(45, pair)
+	_send(51, pair)
 	var river_active := r.stop_all()
 	var effects_active := fx.stop_all()
 	_check(river_active and effects_active, "both pools drain")
