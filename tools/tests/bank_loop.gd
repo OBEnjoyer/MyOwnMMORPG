@@ -142,6 +142,21 @@ func _initialize() -> void:
 	if state.bank != saved or state.inventory.marks != 6 or state.inventory.wood != 1 or state.xp != xp or state.quest("frame").status != "complete":
 		_fail("changed after reconnect")
 		return
+	await _click(scene.hud._pack_tabs.Gear.get_global_rect().get_center())
+	await _click(scene.hud._gear_box.get_node("Trinket").get_global_rect().get_center())
+	await _wait(func(): return state.inventory.badge == 1, "taking off badge")
+	scene.open_strongbox()
+	await create_timer(0.35).timeout
+	await _press("deposit_badge")
+	await _wait(func(): return panel.revision == 7 and state.inventory.badge == 0, "putting away badge")
+	await _press("Close")
+	scene.workshop.toggle()
+	await create_timer(0.6).timeout
+	var badge: Button = scene.workshop.choices.badge
+	if not badge.disabled or not badge.text.contains("In your strongbox") or state.bank.items.badge != 1:
+		_fail("stored badge offered again")
+		return
+	await _capture("stored")
 	other.shutdown()
 	other.queue_free()
 	scene.queue_free()

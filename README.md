@@ -212,8 +212,10 @@ walks up to the strongbox and opens it.
 Choose **1**, **5**, **10** or **All**, then click a stack on the left
 to deposit or on the right to withdraw. **Deposit satchel** puts
 everything away except worn gear. Withdraw ingredients and marks
-before using them at the workshop or shop. Banked gear still counts
-toward the one-copy limit.
+before using them at the workshop or shop. Each column scrolls when
+it fills. A [stored badge](docs/screenshots/bellwater-stored.png)
+still counts toward the one-copy limit. The workshop tells you where
+to find it.
 
 The strongbox belongs to the character. Keep this build on your
 computer. Anyone using the same local test name can resume that save.
@@ -382,7 +384,7 @@ The rendered valley and sky tests save `-valley.png` and `-sky.png`.
 The [camera test](tools/tests/orbit_loop.gd) saves `-orbit-wall.png`,
 `-orbit-seam.png`, `-orbit-square.png` and `-orbit-box.png` for inspection.
 The guide adds `-guide-trader.png` and `-guide-gear.png`.
-The strongbox check saves `-strongbox.png` and `-bank.png`.
+The strongbox check saves `-strongbox.png`, `-bank.png` and `-stored.png`.
 The eastern route adds `-bracken.png`, `-lantern.png`, `-starwell.png` and `-rowan.png`.
 The fifth story adds `-starlight.png`, `-veilfin.png`, `-rush.png`, `-thread.png` and `-dace.png`.
 The optional [crowd test](docs/performance.md) saves `-square.png`.

@@ -139,10 +139,9 @@ the west cottage. Only the character using the chest receives its
 balances. Transfers move supplies, marks and spare gear without XP.
 Local names still offer no protection against someone else on the
 same computer using the same name. The chest is easiest to see from
-the north. At small window sizes, a long item list can extend beyond
-the panel. Gear in storage still counts as owned on the server even
-if a recipe or shop button appears available. Direct player exchanges
-are in separate server tests.
+the north. Satchel and Strongbox scroll independently. The shop and
+workbench count stored equipment toward each character’s one-copy
+limit. Direct player exchanges are in separate server tests.
 
 ## Verification
 
@@ -297,6 +296,12 @@ are in separate server tests.
   used earned goods, split seven logs, moved marks and willow, deposited
   the satchel and withdrew supplies. A second character saw an empty
   strongbox. The first still owned the same goods after reconnect.
+- The strongbox panel fit 64 test stacks per side at 1024×600,
+  1280×720 and 2560×1080. A stale transfer showed a reason and
+  released the controls. Client tests also checked that a stored
+  Reedglass staff cannot be bought a second time. After a live
+  reconnect, the player put the badge away. The workshop showed
+  [its location](docs/screenshots/bellwater-stored.png) and disabled crafting.
 - The original seven live checks in `TestClientLoop` passed together at 1600×900,
   including the extended workshop route through all four deliveries.
 - One earlier rendered gathering run failed the combined willow animation and
