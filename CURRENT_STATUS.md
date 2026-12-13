@@ -403,7 +403,10 @@ and defeat Mireback. The skiff remains a reusable navigation tool.
 - The [Godot route](tools/tests/soundings_loop.gd) accepted the seventh
   quest, used seven recipes and fought Mireback through the controls.
   The first claim left Fern at 35 Cooking, 65 Boatbuilding and 60
-  Navigation XP. The journal removed the claim control.
+  Navigation XP. The journal removed the claim control. After scrolling
+  away and closing the journal before the fight, reopening it revealed
+  the seventh story automatically. A separate [layout test](client/tests/test_scene.gd)
+  covered nine entries and a long title.
 - The original seven live checks in `TestClientLoop` passed together at 1600×900,
   including the extended workshop route through all four deliveries.
 - One earlier rendered gathering run failed the combined willow animation and

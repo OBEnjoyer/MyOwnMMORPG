@@ -92,6 +92,11 @@ func _initialize() -> void:
 	await _reveal(accept)
 	_click(accept)
 	await _wait(func(): return state.quest("soundings").status == "active", "accept")
+	# Scroll away before closing. The next open after the fight must
+	# bring the chosen seventh story back into view on its own.
+	var rows: ScrollContainer = book.find_child("ListScroll", true, false)
+	rows.scroll_vertical = 0
+	await process_frame
 	_key(KEY_J)
 	await process_frame
 	_key(KEY_B)
@@ -143,6 +148,10 @@ func _initialize() -> void:
 		return
 	_key(KEY_J)
 	await create_timer(0.8).timeout
+	var selected: Button = book.find_child("Quest_soundings", true, false)
+	if selected == null or not rows.get_global_rect().grow(1.0).encloses(selected.get_global_rect()):
+		_fail("selected row missing after reopening the journal")
+		return
 	var claim := book.action_button()
 	if book.selected != "soundings" or not book.objectives_met(state.quest("soundings")) or claim == null or claim.text != "Complete quest":
 		_fail("journal completion")

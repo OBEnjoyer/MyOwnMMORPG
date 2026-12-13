@@ -26,6 +26,8 @@ var selected := ""
 var _quests: Array = []
 var _titles := {}
 var _list: VBoxContainer
+var _list_scroll: ScrollContainer
+var _shown := ""   # the quest whose row was last revealed in the list
 var _detail: VBoxContainer
 var _pending := {}   # quest id -> status when the intent was sent
 var _last_signature := -1
@@ -68,6 +70,8 @@ func _ready() -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(body)
 	var list_scroll := ScrollContainer.new()
+	list_scroll.name = "ListScroll"
+	_list_scroll = list_scroll
 	list_scroll.custom_minimum_size = Vector2(210, 370)
 	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(list_scroll)
@@ -92,6 +96,8 @@ func _ready() -> void:
 
 func toggle() -> void:
 	visible = not visible
+	if visible:
+		_reveal_selected.call_deferred()
 
 
 func update_quests(quests: Array, skill_names: Dictionary) -> void:
@@ -129,6 +135,7 @@ func select(qid: String) -> void:
 ## any pending answer from the previous session.
 func reset_selection() -> void:
 	selected = ""
+	_shown = ""
 	_pending.clear()
 	_last_signature = -1
 	if not _quests.is_empty():
@@ -192,11 +199,17 @@ func _render() -> void:
 		empty.add_theme_color_override("font_color", Hud.INK_DIM)
 		_list.add_child(empty)
 		return
+	# Rows are rebuilt in place (the list keeps its scroll); only a newly
+	# selected story's row is brought into view.
+	var reveal: Button = null
 	for q: Dictionary in _quests:
 		var b := Button.new()
+		b.name = "Quest_" + str(q.id)
 		b.toggle_mode = true
 		b.button_pressed = q.id == selected
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # long titles wrap inside the list
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.text = "%s\n%s" % [q.title, STATUS_TEXT.get(q.status, q.status)]
 		b.add_theme_color_override("font_color", STATUS_COLOR.get(q.status, Hud.INK))
 		b.add_theme_color_override("font_pressed_color", Color.WHITE)
@@ -205,7 +218,24 @@ func _render() -> void:
 			selected = qid
 			_render())
 		_list.add_child(b)
+		if q.id == selected and selected != _shown:
+			reveal = b
+	_shown = selected
+	if reveal != null:
+		_reveal.call_deferred(reveal)
 	_render_detail(_find(selected))
+
+
+## Scrolls a row into view once laid out (a later rebuild may have freed it).
+func _reveal(row: Button) -> void:
+	if is_instance_valid(row) and row.is_inside_tree():
+		_list_scroll.ensure_control_visible(row)
+
+
+## The selected story's row, scrolled into view when the journal opens.
+func _reveal_selected() -> void:
+	if _list != null:
+		_reveal(_list.get_node_or_null("Quest_" + selected) as Button)
 
 
 func _render_detail(q: Dictionary) -> void:
@@ -215,6 +245,8 @@ func _render_detail(q: Dictionary) -> void:
 	var title := Label.new()
 	title.text = q.title
 	title.add_theme_font_size_override("font_size", 20)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long story title wraps, never widening the journal
+	title.custom_minimum_size.x = 340
 	title.add_theme_color_override("font_color", Hud.INK)
 	_detail.add_child(title)
 	var status := Label.new()

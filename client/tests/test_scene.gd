@@ -663,6 +663,53 @@ func _quest(id: String, status: String) -> Dictionary:
 	return {"id": id, "title": id.capitalize(), "description": "", "status": status, "objectives": [], "rewards": {}, "requires": ""}
 
 
+func test_journal_scrolls_seven_stories_and_more() -> void:
+	var titles := ["A Frame for the Bell", "Where the Water Turns", "An Answer in the Reeds", "A Lantern for the Ridge", "A Thread of Night",
+		"A Colour for the Crossing", "Beneath the Ferry Wake", "Soundings Past the Old Weir and the Drowned Lane", "The Ninth Story"]
+	var qs: Array = []
+	for i in titles.size():
+		var q := _quest("q%d" % i, "complete" if i < 7 else ("active" if i == 7 else "locked"))
+		q.title = titles[i]
+		qs.append(q)
+	var j := QuestJournal.new()
+	t.root.add_child(j)
+	j.update_quests(qs, {})
+	j.toggle()
+	for k in 4:
+		await t.process_frame
+	var scroll: ScrollContainer = j.find_child("ListScroll", true, false)
+	var rows: Array = j._list.get_children()
+	t.check(j._list.get_combined_minimum_size().y > scroll.size.y, "nine stories overflow the list, so it scrolls")
+	t.eq(j.get_combined_minimum_size().x, 660.0, "long titles never widen the journal")
+	var fits := true
+	for b: Button in rows:
+		fits = fits and b.size.x <= j._list.size.x + 0.5 and b.get_combined_minimum_size().x <= scroll.size.x
+	t.check(fits, "every row, the long title included, wraps inside the list beside its scrollbar")
+	var active: Button = j._list.get_node("Quest_q7")
+	var top := float(scroll.scroll_vertical)
+	t.check(active.position.y >= top - 0.5 and active.position.y + active.size.y <= top + scroll.size.y + 0.5, "opening the journal shows the active story low in the list (%d)" % top)
+	scroll.scroll_vertical = 0
+	await t.process_frame
+	(j._list.get_node("Quest_q1") as Button).pressed.emit()
+	for k in 3:
+		await t.process_frame
+	t.eq([j.selected, scroll.scroll_vertical], ["q1", 0], "picking a story at the top keeps the list where it was")
+	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+	await t.process_frame
+	var bottom := scroll.scroll_vertical
+	t.check(bottom > 0, "the list scrolls down")
+	(j._list.get_node("Quest_q8") as Button).pressed.emit()
+	for k in 3:
+		await t.process_frame
+	t.eq([j.selected, scroll.scroll_vertical], ["q8", bottom], "picking a story low in the list does not jump back to the top")
+	qs[8].status = "available"
+	j.update_quests(qs, {})
+	for k in 3:
+		await t.process_frame
+	t.eq(scroll.scroll_vertical, bottom, "a server update that rebuilds the rows keeps the scroll")
+	j.free()
+
+
 func test_journal_opens_on_the_active_quest() -> void:
 	var j := QuestJournal.new()
 	t.root.add_child(j)

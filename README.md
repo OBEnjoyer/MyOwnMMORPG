@@ -92,7 +92,9 @@ for chopping, mining, fishing, foraging, trades, crafting and leveling.
 *The first story is complete. Where the Water Turns is now available.
 The server saves completion and all quest XP in one transaction.*
 
-Activities can be repeated. **Every quest is once per character.**
+Press **J** to return to your selected story. The journal scrolls to
+its title when it opens. Activities can be repeated. **Every quest is
+once per character.**
 You can play [seven stories and train 19 independent skills](SKILL_PROGRESSION.md).
 
 ### A Colour for the Crossing
