@@ -6,7 +6,7 @@ extends Control
 ## Every drawable kind; anything else draws a neutral dot.
 const KINDS := ["wood", "ore", "axe", "pick", "connected", "connecting", "offline", "fish", "herb", "bell",
 	"crafting", "harmony", "cooking", "gardening", "weaving", "carpentry", "smithing", "engraving", "boatbuilding", "navigation", "restoration", "walk", "run", "attack", "strength", "defence", "magic", "sun", "moon", "cloudy", "rain", "mist", "coin", "dust", "scale", "pearl",
-	"blade", "coat", "amulet", "boots", "gloves", "cape", "circlet", "shield"]
+	"blade", "coat", "amulet", "boots", "gloves", "cape", "mantle", "circlet", "shield"]
 
 var kind := "wood":
 	set(v):
@@ -236,7 +236,7 @@ func _draw() -> void:
 			_circle(c + Vector2(-s * 0.11, -s * 0.12), s * 0.06, Color(0.95, 0.97, 1.0))
 		"sun", "moon", "cloudy", "rain", "mist":
 			_weather(c, s)
-		"blade", "coat", "amulet", "boots", "gloves", "cape", "circlet", "shield":
+		"blade", "coat", "amulet", "boots", "gloves", "cape", "mantle", "circlet", "shield":
 			_gear(c, s)
 		_:
 			if not kind in KINDS:
@@ -365,6 +365,29 @@ func _gear(c: Vector2, s: float) -> void:
 			for k in 3:
 				_arc(c + Vector2(-s * 0.18 + k * s * 0.18, s * 0.22), s * 0.07, PI, TAU, 6, Color("9fd0e8"), 1.2)
 			_circle(c + Vector2(0, -s * 0.32), s * 0.06, Color("d9a441"))
+		"mantle":
+			# DEV-033: a deep indigo woven mantle hanging straight, a scalloped
+			# hem of bellglass, pale silver stitching above it and a glass clasp
+			var body := PackedVector2Array([c + Vector2(-s * 0.14, -s * 0.36), c + Vector2(s * 0.14, -s * 0.36),
+				c + Vector2(s * 0.32, s * 0.24), c + Vector2(-s * 0.32, s * 0.24)])
+			draw_colored_polygon(body, Color("2c2b66"))
+			for k in 3:   # woven folds
+				var x := -s * 0.12 + k * s * 0.12
+				_line(c + Vector2(x * 0.45, -s * 0.3), c + Vector2(x * 1.4, s * 0.22), Color("3d3c80"), 1.6)
+			_polyline(body + PackedVector2Array([body[0]]), Color("15143a"), 1.4)
+			for k in 4:   # bellglass scallops
+				var q := c + Vector2(-s * 0.24 + k * s * 0.16, s * 0.25)
+				var cup := PackedVector2Array()
+				for i in 7:
+					var a := PI * float(i) / 6.0
+					cup.append(q + Vector2(cos(a) * s * 0.08, sin(a) * s * 0.09))
+				draw_colored_polygon(cup, Color("a9dcff"))
+				_polyline(cup, Color("e8f7ff"), 1.0)
+			for k in 7:   # silver running stitch
+				var x0 := -s * 0.29 + k * s * 0.085
+				_line(c + Vector2(x0, s * 0.17), c + Vector2(x0 + s * 0.05, s * 0.17), Color("d9dee6"), 1.2)
+			_circle(c + Vector2(0, -s * 0.33), s * 0.065, Color("bfe6ff"))
+			_circle(c + Vector2(-s * 0.02, -s * 0.35), s * 0.025, Color(1, 1, 1, 0.9))
 		"circlet":
 			# a slim engraved band seen at an angle, set with an amber stone
 			_arc(c + Vector2(0, s * 0.04), s * 0.32, PI * 0.02, PI * 0.98, 16, Color("8c6b3c"), 3.0)

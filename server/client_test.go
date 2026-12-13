@@ -90,6 +90,7 @@ func TestClientLoop(t *testing.T) {
 			"-cave", "-cave-low", "-hollow-sealed", "-hollow-fade",
 			"-chord", "-chord-done", "-chord-fitting",
 			"-hollow-wall", "-hollow-pillar",
+			"-mantle-pattern", "-mantle", "-mantle-low", "-late-ward", "-mend",
 		} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
@@ -228,6 +229,9 @@ func TestClientLoop(t *testing.T) {
 			t.Skip("set BELLWATER_FULL_TRADES=1 for both ridge patterns")
 		}
 		gearRoute(t, realtimeVillage(t, earnRidgeSupplies), "--ridge", "PASS earned circlet and guard", "PASS remote circlet and guard")
+	})
+	t.Run("mantle", func(t *testing.T) {
+		gearRoute(t, realtimeVillage(t, earnMantleSupplies), "--mantle", "PASS mantle craft, late Ward and return", "PASS remote mantle equipped and removed")
 	})
 	t.Run("orbit", func(t *testing.T) {
 		if capture == "" {

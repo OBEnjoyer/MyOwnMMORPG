@@ -283,7 +283,7 @@ comes from finishing the workshop recipe. The claim adds 40 Attack,
 40 Defence and 55 Restoration XP in one write. No new command is needed.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 23 upgrades formats 1 through 22 in a transaction. The
+Save format 24 upgrades formats 1 through 23 in a transaction. The
 journal determines southern access without a separate unlock flag.
 Saves through format 19 cannot contain a position south of row 16.
 Format 20 characters standing on a new tree, rock or myrtle tile move to
@@ -294,6 +294,8 @@ Formats before 22 cannot contain a position east of column 32,
 Cairnweaver rest time, chitin or star opal in either storage location.
 Earlier completions of The Cold Light Below grant access on login.
 Formats before 23 cannot contain `overtone` progress.
+Formats before 24 cannot contain `chime_mantle` in the cape slot,
+satchel or strongbox.
 Characters with a missing friend list get an empty one. The upgrade
 preserves shared monster rest deadlines, timers, items, XP, journals
 and ferry contributions. A character on ground now occupied by a resource,
@@ -476,7 +478,7 @@ waits for the server before changing ownership or applying a colour.
 [CharacterView](client/scripts/world/character_view.gd) updates the
 underlying materials. [GearView](client/scripts/world/gear_view.gd)
 then reapplies worn layers on both the local and remote avatars.
-The reed coat covers the coat, collar and edging. A wake cape covers
+The reed coat covers the coat, collar and edging. Either cape covers
 the mantle. A badge leaves both colours alone. Removing a layer reveals
 the latest colour, even after a reconnect.
 
@@ -562,6 +564,14 @@ before wearing another. Wrong-slot values, duplicate ownership and
 unknown items fail save validation. The server applies combat effects
 to the challenger and publishes adjusted `guard_steps` and `player_max_hp`
 to spectators during the encounter. Equipment cannot affect gathering.
+
+The ninth pattern, `chime_mantle`, uses `gear.cape`. The challenger
+must remove `wake_cape` before wearing it. On a successful Ward order,
+the server checks `pulse_in` when the technique resolves. A value of
+1 or 2 arms a heal for this pulse only. The next blocked pulse restores
+two health up to `player_max_hp` and clears the pending heal. The
+existing `player_hp` field shows the result to both players. This
+transient state disappears when a fight ends.
 
 In `state.monsters[]`, `guard_ready` means the Bracken guard still has
 its one reduction available. `charged` means an absorbed pulse has

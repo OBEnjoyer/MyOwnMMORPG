@@ -103,6 +103,12 @@ Changing equipment during a fight ends the encounter.
 
 Players normally start each fight with 12 HP. Fen boots raise this to 14.
 A Wake cape extends the Ward window from four to five ticks.
+The Chime mantle fits the same slot. It keeps the four-tick window.
+Ward with **1 or 2 ticks** left to recover 2 HP when the pulse lands.
+This can bring you back to full health. An earlier Ward still blocks
+the hit and builds the Cairnweaver chain. It gives no healing. The
+server clears the heal after each pulse and on leaving the encounter.
+
 The badge and Reed coat each reduce unguarded pulse
 damage by one. A Bracken guard reduces the first unguarded pulse of
 each fight by another two. **Guard ready** disappears after that pulse.

@@ -84,6 +84,8 @@ func _return_to_square() -> void:
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var gear := args.has("--gear")
+	var mantle := args.has("--mantle")
+	args.erase("--mantle")
 	var outfit := args.has("--outfit")
 	var ridge := args.has("--ridge")
 	args.erase("--ridge")
@@ -101,6 +103,9 @@ func _initialize() -> void:
 	root.add_child(scene)
 	current_scene = scene
 	await _wait_for(func(): return scene.state.has_state and scene.merchant_view != null, "merchant")
+	if mantle:
+		await _mantle_route()
+		return
 	if ridge:
 		await _ridge_route()
 		return
@@ -210,8 +215,8 @@ func _gear_route() -> void:
 	await _wait_for(func(): return scene.characters.has("Milo"), "second player")
 	var local_gear: GearView = scene.characters.Fern.get_node("Gear")
 	var base: Variant = local_gear.part_color("Coat")
-	if scene.state.gear_recipes.size() != 8:
-		_fail("expected eight gear recipes")
+	if scene.state.gear_recipes.size() != 9:
+		_fail("expected nine gear recipes")
 		return
 	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
 	await _click(hud._craft_gear_button.get_global_rect().get_center())
@@ -272,12 +277,107 @@ func _gear_route() -> void:
 	quit(0)
 
 
+func _mantle_route() -> void:
+	var hud: Hud = scene.hud
+	var state: WorldState = scene.state
+	await _wait_for(func(): return scene.characters.has("Milo"), "mantle observer")
+	if state.xp.weaving != 180 or state.inventory.chitin != 1 or state.inventory.bellwork != 1 or state.inventory.cloth != 8:
+		_fail("expected earned mantle supplies")
+		return
+	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
+	await _click(hud._craft_gear_button.get_global_rect().get_center())
+	var panel: GearPanel = hud.gear_panel
+	await _wait_for(func(): return panel.visible and panel.find_child("gear_chime_mantle", true, false) != null, "mantle pattern")
+	var scroll: ScrollContainer = panel.find_child("RecipeScroll", true, false)
+	var row: Control = panel.find_child("gear_chime_mantle", true, false)
+	scroll.ensure_control_visible(row)
+	await create_timer(0.6).timeout
+	var button: Button = row.find_child("Craft", true, false)
+	if button.disabled or not scroll.get_global_rect().encloses(button.get_global_rect()):
+		_fail("mantle pattern clipped")
+		return
+	await _shot("mantle-pattern")
+	await _click(button.get_global_rect().get_center(), 0.35)
+	await _wait_for(func(): return state.inventory.get("chime_mantle") == 1, "craft mantle")
+	if not button.disabled or state.xp.weaving != 240 or state.inventory.chitin != 0 or state.inventory.bellwork != 0 or state.inventory.cloth != 6:
+		_fail("mantle price or repeat")
+		return
+	var xp := state.xp.duplicate()
+	await _click(panel.find_child("Close", true, false).get_global_rect().get_center())
+	await _click(hud._pack_tabs.Satchel.get_global_rect().get_center())
+	var item: Control = hud._items_box.get_node_or_null("Item_chime_mantle")
+	if item == null or not item.tooltip_text.contains("Chime mantle"):
+		_fail("mantle satchel item")
+		return
+	hud._satchel_scroll.ensure_control_visible(item)
+	await process_frame
+	await _click(item.get_global_rect().get_center())
+	await _wait_for(func(): return state.local_player().gear.get("cape") == "chime_mantle", "wear mantle")
+	await _return_to_square()
+	var gear: GearView = scene.characters.Fern.get_node("Gear")
+	if not gear.pieces().has("chime_mantle"):
+		_fail("missing mantle on model")
+		return
+	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())
+	scene.rig._yaw_goal = -24.0
+	scene.rig._pitch_goal = 13.0
+	scene.rig._dist_goal = 3.8
+	await create_timer(2.0).timeout
+	await _shot("mantle")
+	if not prefix.is_empty() and DisplayServer.get_name() != "headless":
+		scene._set_quality("low", false)
+		await create_timer(1.5).timeout
+		await _shot("mantle-low")
+		scene._set_quality("high", false)
+	scene.rig._yaw_goal = 52.0
+	scene.rig._pitch_goal = 24.0
+	scene.rig._dist_goal = 5.8
+	var combat = scene.combat
+	combat.toggle(state)
+	await create_timer(0.4).timeout
+	await _click(combat.hunts.mire.get_global_rect().get_center())
+	await _wait_for(func(): return state.monsters.mire.phase == "duel" and state.monsters.mire.player_hp < 12, "first pulse")
+	var motion := InputEventMouseMotion.new()
+	motion.position = hud._pack_tabs.Gear.get_global_rect().get_center()
+	root.push_input(motion, true)
+	var hp: int = state.monsters.mire.player_hp
+	await _wait_for(func(): return state.monsters.mire.pulse_in == 2 and not combat.buttons.ward.disabled, "late ward")
+	if not combat._timing.text.contains("Late ward mends 2") or not root.get_visible_rect().encloses(combat.get_global_rect()):
+		_fail("missing late Ward cue")
+		return
+	# Take the frame while timing is live, encode it after the block.
+	var cue: Image
+	if not prefix.is_empty() and DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		cue = root.get_texture().get_image()
+	await _click(combat.buttons.ward.get_global_rect().get_center())
+	await _wait_for(func(): return state.monsters.mire.player_hp == hp + 2, "mantle heal")
+	await _shot("mend")
+	if cue != null:
+		var path := prefix + "-late-ward.png"
+		if FileAccess.file_exists(path) or cue.save_png(path) != OK:
+			_fail("new Ward capture path required")
+			return
+	scene.net.send_stop()
+	await _wait_for(func(): return state.monsters.mire.phase == "ready", "mantle retreat")
+	await _click(hud._gear_box.get_node("Cape").get_global_rect().get_center())
+	await _wait_for(func(): return state.inventory.chime_mantle == 1 and state.local_player().gear.cape == "", "remove mantle")
+	await create_timer(0.6).timeout
+	if gear.pieces().has("chime_mantle") or state.xp != xp:
+		_fail("retreat XP or retained mantle")
+		return
+	scene.queue_free()
+	await create_timer(0.25).timeout
+	print("PASS mantle craft, late Ward and return")
+	quit(0)
+
+
 func _ridge_route() -> void:
 	var hud: Hud = scene.hud
 	var state: WorldState = scene.state
 	await _wait_for(func(): return scene.characters.has("Milo"), "observer")
-	if state.gear_recipes.size() != 8 or state.quest("thread").status != "complete" or state.inventory.veil_scale != 1:
-		_fail("expected five stories and eight patterns")
+	if state.gear_recipes.size() != 9 or state.quest("thread").status != "complete" or state.inventory.veil_scale != 1:
+		_fail("expected five stories and nine patterns")
 		return
 	var panel: GearPanel = hud.gear_panel
 	await _click(hud._pack_tabs.Gear.get_global_rect().get_center())

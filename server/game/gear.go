@@ -27,6 +27,7 @@ var patterns = []Recipe{
 	{ID: "wake_cape", Name: "Wake cape", Slot: "cape", Inputs: map[string]int{"cloth": 2, "sage": 1, "dust": 1}, Skill: "weaving", Level: 3, Steps: 12, XP: 35, Effect: "Ward up to 1 tick earlier."},
 	{ID: "dusk_circlet", Name: "Dusk circlet", Slot: "head", Inputs: map[string]int{"plate": 1, "veil_scale": 1, "sunstone": 1}, Skill: "engraving", Level: 3, Steps: 12, XP: 45, Effect: "Ward adds 2 damage to your next Spark."},
 	{ID: "bracken_guard", Name: "Bracken guard", Slot: "shield", Inputs: map[string]int{"rowan": 2, "heather": 1, "rivets": 1}, Skill: "carpentry", Level: 3, Steps: 12, XP: 45, Effect: "Reduce the first unguarded pulse by 2 damage."},
+	{ID: "chime_mantle", Name: "Chime mantle", Slot: "cape", Inputs: map[string]int{"chitin": 1, "bellwork": 1, "cloth": 2}, Skill: "weaving", Level: 4, Steps: 14, XP: 60, Effect: "Ward in the final 2 ticks to recover 2 health."},
 }
 
 func pattern(id string) (Recipe, bool) {
@@ -62,7 +63,7 @@ func (c *Character) slot(id string) *string {
 		return &c.Boots
 	case "kiln_gloves":
 		return &c.Gloves
-	case "wake_cape":
+	case "wake_cape", "chime_mantle":
 		return &c.Cape
 	case "dusk_circlet":
 		return &c.Head

@@ -124,8 +124,12 @@ At the workbench, make a Tidebrand, Reed coat, Toll amulet, Fen boots,
 Kiln gloves and Wake cape. Their effects combine across slots. Starwell
 adds a reason to return after the lantern story. Pair a Veil scale and
 sunstone with a Ferry crest plate to make a Dusk circlet, or bind two
-rowan logs with hill heather and rivets for a Bracken guard. All eight
-patterns use gathered materials, crafted goods or guaranteed drops.
+rowan logs with hill heather and rivets for a Bracken guard.
+In Bellglass Hollow, keep the Cairnweaver’s chitin for the Chime
+mantle. It rewards waiting until the last half second to Ward.
+Choose the Wake cape for a longer window or the mantle for a chance
+to recover health. All nine patterns use gathered materials,
+crafted goods or guaranteed drops.
 The cottage west of Nella keeps a personal strongbox. A villager can
 leave ferry marks, supplies and spare gear there between trips. The
 strongbox never draws from a worn slot. A banked item still belongs

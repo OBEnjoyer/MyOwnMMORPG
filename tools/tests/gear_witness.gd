@@ -6,6 +6,8 @@ extends SceneTree
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var ridge := args.has("--ridge")
+	var mantle := args.has("--mantle")
+	args.erase("--mantle")
 	var wardrobe := args.has("--wardrobe")
 	var phase := 0
 	args.erase("--wardrobe")
@@ -57,6 +59,16 @@ func _initialize() -> void:
 				scene.queue_free()
 				await create_timer(0.2).timeout
 				print("PASS remote blue, red, original and blue with badge after reconnect")
+				quit(0)
+				return
+			continue
+		if mantle:
+			if gear.pieces().has("chime_mantle") and gear.worn.get("cape") == "chime_mantle":
+				changed = true
+			if changed and not gear.pieces().has("chime_mantle") and gear.worn.get("cape", "") == "":
+				scene.queue_free()
+				await create_timer(0.15).timeout
+				print("PASS remote mantle equipped and removed")
 				quit(0)
 				return
 			continue

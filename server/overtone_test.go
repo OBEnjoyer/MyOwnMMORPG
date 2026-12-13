@@ -53,12 +53,16 @@ func earnCounter(t *testing.T, path string, accounts bool) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	winWithCounter(t, w, time.Now())
+}
+
+func winWithCounter(t *testing.T, w *game.World, now time.Time) time.Time {
+	t.Helper()
 	k, err := w.Join("Fern")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer w.Leave(k)
-	now := time.Now()
 	if err := w.Order(k, game.Command{Type: "engage", ID: "weaver"}, now); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +76,7 @@ func earnCounter(t *testing.T, path string, accounts bool) {
 			if r.Quests[8].Objectives[0].Current != 1 {
 				t.Fatal("missing counter credit")
 			}
-			return
+			return now
 		}
 		m := r.Monsters[3]
 		if m.Opponent == r.You && m.Recovery == 0 {
@@ -86,6 +90,7 @@ func earnCounter(t *testing.T, path string, accounts bool) {
 		}
 	}
 	t.Fatal("no victory")
+	return now
 }
 
 func TestOvertoneV22AndRestart(t *testing.T) {

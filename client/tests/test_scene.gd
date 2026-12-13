@@ -528,6 +528,34 @@ func test_gear_crafting_panel_and_slots() -> void:
 	hud.free()
 
 
+func test_chime_mantle_on_the_bench() -> void:
+	var hud := Hud.new()
+	t.root.add_child(hud)
+	await t.process_frame
+	var mantle := {"id": "chime_mantle", "name": "Chime mantle", "slot": "cape", "inputs": {"chitin": 1, "bellwork": 1, "cloth": 2}, "skill": "weaving", "level": 4, "xp": 60, "effect": "Ward in the final 2 ticks to recover 2 health.", "x": 10, "y": 6, "steps": 14}
+	var recipes: Array = GEAR_RECIPES + [mantle]
+	var panel := hud.gear_panel
+	hud._show_pack_tab("Gear")
+	(hud._root.find_child("CraftGearButton", true, false) as Button).pressed.emit()
+	panel.refresh(recipes, {"chitin": 1, "bellwork": 1, "cloth": 2}, {"weaving": 3}, ["wake_cape"])
+	await t.process_frame
+	var row: Node = panel.find_child("Recipes", true, false).get_node("gear_chime_mantle")
+	var craft: Button = row.find_child("Craft", true, false)
+	t.check(craft.disabled and (row.find_child("Status", true, false) as Label).text == "Needs Weaving level 4 (you have 3)", "the tier is explained before starting")
+	var mats := (row.find_child("Materials", true, false) as Label).text
+	t.check(mats.contains("Bellglass chitin") and mats.contains("Restored bell fitting") and mats.contains("Sailcloth"), "materials are named (%s)" % mats)
+	panel.refresh(recipes, {"chitin": 1, "bellwork": 1, "cloth": 2}, {"weaving": 4}, ["wake_cape"])
+	t.check(not craft.disabled, "owning a wake cape does not stop a mantle")
+	hud.set_gear_catalog(recipes)
+	hud.set_counts({"chime_mantle": 1}, {})
+	var sat: Control = hud._items_box.get_node("Item_chime_mantle")
+	t.check(sat.tooltip_text.contains("Chime mantle") and sat.tooltip_text.contains("recover 2 health") and sat.tooltip_text.contains("Click to equip"), "the satchel names it and its effect")
+	hud.set_equipment({"cape": "chime_mantle"})
+	var icon: Glyph = hud._gear_box.get_node("Cape").find_child("Icon", true, false)
+	t.check(icon.visible and icon.kind == "mantle", "the cape slot shows the mantle icon")
+	hud.free()
+
+
 func test_centre_panels_clear_the_action_bar() -> void:
 	var offers: Array = []
 	for i in 14:

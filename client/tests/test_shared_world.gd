@@ -560,6 +560,15 @@ func test_cairnweaver_rhythm_chain_and_loot() -> void:
 	ws.players = {"Fern": {"name": "Fern", "x": 40, "y": 23, "action": "idle", "monster_id": "weaver"}}
 	strip.refresh(ws)
 	t.eq(strip.buttons.quick.text, "1  Quick", "and clears once it is spent or broken")
+	# DEV-033: under a chime mantle, the last two steps before a pulse are named.
+	ws.players = {}
+	ws.apply(_state(8, ',"monsters":[%s]' % (WEAVER % ["duel", 2, 12, "toll", ""])))
+	ws.players = {"Fern": {"name": "Fern", "x": 40, "y": 23, "action": "idle", "monster_id": "weaver", "gear": {"cape": "wake_cape"}}}
+	strip.refresh(ws)
+	t.check(strip._timing.text.contains("Incoming pulse") and not strip._timing.text.contains("Late ward"), "two steps out under a wake cape: no late-ward cue")
+	ws.players = {"Fern": {"name": "Fern", "x": 40, "y": 23, "action": "idle", "monster_id": "weaver", "gear": {"cape": "chime_mantle"}}}
+	strip.refresh(ws)
+	t.check(strip._timing.text.contains("Late ward mends 2"), "the strip names the late Ward (%s)" % strip._timing.text)
 	strip.free()
 	for item: String in ["chitin", "star_opal"]:
 		t.check(Hud.ITEM_NAMES.has(item) and Hud.ITEM_GLYPHS.has(item) and Hud.TIER_TINTS.has(item), "%s is named with a tinted icon" % item)

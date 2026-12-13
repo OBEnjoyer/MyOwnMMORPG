@@ -125,6 +125,7 @@ to wear it and click its Gear slot to take it off.
 | Wake cape | Weaving 3 | Two sailcloth, sage and glimmer dust | 35 | Allow Ward one tick earlier |
 | Dusk circlet | Engraving 3 | Ferry crest plate, Veil scale and sunstone | 45 | A successful Ward adds 2 damage to the next Spark |
 | Bracken guard | Carpentry 3 | Two rowan logs, hill heather and copper rivets | 45 | Reduce the first unguarded pulse by up to 2 |
+| Chime mantle | Weaving 4 | Bellglass chitin, a restored bell fitting and two sailcloth | 60 | Ward with 1 or 2 ticks left to regain up to 2 HP at the pulse |
 
 For the first coat, forage river mint twice and tend the flax beds
 twice. Weave one sailcloth. Its 20 XP unlocks the pattern. Use the
@@ -135,6 +136,12 @@ sunstone behind the gate. Four plates earn 80 Engraving XP and six
 boards earn 90 Carpentry XP. Each reaches level 3 from scratch.
 You only need one of the plates for the circlet. Keep a second rowan
 log and the heather from the fifth story for the guard.
+
+The Chime mantle needs 180 Weaving XP. Nine lengths of sailcloth
+reach that mark from zero. Keep two and save the chitin from a
+Cairnweaver win. The fitting from **The Ferryman’s Chord** stays in
+your satchel after the claim. At the workbench, the mantle takes
+13 ticks (3.25 seconds) at level 4. It shares a slot with the Wake cape.
 
 The staff and Tidebrand share the hand slot. Take one off before
 equipping the other. Combat bonuses apply only while worn. Neither

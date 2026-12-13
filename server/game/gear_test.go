@@ -31,12 +31,12 @@ func TestGearRecipesAndExclusiveOwnership(t *testing.T) {
 	w := memory(t)
 	k := enter(t, w, "Mara")
 	list := w.Snapshot(k, epoch).GearRecipes
-	if len(list) != 8 || len(w.Snapshot(k, epoch).Recipes) != 9 {
+	if len(list) != 9 || len(w.Snapshot(k, epoch).Recipes) != 9 {
 		t.Fatal("unexpected catalog sizes")
 	}
 	seen := map[string]bool{}
 	for _, r := range list {
-		if seen[r.ID] || r.Level < 2 || r.Level > 3 || r.Slot == "" || r.Tile != workshop.Tile || r.XP <= 0 || r.Effect == "" || r.Name == "" || len(r.Inputs) == 0 {
+		if seen[r.ID] || r.Level < 2 || r.Level > 4 || r.Slot == "" || r.Tile != workshop.Tile || r.XP <= 0 || r.Effect == "" || r.Name == "" || len(r.Inputs) == 0 {
 			t.Fatal("invalid pattern", r)
 		}
 		seen[r.ID] = true

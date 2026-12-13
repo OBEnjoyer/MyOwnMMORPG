@@ -53,7 +53,7 @@ type battle struct {
 	id                                        string
 	hp, playerHP, pulseIn, recovery, inactive int
 	pending, last                             string
-	guarding                                  bool
+	guarding, mend                            bool
 	beat, wardChain                           int
 	charged, guardReady                       bool
 	usedQuick, usedPower, usedWard, usedSpark bool
@@ -273,6 +273,9 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 			b.usedSpark = true
 		case "ward":
 			b.guarding = true
+			// The server timestamps the Ward. Resolve the heal only if
+			// the pulse actually lands while the challenger is guarding.
+			b.mend = c.Cape == "chime_mantle" && b.pulseIn <= 2
 			b.recovery = 1
 		}
 	}
@@ -294,6 +297,9 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 	if b.pulseIn == 0 {
 		if b.guarding {
 			b.usedWard = true
+			if b.mend {
+				b.playerHP = min(m.PlayerMaxHP, b.playerHP+2)
+			}
 			// A single stored charge. Unused charges disappear with the duel.
 			b.charged = c.Head == "dusk_circlet"
 			if m.ID == "weaver" {
@@ -314,7 +320,7 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 			}
 			b.playerHP -= max(1, m.Damage-protection)
 		}
-		b.guarding = false
+		b.guarding, b.mend = false, false
 		b.beat++
 		_, b.pulseIn = m.rhythm(b.beat)
 		if b.playerHP <= 0 {

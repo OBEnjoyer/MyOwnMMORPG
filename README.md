@@ -125,7 +125,7 @@ reed sprite duel. Each story has its own progress.
 You can visit Iven before finishing the story. Bring five ferry marks
 in your satchel for [Madder red](docs/screenshots/bellwater-madder.png)
 or nine for Saffron gold. Buying a colour adds it to the book. Choose
-**Wear** to put it on. Your reed coat or wake cape covers the cloth
+**Wear** to put it on. Your Reed coat or either cape covers the cloth
 underneath. Take it off to see the selected colour again.
 
 ### Beneath the Ferry Wake
@@ -243,8 +243,8 @@ You can do these two tasks in either order.
 ![Both tasks checked off in the journal](docs/screenshots/bellwater-chord.png)
 
 *Claim [40 Attack, 40 Defence and 55 Restoration XP](docs/screenshots/bellwater-chord-done.png)
-once. You keep the chitin and the fitting. The ordinary combat and
-workshop XP still apply each time you practise.*
+once. Keep the chitin and fitting for a [Chime mantle](#the-chime-mantle).
+You still earn combat and workshop XP each time you practise.*
 
 ### Take the east road
 
@@ -400,7 +400,7 @@ satchel to wear it. [Both players see the fabric change](docs/screenshots/bellwa
 victories. The test advanced server ticks between actions, then rejoined
 the save in Godot. The gear comparison uses fixed daylight. See the
 [cape from behind](docs/screenshots/bellwater-cape.png) and
-[all eight patterns and their effects](SKILL_PROGRESSION.md#equipment-patterns).*
+[all nine patterns and their effects](SKILL_PROGRESSION.md#equipment-patterns).*
 
 ### Gear from the ridge
 
@@ -416,6 +416,25 @@ award 45 XP in their own skill. Equip them from the Satchel.
 A successful Ward charges your next Spark for two extra damage.
 The guard reduces the first pulse you miss by up to two damage. Both effects reset
 when the fight ends. Gathering speed still comes from skill alone.*
+
+### The Chime mantle
+
+At **Weaving level 4**, take one Bellglass chitin, a restored bell
+fitting and two sailcloth to the [workbench](docs/screenshots/bellwater-mantle-pattern.png).
+Press **G**, scroll to the last pattern and choose **Craft** for
+60 Weaving XP. If you’re wearing a Wake cape, remove it before you
+equip the mantle from your satchel.
+
+![Fern in the indigo Chime mantle beside Milo in the square](docs/screenshots/bellwater-mantle.png)
+
+*The bellglass trim follows Fern’s shoulders. Compare the High preset
+above with [the same view on Low](docs/screenshots/bellwater-mantle-low.png).*
+
+The Wake cape lets you Ward a tick earlier. The mantle rewards a
+later block. Watch for [Late ward mends 2](docs/screenshots/bellwater-late-ward.png)
+in the final half second before a pulse. Press **3** during that window.
+Fern [recovered from 8 to 10 HP](docs/screenshots/bellwater-mend.png)
+when the Mireback hit. An earlier Ward still blocks damage.
 
 ### Workshop and shared goals
 
@@ -605,7 +624,7 @@ and a trade from a fresh character, run the extended checks.
 
 ```powershell
 $env:BELLWATER_FULL_TRADES = '1'
-go test ./server -run 'TestClientLoop/(workshop|events|market|gear|ridgegear|outfit)' -count=1 -timeout 12m -v
+go test ./server -run 'TestClientLoop/(workshop|events|market|gear|ridgegear|mantle|outfit)' -count=1 -timeout 12m -v
 Remove-Item Env:BELLWATER_FULL_TRADES
 ```
 
@@ -620,6 +639,8 @@ The [camera test](tools/tests/orbit_loop.gd) saves `-orbit-wall.png`,
 and `-orbit-mine.png` for inspection.
 The guide adds `-guide-trader.png` and `-guide-gear.png`.
 The strongbox check saves `-strongbox.png`, `-bank.png` and `-stored.png`.
+The mantle check saves `-mantle-pattern.png`, `-mantle.png`, `-mantle-low.png`,
+`-late-ward.png` and `-mend.png`.
 The exchange check saves `-invite.png`, `-revised.png`, `-exchange.png`
 and `-receipt.png`.
 The side story check saves `-colours.png` and `-dyebook.png`. The visit to
@@ -666,7 +687,7 @@ clients and a village with temporary settings and a fresh save. It checks
 movement, harvesting, quest XP and recovery from an offline copy.
 After the restore it checks all three gates and attempts to enter Lowmere
 without the required story. The village must refuse that move.
-The restored server must still offer local mode, eight journal entries,
+The restored server must still offer local mode, nine journal entries,
 19 skills and the expected dye locks. The test switches to compact
 updates and back to full snapshots with the same XP and items. Test the
 launcher and graphics separately using the [play guide](docs/windows.md).

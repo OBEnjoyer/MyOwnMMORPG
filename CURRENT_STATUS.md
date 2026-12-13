@@ -15,7 +15,7 @@ progress and level-gated resource tiers. Larger regions and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
 The unsigned ZIP has no public release. The last two-client extraction
-check was reported at 7b682cd. The Windows export of 5080aa3 passed
+check was reported at 7b682cd. The Windows export of 573f5f8 passed
 the [two-client runtime test](server/package_windows_test.go). The test
 ran the release binaries directly with temporary settings and a new
 loopback save. Fern finished the first quest and kept the same inventory,
@@ -26,7 +26,7 @@ The ordinary local build has no credential entry or public listener.
 
 The [offline copy command](README.md#copy-and-restore-a-local-village)
 can back up a stopped development village and restore it under a new
-filename. The Windows test used the 5080aa3 client export and format 23
+filename. The Windows test used the 573f5f8 client export and format 24
 server to do both operations before rejoining the restored save.
 The server reported local mode, 19 skills, nine stories, a locked
 Kingfisher blue and matching progression across compact and full updates.
@@ -86,8 +86,8 @@ with the HUD on one GPU. The horizon is scenery.
 
 The [nine permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
 share one character. Successful actions advance only active quests.
-Completion and all quest XP commit together. Save format 23 migrates
-formats 1 through 22. Existing quests, equipment, items, timers and XP
+Completion and all quest XP commit together. Save format 24 migrates
+formats 1 through 23. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 DEV-026 adds [A Colour for the Crossing](README.md#a-colour-for-the-crossing).
@@ -121,11 +121,11 @@ encounters. Press **M** or click either creature. Quick, Power, Ward and Spark
 train Attack, Strength, Defence and Magic on victory.
 
 DEV-015 adds [Nella Vey’s shop](docs/screenshots/bellwater-trader.png).
-Sell one item at a time from 23 kinds of goods. Spend 12 marks on the
+Sell one item at a time from 25 kinds of goods. Spend 12 marks on the
 [Reedglass staff](docs/screenshots/bellwater-staff.png). Equipping it
 adds two damage to Spark. The staff appears in the hand and Gear tab.
 Open [Gear crafting](docs/screenshots/bellwater-patterns.png) with **G**.
-Eight workbench patterns combine across slots. The coat, cape and boots
+Nine workbench patterns combine across slots. The coat, cape and boots
 change the colors of existing skinned surfaces. The hand item, gloves
 and amulet attach to bones. Everyone sees the [coat](docs/screenshots/bellwater-coat.png).
 The badge has no separate model. The cape obscures most of the amulet
@@ -239,11 +239,24 @@ now checks two views from (37,23) that used to hide Fern. The shell’s
 glowing ribs are visible in all three beats. Its exterior normals
 still point inward, which may explain why the glass looks pale.
 
+DEV-033 adds the [Chime mantle](README.md#the-chime-mantle).
+The ninth pattern uses chitin and a bell fitting. A Ward in the
+last two ticks of a pulse heals up to 2 HP. It shares the cape slot
+with the Wake cape. The bonus lasts only for the current encounter.
+
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 84.1% server and 94.9% game coverage. `go vet ./...` and
+  passed with 84.1% server and 94.8% game coverage. `go vet ./...` and
   `go mod verify` passed.
+- The [mantle tests](server/game/mantle_test.go) checked each tick of
+  the Ward window, extra health from boots, an interrupted fight, slot
+  swaps and a failed save. [Two sockets](server/mantle_test.go) verified
+  a format 23 upgrade and restart in both local and temporary account
+  worlds. In the [running client](tools/tests/market_loop.gd), Fern went
+  from 180 to 240 Weaving XP. Milo saw the mantle appear and disappear.
+  Against the Mireback, a late Ward raised Fern’s health from 8 to 10. Retreat left
+  skill XP unchanged.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
   steps and unchanged gathering times. A [live scene test](tools/tests/arrival_loop.gd)
@@ -372,7 +385,8 @@ still point inward, which may explain why the glass looks pale.
   The same test on the larger map measured 19,738 bytes, then 21,190
   bytes with the four new sites and eighth story. The fourth creature
   and underground chamber brought it to 22,136 bytes. With the ninth
-  story the same starting state measured 22,572 bytes.
+  story the same starting state measured 22,572 bytes. The Chime
+  mantle pattern and item bring it to 22,838 bytes.
 - The [route benchmark](docs/performance.md#route-searches) measured
   9.26 microseconds and 352 heap bytes per east-road request. The
   trip from the square to (42,27) took 20.31 microseconds. All 7,482
@@ -428,7 +442,7 @@ still point inward, which may explain why the glass looks pale.
 - During the long walk to an alder, the [reconnect check](server/integration_test.go)
   now reads both sockets. The observer sees the same position and stump
   without gaining wood or XP. Slow-reader limits remain unchanged.
-- The [strongbox tests](server/game/bank_test.go) covered all 40 item
+- The [strongbox tests](server/game/bank_test.go) covered all 47 item
   types, duplicate gear, interrupted writes and overfilled stacks.
   [Two connections](server/bank_test.go) checked version 16 migration,
   independent balances, restart and stale instructions in both local
