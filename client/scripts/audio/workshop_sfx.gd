@@ -6,12 +6,14 @@ const FRAMES := 2400
 const BLOCK := 400
 const CYCLE := TAU / 5.1 # CharacterView's shared work oscillator
 const GRIP := {"board": 0.334, "rivets": 0.39, "cloth": 0.334, "flax": 0.334, "stew": 0.32,
-	"plate": 0.35, "skiff": 0.36, "chart": 0.58, "bellwork": 0.50}
+	"plate": 0.35, "skiff": 0.36, "chart": 0.58, "bellwork": 0.50, "stitch": 0.39}
 
 var _voice := AudioStreamPlayer.new()
 var _enabled := false
 var _actor: CharacterView
 var _recipe := ""
+var _material := ""
+var _families := {}
 var _tick := -1
 var _confirmed := 0.0
 var _previous := 0.0
@@ -26,6 +28,12 @@ var _soft := 0.0
 
 
 func _ready() -> void:
+	# Older rigs lack gear poses. Read the same family table as the
+	# animated hands once, and leave gear silent until it is available.
+	const MOTION := "res://scripts/world/gather_motion.gd"
+	if ResourceLoader.exists(MOTION):
+		var motion: Script = load(MOTION)
+		_families = motion.get_script_constant_map().get("CRAFT_FAMILY", {})
 	process_priority = 10
 	add_child(_voice)
 	set_process(false)
@@ -42,6 +50,7 @@ func _quiet() -> void:
 	_voice.stop()
 	_actor = null
 	_recipe = ""
+	_material = ""
 	_cursor = 0
 	_pcm = PackedByteArray()
 
@@ -67,7 +76,8 @@ func observe(state: WorldState, actor: CharacterView) -> void:
 	_tick = state.tick
 	var me := state.local_player()
 	var id: String = me.get("craft_id", "")
-	if not _enabled or me.get("action") != "craft" or not GRIP.has(id) \
+	var material: String = _families.get(id, id)
+	if not _enabled or me.get("action") != "craft" or id == "stitch" or not GRIP.has(material) \
 			or actor.action != "craft" or actor._recipe != id:
 		if _actor != null:
 			_quiet()
@@ -80,9 +90,10 @@ func observe(state: WorldState, actor: CharacterView) -> void:
 	_recipe = id
 	_previous = _confirmed
 	_taps = 0
-	if not _bank.has(id):
+	_material = material
+	if not _bank.has(material):
 		_pcm.resize(2 * FRAMES)
-		_noise.seed = hash(id)
+		_noise.seed = hash(material)
 		_soft = 0.0
 	set_process(true)
 
@@ -100,20 +111,20 @@ func _process(_delta: float) -> void:
 		_bake()
 	var before := _previous
 	_previous = time
-	var period := CYCLE * 0.5 if _recipe == "cloth" else CYCLE
-	var first: float = GRIP[_recipe]
+	var period := CYCLE * 0.5 if _material == "cloth" else CYCLE
+	var first: float = GRIP[_material]
 	var beat := floori((time - first) / period)
 	var marker := first + beat * period
-	if beat < 0 or before >= marker or time - marker > 0.10 or _actor.is_moving() or not _bank.has(_recipe):
+	if beat < 0 or before >= marker or time - marker > 0.10 or _actor.is_moving() or not _bank.has(_material):
 		return
 	# The chart unfolds once, then stays open through the reading pose.
-	if _recipe == "chart" and beat > 0:
+	if _material == "chart" and beat > 0:
 		return
 	# The left hand takes the shuttle on the alternate pass.
-	var left := _recipe == "cloth" and beat % 2 == 1
-	var take := (int(_takes.get(_recipe, 0)) + _rng.randi_range(1, 3)) % 4
-	_takes[_recipe] = take
-	_voice.stream = _bank[_recipe]
+	var left := _material == "cloth" and beat % 2 == 1
+	var take := (int(_takes.get(_material, 0)) + _rng.randi_range(1, 3)) % 4
+	_takes[_material] = take
+	_voice.stream = _bank[_material]
 	_voice.pitch_scale = (0.955 + 0.03 * take) * (0.90 if left else 1.0)
 	_voice.volume_db = -23.0 - minf(_taps * 0.9, 3.0) - _rng.randf_range(0.0, 1.0)
 	_voice.play()
@@ -130,7 +141,7 @@ func _bake() -> void:
 		_soft = lerpf(_soft, n, 0.28)
 		var sample := 0.0
 		var attack := 0.012
-		match _recipe:
+		match _material:
 			"rivets":
 				attack = 0.003
 				var copper := sin(TAU * 782.0 * t) + 0.44 * sin(TAU * 1873.0 * t)
@@ -144,6 +155,12 @@ func _bake() -> void:
 			"flax":
 				var crinkle := 0.62 + 0.38 * sin(TAU * 27.0 * t)
 				sample = 0.63 * _soft + 0.28 * n * crinkle + 0.29 * sin(TAU * 98.0 * t) * exp(-30.0 * t)
+			"stitch":
+				# Thread drawn through folded cloth, catching briefly as it tightens.
+				attack = 0.018
+				var drag := 0.50 + 0.36 * sin(TAU * (58.0 - 130.0 * t) * t)
+				var taut := smoothstep(0.055, 0.09, t) * exp(-36.0 * maxf(0, t - 0.09))
+				sample = (0.47 * _soft + 0.26 * n) * drag + taut * 0.24 * sin(TAU * (366.0 + 410.0 * t) * t)
 			"stew":
 				var pot := 0.38 * sin(TAU * 304.0 * t) * exp(-22.0 * t)
 				var bubble := 0.20 * sin(TAU * (235.0 + t * 630.0) * t)
@@ -174,5 +191,5 @@ func _bake() -> void:
 		clip.format = AudioStreamWAV.FORMAT_16_BITS
 		clip.mix_rate = RATE
 		clip.data = _pcm
-		_bank[_recipe] = clip
+		_bank[_material] = clip
 		_pcm = PackedByteArray()
