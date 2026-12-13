@@ -126,7 +126,11 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	main.hud._fit_satchel()
 	var col: Control = main.hud._root.get_node("RightColumn")
 	t.check(col.get_combined_minimum_size().y <= 900.0, "right column fits 900px (%.0f)" % col.get_combined_minimum_size().y)
-	t.check(main.hud.satchel_scrolls(), "satchel scrolls when content is taller")
+	var skills_box: Control = main.hud._root.find_child("SkillsScroll", true, false)
+	var first_skill: Control = main.hud.skills_panel.get_child(0)
+	t.check(skills_box.get_global_rect().end.y <= 900.0, "skills area ends on screen")
+	t.check(first_skill.get_global_rect().position.y < 900.0 - 30.0, "first skill row visible at 900p")
+	t.eq(main.hud._items_box.get_child_count(), 6, "satchel shows held items only")
 	main.hud.journal.selected = "old"
 	main.hud.set_quests(main.state.quests, main.state.skills)
 	await _pump(server, 2)
