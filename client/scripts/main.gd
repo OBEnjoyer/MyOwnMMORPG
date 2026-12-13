@@ -78,6 +78,7 @@ func _ready() -> void:
 	hud.equip_requested.connect(func(id: String) -> void: _wear("equip", id))
 	hud.unequip_requested.connect(func(id: String) -> void: _wear("unequip", id))
 	hud.trade_requested.connect(_trade)
+	hud.gear_craft_requested.connect(func(id: String) -> void: _order("craft", id))
 	hud.event_accepted.connect(func(id: String) -> void: _answer_event("event_accept", id))
 	hud.event_dismissed.connect(func(id: String) -> void: _answer_event("event_dismiss", id))
 	_set_quality(Quality.chosen(), false)
@@ -340,6 +341,7 @@ func _on_state(s: Dictionary) -> void:
 	_sync_world()
 	_sync_event()
 	_sync_merchant()
+	_sync_gear()
 	workshop.refresh(state)
 	sprite.refresh(state.encounter)
 	_update_action_text()
@@ -421,7 +423,23 @@ func _share_left_column() -> void:
 func _worn() -> Dictionary:
 	var me := state.local_player()
 	var gear: Dictionary = me.get("gear", {})
-	return {"weapon": gear.get("hand", ""), "trinket": gear.get("trinket", me.get("equipped", ""))}
+	var worn := {"trinket": gear.get("trinket", me.get("equipped", ""))}
+	for slot: String in gear:
+		if slot != "trinket":
+			worn[Hud.SERVER_SLOTS.get(slot, slot)] = gear[slot]
+	return worn
+
+
+## DEV-015 gear: effect tooltips every snapshot, the crafting bench while open.
+func _sync_gear() -> void:
+	hud.set_gear_catalog(state.gear_recipes)
+	if not hud.gear_panel.visible:
+		return
+	var levels := {}
+	for row: Dictionary in state.skills:
+		levels[row.id] = int(row.level)
+	var owned: Array = (state.local_player().get("gear", {}) as Dictionary).values()
+	hud.gear_panel.refresh(state.gear_recipes, state.inventory, levels, owned)
 
 
 func _wear(kind: String, id: String) -> void:
@@ -630,6 +648,10 @@ func _update_action_text() -> void:
 			else:
 				hud.set_action("bell", "Walking")
 		"craft":
+			for r: Dictionary in state.gear_recipes:
+				if r.id == me.get("craft_id", ""):
+					hud.set_action(str(Hud.ITEM_GLYPHS.get(r.id, "smithing")), "Crafting %s at the workbench" % r.name)
+					return
 			hud.set_action("bell", "Working at the village workshop")
 		"duel":
 			if state.monsters.has(me.monster_id):
@@ -708,6 +730,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				workshop.guard()
 			KEY_J:
 				hud.toggle_journal()
+			KEY_G:
+				hud.gear_panel.toggle()
+				_sync_gear()
 			KEY_EQUAL:
 				if event.ctrl_pressed:
 					_scale_ui(0.1)
@@ -736,7 +761,7 @@ func _order(kind: String, id: String) -> void:
 	elif kind == "contribute":
 		station = state.project
 	else:
-		for row: Dictionary in state.recipes:
+		for row: Dictionary in state.recipes + state.gear_recipes:
 			if row.id == id:
 				station = row
 				break

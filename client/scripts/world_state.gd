@@ -14,6 +14,8 @@ var skills: Array = []      # ordered skill dictionaries
 var project := {}
 var workshop := {}
 var recipes: Array = []
+## DEV-015 gear recipes at the workbench, kept until replaced.
+var gear_recipes: Array = []
 var encounter := {}
 var monsters := {}
 var scenery := {}
@@ -42,6 +44,7 @@ func reset() -> void:
 	project.clear()
 	workshop.clear()
 	recipes.clear()
+	gear_recipes.clear()
 	encounter.clear()
 	monsters.clear()
 	scenery.clear()
@@ -137,6 +140,8 @@ func apply(s: Dictionary) -> Array:
 		workshop = s.workshop.duplicate(true)
 	if s.has("recipes"):
 		recipes = s.recipes.duplicate(true)
+	if s.has("gear_recipes"):
+		gear_recipes = s.gear_recipes.duplicate(true)
 	monsters.clear()
 	for m: Dictionary in s.get("monsters", []):
 		monsters[m.id] = m.duplicate()

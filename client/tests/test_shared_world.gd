@@ -92,3 +92,29 @@ func test_merchant_and_gear() -> void:
 	t.eq(ws.merchant.id, "nella", "merchant kept when a snapshot omits it")
 	t.eq(ws.local_player().gear.hand, "reed_staff", "gear stored on the player")
 	t.eq(JSON.parse_string(Protocol.encode_id_intent("buy", "reed_staff")), {"type": "buy", "id": "reed_staff"}, "buy encoding")
+
+func test_gear_recipes() -> void:
+	var rows := '[{"id":"reed_coat","name":"Reed coat","slot":"body","inputs":{"cloth":1,"flax":1},"skill":"weaving","level":2,"xp":18,"effect":"-1 pulse damage","x":10,"y":6,"steps":12},' \
+		+ '{"id":"tidebrand","name":"Tidebrand","slot":"hand","inputs":{"ore":2,"wood":1},"skill":"smithing","level":3,"xp":30,"effect":"+2 Power","x":10,"y":6,"steps":16},' \
+		+ '{"id":"reed_coat","name":"Dup","slot":"body","inputs":{"cloth":1},"skill":"weaving","level":1,"xp":1,"x":10,"y":6,"steps":4},' \
+		+ '{"id":"wings","slot":"back","inputs":{"cloth":1},"skill":"weaving","level":1,"xp":1,"x":10,"y":6,"steps":4},' \
+		+ '{"id":"free","slot":"cape","inputs":{},"skill":"weaving","level":1,"xp":1,"x":10,"y":6,"steps":4},' \
+		+ '{"id":"zero","slot":"cape","inputs":{"cloth":0},"skill":"weaving","level":1,"xp":1,"x":10,"y":6,"steps":4},' \
+		+ '{"id":"far","slot":"cape","inputs":{"cloth":1},"skill":"weaving","level":1,"xp":1,"x":99,"y":6,"steps":4},' \
+		+ '{"id":"instant","slot":"cape","inputs":{"cloth":1},"skill":"weaving","level":1,"xp":1,"x":10,"y":6,"steps":0}]'
+	var s := _state(1, ',"gear_recipes":' + rows)
+	t.eq(s.gear_recipes.size(), 2, "duplicate, unknown-slot, free, zero-count, off-grid and instant recipes dropped")
+	var coat: Dictionary = s.gear_recipes[0]
+	t.eq([coat.id, coat.name, coat.slot, coat.skill, coat.level, coat.xp, coat.steps, coat.effect, coat.x, coat.y],
+		["reed_coat", "Reed coat", "body", "weaving", 2, 18, 12, "-1 pulse damage", 10, 6], "reed coat fields")
+	t.eq(coat.inputs, {"cloth": 1, "flax": 1}, "reed coat materials")
+	var g := Protocol.parse('{"type":"state","v":1,"tick":2,"you":"Fern","players":[{"name":"Fern","x":10,"y":8,"action":"idle","gear":{"hand":"tidebrand","trinket":"","body":"reed_coat","amulet":"","boots":"fen_boots","gloves":"","cape":"wake_cape"}}],"nodes":[],"inventory":{},"xp":{}}')
+	t.eq(g.state.players[0].gear, {"hand": "tidebrand", "trinket": "", "body": "reed_coat", "amulet": "", "boots": "fen_boots", "gloves": "", "cape": "wake_cape"}, "all seven v1 gear slots parsed")
+	var ws := WorldState.new()
+	ws.apply(s)
+	ws.apply(g.state)
+	t.eq(ws.gear_recipes.size(), 2, "gear recipes kept when a snapshot omits them")
+	t.eq(ws.local_player().gear.body, "reed_coat", "worn coat stored on the player")
+	ws.reset()
+	t.check(ws.gear_recipes.is_empty(), "reset forgets gear recipes")
+	t.eq(JSON.parse_string(Protocol.encode_id_intent("craft", "reed_coat")), {"type": "craft", "id": "reed_coat"}, "craft encoding")
