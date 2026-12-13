@@ -31,6 +31,11 @@ var _chain_off := StandardMaterial3D.new()
 var ward_chain := 0
 ## The bell's light for each beat: a warm toll, a cold echo, a violet aftertone.
 const WEAVER_TINTS := {"toll": Color("ffd9a0"), "echo": Color("7fe8ff"), "aftertone": Color("c4a8ff")}
+## The bell: ten thin ribs that glow on dark smoked glass (shared with the test).
+const RIBS := 10.0
+const RIB_EDGE := Vector2(0.9, 0.975)
+const SHELL_CROWN := Color(0.17, 0.2, 0.26)
+const SHELL_LIP := Color(0.07, 0.09, 0.13)
 
 
 func setup(id: String) -> void:
@@ -315,22 +320,29 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform vec3 tint = vec3(0.56, 0.82, 1.0);
 uniform float glow = 1.0;
+const float RIBS = %.1f;
+const vec2 RIB_EDGE = vec2(%.3f, %.3f);
+const vec3 SHELL_CROWN = vec3(%.3f, %.3f, %.3f);
+const vec3 SHELL_LIP = vec3(%.3f, %.3f, %.3f);
 void fragment() {
 	float around = UV.x;
 	float down = UV.y;
-	float rib = 1.0 - smoothstep(0.0, 0.035, abs(fract(around * 10.0) - 0.5) * 2.0 - 0.93);
-	float band = smoothstep(0.55, 0.62, down) * (1.0 - smoothstep(0.66, 0.72, down));
-	float lip = smoothstep(0.8, 0.95, down) * (1.0 - smoothstep(0.97, 1.0, down));
-	vec3 shell = mix(vec3(0.62, 0.68, 0.74), vec3(0.3, 0.36, 0.44), down);
-	shell *= 0.9 + 0.1 * sin(around * 120.0 + down * 9.0);
-	float lit = max(max(rib * 0.8, band), lip) * (FRONT_FACING ? 1.0 : 0.5);
-	ALBEDO = mix(shell, tint, lit * 0.6);
-	EMISSION = tint * (lit * glow + 0.08);
-	ROUGHNESS = 0.22;
-	METALLIC = 0.1;
-	SPECULAR = 0.8;
+	// thin glowing ribs on dark glass, strongest toward the lip
+	float rib = smoothstep(RIB_EDGE.x, RIB_EDGE.y, abs(fract(around * RIBS) - 0.5) * 2.0) * smoothstep(0.05, 0.4, down);
+	float band = smoothstep(0.58, 0.61, down) * (1.0 - smoothstep(0.63, 0.66, down));
+	float lip = smoothstep(0.86, 0.91, down) * (1.0 - smoothstep(0.95, 0.99, down));
+	float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);   // the silhouette catches the inner light
+	vec3 shell = mix(SHELL_CROWN, SHELL_LIP, down);
+	shell *= 0.92 + 0.08 * sin(around * 120.0 + down * 9.0);
+	float lit = max(max(rib, band * 0.8), lip);
+	float inner = FRONT_FACING ? 0.0 : 0.22;   // the hollow inside glows faintly
+	ALBEDO = mix(shell, tint * 0.5, lit * 0.5);
+	EMISSION = tint * (lit * glow + edge * 0.35 * glow + inner + 0.03);
+	ROUGHNESS = 0.12;
+	METALLIC = 0.05;
+	SPECULAR = 0.9;
 }
-"""
+""" % [RIBS, RIB_EDGE.x, RIB_EDGE.y, SHELL_CROWN.r, SHELL_CROWN.g, SHELL_CROWN.b, SHELL_LIP.r, SHELL_LIP.g, SHELL_LIP.b]
 	_bell_material = ShaderMaterial.new()
 	_bell_material.shader = shader
 	var bell := MeshInstance3D.new()
@@ -340,7 +352,7 @@ void fragment() {
 	_body.add_child(bell)
 	_ellipsoid(_body, Vector3(0, 0.12, 0), Vector3(0.11, 0.15, 0.11), _mark)   # the clapper core
 	_ellipsoid(_body, Vector3(0, 0.34, 0), Vector3(0.05, 0.12, 0.05), _mark)
-	var limb := _surface("3b4250")
+	var limb := _surface("262b35")
 	limb.roughness = 0.35
 	limb.metallic_specular = 0.7
 	for i in 6:
@@ -350,14 +362,14 @@ void fragment() {
 		hip.rotation.y = a - PI * 0.5   # local +X points out from the bell
 		_body.add_child(hip)
 		_legs.append(hip)
-		var femur := _ellipsoid(hip, Vector3(0.21, 0.12, 0), Vector3(0.242, 0.04, 0.04), limb)
+		var femur := _ellipsoid(hip, Vector3(0.21, 0.12, 0), Vector3(0.242, 0.055, 0.055), limb)
 		femur.rotation.z = 0.519
 		var knee := Node3D.new()
 		knee.position = Vector3(0.42, 0.24, 0)
 		hip.add_child(knee)
 		_knees.append(knee)
-		_ellipsoid(knee, Vector3.ZERO, Vector3.ONE * 0.05, limb)
-		var tibia := _ellipsoid(knee, Vector3(0.14, -0.56, 0), Vector3(0.03, 0.578, 0.03), limb)
+		_ellipsoid(knee, Vector3.ZERO, Vector3.ONE * 0.062, limb)
+		var tibia := _ellipsoid(knee, Vector3(0.14, -0.56, 0), Vector3(0.042, 0.578, 0.042), limb)
 		tibia.rotation.z = 0.245
 		_ellipsoid(knee, Vector3(0.28, -1.12, 0), Vector3(0.05, 0.025, 0.035), _mark)   # a glassy foot
 	for m in [_chain_on, _chain_off]:
@@ -374,6 +386,24 @@ void fragment() {
 		var light := _ellipsoid(_body, Vector3(sin(a) * 0.6, -0.02, cos(a) * 0.6), Vector3.ONE * 0.04, _chain_off)
 		light.name = "Chain%d" % k
 		_chain_lights.append(light)
+
+
+## Share of the outer carapace (crown to lip, all the way round) lit above
+## half strength by the ribs, the band and the lip, as the shader draws it.
+static func bell_lit_share() -> float:
+	var lit := 0
+	var total := 0
+	for j in 60:
+		var down := (j + 0.5) / 60.0
+		var band := smoothstep(0.58, 0.61, down) * (1.0 - smoothstep(0.63, 0.66, down))
+		var lip := smoothstep(0.86, 0.91, down) * (1.0 - smoothstep(0.95, 0.99, down))
+		for i in 400:
+			var around := (i + 0.5) / 400.0
+			var rib := smoothstep(RIB_EDGE.x, RIB_EDGE.y, absf(fposmod(around * RIBS, 1.0) - 0.5) * 2.0) * smoothstep(0.05, 0.4, down)
+			if maxf(maxf(rib, band * 0.8), lip) > 0.5:
+				lit += 1
+			total += 1
+	return float(lit) / total
 
 
 ## The carapace as a lathe: a domed crown flaring to a lip, closed by an

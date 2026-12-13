@@ -38,7 +38,7 @@ separate measurements. Compare the same camera and weather on each device.
 
 ## Village square, Lowmere and Bellglass Hollow
 
-The [connected probe](../tools/tests/crowd.gd) ran client ead5f92 on
+The [connected probe](../tools/tests/crowd.gd) ran client 5080aa3 on
 the same RTX 3080 at 1600 × 900 with vertical sync off. Each location
 started in its own village on the same PC. Seven idle connections stayed
 in the [square](screenshots/bellwater-square.png). The rendered client
@@ -56,18 +56,18 @@ is Godot's reported video memory in use at the end of a sample.
 
 | Location | Preset | Frame (ms) | GPU (ms) | MiB | Ticks |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Square | Low | 5.08 / 6.27 | 1.10 / 1.73 | 205 | 12 |
-| Square | Medium | 5.81 / 7.57 | 2.34 / 3.31 | 271 | 14 |
-| Square | High | 6.05 / 7.18 | 2.82 / 3.77 | 300 | 15 |
-| Square | Ultra | 6.08 / 6.93 | 4.30 / 4.90 | 452 | 15 |
-| Lowmere | Low | 3.34 / 3.79 | 0.98 / 1.57 | 205 | 8 |
-| Lowmere | Medium | 3.82 / 5.32 | 2.19 / 3.11 | 271 | 9 |
-| Lowmere | High | 3.84 / 4.65 | 2.71 / 3.67 | 300 | 10 |
-| Lowmere | Ultra | 4.66 / 5.12 | 4.52 / 5.02 | 452 | 11 |
-| Hollow | Low | 2.86 / 3.52 | 0.76 / 1.20 | 205 | 7 |
-| Hollow | Medium | 2.89 / 3.46 | 2.00 / 2.82 | 271 | 8 |
-| Hollow | High | 3.00 / 3.44 | 2.42 / 3.24 | 300 | 7 |
-| Hollow | Ultra | 3.97 / 4.61 | 3.87 / 4.48 | 452 | 10 |
+| Square | Low | 5.55 / 6.87 | 1.11 / 1.75 | 206 | 14 |
+| Square | Medium | 6.20 / 6.93 | 2.33 / 3.33 | 272 | 15 |
+| Square | High | 6.68 / 9.85 | 2.82 / 3.79 | 301 | 17 |
+| Square | Ultra | 6.63 / 7.48 | 4.29 / 4.95 | 453 | 16 |
+| Lowmere | Low | 3.92 / 4.72 | 1.06 / 1.73 | 206 | 9 |
+| Lowmere | Medium | 4.22 / 4.95 | 2.20 / 3.17 | 271 | 10 |
+| Lowmere | High | 4.28 / 4.92 | 2.71 / 3.71 | 300 | 11 |
+| Lowmere | Ultra | 4.74 / 5.60 | 4.39 / 5.04 | 453 | 11 |
+| Hollow | Low | 3.01 / 3.84 | 0.77 / 1.24 | 206 | 7 |
+| Hollow | Medium | 3.05 / 3.75 | 2.02 / 2.91 | 272 | 7 |
+| Hollow | High | 3.26 / 3.95 | 2.42 / 3.31 | 301 | 8 |
+| Hollow | Ultra | 4.04 / 5.14 | 3.73 / 4.47 | 453 | 10 |
 
 These short samples cover one GPU. They exclude startup and peak memory.
 The camera, visible players and scenery differ between locations. The

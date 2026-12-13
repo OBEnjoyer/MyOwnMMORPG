@@ -80,6 +80,7 @@ func _ready() -> void:
 	rig = CameraRig.new()
 	rig.name = "CameraRig"
 	rig.terrain_ray = world.ray_ground   # pointer hits stop at banks and hills
+	rig.obstruction = world.camera_reach   # and the camera stays in front of rock
 	add_child(rig)
 	hud = Hud.new()
 	hud.name = "Hud"

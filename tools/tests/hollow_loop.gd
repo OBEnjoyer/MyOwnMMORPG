@@ -188,6 +188,28 @@ func _walk_through() -> void:
 		_fail("cave still covered")
 
 
+func _camera_check(yaw: float, pitch: float, distance: float, tag: String) -> void:
+	# These views used to show just a name above a wall or pillar.
+	scene.rig._yaw_goal = yaw
+	scene.rig._pitch_goal = pitch
+	scene.rig._dist_goal = distance
+	await create_timer(1.7).timeout
+	var eye: Vector3 = scene.rig.camera.global_position
+	var chest: Vector3 = scene.characters.Fern.global_position + Vector3.UP * Occlusion.FOCUS_Y
+	if eye.x < 33.65 or eye.distance_to(chest) < 2.5 or not scene.rig.camera.is_position_in_frustum(chest):
+		_fail("camera trapped at " + tag)
+		return
+	if scene.world.ray_sight(eye, eye.direction_to(chest)) < eye.distance_to(chest) - 0.1:
+		_fail("view obstructed at " + tag)
+		return
+	if tag == "hollow-pillar":
+		var i := Grid.HOLLOW_PILLARS.find(Vector2i(36, 24))
+		if i < 0 or not scene.world.occlusion.faded().has(scene.world.hollow.pillars[i]):
+			_fail("foreground pillar did not fade")
+			return
+	await _shot(tag)
+
+
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	chord = args.has("--chord")
@@ -223,6 +245,9 @@ func _initialize() -> void:
 	if chord:
 		await _chord_journal(true)
 	await _walk_through()
+	if not chord:
+		await _camera_check(-65.0, 24.0, 5.9, "hollow-wall")
+		await _camera_check(-44.0, 26.0, 5.8, "hollow-pillar")
 	scene.rig._yaw_goal = -78.0
 	scene.rig._pitch_goal = 22.0
 	scene.rig._dist_goal = 3.7

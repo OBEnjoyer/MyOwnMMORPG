@@ -103,7 +103,7 @@ func build() -> void:
 	_build_lowmere()
 	hollow = Hollow.new()   # DEV-031
 	add_child(hollow)
-	hollow.build(obstacles, noise)
+	hollow.build(obstacles, noise, occlusion)
 	_build_beyond()
 	_build_ground_detail()
 	_paint_map()
@@ -200,6 +200,40 @@ func ray_sight(origin: Vector3, dir: Vector3, reach: float = 70.0) -> float:
 	return _march(origin, dir, reach, true)
 
 
+## How far the camera may sit from its focus toward `eye` before the ground,
+## a hillside, the hollow wall or its drawn roof is in the way (with 0.3 m of
+## clearance over the ground). CameraRig pulls in to it, like a spring arm,
+## so the view inside Bellglass Hollow never shows only the back of a rock.
+func camera_reach(focus: Vector3, eye: Vector3) -> float:
+	const STEP := 0.2
+	const CLEARANCE := 0.3
+	var reach := focus.distance_to(eye)
+	if reach < 1e-3:
+		return reach
+	var dir := (eye - focus) / reach
+	var roof := hollow != null and hollow.roof_shown()
+	var cave := Rect2(Hollow.ROOF_MIN, Hollow.ROOF_MAX - Hollow.ROOF_MIN)
+	var t := STEP
+	while t < reach + STEP:
+		var p := focus + dir * minf(t, reach)
+		if p.y < height_at(p.x, p.z) + CLEARANCE:
+			return t - STEP
+		if roof and p.y > HOLLOW_ROOF - 0.3 and p.y < HOLLOW_CLIFF + 1.1 and cave.has_point(Vector2(p.x, p.z)):
+			return t - STEP
+		if _in_hollow_wall(p):
+			return t - STEP
+		t += STEP
+	return INF
+
+
+## Inside the rock masses of the x = 33 wall (wider than its terrain lift),
+## except through the open arch of the mouth.
+func _in_hollow_wall(p: Vector3) -> bool:
+	if absf(p.x - Grid.HOLLOW.position.x) > 0.6 or p.z < Hollow.ROOF_MIN.y or p.z > Hollow.ROOF_MAX.y or p.y > HOLLOW_CLIFF + 0.4:
+		return false
+	return absf(p.z - Grid.HOLLOW_GATE.y) > 0.45 or p.y > 3.0
+
+
 func _march(origin: Vector3, dir: Vector3, reach: float, scenery: bool) -> float:
 	const STEP := 0.35   # finer than the banks and the wall are wide
 	var t := 0.0
@@ -227,7 +261,7 @@ func _march(origin: Vector3, dir: Vector3, reach: float, scenery: bool) -> float
 	return INF
 
 
-## Unfaded buildings the ray crosses, as [rect, top, t_in, t_out], plus the
+## Unfaded buildings the ray crosses, as [rect, top, t_in, t_out, column], plus the
 ## ridge wall's rows as [Rect2(), 0, t_in, t_out] (an empty rect marks it).
 func _roofs_along(origin: Vector3, dir: Vector3, reach: float) -> Array:
 	var out: Array = []
@@ -247,7 +281,7 @@ func _roofs_along(origin: Vector3, dir: Vector3, reach: float) -> Array:
 			continue
 		span = _ray_span(origin, dir, reach, e.rect)
 		if span.x <= span.y:
-			out.append([e.rect, e.top, span.x, span.y])
+			out.append([e.rect, e.top, span.x, span.y, e.get("column", false)])
 	return out
 
 
@@ -286,6 +320,9 @@ func _blocks(p: Vector3, t: float, scenery: bool, roofs: Array) -> bool:
 				return true
 		elif r[1] < 0.0:
 			if p.y > HOLLOW_ROOF - 0.3 and p.y < HOLLOW_CLIFF + 1.1:
+				return true
+		elif r[4]:   # a hollow pillar: solid from the floor to its top
+			if p.y < r[1] and (r[0] as Rect2).grow(-Occlusion.COLUMN_INSET).has_point(Vector2(p.x, p.z)):
 				return true
 		elif _in_building(r[0], r[1], p):
 			return true

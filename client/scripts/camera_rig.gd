@@ -25,6 +25,11 @@ var distance := DEFAULT_DIST
 var camera: Camera3D
 ## (origin, dir) -> distance to the terrain along the ray, or INF.
 var terrain_ray: Callable
+## Optional (focus, camera) -> metres the camera may sit from the focus
+## before rock or ground is in the way (WorldBuilder.camera_reach).
+var obstruction: Callable
+const NEAREST := 0.8   # the closest a pulled-in camera comes to the focus
+var _arm := INF   # the pulled-in camera distance, eased back out when clear
 
 var _yaw_goal := DEFAULT_YAW
 var _pitch_goal := DEFAULT_PITCH
@@ -145,12 +150,23 @@ func _apply(t: float) -> void:
 	_pitch_goal = clampf(_pitch_goal, min_pitch_for(_dist_goal), MAX_PITCH)
 	yaw = lerpf(yaw, _yaw_goal, t)
 	pitch = lerpf(pitch, _pitch_goal, t)
+	var was := distance
 	distance = lerpf(distance, _dist_goal, t)
 	var y := deg_to_rad(yaw)
 	var p := deg_to_rad(maxf(pitch, MIN_PITCH))
 	var offset := Vector3(sin(y) * cos(p), sin(p), cos(y) * cos(p)) * distance
 	global_position = focus
-	camera.global_position = focus + offset
+	var eye := focus + offset
+	if obstruction.is_valid():   # a spring arm: come in front of a cave wall or hillside
+		var reach: float = obstruction.call(focus, eye)
+		var goal := clampf(reach - 0.25, NEAREST, distance)
+		if goal < _arm or _arm >= was - 0.01:
+			_arm = goal   # in at once, and follow the zoom while unobstructed
+		else:
+			_arm = lerpf(_arm, goal, t)   # back out gently once clear
+		if _arm < distance:
+			eye = focus + offset.normalized() * _arm
+	camera.global_position = eye
 	camera.look_at(focus, Vector3.UP)
 	if pitch < MIN_PITCH:
 		camera.rotate_object_local(Vector3.RIGHT, deg_to_rad(look_up()))

@@ -195,8 +195,12 @@ The eels disappear into a crack beneath the hill. Head east along the
 Lowmere road to (33,23). The [curtain of glass](docs/screenshots/bellwater-hollow-sealed.png)
 lifts when you claim **The Cold Light Below**. If you finished it in a
 previous build, [the passage](docs/screenshots/bellwater-hollow-gate.png)
-is already open. Starwell has its own gate. If a pillar blocks the
-view, drag with the right mouse button to turn toward the central aisle.
+is already open. Starwell has its own gate.
+
+Drag with the right mouse button to look down the central aisle.
+The camera moves closer [near a wall](docs/screenshots/bellwater-hollow-wall.png).
+A [pillar in the foreground](docs/screenshots/bellwater-hollow-pillar.png)
+fades until you can see your character again.
 
 ![Fern following the stone aisle toward the Cairnweaver](docs/screenshots/bellwater-hollow.png)
 
@@ -624,8 +628,8 @@ and `-hills.png`. Harvesting in Lowmere adds `-yew.png`, `-shale.png`,
 `-myrtle.png`, `-eel.png`, `-stored-yew.png`, `-shale-sale.png`,
 `-coldlight.png`, `-coldlight-done.png` and `-hollow-sealed.png`.
 The [Hollow test](tools/tests/hollow_loop.gd) saves `-hollow-gate.png`,
-`-hollow-fade.png`, `-hollow.png`, `-toll.png`, `-echo.png`, `-aftertone.png`, `-counter.png`
-and `-weaver-loot.png`.
+`-hollow-fade.png`, `-hollow-wall.png`, `-hollow-pillar.png`, `-hollow.png`,
+`-toll.png`, `-echo.png`, `-aftertone.png`, `-counter.png` and `-weaver-loot.png`.
 The ninth story adds `-chord.png`, `-chord-fitting.png` and `-chord-done.png`.
 The eastern route adds `-bracken.png`, `-lantern.png`, `-starwell.png` and `-rowan.png`.
 The fifth story adds `-starlight.png`, `-veilfin.png`, `-rush.png`, `-thread.png` and `-dace.png`.

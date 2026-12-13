@@ -89,6 +89,7 @@ func TestClientLoop(t *testing.T) {
 			"-hollow-gate", "-hollow", "-toll", "-echo", "-aftertone", "-counter", "-weaver-loot",
 			"-cave", "-cave-low", "-hollow-sealed", "-hollow-fade",
 			"-chord", "-chord-done", "-chord-fitting",
+			"-hollow-wall", "-hollow-pillar",
 		} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")

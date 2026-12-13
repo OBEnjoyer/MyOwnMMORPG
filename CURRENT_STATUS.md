@@ -15,7 +15,7 @@ progress and level-gated resource tiers. Larger regions and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
 The unsigned ZIP has no public release. The last two-client extraction
-check was reported at 7b682cd. The Windows export of 32e3ced passed
+check was reported at 7b682cd. The Windows export of 5080aa3 passed
 the [two-client runtime test](server/package_windows_test.go). The test
 ran the release binaries directly with temporary settings and a new
 loopback save. Fern finished the first quest and kept the same inventory,
@@ -26,7 +26,7 @@ The ordinary local build has no credential entry or public listener.
 
 The [offline copy command](README.md#copy-and-restore-a-local-village)
 can back up a stopped development village and restore it under a new
-filename. The Windows test used the 32e3ced client export and format 23
+filename. The Windows test used the 5080aa3 client export and format 23
 server to do both operations before rejoining the restored save.
 The server reported local mode, 19 skills, nine stories, a locked
 Kingfisher blue and matching progression across compact and full updates.
@@ -225,9 +225,11 @@ Bellglass chitin and a 1 in 625 chance of a Star opal.
 DEV-032 adds [The Ferryman’s Chord](README.md#the-ferrymans-chord).
 Win a fight with a counter and restore a bell fitting for a one-time
 reward of 40 Attack, 40 Defence and 55 Restoration XP.
-The camera fades the roof as you enter. Some angles still put a pillar
-between you and your character. Rotate with the right mouse button
-or use the wheel to move the camera closer.
+The camera fades the roof on entry, moves closer near solid rock and
+fades individual pillars. The [live test](tools/tests/hollow_loop.gd)
+now checks two views from (37,23) that used to hide Fern. The shell’s
+glowing ribs are visible in all three beats. Its exterior normals
+still point inward, which may explain why the glass looks pale.
 
 ## Verification
 
@@ -350,8 +352,8 @@ or use the wheel to move the camera closer.
 - The [frame time tests](docs/performance.md) measured 600 frames at
   each of four quality settings in three locations with eight connections.
   On High at 1600×900 on an RTX 3080, the median and 95th percentile
-  were 6.05 and 7.18 ms in the square, 3.84 and 4.65 ms on the
-  Lowmere bank and 3.00 and 3.44 ms in Bellglass Hollow. The seven
+  were 6.68 and 9.85 ms in the square, 4.28 and 4.92 ms on the
+  Lowmere bank and 3.26 and 3.95 ms in Bellglass Hollow. The seven
   other players stayed in the square. Distant trees still use simple
   silhouettes.
 - Ten runs of gear, merchant and monster tests covered six skill gates,
