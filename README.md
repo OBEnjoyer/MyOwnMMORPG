@@ -1,8 +1,9 @@
 # MyOwnMMORPG · Bellwater
 
 **Build note.** The east road now leads to [Larkcross](#larkcross).
-The screenshots below show earlier runs, before the town, corrected
-village spire and new paving. Town captures and frame times are pending.
+The [controls](#getting-around) describe the new tabbed panel on main.
+The screenshots show earlier runs, before the panel, town, corrected
+village spire and new paving. Updated captures and frame times are pending.
 
 ![Two connected players in Bellwater wearing textured clothing](docs/screenshots/bellwater-villagers.png)
 
@@ -72,6 +73,9 @@ on this computer. Use `--name=Fern` to skip the selector during testing.
 | [Look up at the sky](docs/screenshots/bellwater-sky.png) | Zoom in close and hold F. Press Home to reset |
 | Replay the [optional guide](docs/screenshots/bellwater-guide.png) | H |
 | Focus chat or leave the text field | Enter or Esc |
+| Open Bag, Gear, Skills or Quests | Click a tab under the map or press **F1**, **F2**, **F3** or **F4** respectively |
+| Fold the open page | Choose its tab or shortcut again |
+| Read a story or claim its reward | Open **F4** and choose a title, or open the full journal with **J** |
 | Adjust graphics | Click **Graphics** in the top left to cycle Low, Medium, High and Ultra |
 | Toggle effects | Click **Sound** in the top left. The title has a separate music switch |
 | Stop moving or gathering, or leave an encounter | Esc |
@@ -82,6 +86,11 @@ The seven-page guide includes [selling loot](docs/screenshots/bellwater-guide-tr
 and [crafting gear](docs/screenshots/bellwater-guide-gear.png).
 The client synthesizes [seven original effects](client/scripts/audio/sfx.gd)
 for chopping, mining, fishing, foraging, trades, crafting and leveling.
+
+If you gather while viewing another page, a **+** on Bag signals new
+items. Check Skills to see each activity's level and XP. The number on
+Quests counts available stories and those ready to finish. A star marks
+a story ready to claim. You can leave the panel folded while you travel.
 
 Leave your character still for a few seconds. Villagers look around,
 shift their weight, stretch, rub their hands or scratch their heads.

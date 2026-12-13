@@ -131,10 +131,14 @@ the village. Existing timers run to their original deadlines.
 DEV-013 adds [timed work](docs/screenshots/bellwater-chopping.png),
 [willow](docs/screenshots/bellwater-willow.png), tin, perch and sage.
 Progress and the target are visible to other villagers. Only the matching
-skill changes gathering duration. The new round minimap sits above separate
-inventory and skills panels. At 1600×900 all 19 skill cells are visible
-with the starter inventory. Larger inventories have independent scrolling.
-The Gear tab has nine usable slots.
+skill changes gathering duration.
+
+UI-01 puts one collapsible panel under the round map. **F1–F4** open
+Bag, Gear, Skills and Quests. Pressing the active key again folds the
+page. Gear has nine usable slots. Skills scrolls through all 19 skills.
+Quests links each story to its journal entry. The [layout tests](client/tests/test_hud_layout.gd)
+check five viewport sizes from 1024×600 to 3440×1440. This layout
+postdates the Windows playtest and the existing captures.
 
 DEV-014 adds [Glimmer moth and Mireback](COMBAT_DESIGN.md#creatures-of-the-crossing)
 encounters. Press **M** or click either creature. Quick, Power, Ward and Spark

@@ -1,7 +1,8 @@
 class_name Hud
 extends CanvasLayer
-## Bellwater HUD: identity and connection card, minimap, satchel and skills,
-## current action, event log, cursor tooltip and connection banner.
+## Bellwater HUD: a compact identity card, the round minimap with run and sky
+## status, one collapsible side panel (Bag, Gear, Skills, Quests; F1 to F4),
+## the current action, event log, cursor tooltip and connection banner.
 
 signal minimap_clicked(tile: Vector2i)
 signal accept_requested(id: String)
@@ -95,7 +96,9 @@ var _gather_label: Label
 var _gather := {}
 var _gather_age := 0.0
 var _skill_titles := SKILL_NAMES.duplicate()
-var _pack_tabs := {}
+var side_panel: SidePanel
+var quest_summary: QuestSummary
+var _seen_inventory = null   # last inventory shown, for the bag tab badge
 var _run_button: Button
 var _run_glyph: Glyph
 var _sky_glyph: Glyph
@@ -105,7 +108,7 @@ var _gear_box: GridContainer
 var _craft_gear_button: Button
 var _worn_slots := {}
 var _skills_scroll: ScrollContainer
-var _total_label: Label
+var total_level_text := ""   # shown in the Skills page header
 var chat: ChatPanel
 var _quality_button: Button
 var _sound_button: Button
@@ -183,6 +186,7 @@ func _place() -> void:
 	journal.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	journal.grow_vertical = Control.GROW_DIRECTION_BOTH
 	journal.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_fit_satchel.call_deferred()
 
 
 # --- Public API ----------------------------------------------------------------
@@ -219,17 +223,21 @@ func set_counts(inventory: Dictionary, xp: Dictionary, skills: Array = []) -> vo
 			_items_box.add_child(_count_row(k, ITEM_GLYPHS.get(k, "ore"), ITEM_NAMES.get(k, k.capitalize()), "0"))
 	for k in keys:
 		_set_count(k, str(int(inventory.get(k, 0))))
-	_empty_label.visible = _satchel_scroll.visible and keys.is_empty()
-	var rows := clampi(ceili(float(keys.size()) / PACK_COLUMNS), 1, PACK_ROWS)
-	var pack_h := SLOT * rows + 6.0 * (rows - 1)
-	if not is_equal_approx(_satchel_scroll.custom_minimum_size.y, pack_h):
-		_satchel_scroll.custom_minimum_size.y = pack_h
-		_fit_satchel.call_deferred()
+	_empty_label.visible = keys.is_empty()
+	# A gain while the bag is hidden marks its tab; opening the bag clears it.
+	if _seen_inventory != null:
+		for k: String in inventory:
+			if int(inventory[k]) > int(_seen_inventory.get(k, 0)) and k != "marks":
+				side_panel.set_badge("bag", "+")
+				break
+	_seen_inventory = inventory.duplicate()
+	side_panel.set_info("bag", "%d kind%s held" % [keys.size(), "" if keys.size() == 1 else "s"])
 	var total := 0
 	for s: Dictionary in skills:
 		_skill_titles[s.id] = s.name
 		total += int(s.level)
-	_total_label.text = "Total level %d" % total if total > 0 else ""
+	total_level_text = "Total level %d" % total if total > 0 else ""
+	side_panel.set_info("skills", total_level_text)
 	skills_panel.update_skills(skills, xp)
 
 
@@ -238,6 +246,15 @@ func set_quests(quests: Array, skills: Array) -> void:
 	for s: Dictionary in skills:
 		names[s.id] = s.name
 	journal.update_quests(quests, names)
+	var ready_ids: Array = []
+	for q: Dictionary in quests:
+		if q.get("status") == "active" and q.has("objectives") and journal.objectives_met(q):
+			ready_ids.append(q.id)
+	quest_summary.update_quests(quests, ready_ids)
+	side_panel.set_info("quests", "%d of %d done" % [quest_summary.done_count, quests.size()] if not quests.is_empty() else "")
+	# The Quests tab shows how many stories wait to be handed in or started.
+	var waiting := quest_summary.ready_count + quest_summary.available_count
+	side_panel.set_badge("quests", str(waiting) if waiting > 0 else "")
 
 
 func toggle_journal() -> void:
@@ -245,7 +262,9 @@ func toggle_journal() -> void:
 
 
 func set_peers(count: int) -> void:
-	_peers_label.text = "%d villager%s here" % [count, "" if count == 1 else "s"]
+	_peers_label.text = "\u00b7 %d here" % count
+	_peers_label.tooltip_text = "%d villager%s in this world" % [count, "" if count == 1 else "s"]
+	_peers_label.mouse_filter = Control.MOUSE_FILTER_PASS
 
 
 func set_action(glyph: String, text: String) -> void:
@@ -359,6 +378,17 @@ func _make_theme() -> Theme:
 	sb.set_content_margin_all(12)
 	t.set_stylebox("panel", "PanelContainer", sb)
 	t.set_color("font_color", "Label", INK)
+	# Every hover tooltip in the HUD shares the cursor tooltip's look.
+	var tip := UiStyle.box(Color(0.1, 0.075, 0.055, 0.97), Color("b48a4a"), 6, 1, 8.0)
+	tip.content_margin_top = 5
+	tip.content_margin_bottom = 6
+	tip.shadow_color = Color(0, 0, 0, 0.4)
+	tip.shadow_size = 6
+	t.set_stylebox("panel", "TooltipPanel", tip)
+	t.set_color("font_color", "TooltipLabel", INK)
+	t.set_color("font_shadow_color", "TooltipLabel", Color(0, 0, 0, 0))
+	t.set_font_size("font_size", "TooltipLabel", 14)
+	t.set_font("font", "TooltipLabel", _body_font)
 	return t
 
 
@@ -382,23 +412,37 @@ func _label(text: String, size: int, color: Color = INK, heading: bool = false) 
 func _build_identity() -> void:
 	var p := _panel("Identity")
 	_root.add_child(p)
+	# Three short rows: who you are, the connection with how many are here,
+	# then the two settings side by side. The world name is on the map.
+	var sb: StyleBoxFlat = _root.theme.get_stylebox("panel", "PanelContainer").duplicate()
+	sb.set_content_margin_all(9)
+	sb.content_margin_left = 11
+	sb.content_margin_right = 11
+	p.add_theme_stylebox_override("panel", sb)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 2)
+	v.add_theme_constant_override("separation", 1)
 	p.add_child(v)
 	var title := HBoxContainer.new()
-	title.add_child(Glyph.new("bell", 26))
-	title.add_child(_label("Bellwater", 22, GOLD, true))
-	v.add_child(title)
+	title.add_theme_constant_override("separation", 6)
+	title.add_child(Glyph.new("bell", 22))
 	_name_label = _label("\u2014", 18, INK, true)
-	v.add_child(_name_label)
+	_name_label.tooltip_text = "Your character in Bellwater"
+	_name_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	title.add_child(_name_label)
+	v.add_child(title)
 	var row := HBoxContainer.new()
-	_status_glyph = Glyph.new("connecting", 18)
-	_status_label = _label("Connecting\u2026", 14, INK_DIM)
+	row.add_theme_constant_override("separation", 5)
+	_status_glyph = Glyph.new("connecting", 16)
+	_status_label = _label("Connecting\u2026", 13, INK_DIM)
 	row.add_child(_status_glyph)
 	row.add_child(_status_label)
-	v.add_child(row)
 	_peers_label = _label("", 13, INK_DIM)
-	v.add_child(_peers_label)
+	row.add_child(_peers_label)
+	v.add_child(row)
+	var settings := HBoxContainer.new()
+	settings.name = "Settings"
+	settings.add_theme_constant_override("separation", 2)
+	v.add_child(settings)
 	_quality_button = Button.new()
 	_quality_button.name = "Quality"
 	_quality_button.focus_mode = Control.FOCUS_NONE
@@ -408,7 +452,7 @@ func _build_identity() -> void:
 	_quality_button.add_theme_color_override("font_color", INK_DIM)
 	_quality_button.tooltip_text = "Graphics quality (click to change)"
 	_quality_button.pressed.connect(func() -> void: quality_requested.emit(Quality.next(_quality)))
-	v.add_child(_quality_button)
+	settings.add_child(_quality_button)
 	set_quality(Quality.DEFAULT)
 	_sound_button = Button.new()
 	_sound_button.name = "Sound"
@@ -423,7 +467,7 @@ func _build_identity() -> void:
 		_sound_button.text = "Sound: On" if on else "Sound: Off"
 		sound_toggled.emit(on)
 	)
-	v.add_child(_sound_button)
+	settings.add_child(_sound_button)
 	set_sound(true)
 
 
@@ -477,25 +521,35 @@ func _build_minimap() -> void:
 	_run_button.toggle_mode = true
 	_run_button.focus_mode = Control.FOCUS_ALL
 	_run_button.tooltip_text = "Run (toggle)"
-	_run_button.custom_minimum_size = Vector2(48, 48)
-	_run_button.size = Vector2(48, 48)
-	_run_button.position = Vector2(4, Minimap.DIAMETER - 52)
+	_run_button.custom_minimum_size = Vector2(50, 54)
+	_run_button.size = Vector2(50, 54)
+	_run_button.position = Vector2(2, Minimap.DIAMETER - 56)
 	for state_name: String in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		var bs := StyleBoxFlat.new()
 		var on := state_name in ["pressed", "hover_pressed"]
 		bs.bg_color = Color(0.36, 0.27, 0.12, 0.96) if on else Color(0.12, 0.09, 0.06, 0.94)
+		if state_name == "hover":
+			bs.bg_color = Color(0.2, 0.15, 0.09, 0.96)
 		bs.border_color = Color("e2b664") if on or state_name == "focus" else Color("8a6a3a")
 		bs.set_border_width_all(2)
-		bs.set_corner_radius_all(24)
+		bs.set_corner_radius_all(14)
+		bs.anti_aliasing = true
 		if state_name == "focus":
 			bs.bg_color = Color(0, 0, 0, 0)
+			bs.border_color = UiStyle.FOCUS
 		_run_button.add_theme_stylebox_override(state_name, bs)
-	_run_glyph = Glyph.new("walk", 30)
-	_run_glyph.position = Vector2(9, 9)
+	_run_glyph = Glyph.new("walk", 26)
+	_run_glyph.position = Vector2(12, 4)
 	_run_button.add_child(_run_glyph)
+	# The state in words under the icon, so it never relies on the icon alone.
+	var state_label := _label("Walk", 12, INK_DIM)
+	state_label.name = "RunState"
+	state_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	state_label.position = Vector2(0, 31)
+	state_label.size = Vector2(50, 16)
+	_run_button.add_child(state_label)
 	_run_button.toggled.connect(func(on: bool) -> void:
-		_run_glyph.kind = "run" if on else "walk"
-		_run_button.tooltip_text = "Running (click to walk)" if on else "Walking (click to run)"
+		_show_run_state(on)
 		run_toggled.emit(on)
 	)
 	holder.add_child(_run_button)
@@ -556,8 +610,15 @@ func set_quality(level: String) -> void:
 ## Reflects the server's run state without emitting run_toggled.
 func set_running(on: bool) -> void:
 	_run_button.set_pressed_no_signal(on)
+	_show_run_state(on)
+
+
+func _show_run_state(on: bool) -> void:
 	_run_glyph.kind = "run" if on else "walk"
 	_run_button.tooltip_text = "Running (click to walk)" if on else "Walking (click to run)"
+	var state_label: Label = _run_button.get_node("RunState")
+	state_label.text = "Run" if on else "Walk"
+	state_label.add_theme_color_override("font_color", GOLD if on else INK_DIM)
 
 
 func is_running() -> bool:
@@ -569,45 +630,24 @@ func set_friends(names: Array, online_names: Array = []) -> void:
 	minimap.set_friends(names)
 	chat.set_friends(names, online_names)
 
-## Right column below the map: a pack panel (Satchel and Gear tabs, each a
-## bounded slot grid) and a separate skills panel with its own scroll, so
-## neither can push the other off screen.
+## Right column below the map: one collapsible side panel with icon tabs for
+## the bag, worn gear, skills and quests. One page shows at a time; each page
+## scrolls inside a height fitted to the window, so nothing is pushed off
+## screen and the centre of the view stays clear.
 func _build_satchel() -> void:
 	var col: VBoxContainer = _root.get_node("RightColumn")
 	col.custom_minimum_size.x = COLUMN_WIDTH
-	var p := _panel("Satchel")
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	p.add_child(v)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 4)
-	_pack_tabs = {}
-	for tab: String in ["Satchel", "Gear"]:
-		var tb := Button.new()
-		tb.name = tab + "Tab"
-		tb.text = tab
-		tb.toggle_mode = true
-		tb.focus_mode = Control.FOCUS_ALL
-		tb.add_theme_font_override("font", _heading_font)
-		tb.add_theme_font_size_override("font_size", 15)
-		tb.pressed.connect(_show_pack_tab.bind(tab))
-		head.add_child(tb)
-		_pack_tabs[tab] = tb
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(spacer)
-	var jb := Button.new()
-	jb.name = "JournalButton"
-	jb.text = "Journal (J)"
-	jb.tooltip_text = "Open the quest journal"
-	jb.pressed.connect(toggle_journal)
-	head.add_child(jb)
-	v.add_child(head)
+	side_panel = SidePanel.new()
+	col.add_child(side_panel)
+	# Bag
+	var bag := VBoxContainer.new()
+	bag.name = "BagPage"
+	bag.add_theme_constant_override("separation", 6)
 	_satchel_scroll = ScrollContainer.new()
 	_satchel_scroll.name = "SatchelScroll"
 	_satchel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_satchel_scroll.custom_minimum_size = Vector2(0, SLOT)
-	v.add_child(_satchel_scroll)
+	_satchel_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bag.add_child(_satchel_scroll)
 	_items_box = GridContainer.new()
 	_items_box.name = "SatchelContent"
 	_items_box.columns = PACK_COLUMNS
@@ -616,55 +656,80 @@ func _build_satchel() -> void:
 	_satchel_scroll.add_child(_items_box)
 	_empty_label = _label("Empty. Gather to fill your satchel.", 14, INK_DIM)
 	_empty_label.visible = false
-	v.add_child(_empty_label)
+	bag.add_child(_empty_label)
+	side_panel.add_page("bag", "Bag", "bag", "F1", bag)
+	# Gear
+	var gear_scroll := ScrollContainer.new()
+	gear_scroll.name = "GearScroll"
+	gear_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var gear := VBoxContainer.new()
+	gear.name = "GearPage"
+	gear.add_theme_constant_override("separation", 8)
+	gear.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gear_scroll.add_child(gear)
 	_gear_box = GridContainer.new()
 	_gear_box.name = "GearContent"
 	_gear_box.columns = 3
 	_gear_box.add_theme_constant_override("h_separation", 6)
 	_gear_box.add_theme_constant_override("v_separation", 6)
-	_gear_box.visible = false
-	v.add_child(_gear_box)
+	gear.add_child(_gear_box)
 	for slot: String in GEAR_SLOTS:
 		_gear_box.add_child(_gear_slot(slot))
 	_craft_gear_button = Button.new()
 	_craft_gear_button.name = "CraftGearButton"
 	_craft_gear_button.text = "Gear crafting (G)"
 	_craft_gear_button.tooltip_text = "Patterns, tiers and materials for wearable gear"
-	_craft_gear_button.visible = false
+	UiStyle.style_button(_craft_gear_button)
 	_craft_gear_button.pressed.connect(func() -> void: gear_panel.toggle())
-	v.add_child(_craft_gear_button)
-	col.add_child(p)
-
-	var sp := _panel("Skills")
-	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 6)
-	sp.add_child(sv)
-	var sh := HBoxContainer.new()
-	var sk := _label("Skills", 16, GOLD, true)
-	sk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sh.add_child(sk)
-	_total_label = _label("", 13, INK_DIM)
-	sh.add_child(_total_label)
-	sv.add_child(sh)
+	gear.add_child(_craft_gear_button)
+	side_panel.add_page("gear", "Gear", "gear", "F2", gear_scroll)
+	# Skills
 	_skills_scroll = ScrollContainer.new()
 	_skills_scroll.name = "SkillsScroll"
 	_skills_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sv.add_child(_skills_scroll)
 	skills_panel = SkillsPanel.new()
 	skills_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	skills_panel.minimum_size_changed.connect(_fit_satchel)
 	_skills_scroll.add_child(skills_panel)
-	col.add_child(sp)
-	_show_pack_tab("Satchel")
+	side_panel.add_page("skills", "Skills", "skills", "F3", _skills_scroll)
+	# Quests
+	var quests := VBoxContainer.new()
+	quests.name = "QuestsPage"
+	quests.add_theme_constant_override("separation", 6)
+	var qscroll := ScrollContainer.new()
+	qscroll.name = "QuestScroll"
+	qscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	qscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	quests.add_child(qscroll)
+	quest_summary = QuestSummary.new()
+	quest_summary.quest_chosen.connect(_open_quest)
+	qscroll.add_child(quest_summary)
+	var jb := Button.new()
+	jb.name = "JournalButton"
+	jb.text = "Open journal (J)"
+	jb.tooltip_text = "Open the quest journal"
+	UiStyle.style_button(jb)
+	jb.pressed.connect(toggle_journal)
+	quests.add_child(jb)
+	side_panel.add_page("quests", "Quests", "quests", "F4", quests)
+	side_panel.select("bag")
+	side_panel.collapsed_changed.connect(func(_on: bool) -> void: _fit_satchel.call_deferred())
+
+
+## Tab names from the old stacked layout map onto the side panel's pages.
+const PAGE_FOR_TAB := {"Satchel": "bag", "Bag": "bag", "Gear": "gear", "Skills": "skills", "Quests": "quests"}
+## F1 to F4 open the side panel tabs; the open tab's key folds the panel.
+const TAB_KEYS := {KEY_F1: "bag", KEY_F2: "gear", KEY_F3: "skills", KEY_F4: "quests"}
 
 
 func _show_pack_tab(tab: String) -> void:
-	for k: String in _pack_tabs:
-		(_pack_tabs[k] as Button).set_pressed_no_signal(k == tab)
-	_satchel_scroll.visible = tab == "Satchel"
-	_empty_label.visible = tab == "Satchel" and _item_keys.is_empty()
-	_gear_box.visible = tab == "Gear"
-	_craft_gear_button.visible = tab == "Gear"
+	side_panel.select(str(PAGE_FOR_TAB.get(tab, tab)))
+
+
+## Opens one quest in the full journal from the Quests tab.
+func _open_quest(qid: String) -> void:
+	journal.select(qid)
+	if not journal.visible:
+		journal.toggle()
 
 
 ## Equipped items by slot, e.g. {"trinket": "badge"}. Unknown slots are ignored.
@@ -701,7 +766,7 @@ func _slot_style(filled: bool) -> StyleBoxFlat:
 func _gear_slot(slot: String) -> PanelContainer:
 	var cell := PanelContainer.new()
 	cell.name = slot.capitalize()
-	cell.custom_minimum_size = Vector2(92, 58)
+	cell.custom_minimum_size = Vector2(86, 58)
 	cell.mouse_filter = Control.MOUSE_FILTER_PASS
 	cell.add_theme_stylebox_override("panel", _slot_style(false))
 	cell.tooltip_text = "%s: empty" % slot.capitalize()
@@ -787,7 +852,7 @@ func _build_action_bar() -> void:
 	_gather_row.add_child(_gather_glyph)
 	_gather_bar = ProgressBar.new()
 	_gather_bar.show_percentage = false
-	_gather_bar.custom_minimum_size = Vector2(300, 12)
+	_gather_bar.custom_minimum_size = Vector2(180, 10)
 	_gather_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(0.08, 0.06, 0.04, 0.9)
@@ -801,11 +866,13 @@ func _build_action_bar() -> void:
 	_gather_bar.add_theme_stylebox_override("fill", fill)
 	_gather_row.add_child(_gather_bar)
 	_gather_label = _label("", 14, INK_DIM)
-	_gather_label.custom_minimum_size.x = 150
+	_gather_label.custom_minimum_size.x = 120
 	_gather_row.add_child(_gather_label)
 	_gather_row.visible = false
 	v.add_child(_gather_row)
-	var hint := _label("Click: walk / gather   \u00b7   Right-drag or Q/E: rotate   \u00b7   Wheel: zoom   \u00b7   Esc: stop   \u00b7   Home: reset view", 13, INK_DIM)
+	# A short reminder keeps the centre clear; the full list is the tooltip.
+	p.tooltip_text = "Click: walk or gather\nRight-drag or Q/E: rotate\nWheel: zoom\nEsc: stop\nHome: reset view\nF1 to F4: bag, gear, skills, quests\nJ: journal   G: gear crafting   H: guide"
+	var hint := _label("Click: walk  \u00b7  Q/E: turn  \u00b7  Wheel: zoom  \u00b7  H: help", 13, INK_DIM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(hint)
 
@@ -949,6 +1016,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif k.keycode == KEY_ESCAPE and chat.is_typing():
 		get_viewport().gui_release_focus()
 		get_viewport().set_input_as_handled()
+	elif chat.is_typing() or k.ctrl_pressed or k.alt_pressed:
+		return
+	elif TAB_KEYS.has(k.keycode):
+		side_panel.press(TAB_KEYS[k.keycode])
+		get_viewport().set_input_as_handled()
 
 func _build_banner() -> void:
 	_banner = _panel("Banner")
@@ -983,20 +1055,39 @@ func _build_journal() -> void:
 	journal.complete_requested.connect(func(id: String) -> void: complete_requested.emit(id))
 	_root.add_child(journal)
 
-## Keeps the satchel and skill list inside the window: the panel grows with its
-## content until it would pass the bottom edge, then it scrolls.
+## Fits the side panel's pages to the window: one fixed page height for every
+## tab (so switching never makes the column jump), as tall as PAGE_MAX and
+## never past the bottom edge or into the action bar beneath it.
+const PAGE_MAX := 300.0
+const PAGE_MIN := 120.0
+
+
 func _fit_satchel() -> void:
-	if _skills_scroll == null:
+	if side_panel == null or side_panel.page_area == null:
 		return
-	var view_h := _root.get_viewport_rect().size.y
-	var map_panel: Control = _root.get_node("RightColumn/Map")
-	var pack: Control = _root.get_node("RightColumn/Satchel")
-	# margins, column gaps and the skills panel chrome (header + padding)
-	var used := 16.0 + map_panel.get_combined_minimum_size().y + 10.0 + pack.get_combined_minimum_size().y + 10.0 + 64.0 + 16.0
-	var want := skills_panel.get_combined_minimum_size().y
-	_skills_scroll.custom_minimum_size = Vector2(0, clampf(want, 0.0, maxf(view_h - used, 120.0)))
+	var view := _root.size if _root.size.y > 0.0 else _root.get_viewport_rect().size
+	var col: Control = _root.get_node("RightColumn")
+	var map_panel: Control = col.get_node("Map")
+	var area := side_panel.page_area
+	var chrome := side_panel.get_combined_minimum_size().y - area.get_combined_minimum_size().y
+	var bottom := view.y - 16.0
+	var bar: Control = _root.get_node_or_null("ActionBar")
+	if bar != null and bar.visible:
+		# Plan for the bar at its largest (with the progress row), so a
+		# starting activity never pushes it into the column.
+		var bar_size := bar.get_combined_minimum_size()
+		var row := _gather_row.get_combined_minimum_size()
+		if not _gather_row.visible:
+			bar_size.y += row.y + 4.0
+		bar_size.x = maxf(bar_size.x, row.x + 24.0)
+		var left := view.x - 16.0 - col.get_combined_minimum_size().x
+		if (view.x + bar_size.x) * 0.5 > left:
+			bottom = minf(bottom, view.y - 16.0 - bar_size.y - 10.0)
+	var room := bottom - 16.0 - map_panel.get_combined_minimum_size().y - 10.0 - chrome
+	area.custom_minimum_size = Vector2(0, clampf(room, PAGE_MIN, PAGE_MAX))
+	_skills_scroll.custom_minimum_size = Vector2.ZERO
 
 
-## True when the skills list is taller than its bounded area.
+## True when the skills list is taller than its page.
 func satchel_scrolls() -> bool:
-	return skills_panel.get_combined_minimum_size().y > _skills_scroll.custom_minimum_size.y + 0.5
+	return skills_panel.get_combined_minimum_size().y > side_panel.page_area.custom_minimum_size.y + 0.5
