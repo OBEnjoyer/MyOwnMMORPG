@@ -138,9 +138,10 @@ func test_lowmere_marsh_rocks_and_mist() -> void:
 			var p := mi.global_transform * v
 			if world.lane_weight(p.x, p.z, false) > 0.05:
 				on_lane += 1
-			if p.y > 0.1:
+			var tile := Vector2i(roundi(p.x), roundi(p.z))
+			if p.y > 0.1 and Grid.in_bounds(tile) and Grid.is_walkable(tile):
 				blades += 1
-				if Vector2(p.x, p.z).distance_to(Vector2(roundf(p.x), roundf(p.z))) < 0.25:
+				if Vector2(p.x, p.z).distance_to(Vector2(tile)) < 0.25:
 					at_centre += 1
 	t.check(blades > 500, "reed clumps stand in the marsh (%d blade vertices)" % blades)
 	t.eq(on_lane, 0, "no reed or stone lies on a Lowmere lane")
@@ -152,6 +153,36 @@ func test_lowmere_marsh_rocks_and_mist() -> void:
 		var p := card.position
 		t.check(p.z > Grid.ESCARPMENT_Y and p.x < 14.0 and p.y - maxf(world.height_at(p.x, p.z), 0.0) < 0.8, "mist hangs low over the marsh at %s" % p)
 		t.eq(card.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "mist casts no shadow")
+	world.free()
+
+
+func test_lowmere_vistas_stay_open() -> void:
+	var world := _world()
+	var marsh_trees := 0
+	var hill_trees := 0
+	for s: Vector3 in world.tree_spots:
+		var edge := Vector2(clampf(s.x, -0.5, Grid.WIDTH - 0.5), clampf(s.y, -0.5, Grid.HEIGHT - 0.5))
+		if s.y > Grid.ESCARPMENT_Y + 0.6 and edge.distance_to(Vector2(s.x, s.y)) < 10.0:   # the near view from Lowmere
+			if s.x < Grid.RIVER_X + 2.0:
+				marsh_trees += 1
+			else:
+				hill_trees += 1
+	t.check(marsh_trees <= 3, "the near marsh beyond the fences is open water and reed, not woodland (%d trees)" % marsh_trees)
+	t.check(hill_trees <= 6, "the near eastern hills are only thinly wooded (%d trees)" % hill_trees)
+	var pools := world.find_children("MarshPool*", "MeshInstance3D", false, false)
+	t.eq(pools.size(), WorldBuilder.MARSH_POOLS.size(), "every marsh pool has water")
+	for c: Vector2 in WorldBuilder.MARSH_POOLS:
+		var near := Vector2(clampf(c.x, -0.5, Grid.WIDTH - 0.5), clampf(c.y, -0.5, Grid.HEIGHT - 0.5))
+		t.check(near.distance_to(c) > 3.2, "pool at %s lies clear of the grid" % c)
+	t.check(world.lane_weight(31.0, 23.0) < 0.05 and world.lane_weight(1.0, 23.0) < 0.05, "the Lowmere track gives out before the fences")
+	t.check(world.lane_weight(29.5, 23.0) > 0.3 and world.lane_weight(2.0, 23.0) > 0.3, "and narrows as it goes")
+	var cairn := 0
+	for mi: MeshInstance3D in world.find_children("Lowmere*", "MeshInstance3D", false, false):
+		for v: Vector3 in (mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+			if Vector2(v.x, v.z).distance_to(WorldBuilder.HILL_CAIRN) < 1.0 and v.y > world.height_at(v.x, v.z) + 0.6:
+				cairn += 1
+	t.check(cairn > 0, "a cairn stands on the eastern knoll")
+	t.check(world.height_at(WorldBuilder.HILL_CAIRN.x, WorldBuilder.HILL_CAIRN.y) > world.height_at(-3.0, 26.0) + 0.8, "the eastern hills rise above the western marsh")
 	world.free()
 
 
