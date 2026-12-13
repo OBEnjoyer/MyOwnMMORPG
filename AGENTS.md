@@ -5,6 +5,24 @@ start or resume game work opens a session. Opening Orca, checking status, settin
 up the workflow, reading a brief or receiving old mail cannot start development.
 While paused, limit work to the owner's explicit non-development requests.
 
+## Current owner direction
+
+Build original, richly detailed, realistic 3D. Use detailed PBR textures,
+natural human proportions, layered clothing, expressive full-body animation
+and a lively animated world. This supersedes every earlier low-poly proposal.
+Preserve the transitional scene as a baseline. Label it accurately and
+replace screenshots with genuine running-client renders at each visual milestone.
+Review asset licenses and provenance before integration.
+
+Keep skills independent, individually levelled and persistent. Repeatable
+activities and specific quest rewards grant XP. Each quest can be completed
+only once per character, forever. Enforce eligibility and atomic completion
+with all rewards on the server. Test duplicate input, separate characters,
+rollback, migration, relog and restart. A progression reference grants no
+permission to copy a game's world, interface, characters or assets.
+Keep credentials and public access outside the local prototype. Follow
+[the game design](GAME_DESIGN_DOCUMENT.md) and [roadmap](DEVELOPMENT_ROADMAP.md).
+
 ## Session control
 
 1. Read [CURRENT_STATUS.md](CURRENT_STATUS.md) and run `./tools/Session.ps1` from

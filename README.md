@@ -1,5 +1,18 @@
 # MyOwnMMORPG
 
+## Bellwater's direction
+
+We are building an original, richly detailed, realistic 3D village with
+textured surfaces, naturally proportioned people, layered clothing,
+expressive full-body motion and animated daily life. The first running
+scene is a **transitional low-poly baseline**. The realistic art pass is
+in development.
+
+The progression goal is 15 or more independently levelled skills. Practice
+an activity as often as you like. Each original quest can be finished
+**only once per character**, with its skill XP saved alongside completion.
+Quest and skill expansion is in progress. [Read the design](GAME_DESIGN_DOCUMENT.md).
+
 **Bellwater** is a small river settlement where the bellmakers have run
 out of materials. The first goal is to walk across the village with a
 friend, harvest wood and ore, and come back to a character who remembers
@@ -11,7 +24,7 @@ to bring the village bells back into service.
 The Go server supports shared movement, woodcutting, mining, crafting,
 a [reed sprite encounter](COMBAT_DESIGN.md) and saved progress. Two
 headless Godot clients have tested movement and gathering together.
-The graphical client is still in development.
+The baseline graphical client is undergoing integration.
 
 With Go 1.26 or newer, run these from the repository root.
 

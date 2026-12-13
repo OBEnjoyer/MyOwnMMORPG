@@ -2,6 +2,14 @@
 
 @AGENTS.md
 
+The visual target is original, richly detailed, realistic 3D. The low-poly
+scene is a transitional baseline. Prioritize detailed PBR surfaces, natural
+human proportions, layered clothes, expressive full-body animation and
+living scenery. Keep the material library under its assigned ownership.
+Implement accessible quest and independent skill views from server snapshots.
+Never reset completed quests or grant XP locally. Each quest is once per
+character. Activities remain repeatable. See [game design](GAME_DESIGN_DOCUMENT.md).
+
 Development defaults to **paused**. Read the shared agreement above and
 [CURRENT_STATUS.md](CURRENT_STATUS.md) before acting. If the import is unavailable,
 read [AGENTS.md](AGENTS.md) directly. Never treat the source brief as a start signal.

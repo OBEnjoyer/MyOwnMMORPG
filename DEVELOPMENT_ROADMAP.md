@@ -5,6 +5,9 @@ defines the evidence needed to advance. The first slice is local only.
 
 | Task | Priority | Depends on | Scope, owner and verification gate | State and evidence |
 | --- | --- | --- | --- | --- |
+| DEV-010 | P0 | 001 | Persistent quest journal, levels and new training. Complete multiple original quests once per character. Test migration, duplicate attempts, rollback, independent slots and restart. | In progress • server and UI contract agreed for implementation |
+| DEV-011 | P0 | 002 baseline | Realistic 3D art. Integrate licensed detailed PBR textures, natural human proportions, layered clothing, expressive full-body animation and moving scenery. Inspect genuine renders at each visible milestone. | In progress • preserve the baseline and review provenance |
+| DEV-012 | P1 | 010 | Expand to at least 15 independently levelled skills with repeatable practice, quest XP, useful unlocks and verified persistence. | Not started • [candidate skills](GAME_DESIGN_DOCUMENT.md) |
 | DEV-001 | P0 | Kickoff | Codex • Go world, saves and transport. Two sockets must see each other, walk around obstacles, contest a node and retain progress after restart. | Verified complete • 4629c81 and [review follow-up](CURRENT_STATUS.md) |
 | DEV-002 | P0 | v1 contract | Claude • 3D client, input, camera and HUD. Verify two names, movement, gathering feedback and reconnect with a real server. | In progress • 18 protocol tests passed, scene pending |
 | DEV-003 | P0 | 001, 002 | Codex • integration. Review both sides, run two clients, check saved XP, inspect a gameplay capture and reproduce from the README. | In progress • network layer verified, graphical checks pending |

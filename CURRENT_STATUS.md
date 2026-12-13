@@ -4,6 +4,21 @@
 checkpoints. An owner stop or failed session check takes priority. Outside an
 explicit assignment the default is paused. This file cannot start a session.
 
+## Current priorities
+
+DEV-010 and DEV-011 take priority. The owner replaced the low-poly direction
+with richly textured realistic 3D, natural human proportions, layered
+clothing, expressive full-body animation and lively surroundings. Preserve
+the running scene at 976ca34 as a transitional baseline pending integration.
+The material library is being prepared separately. No realistic render has
+been verified yet.
+
+The server and client are adding a journal with permanent once-per-character
+quests, atomic quest XP, new repeatable activities and individual skill levels.
+Test old saves, duplicate requests, separate characters, storage failure,
+reconnect and restart. The [design](GAME_DESIGN_DOCUMENT.md) records the
+target. Public access and credentials stay out of scope.
+
 ## Kickoff from e839de6
 
 - Codex owns DEV-001 on main. Claude owns DEV-002 under `client/` on a separate

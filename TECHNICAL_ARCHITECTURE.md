@@ -1,7 +1,9 @@
 # Bellwater • local v1 design
 
-A single Go process owns one village. Godot 4 renders low-poly scenery and
-interpolates between positions. Clients submit intentions. A 250 ms server
+A single Go process owns one village. Godot 4 interpolates between positions.
+The first scene is a transitional baseline. The visual target is realistic
+3D with detailed PBR materials, human proportions, layered clothing,
+full-body animation and active scenery. Clients submit intentions. A 250 ms server
 step advances each player at most one cardinal tile. Uniform movement costs
 make breadth-first search sufficient here. Characters can share tiles.
 Gathering routes to a free neighboring tile, consumes time, and awards
@@ -71,6 +73,12 @@ Wearing the badge cuts a harvest from four to three steps. Each raw
 material stacks up to 9,999. Only one badge per character is allowed.
 
 ## Storage boundary
+
+The next schema adds stable quest IDs, character-local progress and
+individual skill XP. Only the server evaluates objectives. A single write
+must include completion and every XP award. A completed ID is permanent.
+Migration must preserve existing characters, and the UI rebuilds from the
+committed snapshot after a reconnect. See [design](GAME_DESIGN_DOCUMENT.md).
 
 The server uses a versioned JSON record in a local bbolt database.
 Save format 3 upgrades formats 1 and 2 in a transaction with new counters
