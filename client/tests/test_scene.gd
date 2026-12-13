@@ -675,6 +675,14 @@ func test_lowmere_resources_in_the_scene() -> void:
 	t.check(Rect2(Vector2.ZERO, Vector2(t.root.size)).has_point(veil_at) and not cam.is_position_behind(views.veil), "the Veilfin is on screen in that view (%s)" % veil_at)
 	t.eq(main._pick_monster(veil_at), "", "but hidden behind the Starwell wall, it is not picked")
 	t.check(main.world.ray_ground(cam.global_position, cam.project_ray_normal(veil_at)) > cam.global_position.distance_to(views.veil), "terrain alone does not hide it there: the wall does")
+	# Codex's marsh_loop view of Nella from (8, 6): past the east cottage's
+	# eaves, not through its walls.
+	rig.focus = Grid.tile_to_world(Vector2i(8, 6)) + Vector3(0, rig.focus_height(), 0)
+	rig._yaw_goal = 25.0
+	rig._pitch_goal = 25.0
+	rig._dist_goal = 6.2
+	rig._apply(1.0)
+	t.check(main._pick_merchant(cam.unproject_position(views.nella)), "Nella is picked beside the cottage, under its eaves")
 	main.free()
 	await t.process_frame
 	server.stop()

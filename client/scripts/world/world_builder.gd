@@ -287,26 +287,26 @@ func _blocks(p: Vector3, t: float, scenery: bool, roofs: Array) -> bool:
 		elif r[1] < 0.0:
 			if p.y > HOLLOW_ROOF - 0.3 and p.y < HOLLOW_CLIFF + 1.1:
 				return true
-		elif p.y < _roof_line(r[0], r[1], p):
-			return true
-	return false
-	if p.y <= ground + WALL_HEIGHT and _in_ridge_wall(p.x, p.z):
-		return true
-	for r: Array in roofs:
-		if p.y < r[1] and p.y < _roof_line(r[0], r[1], p):
+		elif _in_building(r[0], r[1], p):
 			return true
 	return false
 
 
-## Height of a building's outline above p: walls to EAVE_SHARE of its top,
-## then a roof rising to the top at the middle. 0 outside its footprint.
-func _roof_line(rect: Rect2, top: float, p: Vector3) -> float:
+## Inside a building's outline: walls inset EAVE_OVERHANG from its roof rect
+## up to EAVE_SHARE of its top, then a roof rising to the top at the middle.
+## The open space under the eaves, beside the walls, does not hide anything.
+func _in_building(rect: Rect2, top: float, p: Vector3) -> bool:
 	const EAVE_SHARE := 0.6
-	if not rect.has_point(Vector2(p.x, p.z)):
-		return 0.0
+	const EAVE_OVERHANG := 0.38   # roof rect = walls + 0.76 (WorldBuilder._house)
+	var at := Vector2(p.x, p.z)
+	if p.y >= top or not rect.has_point(at):
+		return false
 	var c := rect.get_center()
 	var edge := maxf(absf(p.x - c.x) / (rect.size.x * 0.5), absf(p.z - c.y) / (rect.size.y * 0.5))
-	return lerpf(top, top * EAVE_SHARE, edge)
+	var line := lerpf(top, top * EAVE_SHARE, edge)
+	if p.y >= line:
+		return false
+	return rect.grow(-EAVE_OVERHANG).has_point(at) or p.y > top * EAVE_SHARE - 0.25   # walls, or the roof slab over the eaves
 
 
 ## Inside the drystone wall on the ridge: along x = RIDGE_X down to the

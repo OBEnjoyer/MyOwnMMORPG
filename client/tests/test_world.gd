@@ -853,7 +853,7 @@ func test_sight_stops_at_walls_and_unfaded_buildings() -> void:
 	var cottage: Dictionary = world.occlusion.entries.filter(func(e: Dictionary) -> bool: return e.node.name == "CottageEast")[0]
 	var mid: Vector2 = (cottage.rect as Rect2).get_center()
 	var across := Vector3(mid.x - 4.0, 1.5, mid.y)
-	t.check(world.ray_sight(across, Vector3.RIGHT, 8.0) < 2.5, "sight stops at the cottage wall")
+	t.check(absf(world.ray_sight(across, Vector3.RIGHT, 8.0) - 4.0 + (cottage.rect as Rect2).size.x * 0.5 - 0.38) < 0.1, "sight stops at the cottage wall, not the eaves")
 	cottage.target = Occlusion.FADED
 	t.check(is_inf(world.ray_sight(across, Vector3.RIGHT, 8.0)), "a faded cottage no longer hides what is behind it")
 	cottage.target = 0.0
@@ -861,6 +861,8 @@ func test_sight_stops_at_walls_and_unfaded_buildings() -> void:
 	t.check(world.ray_sight(eaves, Vector3.BACK, 8.0) < 2.5, "under the ridge the roof blocks")
 	var skim := Vector3(mid.x - 4.0, cottage.top * 0.65, (cottage.rect as Rect2).position.y + 0.15)
 	t.check(is_inf(world.ray_sight(skim, Vector3.RIGHT, 8.0)), "just above the eaves along the roof edge is clear")
+	var under := Vector3(mid.x - 4.0, 1.5, (cottage.rect as Rect2).position.y + 0.2)
+	t.check(is_inf(world.ray_sight(under, Vector3.RIGHT, 8.0)), "under the eaves beside the wall is open")
 	var tallest := 0.0
 	for e: Dictionary in world.occlusion.entries:
 		tallest = maxf(tallest, e.top)
