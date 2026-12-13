@@ -66,7 +66,8 @@ func add_impact(info: Dictionary) -> void:
 	if mine.size() >= MAX_PER_TARGET:
 		_live.erase(mine[0])
 	var fresh := mine.filter(func(s: Dictionary) -> bool: return s.age < 0.45).size()
-	_live.append({"info": info, "key": key, "age": 0.0, "slot": fresh % FAN.size(), "lift": 0.0})
+	var point: Variant = anchor.call(info) if anchor.is_valid() else null
+	_live.append({"info": info, "key": key, "age": 0.0, "slot": fresh % FAN.size(), "lift": 0.0, "point": point})
 	queue_redraw()
 
 
@@ -85,6 +86,10 @@ func screen_point(s: Dictionary) -> Variant:
 	if camera == null or not anchor.is_valid():
 		return null
 	var p: Variant = anchor.call(s.info)
+	if p == null:
+		p = s.get("point")   # the target left (finishing blow): stay where it was
+	else:
+		s.point = p
 	if p == null or camera.is_position_behind(p):
 		return null
 	var rise := 34.0 * ease(clampf(s.age / LIFE, 0.0, 1.0), 0.5)

@@ -315,6 +315,8 @@ func test_drawing() -> void:
 				"absorbed": 2, "healed": 2 if kind == "ward" else 0, "final": final, "mine": n % 2 == 0})
 			n += 1
 	check(layer.screen_point(layer._live[0]) != null, "a splash finds its anchor on screen")
+	layer.anchor = func(_i: Dictionary) -> Variant: return null
+	check(layer.screen_point(layer._live[0]) != null, "a finishing splash stays where its target was")
 	for frame: int in 20:
 		await process_frame
 	box.free()
