@@ -185,6 +185,12 @@ func _work(kind: String, id: String, steps: int) -> void:
 		actor.gather_kind = kind
 		for frame in 60:
 			actor._process(DT)
+		# Sample the last idle pose separately. A low shoe before the
+		# action starts can otherwise look like a broken first stroke.
+		if kind == "tree" and cancel == "walk":
+			var resting := _lowest_sole()
+			print("Idle after 60 frames lowest sole m ", snappedf(resting, 0.001))
+			_check(resting >= -0.025, "idle sole below ground before work")
 		actor.set_server_state(actor.tile, "gather")
 		var contacts := 0
 		for tick in steps - 1:
