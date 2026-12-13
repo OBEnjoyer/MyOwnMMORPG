@@ -143,6 +143,11 @@ func TestWindowsPackage(t *testing.T) {
 	if len(s.Players) != 1 || len(s.Skills) != 19 || !s.MotionSupported || len(s.Clothier.Options) != 4 || s.Clothier.Options[1].Owned {
 		t.Fatal("missing skills, compact updates or wardrobe locks")
 	}
+	if s.Map.Width != 33 || s.Map.Height != 29 || s.Map.Gate.Open || s.Map.SouthGate.Open || s.Map.SouthGate.Quest != "soundings" || len(s.Blocked) != 62 {
+		t.Fatal("missing expanded map or unexpected gate access")
+	}
+	check.send(`{"type":"move","x":15,"y":23}`)
+	check.until(func(r response) bool { return r.Code == "invalid" })
 	check.send(`{"type":"motion","enabled":true}`)
 	compact := check.until(func(r response) bool { return r.Type == "motion" })
 	if compact.You != s.You || compact.Tick <= s.Tick || len(compact.Players) != 1 || compact.Players[0].Tile != s.Players[0].Tile {
@@ -159,5 +164,5 @@ func TestWindowsPackage(t *testing.T) {
 	if full.Type != "state" || full.You != s.You || full.Inventory != f.Inventory || full.XP != f.XP || len(full.Quests) != 7 || full.Quests[0].Status != "complete" {
 		t.Fatal("lost character data when resuming full snapshots")
 	}
-	t.Log("Two packaged players, local mode, harvests, seven journal entries, offline restore, replay refusal and motion fallback passed")
+	t.Log("Two release players, local mode, harvests, journal, locked Lowmere, offline restore, replay refusal and motion fallback passed")
 }

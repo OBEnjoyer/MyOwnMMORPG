@@ -561,6 +561,8 @@ try {
 This [headless test](server/package_windows_test.go) runs two release
 clients and a village with temporary settings and a fresh save. It checks
 movement, harvesting, quest XP and recovery from an offline copy.
+After the restore it checks both gates and attempts to enter Lowmere
+without the required story. The village must refuse that move.
 The restored server must still offer local mode, seven journal entries,
 19 skills and the expected dye locks. The test switches to compact
 updates and back to full snapshots with the same XP and items. Test the

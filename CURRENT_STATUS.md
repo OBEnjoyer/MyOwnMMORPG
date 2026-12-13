@@ -15,7 +15,7 @@ progress and level-gated resource tiers. Larger regions and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
 The unsigned ZIP has no public release. The last two-client extraction
-check was reported at 7b682cd. The 9eaa7da Windows release passed
+check was reported at 7b682cd. The b82f4c0 Windows release passed
 the [two-client runtime test](server/package_windows_test.go). The test
 ran the release binaries directly with temporary settings and a new
 loopback save. Fern finished the first quest and kept the same inventory,
@@ -26,10 +26,12 @@ The ordinary local build has no credential entry or public listener.
 
 The [offline copy command](README.md#copy-and-restore-a-local-village)
 can back up a stopped development village and restore it under a new
-filename. The Windows test used the 9eaa7da client export and matching
+filename. The Windows test used the b82f4c0 client export and matching
 server to do both operations before rejoining the restored save.
 The server reported local mode, 19 skills, seven stories, a locked
 Kingfisher blue and matching progression across compact and full updates.
+The restored 33 × 29 world still had both gates locked for Fern. The
+server rejected a direct order to move to the southern bridge.
 The [copy tests](server/copy_test.go) cover a live database lock, a
 partial write, a destination collision, mode mismatch, migration and
 independent play after restoring a character with two unlocked colours.
