@@ -23,19 +23,26 @@ func _check(ok: bool, label: String) -> void:
 
 
 func _deliver(fx: Combat, attack: String, reply: String, local_first: bool,
-		peer := "", splats: Control = null) -> void:
+		peer := "", splats: Control = null, crowd := false) -> void:
 	var panel: Control = EncounterView.new()
 	root.add_child(panel)
 	var hits := []
 	var rows := []
-	for who: String in (["Fern", "Wren"] if local_first else ["Wren", "Fern"]):
+	var names := ["Fern", "Wren"] if local_first else ["Wren", "Fern"]
+	if crowd:
+		names.insert(1, "Pip")
+	for who: String in names:
 		if attack.is_empty() and who == "Wren":
 			continue
-		var monster := "glimmer" if who == "Fern" else "mire"
+		var monster: String = {"Fern": "glimmer", "Wren": "mire", "Pip": "veil"}[who]
 		var remote := who == "Wren" and not peer.is_empty()
 		var x := 9 if who == "Fern" else (16 if remote else 12)
+		if who == "Pip":
+			x = 13
 		var move := peer if remote else attack
 		var response := "ward" if remote else reply
+		if crowd and who != "Fern":
+			response = "hurt"
 		rows.append({"name": who, "x": x, "y": 8, "action": "duel", "monster_id": monster,
 			"technique": move})
 		for kind in ([reply] if attack.is_empty() else [move, response]):
@@ -200,7 +207,73 @@ func _mixed() -> void:
 	print("Contact mixed %d cases, %d audible, 24 beyond earshot" % [cases, played])
 
 
+# A region change can lower the frame rate partway through a windup.
+# All traces leave at least three update frames before the first contact.
+class MeteredCombat extends Combat:
+	var blocks := 0
+
+	func _advance_clip(clip: Render) -> bool:
+		blocks += 1
+		return super(clip)
+
+
+func _variable_frames() -> void:
+	var traces := [
+		[120, 120, 120, 120, 120, 120, 120, 120, 120, 24],
+		[24, 24, 120],
+		[120, 120, 120, 120, 120, 120, 16, 60],
+		[60, 60, 60, 60, 60, 24],
+		[24],
+		[120],
+	]
+	for crowd: bool in [false, true]:
+		var misses := 0
+		var local_misses := 0
+		var max_blocks := 0
+		var prep_us := 0
+		var dispatch := 0
+		var contacts := 0
+		for attack: String in CONTACT:
+			for rates: Array in traces:
+				var fx := MeteredCombat.new()
+				root.add_child(fx)
+				fx.set_enabled(true, false)
+				fx.prepare_contacts()
+				_deliver(fx, attack, "ward", false, "", null, crowd)
+				_check(fx._pending.size() == (6 if crowd else 4), "all accepted before contact")
+				var elapsed := 0.0
+				for frame in 60:
+					var dt := 1.0 / float(rates[mini(frame, rates.size() - 1)])
+					var ready := fx._bank.values()
+					fx.blocks = 0
+					var start := Time.get_ticks_usec()
+					fx._process(dt)
+					var cost := Time.get_ticks_usec() - start
+					max_blocks = maxi(max_blocks, fx.blocks)
+					elapsed += dt
+					if not fx._pending.is_empty():
+						prep_us = maxi(prep_us, cost)
+						continue
+					dispatch = maxi(dispatch, cost)
+					_check(absf(elapsed - CONTACT[attack]) <= dt + 0.00001, "no late dispatch")
+					for i in Combat.VOICES:
+						var voice := fx._impacts[i]
+						_check(voice.playing, "local pair and two nearby voices")
+						if not ready.has(voice.stream):
+							misses += 1
+							local_misses += int(i < 2)
+						contacts += 1
+					break
+				_close(fx)
+			await process_frame
+		print("Contact variable crowd %s, %d streams, %d misses (%d local), %d blocks, prep %d us, dispatch %d us" %
+			[crowd, contacts, misses, local_misses, max_blocks, prep_us, dispatch])
+		_check(contacts == 72 and max_blocks <= 16, "bounded preparation under changing frame rate")
+		_check(misses == 0, "no synchronous synthesis on variable contact")
+
+
 func _run() -> void:
+	await _variable_frames()
 	await _mixed()
 	for kind: String in Combat.LENGTH:
 		var clip := Combat._renderer(kind, 0)

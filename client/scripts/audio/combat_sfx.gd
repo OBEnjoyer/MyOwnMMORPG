@@ -168,11 +168,11 @@ func _advance_clip(clip: Render) -> bool:
 
 # Only accepted contacts can interrupt the background order. Keep at
 # most one additional renderer, and resume an in-progress take if possible.
-func _next_contact() -> Render:
+func _next_contact(contacts: Array[Dictionary]) -> Render:
 	# Consecutive voices of the same kind cannot share an articulation.
 	# Two suffice even if a third source comes into range mid-frame.
 	var seen := {}
-	for hit in _pending:
+	for hit in contacts:
 		var kind: String = hit.kind
 		var take := 1 if _previous.get(kind, -1) == 0 else 0
 		if seen.has(kind):
@@ -184,18 +184,41 @@ func _next_contact() -> Render:
 	return null
 
 
+# Mirror the two observer slots in _play_impact. Extra observers stay
+# queued in case someone leaves earshot, but cannot displace local work.
+func _preparation_order() -> Array[Dictionary]:
+	if _pending.size() <= VOICES:
+		return _pending
+	var contacts: Array[Dictionary] = []
+	var observers := 0
+	for hit in _pending:
+		if hit.source != DETACHED:
+			if observers >= VOICES - 2 or _reach(hit.source) == 0.0:
+				continue
+			observers += 1
+		contacts.append(hit)
+		if contacts.size() == VOICES:
+			break
+	return contacts
+
+
 func _prepare_windup(delta: float) -> void:
-	# Leave the contact frame free. Bound even a stalled frame to one
-	# guard's worth of work, and stop early when samples are ready.
+	var contacts := _preparation_order()
+	if contacts.is_empty():
+		_prepare_block()
+		return
 	var blocks := 0
-	for i in mini(VOICES, _pending.size()):
-		blocks += int(BLOCKS[_pending[i].kind])
-	var windup: float = _pending[0].windup
-	var frames := maxf(1.0, ceilf(windup / maxf(delta, 0.001) - 0.00001) - 1.0)
+	for hit in contacts:
+		blocks += int(BLOCKS[hit.kind])
+	# Leave room for the next frame to drop to 24 fps. Never spend more
+	# than one guard's worth of work, even after a stalled frame.
+	var windup: float = contacts[0].windup
+	var dt := maxf(delta, 0.001)
+	var frames := maxf(1.0, ceilf((windup - maxf(dt, 1.0 / 24.0)) / dt - 0.00001))
 	var budget := clampi(ceili(blocks / frames), 1, 16)
 	for block in budget:
 		if _priority == null:
-			_priority = _next_contact()
+			_priority = _next_contact(contacts)
 		if _priority == null:
 			if block == 0:
 				_prepare_block()
