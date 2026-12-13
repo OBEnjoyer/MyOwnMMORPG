@@ -164,7 +164,11 @@ func test_journal_holds_gameplay_keys_until_it_closes() -> void:
 	t.eq(changes, [true, false], "modal_changed reports the close")
 	t.check(hud.get_viewport().gui_get_focus_owner() == tab, "focus returns to what had it before")
 	await _press(KEY_1)
-	t.eq(spy.keys, [KEY_1], "normal bindings return on close")
+	t.eq(spy.keys, [], "the restored tab still holds the keyboard")
+	await _press(KEY_ESCAPE)
+	t.check(hud.get_viewport().gui_get_focus_owner() == null and spy.keys.is_empty(), "Esc hands the keys back")
+	await _press(KEY_1)
+	t.eq(spy.keys, [KEY_1], "normal bindings return")
 	hud.toggle_journal()
 	await _frames(2)
 	await _press(KEY_J)
@@ -197,3 +201,111 @@ func test_chat_fits_every_window_open_and_folded() -> void:
 		t.check(pill.size.y >= 32.0 and pill.size.x >= 90.0, "the folded button is a comfortable target at %s (%s)" % [res, pill.size])
 		hud.free()
 	t.root.size = Vector2i(1600, 900)
+
+
+func test_friend_list_reads_without_colour_and_forgives_a_slip() -> void:
+	var hud := _hud(Vector2i(1024, 576))
+	await _frames()
+	var chat := hud.chat
+	var adds: Array = []
+	var removes: Array = []
+	hud.friend_add_requested.connect(func(n: String) -> void: adds.append(n))
+	hud.friend_remove_requested.connect(func(n: String) -> void: removes.append(n))
+	chat.show_tab("friends")
+	hud.set_friends(["Wren", "Ash", "Oak"], ["Oak"])
+	await _frames()
+	t.eq(Array(chat.friend_order()), ["Oak", "Wren", "Ash"], "online friends come first")
+	t.eq(chat._friend_list.get_child(0).name, &"Friend_Oak", "and lead the list")
+	t.eq((chat.find_child("OnlineCount", true, false) as Label).text, "1 of 3 online", "the count is spelled out")
+	var oak := chat._friend_list.get_node("Friend_Oak")
+	var wren := chat._friend_list.get_node("Friend_Wren")
+	t.check((oak.get_node("Status") as Label).text == "Online" and (wren.get_node("Status") as Label).text == "Away", "status is a word, not only a colour")
+	t.check((oak.get_node("Dot") as Label).text != (wren.get_node("Dot") as Label).text, "and the mark changes shape")
+	var screen := Rect2(Vector2.ZERO, hud._root.size)
+	for row: Control in chat._friend_list.get_children():
+		t.check(screen.encloses((row.get_node("Remove") as Control).get_global_rect()), "%s's Remove button is on screen at 1024x576" % row.name)
+	# A slip: Remove asks at once, Undo asks to add them back.
+	var rm: Button = wren.get_node("Remove")
+	t.eq(rm.focus_mode, Control.FOCUS_ALL, "Remove is reachable with Tab")
+	rm.grab_focus()
+	await _press(KEY_ENTER)
+	t.eq(removes, ["Wren"], "Enter on Remove asks the server once")
+	t.check(not chat.is_typing(), "without opening the message field")
+	var undo: Button = chat.find_child("UndoRemove", true, false)
+	t.check(undo.visible, "Undo is offered")
+	hud.set_friends(["Ash", "Oak"], ["Oak"])   # the server confirms the removal
+	await _frames(1)
+	var held := hud.get_viewport().gui_get_focus_owner()
+	t.check(held != null and held.name == &"Remove" and held.get_parent().get_parent() == chat._friend_list, "focus stays on the list after it rebuilds (%s)" % held)
+	t.check(chat.undo_remove() and adds == ["Wren"], "Undo asks to add them back")
+	t.check(not undo.visible, "and is spent")
+	(chat._friend_list.get_node("Friend_Ash/Remove") as Button).pressed.emit()
+	chat._process(ChatPanel.UNDO_SECONDS + 0.1)
+	t.check(not undo.visible and not chat.undo_remove(), "the Undo offer runs out")
+	hud.free()
+
+
+func test_chat_header_is_reachable_and_folds_from_the_keyboard() -> void:
+	var hud := _hud(Vector2i(1280, 720))
+	await _frames()
+	var chat := hud.chat
+	var world: Button = chat.find_child("Tab_global", true, false)
+	t.eq(world.focus_mode, Control.FOCUS_ALL, "channel tabs are reachable with Tab")
+	world.grab_focus()
+	await _press(KEY_ENTER)
+	t.eq(chat.channel, "global", "Enter on a focused tab switches channel")
+	t.check(not chat.is_typing(), "and does not open the message field")
+	var fold: Button = chat.find_child("Collapse", true, false)
+	fold.grab_focus()
+	await _press(KEY_ENTER)
+	await _frames(1)
+	var pill: Button = chat.find_child("Reopen", true, false)
+	t.check(chat.is_collapsed() and pill.has_focus(), "folding from the keyboard leaves focus on the Reopen button")
+	await _press(KEY_ENTER)
+	await _frames(1)
+	t.check(not chat.is_collapsed() and fold.has_focus(), "and Enter opens it again with focus back on the fold button")
+	await _click(world)
+	t.check(hud.get_viewport().gui_get_focus_owner() == null, "a mouse click on a tab leaves no focus behind")
+	hud.free()
+
+
+## QA and Codex: Undo pressed before the server confirms the removal must
+## not be lost; it asks for the add once the removal lands, exactly once.
+func test_early_undo_waits_for_the_removal_to_land() -> void:
+	var hud := _hud(Vector2i(1280, 720))
+	await _frames()
+	var chat := hud.chat
+	var adds: Array = []
+	var removes: Array = []
+	hud.friend_add_requested.connect(func(n: String) -> void: adds.append(n))
+	hud.friend_remove_requested.connect(func(n: String) -> void: removes.append(n))
+	chat.show_tab("friends")
+	hud.set_friends(["dj12", "Ash"], ["dj12"])
+	await _frames(1)
+	(chat._friend_list.get_node("Friend_dj12/Remove") as Button).pressed.emit()
+	t.eq(removes, ["dj12"], "Remove asks at once")
+	t.check(chat.undo_remove(), "Undo is accepted before the server answers")
+	t.eq(adds, [], "but nothing is asked while dj12 is still listed")
+	t.eq(chat.readd_pending(), "dj12", "the intent is kept")
+	hud.set_friends(["dj12", "Ash"], ["dj12"])   # a snapshot from before the removal
+	t.eq(adds, [], "a stale snapshot does not spend it")
+	hud.set_friends(["Ash"], [])   # the removal lands
+	t.eq(adds, ["dj12"], "then exactly one add is asked")
+	t.eq(chat.readd_pending(), "", "and the intent is spent")
+	hud.set_friends(["Ash"], [])
+	t.eq(adds, ["dj12"], "never twice")
+	# A removal that never lands: the early Undo gives up quietly.
+	(chat._friend_list.get_node("Friend_Ash/Remove") as Button).pressed.emit()
+	t.check(chat.undo_remove(), "Undo again before the answer")
+	chat._process(ChatPanel.READD_WAIT + 0.1)
+	t.check(chat.readd_pending() == "" and adds == ["dj12"], "after the wait nothing is asked")
+	t.check((chat._friend_hint as Label).text.contains("Ash is still a friend"), "and the hint says why (%s)" % chat._friend_hint.text)
+	# A fresh Remove replaces a waiting Undo.
+	hud.set_friends(["Ash", "Oak"], [])
+	await _frames(1)
+	(chat._friend_list.get_node("Friend_Oak/Remove") as Button).pressed.emit()
+	chat.undo_remove()
+	(chat._friend_list.get_node("Friend_Oak/Remove") as Button).pressed.emit()
+	hud.set_friends(["Ash"], [])
+	t.eq(adds, ["dj12"], "Remove after Undo means remove")
+	hud.free()

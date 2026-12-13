@@ -34,6 +34,26 @@ func TestImpactForcesFullStateThenClears(t *testing.T) {
 	}
 }
 
+func TestMerchantReceiptForcesFullStateThenClears(t *testing.T) {
+	stream := motionStream{enabled: true}
+	s := game.State{MotionSupported: true, Type: "state", Tick: 10}
+	stream.packet(s)
+	for _, sold := range []bool{true, true, false} {
+		s.Tick++
+		s.MerchantReceipt = nil
+		if sold {
+			s.MerchantReceipt = &game.MerchantReceipt{Merchant: "nella", Side: "sell", Item: "dust", Price: 3, Tick: s.Tick}
+		}
+		if out, ok := stream.packet(s).(game.State); !ok || !reflect.DeepEqual(out, s) {
+			t.Fatal("stale sale", s.Tick)
+		}
+	}
+	s.Tick++
+	if _, ok := stream.packet(s).(motionFrame); !ok {
+		t.Fatal("stuck in full mode")
+	}
+}
+
 func TestMotionFramesReconstructFullState(t *testing.T) {
 	w, err := game.New(game.NewSave(), func(s game.Save) error { return s.Validate() })
 	if err != nil {

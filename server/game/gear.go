@@ -28,6 +28,10 @@ var patterns = []Recipe{
 	{ID: "dusk_circlet", Name: "Dusk circlet", Slot: "head", Inputs: map[string]int{"plate": 1, "veil_scale": 1, "sunstone": 1}, Skill: "engraving", Level: 3, Steps: 12, XP: 45, Effect: "Ward adds 2 damage to your next Spark."},
 	{ID: "bracken_guard", Name: "Bracken guard", Slot: "shield", Inputs: map[string]int{"rowan": 2, "heather": 1, "rivets": 1}, Skill: "carpentry", Level: 3, Steps: 12, XP: 45, Effect: "Reduce the first unguarded pulse by 2 damage."},
 	{ID: "chime_mantle", Name: "Chime mantle", Slot: "cape", Inputs: map[string]int{"chitin": 1, "bellwork": 1, "cloth": 2}, Skill: "weaving", Level: 4, Steps: 14, XP: 60, Effect: "Ward in the final 2 ticks to recover 2 health."},
+	{ID: "moon_pendant", Name: "Moon pendant", Slot: "amulet", Inputs: map[string]int{"moon_glass": 1, "plate": 1}, Skill: "engraving", Level: 2, Steps: 9, XP: 35, Effect: "+2 Spark damage."},
+	{ID: "briar_boots", Name: "Briar boots", Slot: "boots", Inputs: map[string]int{"heartwood": 1, "cloth": 1}, Skill: "carpentry", Level: 2, Steps: 10, XP: 40, Effect: "+4 starting health against monsters."},
+	{ID: "pearl_gloves", Name: "Pearl gloves", Slot: "gloves", Inputs: map[string]int{"night_pearl": 1, "cloth": 1, "rivets": 1}, Skill: "crafting", Level: 3, Steps: 12, XP: 50, Effect: "+1 Quick and +2 Power damage."},
+	{ID: "star_cape", Name: "Starfall cape", Slot: "cape", Inputs: map[string]int{"star_opal": 1, "chitin": 1, "cloth": 2}, Skill: "weaving", Level: 4, Steps: 14, XP: 65, Effect: "Take 1 less damage per unguarded pulse."},
 }
 
 func pattern(id string) (Recipe, bool) {
@@ -57,13 +61,13 @@ func (c *Character) slot(id string) *string {
 		return &c.Hand
 	case "reed_coat":
 		return &c.Body
-	case "toll_amulet":
+	case "toll_amulet", "moon_pendant":
 		return &c.Amulet
-	case "fen_boots":
+	case "fen_boots", "briar_boots":
 		return &c.Boots
-	case "kiln_gloves":
+	case "kiln_gloves", "pearl_gloves":
 		return &c.Gloves
-	case "wake_cape", "chime_mantle":
+	case "wake_cape", "chime_mantle", "star_cape":
 		return &c.Cape
 	case "dusk_circlet":
 		return &c.Head

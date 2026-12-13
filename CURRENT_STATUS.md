@@ -111,8 +111,8 @@ with the HUD on one GPU. The horizon is scenery.
 
 The [ten permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
 share one character. Successful actions advance only active quests.
-Completion and all quest XP commit together. Save format 27 migrates
-formats 1 through 26. Existing quests, equipment, items, timers and XP
+Completion and all quest XP commit together. Save format 28 migrates
+formats 1 through 27. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 DEV-026 adds [A Colour for the Crossing](README.md#a-colour-for-the-crossing).
@@ -157,7 +157,7 @@ Sell one item at a time from 25 kinds of goods. Spend 12 marks on the
 [Reedglass staff](docs/screenshots/bellwater-staff.png). Equipping it
 adds two damage to Spark. The staff appears in the hand and Gear tab.
 Open [Gear crafting](docs/screenshots/bellwater-patterns.png) with **G**.
-Nine workbench patterns combine across slots. The coat, cape and boots
+Thirteen workbench patterns combine across slots. The coat, cape and boots
 change the colors of existing skinned surfaces. The hand item, gloves
 and amulet attach to bones. Everyone sees the [coat](docs/screenshots/bellwater-coat.png).
 The badge has no separate model. The cape obscures most of the amulet
@@ -305,7 +305,79 @@ can also sell crest plates, reed chimes and restored bell fittings.
 The journal now supports keyboard selection with Up, Down and Enter.
 Bag updates preserve the focused item and scroll position.
 
+DEV-038 adds [four optional patterns](README.md#rare-materials-at-the-workbench)
+after the Chime mantle in **G**. Each uses one rare material. You can
+exchange the material, craft one piece, wear it or keep it in the
+strongbox. No story needs a rare drop.
+
 ## Verification
+
+- The [crowded frame check](docs/performance.md#large-village-snapshots)
+  measured 32,042 bytes for a character with 50 private friends
+  in a village with four fights and twelve harvests. Godot parsed
+  the full frame and accepted a padded version of exactly 65,536
+  bytes. One byte more failed the size check.
+- The [contact audio check](client/tests/combat_contact_audio.gd)
+  passed 18 timing cases and compared a spectator at one, five
+  and eight tiles. Preparing 20 clips took 252 blocks and 229,320
+  bytes of sample data. The full silent suite now covers eleven
+  scripts. The new timing and distance controls await a live
+  connection. Existing game sound and mute still passed.
+- [Two connections](tools/tests/social_loop.gd) verified immediate
+  Undo, Undo after confirmation and Undo while a friend was away.
+  The returning friend regained a green name and map marker and saw
+  no reciprocal entry. [Server checks](server/game/social_test.go)
+  covered rollback, privacy, expiry and disconnect. At four window
+  sizes the [input test](client/tests/qa_battle.gd) observed one add
+  after immediate Undo. Held **D** sent no steps from the focused
+  Friends tab. Clicking the world returned control to the player.
+- [Street checks](client/tests/qa_streets.gd) sampled six paths at
+  three heights. The closest mesh was 0.30 m from the centre line
+  at the village doors. [Server routes](tools/tests/qa_progress_test.go)
+  checked both walking and running through those paths and stopped
+  at the counter.
+- Two clients verified [defeat and reconnect](client/tests/qa_observer.gd).
+  The spectator rejoined during the fight, saw all five contacts
+  once and kept the final number at the moth. Both inventories and
+  XP totals stayed unchanged. [Rollback tests](tools/tests/qa_progress_test.go)
+  cover simultaneous movement and victory, followed by a separate
+  quest claim and gate unlock.
+- The [sound checks](server/client_test.go) measured 42 travel contacts,
+  39 workshop contacts and 14 warning openings. The [fishing check](client/tests/gather_audio.gd)
+  now waits for the playback signal with a wall-clock deadline. Three
+  runs finished the release in 118–179 ms. The new generators still
+  need connections in the live scene and a listening pass.
+- [Shop receipts](TECHNICAL_ARCHITECTURE.md#merchant-receipts)
+  now accompany committed orders. [Two players](server/game/market_test.go)
+  sold at separate counters on the same tick. Each saw only their
+  own receipt. A failed save, cancellation and same-tick reconnect
+  returned none. [Live orders](server/tamsin_test.go) passed on
+  both local and temporary account connections. Trader dialogue
+  is still awaiting client integration.
+- [Creature warnings](client/scripts/combat/tell_overlay.gd) now
+  count down at the target. The live playfield check follows the
+  moth's position, verifies the shield after Ward and waits for the
+  Spark and finishing numbers to appear in view. The strongbox and
+  exchange use the same button and slot styling. Tab enters an open
+  counter from the world. Empty worn slots show item outlines.
+- [Movement](client/tests/stride_check.gd) and [work](client/tests/work_check.gd)
+  passed 13 and 36 checks. They cover turning, changing pace, carrying
+  different equipment, kneeling to forage and standing at the bench.
+  The [reaction test](client/tests/reaction_check.gd) passes 22 pose
+  checks in isolation. Connecting these reactions to live hits is pending.
+
+- [Fixed materials](server/rare_gear_test.go) in a format 27 test village
+  covered a two-player exchange, four crafts, storage, equip and two
+  server restarts in local and test account modes. [Rule tests](server/game/rare_gear_test.go)
+  checked both roll boundaries, a low skill, cancellation on the final
+  tick, failed writes and combat effects. The 16-player test with
+  eight simultaneous impacts now peaks at 28,046 bytes.
+  Ten live headless routes passed together after waiting for the gear
+  page to finish laying out before clicking. They included both field
+  routes, the coat, ridge pieces, mantle, rare pieces, Rainchord,
+  strongbox, Tamsin and the earned outfit. A second client saw the
+  four rare pieces equipped. The first Mireback pulse took Fern from
+  16 HP to 12. No production drop rates changed.
 
 - Twelve live headless routes passed together. They covered both
   playfield fights, [spectator reconnect](client/tests/qa_observer.gd),
@@ -314,7 +386,7 @@ Bag updates preserve the focused item and scroll position.
   combat techniques. The duel tests set the headless viewport after
   startup so a 64×64 dummy window cannot distort pointer targeting.
 
-- [Interaction checks](client/tests/combat_check.gd) passed 232 cases.
+- [Interaction checks](client/tests/combat_check.gd) passed 321 cases.
   At four window sizes, the [two labels](client/tests/combat_scene_check.gd)
   stayed apart even with their targets projected within a pixel.
   The first move after reconnect worked on a reused tick. Duplicate
@@ -372,13 +444,14 @@ Bag updates preserve the focused item and scroll position.
   The sound generator passed 256 requests, the four-voice limit, mute
   and shutdown in isolation. The live test checked the connection
   with a silent audio driver. Pressing **1** over the open journal
-  leaves the moth unharmed. Held movement and clicks outside the
-  journal still need a guard.
+  leaves the moth unharmed. At four sizes, the client sent no
+  movement or combat orders from held keys or clicks beside the
+  open journal. **Shift** plus a click sent one Power after closing it.
   The [design bible](docs/design-bible.md) sets the playtest goals.
 
 - DEV-039 added [ordered combat impacts](TECHNICAL_ARCHITECTURE.md#confirmed-impacts).
   Four fights resolved eight contacts in one tick. All sixteen players
-  saw them in the same order. The largest test frame was 26,253 bytes.
+  saw them in the same order. At DEV-039 the largest frame was 26,253 bytes.
   [Two clients](server/monster_test.go) received the same final Spark.
   The reward went only to its caster. Failed saves discarded the hits.
   The new presentation remains in development and the earlier Windows
@@ -742,8 +815,22 @@ Bag updates preserve the focused item and scroll position.
 
 ## Next integration
 
-Check the four optional rare materials at the gear bench.
-Check held movement outside the journal and poses on the finishing hit.
+Check the finishing pose in play and the timing of peer reactions.
+The [camera test](client/tests/qa_camera.gd) found the close camera
+below ground in 12 of 264 views in the Hollow, by up to 2.095 m.
+After a pause, a two-tile run dipped a shoe up to 172 mm below
+the planks for four frames. A late harvest interruption can still
+play the finishing pose even though the server grants no reward.
+Rendered review and new captures remain pending.
 Recovery UI, notifications, independent protection for checkpoints
 and further equipment animations are pending.
 No public access or deployment.
+
+## Standalone story tests
+
+The [two story prototypes](docs/stories/README.md) live outside the
+game module. Each passed three runs and `go vet`. From each story
+directory, run `go test -cover -count=3 ./...`. The keeping fixture
+covered 93.6% of its statements and millrace covered 90.5%. Their
+sample characters and combat rules have no effect on village saves.
+Neither story appears in the current client.

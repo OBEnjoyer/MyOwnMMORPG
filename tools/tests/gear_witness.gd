@@ -5,6 +5,8 @@ extends SceneTree
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
+	var rare := args.has("--raregear")
+	args.erase("--raregear")
 	var ridge := args.has("--ridge")
 	var mantle := args.has("--mantle")
 	args.erase("--mantle")
@@ -63,6 +65,23 @@ func _initialize() -> void:
 				print("PASS remote blue, red, original and blue with badge after reconnect")
 				quit(0)
 				return
+			continue
+		if rare:
+			var worn: Array = gear.pieces()
+			if ["moon_pendant", "briar_boots", "pearl_gloves", "star_cape"].all(func(id): return worn.has(id)):
+				var m: Dictionary = scene.state.monsters.mire
+				if m.phase == "duel" and m.opponent == "Fern" and m.player_hp == 12:
+					changed = true
+				if changed and m.phase == "ready":
+					if scene.state.inventory.star_cape != 0 or scene.state.xp.weaving != 0:
+						printerr("Observer gained an item or XP")
+						quit(1)
+						return
+					scene.queue_free()
+					await create_timer(0.15).timeout
+					print("PASS remote rare outfit and retreat")
+					quit(0)
+					return
 			continue
 		if rain:
 			var m: Dictionary = scene.state.monsters.mire

@@ -49,6 +49,19 @@ keep the pointer on the opponent. The illustrated keys show recovery.
 Only [confirmed impacts](TECHNICAL_ARCHITECTURE.md#confirmed-impacts)
 can show damage, a successful block, a heal or the finishing blow.
 
+The [warning](client/scripts/combat/tell_overlay.gd) reads `pulse_in`
+and `guard_steps` from the creature. It appears two ticks before the
+Ward window. The countdown follows the server and honours the Wake
+cape. A shield appears when the server confirms the guard. After the
+pulse, the timing strip distinguishes a clean block, healing and a
+miss. The local character can still be recovering when a pulse lands.
+
+When the move is visible in the same snapshot, damage numbers wait
+for contact. Quick takes 0.15 seconds, Power 0.40 and Spark 0.34.
+Two impacts on the same tick keep their original order. Sound signals
+still fire on receipt. The previous turn's notes, charge and chain
+can add a small mark to a hit. The server supplies the actual amount.
+
 ### Playfield and sound checks
 
 The [motion tracks](client/scripts/world/combat_motion.gd) give Quick
@@ -66,6 +79,12 @@ isolated peer. One click on an idle moth must request one encounter.
 Two Quick presses in the same tick must request only one move. The
 script also prints what a click during the duel actually sends.
 
+Opening the journal blocks attacks, movement keys and field clicks.
+Keyboard focus on a HUD button also suspends held movement. The
+[panel test](client/tests/combat_scene_check.gd) holds all four
+directions over the journal and clicks beside it, then verifies that
+the next Shift-click reaches the moth once.
+
 The [two-client test](tools/tests/field_loop.gd) uses real pointer
 events. Fern takes one pulse and blocks the next. Both scenes check
 the same six contacts against server damage and the sound signal.
@@ -75,6 +94,18 @@ remaining 3. The mixer reserves one channel for the local player's
 guard and damage responses. Only Fern receives dust and
 practice XP. Milo sees the same fight with an unchanged inventory.
 
+The [defeat check](client/tests/qa_observer.gd) lets the moth
+answer Quick with four pulses. The spectator disconnects after
+the first and rejoins before the second. Both players must see
+each contact once. The last number stays over the fight at (4,12)
+even after the fighter appears back at spawn. Neither character
+earns XP or loot. Reconnecting the fighter must keep that result.
+
+The separate [warning sound test](client/tests/pulse_audio.gd)
+follows the Ward window in the overlay. Its 14 openings match the
+visual cue, while all 27 sampled approach frames remain silent.
+The game still uses the original contact sounds during live fights.
+
 The [audio check](client/tests/combat_audio.gd) drives a test signal.
 The [sound generator](client/scripts/audio/combat_sfx.gd) has four
 variations for each of five effects. One of four voices stays available
@@ -82,6 +113,16 @@ for the local player's Ward or damage response. Overflow drops sounds
 instead of playing a late hit. Live play tests use a silent audio
 driver. Listening and rendered timing review are still pending.
 Reprise in the design bible is a proposal only.
+
+The separate [contact audio test](client/tests/combat_contact_audio.gd)
+checks an alternate connection to the same confirmed impacts. It
+matches the delay on a damage number, preserves the order of two
+hits in one tick and prepares 20 variations in small batches.
+In this test a spectator hears quieter sounds farther from the
+action. The boundary of Bellglass Hollow muffles the sound and a
+distance of eight tiles silences it. Two voices remain available
+for the local player. The live scene still uses the original
+`impact_cue` connection.
 
 The [scene check](client/tests/combat_scene_check.gd) places the
 villager and moth almost directly behind one another at four window
@@ -160,6 +201,14 @@ two more to the next Spark after a successful Ward. The **Spark charged**
 cue stays up through Quick and Power. Warding again holds one charge.
 Changing equipment during a fight ends the encounter.
 
+The [four rare patterns](README.md#rare-materials-at-the-workbench)
+compete with ordinary pieces for the same slots. At starting skill,
+Pearl gloves raise Quick to 3 and Power to 6. Tidebrand brings that
+Power to 8. With the Moon pendant, Spark deals 5 without a staff,
+7 with Reedglass and 6 on the first Rainchord note. Briar boots
+raise starting HP from 12 to 16. Neither the odds nor the amount
+of skill XP per victory changes.
+
 [Combined cues](README.md#combining-bonuses-in-the-hollow) wrap between
 effects. With two notes, a charged circlet and a full chain, both Spark
 and Quick show **+6**. The Spark label covers only the Rainchord bonus.
@@ -174,7 +223,7 @@ This can bring you back to full health. An earlier Ward still blocks
 the hit and builds the Cairnweaver chain. It gives no healing. The
 server clears the heal after each pulse and on leaving the encounter.
 
-The badge and Reed coat each reduce unguarded pulse
+The badge, Reed coat and Starfall cape each reduce unguarded pulse
 damage by one. A Bracken guard reduces the first unguarded pulse of
 each fight by another two. **Guard ready** disappears after that pulse.
 Damage never drops below one unless a ward absorbs it. Both ridge

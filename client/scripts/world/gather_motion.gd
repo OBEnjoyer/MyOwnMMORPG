@@ -92,6 +92,73 @@ const FINISHES := {
 }
 
 
+## MOTION-05: foraging on one knee. The lead foot is planted with its knee
+## up, the rear knee nearly touches the ground and the free hand rests on the
+## lead knee. One pluck: reach down, grasp, pull up with a twist, stow at
+## the hip. FORAGE_CYCLE matches the earlier pluck rhythm.
+const FORAGE_CYCLE := TAU / 4.4
+const KNEEL := {"foot_l": 0.22, "foot_r": -0.24, "sink": 0.36, "shift_z": 0.04, "hip_yaw": -0.15, "crouch": 0.0}
+const PLUCK := {
+	"right": [0.0, -1.30, 0.35, -0.98, 0.45, -0.96, 0.65, -1.45, 0.85, -0.60, 1.0, -1.30],
+	"bend_r": [0.0, -0.50, 0.35, -0.20, 0.45, -0.22, 0.65, -1.10, 0.85, -1.30, 1.0, -0.50],
+	"roll_r": [0.0, 0.0, 0.65, 0.05, 0.85, 0.35, 1.0, 0.0],
+	"wrist": [0.0, 0.20, 0.35, 0.40, 0.45, 0.72, 0.65, 0.70, 0.85, 0.30, 1.0, 0.20],
+	"left": [0.0, -0.60, 0.75, -0.60, 0.85, -0.40, 1.0, -0.60],
+	"bend_l": [0.0, -0.90, 0.75, -0.90, 0.85, -0.80, 1.0, -0.90],
+	"lean": [0.0, 0.70, 0.35, 0.92, 0.45, 0.92, 0.65, 0.62, 0.85, 0.55, 1.0, 0.70],
+	"twist": [0.0, -0.10, 0.35, -0.15, 0.65, -0.30, 0.85, 0.15, 1.0, -0.10],
+	"nod": [0.0, 0.35, 0.40, 0.42, 0.65, 0.25, 0.85, 0.20, 1.0, 0.35],
+	"reach": [0.0, 0.10, 0.85, 0.25, 1.0, 0.10],
+	"sink": [0.0, 0.36, 0.40, 0.37, 0.65, 0.34, 1.0, 0.36],
+}
+
+## Crafting stays in its existing arm work; these place the feet and move
+## the weight with each recipe's rhythm. beat and sweep are the recipe's
+## own oscillators (sin and cos of the work clock).
+const CRAFT_FEET := {
+	"": {"foot_l": 0.12, "foot_r": -0.10, "sink": 0.015},
+	"stew": {"foot_l": 0.08, "foot_r": -0.06, "sink": 0.02},
+	"flax": KNEEL,
+	"cloth": {"foot_l": 0.10, "foot_r": -0.08, "sink": 0.015},
+	"board": {"foot_l": 0.22, "foot_r": -0.20, "sink": 0.04},
+	"rivets": {"foot_l": 0.14, "foot_r": -0.12, "sink": 0.03},
+	"plate": {"foot_l": 0.08, "foot_r": -0.06, "sink": 0.02},
+	"inlay": {"foot_l": 0.08, "foot_r": -0.06, "sink": 0.02},
+	"skiff": {"foot_l": 0.20, "foot_r": -0.18, "sink": 0.0},
+	"chart": {"foot_l": 0.06, "foot_r": -0.05, "sink": 0.0},
+	"bellwork": {"foot_l": 0.16, "foot_r": -0.10, "sink": 0.0, "shift_z": 0.03},
+	"contribute": {"foot_l": 0.16, "foot_r": -0.10, "sink": 0.0, "shift_z": 0.03},
+}
+
+
+static func forage(t: float) -> Dictionary:
+	var phase := fposmod(t, FORAGE_CYCLE) / FORAGE_CYCLE
+	var out: Dictionary = KNEEL.duplicate()
+	for ch: String in PLUCK:
+		out[ch] = CombatMotion.sample(PLUCK[ch], phase)
+	return out
+
+
+## Feet and weight for a recipe. The weight follows the work: it swings
+## with a stir or a shuttle, drives with a push and drops into a blow.
+static func craft_stance(recipe: String, beat: float, sweep: float) -> Dictionary:
+	var out: Dictionary = (CRAFT_FEET.get(recipe, CRAFT_FEET[""]) as Dictionary).duplicate()
+	out.merge({"shift_x": 0.0, "shift_z": 0.0}, false)
+	match recipe:
+		"stew":
+			out.shift_x += 0.025 * sweep
+			out.shift_z += 0.015 * beat
+		"cloth":
+			out.shift_x += 0.02 * beat
+		"board":
+			out.shift_z += 0.03 + 0.05 * beat
+		"rivets":
+			out.sink += 0.035 * smoothstep(-0.32, 0.85, beat)
+		"chart", "":
+			out.shift_x += 0.01 * sweep
+	return out
+
+
 ## A stroke pose at a fraction of its cycle, for "tree" or "rock".
 static func stroke(kind: String, phase: float) -> Dictionary:
 	var tracks: Dictionary = STROKES.get(kind, STROKES.tree)

@@ -15,7 +15,7 @@ const (
 	Regrowth    = 8 * time.Second
 	HarvestXP   = 10
 	MaxSlots    = 256
-	SaveVersion = 27
+	SaveVersion = 28
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
@@ -72,6 +72,10 @@ type Inventory struct {
 	StarOpal     int `json:"star_opal"`
 	ChimeMantle  int `json:"chime_mantle"`
 	RainStaff    int `json:"rain_staff"`
+	MoonPendant  int `json:"moon_pendant"`
+	BriarBoots   int `json:"briar_boots"`
+	PearlGloves  int `json:"pearl_gloves"`
+	StarCape     int `json:"star_cape"`
 }
 type XP struct {
 	Woodcutting  int `json:"woodcutting"`
@@ -200,10 +204,12 @@ func (p plan) action() string {
 
 type World struct {
 	impacts     []Impact
+	sales       map[string]MerchantReceipt
 	joinedAt    map[string]uint64
 	exchanges   map[string]*exchange
 	inviteAfter map[string]uint64
 	receipts    map[string]exchangeReceipt
+	removed     map[string]friendRemoval
 	save        Save
 	active      map[string]plan
 	running     map[string]bool
@@ -224,6 +230,7 @@ func New(s Save, commit func(Save) error) (*World, error) {
 		exchanges:   make(map[string]*exchange),
 		inviteAfter: make(map[string]uint64),
 		receipts:    make(map[string]exchangeReceipt),
+		removed:     make(map[string]friendRemoval),
 	}, nil
 }
 
@@ -284,6 +291,7 @@ func (w *World) join(name string, account bool, create func(Save) error) (string
 func (w *World) Leave(key string) {
 	w.cancelExchange(key)
 	delete(w.receipts, key)
+	delete(w.removed, key)
 	delete(w.active, key)
 	delete(w.joinedAt, key)
 	delete(w.running, key)
@@ -336,7 +344,7 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 	case "event_accept", "event_dismiss":
 		return w.resolveEvent(key, cmd)
 	case "friend_add", "friend_remove":
-		return w.friend(key, cmd.ID, cmd.Type == "friend_add")
+		return w.friend(key, cmd.ID, cmd.Type == "friend_add", now)
 	case "run":
 		w.running[key] = cmd.Enabled
 		return nil
@@ -503,7 +511,14 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 	w.tick++
 	// Already queued frames own their original slice. Never reuse it.
 	w.impacts = nil
+	w.sales = nil
 	var hits []Impact
+	var sales map[string]MerchantReceipt
+	for key, removal := range w.removed {
+		if !removal.recent(now) {
+			delete(w.removed, key)
+		}
+	}
 	for k, e := range w.exchanges {
 		if e.expires <= w.tick {
 			w.cancelExchange(k)
@@ -589,9 +604,14 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 				p = plan{}
 			}
 		} else if p.counter != "" {
-			if err := c.exchange(p.counter, p.item); err != nil {
+			if receipt, err := c.exchange(p.counter, p.item); err != nil {
 				notices = append(notices, Notice{k, err.Error()})
 			} else {
+				if sales == nil {
+					sales = make(map[string]MerchantReceipt)
+				}
+				receipt.Tick = w.tick
+				sales[k] = receipt
 				changed = true
 			}
 			p = plan{}
@@ -662,6 +682,7 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 		w.save = next
 	}
 	w.impacts = hits
+	w.sales = sales
 	return notices, nil
 }
 
@@ -684,37 +705,38 @@ type Node struct {
 	Ready bool `json:"ready"`
 }
 type State struct {
-	Impacts          []Impact       `json:"impacts,omitempty"`
-	MotionSupported  bool           `json:"motion_supported"`
-	ExchangesEnabled bool           `json:"exchanges_enabled"`
-	Clothier         Clothier       `json:"clothier"`
-	Exchange         *ExchangeView  `json:"exchange,omitempty"`
-	ExchangeReceipt  string         `json:"exchange_receipt,omitempty"`
-	Type             string         `json:"type"`
-	Version          int            `json:"v"`
-	Tick             uint64         `json:"tick"`
-	You              string         `json:"you"`
-	Players          []Player       `json:"players"`
-	Nodes            []Node         `json:"nodes"`
-	Inventory        Inventory      `json:"inventory"`
-	XP               XP             `json:"xp"`
-	Workshop         Workshop       `json:"workshop"`
-	Encounter        Encounter      `json:"encounter"`
-	Quests           []Quest        `json:"quests"`
-	Skills           []Skill        `json:"skills"`
-	Activities       []Node         `json:"activities"`
-	Recipes          []Recipe       `json:"recipes"`
-	Project          Project        `json:"project"`
-	Monsters         []MonsterState `json:"monsters"`
-	World            Sky            `json:"world"`
-	Blocked          []Tile         `json:"blocked"`
-	Friends          []string       `json:"friends"`
-	Event            *Event         `json:"event,omitempty"`
-	Merchant         Merchant       `json:"merchant"`
-	OtherMerchants   []Merchant     `json:"other_merchants,omitempty"`
-	Map              MapView        `json:"map"`
-	Bank             BankView       `json:"bank"`
-	GearRecipes      []Recipe       `json:"gear_recipes"`
+	Impacts          []Impact         `json:"impacts,omitempty"`
+	MotionSupported  bool             `json:"motion_supported"`
+	ExchangesEnabled bool             `json:"exchanges_enabled"`
+	Clothier         Clothier         `json:"clothier"`
+	Exchange         *ExchangeView    `json:"exchange,omitempty"`
+	ExchangeReceipt  string           `json:"exchange_receipt,omitempty"`
+	MerchantReceipt  *MerchantReceipt `json:"merchant_receipt,omitempty"`
+	Type             string           `json:"type"`
+	Version          int              `json:"v"`
+	Tick             uint64           `json:"tick"`
+	You              string           `json:"you"`
+	Players          []Player         `json:"players"`
+	Nodes            []Node           `json:"nodes"`
+	Inventory        Inventory        `json:"inventory"`
+	XP               XP               `json:"xp"`
+	Workshop         Workshop         `json:"workshop"`
+	Encounter        Encounter        `json:"encounter"`
+	Quests           []Quest          `json:"quests"`
+	Skills           []Skill          `json:"skills"`
+	Activities       []Node           `json:"activities"`
+	Recipes          []Recipe         `json:"recipes"`
+	Project          Project          `json:"project"`
+	Monsters         []MonsterState   `json:"monsters"`
+	World            Sky              `json:"world"`
+	Blocked          []Tile           `json:"blocked"`
+	Friends          []string         `json:"friends"`
+	Event            *Event           `json:"event,omitempty"`
+	Merchant         Merchant         `json:"merchant"`
+	OtherMerchants   []Merchant       `json:"other_merchants,omitempty"`
+	Map              MapView          `json:"map"`
+	Bank             BankView         `json:"bank"`
+	GearRecipes      []Recipe         `json:"gear_recipes"`
 }
 
 func (w *World) Snapshot(key string, now time.Time) State {
@@ -757,6 +779,9 @@ func (w *World) snapshot(key string, now time.Time, players []Player) State {
 	s.Monsters = w.opponents(now, me.Quests)
 	if w.joinedAt[key] < w.tick {
 		s.Impacts = w.impacts
+		if receipt, ok := w.sales[key]; ok {
+			s.MerchantReceipt = &receipt
+		}
 	}
 	s.World = w.sky
 	if s.World.ID == "" {

@@ -40,6 +40,36 @@ func _same_sky() -> bool:
 			not scene.hud.world_clock().is_empty())
 
 
+func _friend_status(text: String, count: int) -> bool:
+	var chat = scene.hud.chat
+	var label := chat._friend_list.get_node_or_null("Friend_Milo/Status") as Label
+	return label != null and label.text == text and chat.online_count() == count
+
+
+func _undo_friend(chat: ChatPanel, early: bool, away := false) -> void:
+	var sent: Array[String] = []
+	var collect := func(name: String): sent.append(name)
+	chat.friend_add_requested.connect(collect)
+	var undo := chat.find_child("UndoRemove", true, false) as Button
+	chat._friend_list.get_node("Friend_Milo/Remove").pressed.emit()
+	if not early:
+		await _wait_for(func(): return scene.state.friends.is_empty(), "confirmed removal")
+	if undo == null or not undo.is_visible_in_tree():
+		_fail("missing Undo")
+		return
+	undo.pressed.emit()
+	if early and (chat.readd_pending() != "Milo" or not sent.is_empty()):
+		_fail("Undo did not wait for confirmation")
+		return
+	await _wait_for(func(): return not sent.is_empty() and _friend_status("Away" if away else "Online", 0 if away else 1), "friend re-added")
+	var restored: int = scene.state.tick
+	await _wait_for(func(): return scene.state.tick >= restored + 2, "two further ticks")
+	chat.friend_add_requested.disconnect(collect)
+	if sent != ["Milo"] or undo.visible or chat.readd_pending() != "" or not peer_state.friends.is_empty() \
+			or not "Milo" in scene.hud.minimap.friends or (not away and scene._name_label(scene.characters.Milo).modulate != Minimap.FRIEND):
+		_fail("Undo changed visibility, replayed or crossed players")
+
+
 func _initialize() -> void:
 	var config := ClientConfig.from_args(OS.get_cmdline_user_args())
 	if not config.url.begins_with("ws://127.0.0.1:") or config.url == ClientConfig.DEFAULT_URL:
@@ -97,6 +127,18 @@ func _initialize() -> void:
 		return
 	await _wait_for(func(): return inbox.has(["global", "Fern", "Meet at the landing."]), "world reply")
 	chat.show_tab("friends")
+	await _wait_for(func(): return _friend_status("Online", 1), "online label")
+	await _undo_friend(chat, true)
+	await _undo_friend(chat, false)
+	peer.shutdown()
+	await _wait_for(func(): return not scene.characters.has("Milo") and _friend_status("Away", 0), "away label")
+	await _undo_friend(chat, true, true)
+	peer_state = {}
+	peer.start(config.url, "Milo")
+	await _wait_for(func(): return peer_state.has("friends") and scene.characters.has("Milo") and _friend_status("Online", 1), "returned friend")
+	if not peer_state.friends.is_empty() or scene._name_label(scene.characters.Milo).modulate != Minimap.FRIEND:
+		_fail("rejoin changed friend privacy")
+		return
 	chat._friend_list.get_node("Friend_Milo/Remove").pressed.emit()
 	await _wait_for(func(): return scene.state.friends.is_empty() and scene.hud.minimap.friends.is_empty(), "remove friend")
 	await _wait_for(func(): return not scene.characters.Milo.has_node("SpeechBubble"), "bubble expiry")
@@ -104,5 +146,5 @@ func _initialize() -> void:
 	peer.queue_free()
 	scene.queue_free()
 	await create_timer(0.15).timeout
-	print("PASS shared sky, chat, speech, private friends and map")
+	print("PASS shared sky, chat, speech, private friends and map, early and late Undo, offline Undo and rejoin")
 	quit(0)

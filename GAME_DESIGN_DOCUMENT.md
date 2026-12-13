@@ -135,8 +135,11 @@ rowan logs with hill heather and rivets for a Bracken guard.
 In Bellglass Hollow, keep the Cairnweaver’s chitin for the Chime
 mantle. It rewards waiting until the last half second to Ward.
 Choose the Wake cape for a longer window or the mantle for a chance
-to recover health. All nine patterns use gathered materials,
-crafted goods or guaranteed drops.
+to recover health. Nine patterns use gathered materials, crafted
+goods or guaranteed drops. Four [optional pieces](README.md#rare-materials-at-the-workbench)
+give players a reason to keep rare finds. All story paths stay open
+without these drops. The Starfall cape offers a third choice in the
+same slot, reducing the damage from each missed pulse.
 The cottage west of Nella keeps a personal strongbox. A villager can
 leave ferry marks, supplies and spare gear there between trips. The
 strongbox never draws from a worn slot. A banked item still belongs
@@ -172,6 +175,16 @@ clothes. Permanent quest completions can open dungeons and secret areas.
 Keep early training available regardless of other players’ progress.
 Measure frame times and memory before expanding the landscape, and offer
 scalable visual settings for less powerful PCs.
+
+## Optional discoveries under review
+
+[Where the Rain Stands](docs/stories/keeping/README.md) starts with a
+change in the grass near the well. A visitor can also find it in dry
+weather. [A Knock in the Millrace](docs/stories/millrace/README.md)
+follows Iven’s colour story. The player can investigate the wheel
+at night or catch a perch by day. The two prototypes explore clues
+in the landscape and permanent personal changes. They remain outside
+the playable journal.
 
 ## Scope
 

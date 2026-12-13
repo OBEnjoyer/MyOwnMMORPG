@@ -77,12 +77,19 @@ func TestSocialChatAndFriendsAcrossSockets(t *testing.T) {
 	}
 	a.send(`{"type":"friend_remove","name":"PIP"}`)
 	a.until(func(r response) bool { return len(r.Friends) == 0 })
+	a.send(`{"type":"friend_add","name":"pip"}`)
+	a.until(func(r response) bool { return slices.Equal(r.Friends, []string{"Pip"}) })
+	a.send(`{"type":"friend_remove","name":"Pip"}`)
+	a.until(func(r response) bool { return len(r.Friends) == 0 })
 	a.conn.CloseNow()
 	stop()
 	url, _ = village(t, path)
-	if len(dial(t, url).hello("Fern").Friends) != 0 {
+	a = dial(t, url)
+	if len(a.hello("Fern").Friends) != 0 {
 		t.Fatal("removed friend restored")
 	}
+	a.send(`{"type":"friend_add","name":"Pip"}`)
+	a.until(func(r response) bool { return r.Code == "invalid" })
 }
 
 func TestChatQuotaAndBackpressure(t *testing.T) {

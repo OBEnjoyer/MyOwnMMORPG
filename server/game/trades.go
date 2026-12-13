@@ -145,6 +145,14 @@ func (b *Inventory) stack(id string) *int {
 		return &b.ReedStaff
 	case "rain_staff":
 		return &b.RainStaff
+	case "moon_pendant":
+		return &b.MoonPendant
+	case "briar_boots":
+		return &b.BriarBoots
+	case "pearl_gloves":
+		return &b.PearlGloves
+	case "star_cape":
+		return &b.StarCape
 	case "tidebrand":
 		return &b.Tidebrand
 	case "reed_coat":

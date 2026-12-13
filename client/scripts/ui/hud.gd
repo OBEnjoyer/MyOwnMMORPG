@@ -43,13 +43,13 @@ const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore", "fish": "Silverf
 	"yew": "Bog yew", "shale": "Blue shale", "eel": "Lantern eel", "myrtle": "Bog myrtle",
 	"peat": "Mire peat", "heartwood": "Bog heartwood", "moon_glass": "Moon glass", "veil_scale": "Veil scale", "night_pearl": "Night pearl", "chitin": "Bellglass chitin", "star_opal": "Star opal",
 	"tidebrand": "Tidebrand", "reed_coat": "Reed coat", "toll_amulet": "Toll amulet", "fen_boots": "Fen boots", "kiln_gloves": "Kiln gloves", "wake_cape": "Wake cape", "chime_mantle": "Chime mantle",
-	"dusk_circlet": "Dusk circlet", "bracken_guard": "Bracken guard", "plate": "Ferry crest plate", "rivets": "Copper rivets", "board": "Alder board", "cloth": "Sailcloth", "stew": "Silverfin stew", "bellwork": "Restored bell fitting", "chime": "Reed chime"}
+	"dusk_circlet": "Dusk circlet", "bracken_guard": "Bracken guard", "moon_pendant": "Moon pendant", "briar_boots": "Briar boots", "pearl_gloves": "Pearl gloves", "star_cape": "Starfall cape", "plate": "Ferry crest plate", "rivets": "Copper rivets", "board": "Alder board", "cloth": "Sailcloth", "stew": "Silverfin stew", "bellwork": "Restored bell fitting", "chime": "Reed chime"}
 const ITEM_GLYPHS := {"wood": "wood", "ore": "ore", "fish": "fish", "herbs": "herb", "inlay": "bell", "badge": "bell", "willow": "wood", "tin": "ore", "perch": "fish", "sage": "herb", "dust": "dust", "marks": "coin", "reed_staff": "magic", "rain_staff": "rainstaff",
 	"rowan": "wood", "sunstone": "ore", "heather": "herb", "dace": "fish",
 	"yew": "wood", "shale": "ore", "eel": "fish", "myrtle": "herb",
 	"peat": "herb", "heartwood": "wood", "moon_glass": "dust", "veil_scale": "scale", "night_pearl": "pearl", "chitin": "scale", "star_opal": "pearl",
 	"tidebrand": "blade", "reed_coat": "coat", "toll_amulet": "amulet", "fen_boots": "boots", "kiln_gloves": "gloves", "wake_cape": "cape", "chime_mantle": "mantle",
-	"dusk_circlet": "circlet", "bracken_guard": "shield"}
+	"dusk_circlet": "circlet", "bracken_guard": "shield", "moon_pendant": "amulet", "briar_boots": "boots", "pearl_gloves": "gloves", "star_cape": "cape"}
 ## Placeholder icon for an empty slot or an unknown piece, by server slot.
 const SLOT_GLYPHS := {"hand": "blade", "body": "coat", "amulet": "amulet", "boots": "boots", "gloves": "gloves", "cape": "cape", "trinket": "bell", "head": "circlet", "shield": "shield"}
 const SKILL_GLYPHS := {"woodcutting": "axe", "mining": "pick", "fishing": "fish", "foraging": "herb"}
@@ -64,18 +64,21 @@ const TIER_TINTS := {"willow": Color(0.86, 1.0, 0.78), "tin": Color(0.82, 0.9, 1
 	"rowan": Color(1.08, 0.82, 0.76), "sunstone": Color(1.12, 0.96, 0.62), "heather": Color(1.02, 0.8, 1.08), "dace": Color(0.8, 0.95, 1.1),
 	"yew": Color(0.98, 0.72, 0.66), "shale": Color(0.78, 0.88, 1.15), "eel": Color(0.82, 1.08, 1.02), "myrtle": Color(1.06, 0.98, 0.72),
 	"peat": Color(0.7, 0.6, 0.45), "heartwood": Color(0.78, 0.6, 0.5), "moon_glass": Color(0.85, 0.9, 1.15),
-	"chitin": Color(0.88, 0.98, 1.12), "star_opal": Color(1.12, 1.0, 1.18)}
+	"chitin": Color(0.88, 0.98, 1.12), "star_opal": Color(1.12, 1.0, 1.18),
+	"moon_pendant": Color(0.8, 0.9, 1.2), "briar_boots": Color(0.95, 0.66, 0.56), "pearl_gloves": Color(0.92, 0.86, 1.12), "star_cape": Color(0.72, 0.78, 1.25)}   # DEV-038 rare pieces
 const BASE_ITEMS := ["wood", "ore"]
 ## Items the player can wear, by HUD gear slot. Clicking one asks to equip it.
 const EQUIPPABLE := {"reed_staff": "weapon", "rain_staff": "weapon", "badge": "trinket", "tidebrand": "weapon", "reed_coat": "body",
 	"toll_amulet": "amulet", "fen_boots": "boots", "kiln_gloves": "gloves", "wake_cape": "cape", "chime_mantle": "cape",
-	"dusk_circlet": "head", "bracken_guard": "shield"}
+	"dusk_circlet": "head", "bracken_guard": "shield",
+	"moon_pendant": "amulet", "briar_boots": "boots", "pearl_gloves": "gloves", "star_cape": "cape"}
 ## Server gear slot -> HUD slot (the HUD calls the hand slot "weapon").
 const SERVER_SLOTS := {"hand": "weapon"}
 const SKILL_NAMES := {"woodcutting": "Woodcutting", "mining": "Mining", "crafting": "Crafting", "harmony": "Harmony", "fishing": "Fishing", "foraging": "Foraging"}
 
 var minimap: Minimap
 var _root: Control
+var _overlay: Control   # unscaled, under every panel: world-anchored marks (hit splats)
 var _name_label: Label
 var _status_glyph: Glyph
 var _status_label: Label
@@ -138,6 +141,11 @@ func _ready() -> void:
 	_heading_font.font_weight = 700
 	_body_font = SystemFont.new()
 	_body_font.font_names = PackedStringArray(["Segoe UI", "Trebuchet MS", "Verdana", "sans-serif"])
+	_overlay = Control.new()
+	_overlay.name = "Overlay"
+	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_overlay)   # first child: drawn beneath the HUD root and all its panels
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -658,6 +666,7 @@ func _build_satchel() -> void:
 	bag.add_theme_constant_override("separation", 6)
 	_satchel_scroll = ScrollContainer.new()
 	_satchel_scroll.name = "SatchelScroll"
+	_satchel_scroll.follow_focus = true   # keyboard focus never leaves the view
 	_satchel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_satchel_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	bag.add_child(_satchel_scroll)
@@ -674,6 +683,7 @@ func _build_satchel() -> void:
 	# Gear
 	var gear_scroll := ScrollContainer.new()
 	gear_scroll.name = "GearScroll"
+	gear_scroll.follow_focus = true
 	gear_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var gear := VBoxContainer.new()
 	gear.name = "GearPage"
@@ -711,6 +721,7 @@ func _build_satchel() -> void:
 	quests.add_theme_constant_override("separation", 6)
 	var qscroll := ScrollContainer.new()
 	qscroll.name = "QuestScroll"
+	qscroll.follow_focus = true
 	qscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	qscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	quests.add_child(qscroll)
@@ -759,6 +770,7 @@ func set_equipment(slots: Dictionary) -> void:
 		var caption: Label = cell.find_child("Caption", true, false)
 		icon.visible = item != ""
 		icon.kind = ITEM_GLYPHS.get(item, "bell")
+		icon.modulate = TIER_TINTS.get(item, Color.WHITE)   # a rare piece reads apart from its common twin
 		caption.text = ITEM_NAMES.get(item, slot.capitalize()) if item != "" else slot.capitalize()
 		caption.add_theme_color_override("font_color", INK if item != "" else INK_DIM)
 		var effect := str(_gear_effects.get(item, ""))
@@ -766,6 +778,7 @@ func set_equipment(slots: Dictionary) -> void:
 		cell.tooltip_text = worn_text if item != "" else "%s: empty" % slot.capitalize()
 		cell.set_meta("item", item)
 		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if item != "" else Control.CURSOR_ARROW
+		(cell.find_child("Ghost", true, false) as Control).visible = item == ""
 
 
 func _slot_style(filled: bool) -> StyleBoxFlat:
@@ -799,6 +812,14 @@ func _gear_slot(slot: String) -> PanelContainer:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cell.add_child(v)
+	# A faint ghost of what belongs here while the slot is empty, in the
+	# icon's place, so empty slots name themselves and nothing jumps on equip.
+	var server_slot: Variant = SERVER_SLOTS.find_key(slot)
+	var ghost := Glyph.new(str(SLOT_GLYPHS.get(server_slot if server_slot != null else slot, "bell")), 26)
+	ghost.name = "Ghost"
+	ghost.modulate = EMPTY_GHOST
+	ghost.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(ghost)
 	var icon := Glyph.new("bell", 26)
 	icon.name = "Icon"
 	icon.visible = false
@@ -1019,6 +1040,10 @@ func _build_social() -> void:
 			if other.visible and exchange.visible:
 				other.hide.call_deferred()
 		)
+	# One brass button look across every counter, bench and exchange.
+	var counter := UiStyle.counter_theme()
+	for panel: Control in CENTRE_ORDER.map(func(n: String) -> Control: return get(n)):
+		panel.theme = counter
 
 
 ## Battle effects by item from state.gear_recipes and SHOP_EFFECTS, for slot
@@ -1072,6 +1097,10 @@ func is_typing() -> bool:
 ## it, Enter opens chat, F1 to F4 work the side panel. Ctrl and Alt chords
 ## (UI scale) also pass. Everything else waits until the journal closes.
 const MODAL_PASS := [KEY_J, KEY_ENTER, KEY_KP_ENTER, KEY_F1, KEY_F2, KEY_F3, KEY_F4]
+## The centre windows, front first: an open exchange hides the others.
+const CENTRE_ORDER := ["exchange", "bank", "trader", "gear_panel", "clothier"]
+## An empty gear slot's ghost icon: faint river green, clearly not worn.
+const EMPTY_GHOST := Color(0.62, 0.8, 0.72, 0.3)
 
 
 ## The modal HUD surface that is open now ("journal"), or "". While it is
@@ -1082,9 +1111,71 @@ func modal_name() -> String:
 	return "journal" if journal != null and journal.visible else ""
 
 
-## True while typing or while a modal surface is open: no gameplay orders.
+## True while typing, while a modal surface is open, or while the keyboard
+## is driving a HUD button (Tab into the strongbox, exchange, friends or a
+## tab): no gameplay orders. main.gd polls WASD and the arrow keys for
+## walking, and the arrows also move HUD focus, so polled movement must
+## check this. A click on the world first lets go of HUD keyboard focus, so
+## gating world clicks on it never leaves the world unclickable.
 func blocks_gameplay_input() -> bool:
-	return is_typing() or modal_name() != ""
+	return is_typing() or modal_name() != "" or focused_button() != null
+
+
+## A full-screen layer for marks placed in viewport units at world points
+## (Combat's hit splats): drawn beneath every HUD panel, ignoring the
+## mouse, and never scaled with the panels. Parent such marks here, not to
+## the panels' root, so a later small-window enlargement of the panels
+## cannot move them off their targets.
+func overlay_layer() -> Control:
+	return _overlay
+
+
+## The centre window in front, or null: an exchange first, as it hides the rest.
+func open_window() -> Control:
+	for n: String in CENTRE_ORDER:
+		var panel: Control = get(n)
+		if panel != null and panel.visible:
+			return panel
+	return null
+
+
+## Tab with nothing focused steps into the open centre window (its own
+## first stack or button) rather than the HUD's first control, so the
+## strongbox or exchange is usable from the keyboard alone.
+func focus_open_window() -> bool:
+	var panel := open_window()
+	if panel == null:
+		return false
+	var first: Control = panel.call("first_focus") if panel.has_method("first_focus") else UiStyle.first_focusable(panel)
+	if first == null:
+		return false
+	first.grab_focus()
+	return true
+
+
+## The HUD button holding keyboard focus, or null.
+func focused_button() -> BaseButton:
+	var held := get_viewport().gui_get_focus_owner() as BaseButton
+	if held != null and held.is_visible_in_tree() and _root.is_ancestor_of(held):
+		return held
+	return null
+
+
+func _input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb != null:
+		# A press on the world hands the keyboard back to the game before
+		# main.gd sees the click (and before any blocks_gameplay_input gate).
+		if mb.pressed and focused_button() != null and not is_over_ui(mb.position):
+			get_viewport().gui_release_focus()
+		return
+	var k := event as InputEventKey
+	if k == null or not k.pressed or k.echo or k.keycode != KEY_TAB or k.shift_pressed or k.ctrl_pressed or k.alt_pressed:
+		return
+	if get_viewport().gui_get_focus_owner() != null or chat.is_typing() or modal_name() != "":
+		return
+	if focus_open_window():
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -1103,6 +1194,20 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k.pressed and chat.is_typing():
 		if k.keycode == KEY_ESCAPE and not k.echo:
 			chat.end_typing()
+		get_viewport().set_input_as_handled()
+		return
+	# A focused HUD button presses on release and lets the key-down through:
+	# keep Enter from also opening chat and Space from reaching the game.
+	if event.is_action("ui_accept") and focused_button() != null:
+		get_viewport().set_input_as_handled()
+		return
+	# While the keyboard drives a HUD button, gameplay keys (WASD, 1 to 4,
+	# M, B, G, H...) wait, as over the journal: J, Enter and F1 to F4 still
+	# pass. Esc (if no open window took it first) hands the keys back.
+	# main.gd's polled walking needs its own blocks_gameplay_input() guard.
+	if k.pressed and focused_button() != null and not k.ctrl_pressed and not k.alt_pressed and not MODAL_PASS.has(k.keycode):
+		if k.keycode == KEY_ESCAPE and not k.echo:
+			get_viewport().gui_release_focus()
 		get_viewport().set_input_as_handled()
 		return
 	if not k.pressed or k.echo:

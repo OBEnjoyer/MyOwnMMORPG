@@ -33,7 +33,7 @@ func TestGearUpgradeSocketsReconnectAndRestart(t *testing.T) {
 	a, b := dial(t, url), dial(t, url)
 	start := a.hello("Fern")
 	b.hello("Pip")
-	if len(start.GearRecipes) != 9 || start.GearRecipes[0].ID != "reed_coat" || start.GearRecipes[0].Steps != 7 ||
+	if len(start.GearRecipes) != 13 || start.GearRecipes[0].ID != "reed_coat" || start.GearRecipes[0].Steps != 7 ||
 		start.Players[0].Gear.Hand != "reed_staff" || start.Players[0].Gear.Body != "" || start.Players[0].Gear.Trinket != "badge" || start.Quests[0].Status != "complete" {
 		t.Fatal("unexpected v12 migration")
 	}

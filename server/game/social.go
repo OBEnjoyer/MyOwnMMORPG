@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -38,7 +39,19 @@ func (s Save) friendsOf(owner string) []string {
 	return out
 }
 
-func (w *World) friend(owner, name string, add bool) error {
+// The UI offers Undo for eight seconds. Allow two more for the round
+// trip. Only a committed removal in this session can restore an absent
+// friend. An arbitrary offline name must never reveal a registration.
+type friendRemoval struct {
+	key string
+	at  time.Time
+}
+
+func (r friendRemoval) recent(now time.Time) bool {
+	return !now.Before(r.at) && now.Sub(r.at) < 10*time.Second
+}
+
+func (w *World) friend(owner, name string, add bool, now time.Time) error {
 	if !ValidName(name) {
 		return errors.New("Choose a valid villager name.")
 	}
@@ -52,8 +65,8 @@ func (w *World) friend(owner, name string, add bool) error {
 		return nil
 	}
 	if add {
-		// Never use this command to reveal offline character registrations.
-		if _, ok := w.active[k]; !ok {
+		undo := w.removed[owner]
+		if _, online := w.active[k]; !online && (undo.key != k || !undo.recent(now)) {
 			return errors.New("Add villagers while they are here.")
 		}
 		if len(list) >= MaxFriends {
@@ -74,6 +87,11 @@ func (w *World) friend(owner, name string, add bool) error {
 		return fmt.Errorf("%w: %w", ErrStorage, err)
 	}
 	w.save = next
+	if !add {
+		w.removed[owner] = friendRemoval{key: k, at: now}
+	} else if w.removed[owner].key == k {
+		delete(w.removed, owner)
+	}
 	return nil
 }
 

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io/fs"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -15,6 +14,7 @@ import (
 	"time"
 
 	"github.com/OBEnjoyer/MyOwnMMORPG/server/game"
+	"github.com/OBEnjoyer/MyOwnMMORPG/server/internal/clienttest"
 )
 
 // TestClientLoop runs the actual game's network layer and 3D scene with
@@ -59,10 +59,14 @@ func TestClientLoop(t *testing.T) {
 		return out
 	}
 	run(t, "", "--headless", "--import")
-	run(t, "passed, 0 failed", "--headless", "--script", "res://tests/run_tests.gd", "--quit-after", "8000")
-	run(t, "PASS level gates, progress, peer targets", "--headless", "--script", "res://tests/gathering_check.gd")
-	run(t, "PASS keyboard, text focus", "--headless", "--script", "res://tests/control_check.gd")
-	run(t, "PASS local selector", "--headless", "--script", "res://tests/welcome_check.gd")
+	// Keep standalone suites in the full run. A targeted playthrough
+	// needs only the import and matching terrain manifest to start.
+	t.Run("checks", func(t *testing.T) {
+		run(t, "passed, 0 failed", "--headless", "--script", "res://tests/run_tests.gd", "--quit-after", "8000")
+		run(t, "PASS level gates, progress, peer targets", "--headless", "--script", "res://tests/gathering_check.gd")
+		run(t, "PASS keyboard, text focus", "--headless", "--script", "res://tests/control_check.gd")
+		run(t, "PASS local selector", "--headless", "--script", "res://tests/welcome_check.gd")
+	})
 	manifest := run(t, "grid_tiles", "--headless", "--script", "res://tests/collision_manifest.gd")
 	checkScenery(t, manifest)
 	capture := os.Getenv("BELLWATER_CAPTURE")
@@ -94,6 +98,7 @@ func TestClientLoop(t *testing.T) {
 			"-idle-stretch", "-idle-trader", "-idle-carry",
 			"-rain-shop", "-rain-staff", "-rain-walk", "-rain-notes", "-rain-win",
 			"-ensemble", "-ensemble-cast",
+			"-rare-patterns", "-rare-front", "-rare-cape", "-rare-pulse",
 			"-field-spark", "-field-ward", "-field-finish",
 			"-east-road", "-larkcross", "-belfry", "-market-street", "-town", "-town-low",
 			"-measure", "-measure-tower", "-measure-done",
@@ -207,7 +212,7 @@ func _initialize() -> void:
 		scene(t, realtimeVillage(t), filepath.Join(testDir, "arrival_loop.gd"), "PASS local title, guide, shared scenery, run, keyboard and bridge")
 	})
 	t.Run("social", func(t *testing.T) {
-		scene(t, realtimeVillage(t), filepath.Join(testDir, "social_loop.gd"), "PASS shared sky, chat, speech, private friends and map")
+		scene(t, realtimeVillage(t), filepath.Join(testDir, "social_loop.gd"), "PASS shared sky, chat, speech, private friends and map, early and late Undo, offline Undo and rejoin")
 	})
 	t.Run("events", func(t *testing.T) {
 		if !extended {
@@ -260,8 +265,43 @@ func _initialize() -> void:
 	t.Run("fieldroute", func(t *testing.T) {
 		run(t, "PASS two fights from the playfield", "--headless", "--audio-driver", "Dummy", "--script", duelScript(t, "res://tests/combat_live.gd"), "--", "--url="+realtimeVillage(t), "--name=Fern")
 	})
+	t.Run("panels", func(t *testing.T) {
+		run(t, "PASS simultaneous splashes, single presentation and duel input after panels", "--headless", "--audio-driver", "Dummy", "--script", "res://tests/combat_scene_check.gd")
+		run(t, "PASS battle input, HUD, speech and reconnect", "--headless", "--audio-driver", "Dummy", "--script", "res://tests/qa_battle.gd")
+	})
 	t.Run("observer", func(t *testing.T) {
 		run(t, "PASS two clients, ordered combat, journal, spectator privacy and reconnect", "--headless", "--audio-driver", "Dummy", "--script", "res://tests/qa_observer.gd", "--", "--url="+realtimeVillage(t))
+	})
+	t.Run("defeat", func(t *testing.T) {
+		run(t, "Quick and four pulses, Down at (4,12)", "--headless", "--audio-driver", "Dummy", "--script", "res://tests/qa_observer.gd", "--", "--url="+realtimeVillage(t), "--defeat")
+	})
+	t.Run("streets", func(t *testing.T) {
+		run(t, "PASS street clearance", "--headless", "--audio-driver", "Dummy", "--script", "res://tests/qa_streets.gd")
+	})
+	// Exercise the isolated generators without opening the system audio
+	// device. These checks do not establish how the game sounds in play.
+	t.Run("audio", func(t *testing.T) {
+		for _, test := range []struct {
+			script, want string
+			flags        []string
+		}{
+			{"combat_audio", "four voices, mute and shutdown, 0 failures", nil},
+			{"combat_contact_audio", "Contact failures: 0", []string{"--require-contact"}},
+			{"pulse_audio", "Pulse failures: 0", []string{"--require-overlay"}},
+			{"workshop_audio", "Workshop failures: 0", nil},
+			{"gather_audio", "Gather audio: 0 failures", []string{"--require-motion", "--require-kneel"}},
+			{"gather_audio_mix", "Gather mix: 0 failures", nil},
+			{"gather_audio_score", "Score: 0 failures", nil},
+			{"travel_audio", "Travel failures: 0", []string{"--require-encounter"}},
+			{"river_audio", "River audio: 0 failures", nil},
+			{"river_combat", "River combat: 0 failures", []string{"--require-encounter"}},
+			{"river_sound_study", "mist: ", nil},
+		} {
+			t.Run(test.script, func(t *testing.T) {
+				args := []string{"--headless", "--audio-driver", "Dummy", "--script", "res://tests/" + test.script + ".gd", "--"}
+				run(t, test.want, append(args, test.flags...)...)
+			})
+		}
 	})
 	t.Run("gear", func(t *testing.T) {
 		if !extended {
@@ -277,6 +317,17 @@ func _initialize() -> void:
 	})
 	t.Run("mantle", func(t *testing.T) {
 		gearRoute(t, realtimeVillage(t, earnMantleSupplies), "--mantle", "PASS mantle craft, late Ward and return", "PASS remote mantle equipped and removed")
+	})
+	t.Run("raregear", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "rare.db")
+		rareSupplies(t, path, false, false)
+		db, w, err := openVillage(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := newHub(w)
+		url := liveTestWorld(t, db, h, httptest.NewServer(h))
+		gearRoute(t, url, "--raregear", "PASS four rare crafts, visible outfit and first pulse", "PASS remote rare outfit and retreat")
 	})
 	t.Run("rainstaff", func(t *testing.T) {
 		gearRoute(t, realtimeVillage(t, earnRainMarks), "--rainstaff", "PASS Rainchord purchase and six Sparks", "PASS remote Rainchord notes and victory")
@@ -404,26 +455,7 @@ func godotErrors(output []byte, unit bool) bool {
 // Leave editor caches and local settings alone.
 func copyGodotProject(t *testing.T, project string) {
 	t.Helper()
-	source := os.DirFS("../client")
-	err := fs.WalkDir(source, ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if d.Name() == ".godot" {
-				return fs.SkipDir
-			}
-			return os.MkdirAll(filepath.Join(project, path), 0700)
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		data, err := fs.ReadFile(source, path)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(filepath.Join(project, path), data, 0600)
-	})
+	err := clienttest.CopyProject("../client", project)
 	if err != nil {
 		t.Fatal(err)
 	}

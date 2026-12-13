@@ -23,19 +23,19 @@ func TestMerchantCatalogAndReachability(t *testing.T) {
 			}
 			*n = 1
 			c.Inventory.Marks = MaxStack - offer.Price + 1
-			if c.exchange("sell", offer.ID) == nil || *n != 1 {
+			if _, err := c.exchange("sell", offer.ID); err == nil || *n != 1 {
 				t.Fatal("overflow")
 			}
 			c.Inventory.Marks = 0
-			if err := c.exchange("sell", offer.ID); err != nil || *n != 0 || c.Inventory.Marks != offer.Price {
+			if sale, err := c.exchange("sell", offer.ID); err != nil || *n != 0 || c.Inventory.Marks != offer.Price || sale.Price != offer.Price {
 				t.Fatal("failed sale", offer, err)
 			}
-			if c.exchange("sell", offer.ID) == nil {
+			if _, err := c.exchange("sell", offer.ID); err == nil {
 				t.Fatal("sold missing item")
 			}
 		} else {
 			c.Inventory.Marks = offer.Price
-			if err := c.exchange("buy", offer.ID); err != nil || *c.Inventory.stack(offer.ID) != 1 || c.Inventory.Marks != 0 {
+			if sale, err := c.exchange("buy", offer.ID); err != nil || *c.Inventory.stack(offer.ID) != 1 || c.Inventory.Marks != 0 || sale.Price != offer.Price {
 				t.Fatal("purchase", err)
 			}
 		}
@@ -57,13 +57,52 @@ func TestMerchantCatalogAndReachability(t *testing.T) {
 	}
 }
 
+func TestMerchantSimultaneousReceipts(t *testing.T) {
+	w := memory(t)
+	a, b := enter(t, w, "Fern"), enter(t, w, "Pip")
+	for key, tile := range map[string]Tile{a: {8, 5}, b: {47, 10}} {
+		c := w.save.Slots[key]
+		c.Tile, c.Inventory = tile, Inventory{Dust: 2, Board: 1}
+		w.save.Slots[key] = c
+	}
+	issue(t, w, a, "sell", "dust")
+	issue(t, w, b, "sell", "board")
+	steps(t, w, 1)
+	check := func(key, id, item string) {
+		t.Helper()
+		r := w.Snapshot(key, epoch).MerchantReceipt
+		want := MerchantReceipt{Merchant: id, Side: "sell", Item: item, Price: 3, Tick: w.tick}
+		if r == nil || *r != want {
+			t.Fatalf("receipt got %+v, want %+v", r, want)
+		}
+		r.Price = 0
+		if w.Snapshot(key, epoch).MerchantReceipt.Price != 3 {
+			t.Fatal("snapshot changed private receipt")
+		}
+	}
+	check(a, "nella", "dust")
+	check(b, "tamsin", "board")
+	w.Leave(a)
+	a = enter(t, w, "Fern")
+	if w.Snapshot(a, epoch).MerchantReceipt != nil {
+		t.Fatal("replayed receipt on same-tick rejoin")
+	}
+	check(b, "tamsin", "board")
+	issue(t, w, a, "sell", "dust")
+	issue(t, w, a, "stop", "")
+	steps(t, w, 1)
+	if w.Snapshot(a, epoch).MerchantReceipt != nil || w.Snapshot(b, epoch).MerchantReceipt != nil {
+		t.Fatal("canceled or stale receipt")
+	}
+}
+
 func TestMerchantRouteInterruptionAndRollback(t *testing.T) {
 	w := memory(t)
 	a := enter(t, w, "Fern")
 	c := w.save.Slots[a]
 	c.Inventory.Dust = 4
 	w.save.Slots[a] = c
-	if c.exchange("sell", "dust") == nil {
+	if _, err := c.exchange("sell", "dust"); err == nil {
 		t.Fatal("traded outside village counter")
 	}
 	issue(t, w, a, "sell", "dust")

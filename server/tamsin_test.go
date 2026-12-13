@@ -75,11 +75,13 @@ func TestTamsinPrivatePricesAndSettlement(t *testing.T) {
 		}
 		fern.send(`{"type":"sell","id":"rivets"}`)
 		sold := pair(func(r response) bool { return r.Inventory.Marks > 0 })
+		requireMerchantReceipt(t, sold, other, "tamsin", "sell", "rivets", 3)
 		if sold.Inventory != (game.Inventory{Board: 1, Plate: 1, Marks: 3}) || sold.Players[0].Tile != (game.Tile{X: 47, Y: 10}) || sold.XP != done.XP {
 			t.Fatal("ordered sale", sold.Inventory)
 		}
 		fern.send(`{"type":"sell","id":"plate"}`)
 		sale := pair(func(r response) bool { return r.Inventory.Marks == 8 })
+		requireMerchantReceipt(t, sale, other, "tamsin", "sell", "plate", 5)
 		if sale.Inventory != (game.Inventory{Board: 1, Marks: 8}) || other.Inventory != (game.Inventory{}) || other.XP != (game.XP{}) || sale.XP != done.XP {
 			t.Fatal("sale credited wrong player")
 		}
@@ -88,7 +90,7 @@ func TestTamsinPrivatePricesAndSettlement(t *testing.T) {
 		stop()
 		join, stop = launch()
 		fern, back := join("Fern")
-		if len(back.OtherMerchants[0].Offers) != 6 || back.Inventory != sale.Inventory || back.XP != done.XP || back.Players[0].Tile != sale.Players[0].Tile {
+		if back.MerchantReceipt != nil || len(back.OtherMerchants[0].Offers) != 6 || back.Inventory != sale.Inventory || back.XP != done.XP || back.Players[0].Tile != sale.Players[0].Tile {
 			t.Fatal("lost sale")
 		}
 		fern.send(`{"type":"sell","id":"plate"}`)

@@ -1,0 +1,97 @@
+{
+  "id": "millrace",
+  "title": "A Knock in the Millrace",
+  "requires": "colours",
+  "journal": "Iven Pell's blue lengths keep coming back from the drying arm unpicked, a thread at a time, never cut. Someone, or something, is taking the Kingfisher blue.",
+  "complete_note": "Iven leaves a basket of offcuts by the millrace now, and her Kingfisher blue stays on the line all night.",
+  "fixture": {
+    "map": "../valley.txt",
+    "spawn": {"x": 10, "y": 8},
+    "prerequisite_fishing_xp": {"survey_reward": 15, "silverfin_catch": 10}
+  },
+  "objectives": [
+    {"event": "thread", "label": "Follow the blue thread upriver"},
+    {"event": "den", "label": "Find where the thread goes"},
+    {"event": "racehob", "label": "Drive off whatever lives there"}
+  ],
+  "rewards": {"fishing": 25, "defence": 35, "attack": 20},
+  "night": {"from": 1260, "to": 300},
+  "places": {
+    "iven": {"x": 12, "y": 4},
+    "trail": [{"x": 12, "y": 3}, {"x": 13, "y": 2}, {"x": 14, "y": 1}],
+    "den": {"x": 14, "y": 1},
+    "sluice": {"x": 15, "y": 1},
+    "fight": [{"x": 14, "y": 1}, {"x": 16, "y": 1}],
+    "shoal": {"x": 15, "y": 4, "item": "perch", "level": 2}
+  },
+  "avoid": [
+    {"x": 15, "y": 8, "why": "The Long Measure steps on the ferry bridge"},
+    {"x": 8, "y": 4, "why": "Nella Vey"},
+    {"x": 6, "y": 5, "why": "Strongbox"},
+    {"x": 10, "y": 6, "why": "Workshop and bellwork bench"},
+    {"x": 14, "y": 8, "why": "Ferry landing"},
+    {"x": 13, "y": 10, "why": "Reed sprite"},
+    {"x": 1, "y": 1, "why": "Where the Rain Stands"},
+    {"x": 2, "y": 0, "why": "Wenna's bench"}
+  ],
+  "creature": {
+    "id": "racehob",
+    "name": "Racehob",
+    "max_hp": 28,
+    "player_max_hp": 12,
+    "guard_steps": 4,
+    "damage": 4,
+    "knock_gap": 3,
+    "phrase": [3, 2, 3, 1],
+    "common": "perch",
+    "rare": "",
+    "xp": 20,
+    "look": "An otter-long creature of the millrace. Its slick dark pelt is felted down the spine into a mane of stolen blue thread. A broad flat tail like a paddle blade. Round eyes that throw back lamplight.",
+    "warning": "It lifts its tail and knocks on a wheel paddle, once, twice or three times, each knock a beat apart. It lunges on the beat where the next knock should be.",
+    "guide": "Count the knocks. Ward on the last one. It strikes where the next knock would fall."
+  },
+  "text": {
+    "trail": "A Kingfisher blue thread, finer than hair, is snagged on the reeds here. It runs on upriver toward the wheel, catching the light every few strides.",
+    "trail_end": "The thread goes into the water under the sluice. Whatever pulled it went in after.",
+    "den_night": "Between the wheel's slow knocks comes another, quicker knock from under the sluice. Two round eyes catch the lamplight between the paddles, then vanish.",
+    "den_perch": "The perch comes up wrapped in a felted hank of blue thread, still fresh. It came down from under the wheel.",
+    "first_sight": "Something long and dark slides along the sluice beam, a blue mane down its back. It lifts a flat tail and knocks on a paddle.",
+    "victory": "The Racehob drops a half-eaten perch and a felted hank of blue and slides under the wheel. Its knocks follow it downstream, three, then two, then quiet.",
+    "defeat": "The lunge sends you sprawling on the bank. By the time you are up, the knocking has started again."
+  },
+  "iven": {
+    "detail": "A single blue thread is tied round Iven's little finger while a length is drying.",
+    "available": [
+      "Third length this week gone off the arm. Not cut. Unpicked, from one corner.",
+      "I tie a thread on my finger while the blue dries. So I know where it is. Not that it helps."
+    ],
+    "thread": [
+      "Upriver? There's nothing up there but the mill and the wheel. And the wheel's never wanted for clothes.",
+      "Follow it, then. If it's one of Linn's apprentices I want to hear the excuse."
+    ],
+    "den": [
+      "Under the wheel. Of course it is. Mills eat everything.",
+      "It knocks, you say? Well, knock back harder."
+    ],
+    "racehob": [
+      "You saw it? A beast with my blue down its back like a lord's sash. I don't know whether to be cross or flattered.",
+      "Write it down in your book before you forget it. I want it on record that my blue was worth stealing."
+    ],
+    "complete": [
+      "I put the offcuts out by the race. It takes those now. Leaves my Kingfisher be.",
+      "No thread on my finger these days. Feels bare. I'm getting used to it.",
+      "Left a length out all night and it was still there at dawn. First time since spring."
+    ],
+    "complete_night": [
+      "Hear it? Knocking for its supper. The basket's full, the greedy thing."
+    ]
+  },
+  "dressing": [
+    {"stage": "all", "what": "One length on Iven's drying arm has its lower corner unravelled into a single trailing thread."},
+    {"stage": "all", "what": "Fine Kingfisher blue threads snagged on reeds at (12,3), (13,2) and (14,1), bright and straight against the vertical reeds."},
+    {"stage": "night", "what": "Between the wheel's regular knocks, a quicker knock from under the sluice, with a small splash ring at the waterline."},
+    {"stage": "unlocked", "what": "The Racehob on the sluice beam at (15,1) when it is not resting. Hidden for characters without the den."},
+    {"stage": "before_complete", "what": "Iven wears a blue thread tied round her little finger and glances at it when anyone passes."},
+    {"stage": "complete", "what": "No thread on Iven's finger. A wicker basket of flax offcuts on the bank at (14,1). A fringe of reclaimed blue thread knotted along Iven's sill. A blue length stays on the drying arm through the night."}
+  ]
+}

@@ -1,0 +1,233 @@
+{
+  "id": "keeping",
+  "title": "Where the Rain Stands",
+  "journal": "Wenna Hale keeps an oatcake for a sister who left on the last ferry before the bell cracked. Somewhere under the turf by the well lies the floor where the two of them sat out the rain.",
+  "complete_note": "Wenna set the drain-stone back as a seat and sowed Bryony's cornflowers round the old byre floor.",
+  "fixture": {
+    "map": "../valley.txt",
+    "source": "server/game at 08312a2, columns 0-32. The valley is unchanged at 643c46d.",
+    "spawn": {"x": 10, "y": 8}
+  },
+  "places": {
+    "corner": {
+      "tile": {"x": 1, "y": 1},
+      "service": [{"x": 1, "y": 1}]
+    },
+    "wenna": {
+      "bench": [2.0, -1.3],
+      "service": [{"x": 2, "y": 0}, {"x": 1, "y": 0}, {"x": 3, "y": 0}],
+      "hearing": 3
+    }
+  },
+  "integration": {"flags": true},
+  "avoid": [
+    {"x": 15, "y": 8, "why": "The Long Measure steps on the ferry bridge"},
+    {"x": 41, "y": 11, "why": "Larkcross tower entrance"},
+    {"x": 47, "y": 11, "why": "Tamsin Rill's window"},
+    {"x": 47, "y": 10, "why": "Tamsin Rill's service tile"},
+    {"x": 8, "y": 4, "why": "Nella Vey"},
+    {"x": 12, "y": 4, "why": "Iven Pell's window"},
+    {"x": 6, "y": 5, "why": "Strongbox"},
+    {"x": 10, "y": 6, "why": "Workshop and bellwork bench"},
+    {"x": 14, "y": 8, "why": "Ferry landing"},
+    {"x": 13, "y": 10, "why": "Reed sprite"}
+  ],
+  "avoid_regions": [
+    {"x": 33, "y": 0, "w": 23, "h": 17, "why": "Larkcross"}
+  ],
+  "stages": ["unnoticed", "noticed", "outlined", "turf", "uncovered", "delivered", "called", "complete"],
+  "actions": {
+    "search": {"label": "Search the pale turf", "skill": "foraging", "steps": 12, "from": "noticed", "to": "outlined", "at": "corner"},
+    "peel": {"label": "Peel back the turf", "skill": "gardening", "steps": 10, "from": "outlined", "to": "turf", "at": "corner"},
+    "lift": {"label": "Lift the drain-stone", "skill": "mining", "steps": 14, "from": "turf", "to": "uncovered", "at": "corner"},
+    "play": {"label": "Play the old call", "skill": "harmony", "steps": 8, "from": "delivered", "to": "called", "at": "corner"}
+  },
+  "rewards": {"foraging": 15, "gardening": 30, "mining": 20, "harmony": 35},
+  "corner": {
+    "unnoticed": {
+      "hover": "Pale grass",
+      "dry": "The grass here is a shade paler, in lines too straight for a cow path. Something lies close under the turf.",
+      "rain": "Rain stands on the grass in a sharp square two strides across, rings jumping on it. Everywhere else it soaks away."
+    },
+    "noticed": {
+      "hover": "Pale grass",
+      "dry": "The pale lines meet at a corner. Whatever is under here was laid square.",
+      "rain": "Rain stands on the grass in a sharp square two strides across, rings jumping on it. Everywhere else it soaks away."
+    },
+    "outlined": {
+      "hover": "Turf edge",
+      "dry": "A hand under the turf, your fingers found a hard straight edge. Slate, laid flat.",
+      "rain": "The square of standing water trembles. The edge you found runs right along it."
+    },
+    "turf": {
+      "hover": "Slate floor",
+      "dry": "Grey slate, laid tight. In one corner sits a square stone with a hole bored through it.",
+      "rain": "Rain pools on the bare slate and runs to the bored stone in the corner, and no further."
+    },
+    "uncovered": {
+      "hover": "Byre floor",
+      "dry": "Two small handprints are pressed into the mortar by the drain, one smaller than the other. The jar sits where the stone was.",
+      "rain": "Rain fills the drain around the jar. Two small handprints in the mortar hold water like cupped hands."
+    },
+    "delivered": {
+      "hover": "Byre floor",
+      "dry": "Wet or dry, this is where Bryony asked for the call to be played.",
+      "rain": "The floor is a basin again. Bryony said the call carried best off wet slate."
+    },
+    "called": {
+      "hover": "Byre floor",
+      "dry": "The note seems to hang over the slate a moment longer than it should.",
+      "rain": "Rain rings the wet slate where the note was played. Somewhere in the reeds the wren is still going."
+    },
+    "complete": {
+      "hover": "Wenna's seat",
+      "dry": "Cornflowers round a slate floor. The drain-stone stands on end as a seat, warm from the sun.",
+      "rain": "Rain stands on the old floor and cornflowers lean over it. Nobody else seems to notice."
+    }
+  },
+  "results": {
+    "inspect_rain": "That square of water is no puddle. Something flat and hard lies under the turf.",
+    "search": "Pressing along the pale lines, your fingers find a hard straight edge a hand under the turf. Slate.",
+    "peel": "You roll the turf back like a blanket. Under it lies grey slate, laid tight, and in one corner a square stone with a hole bored through it.",
+    "lift": "The drain-stone comes up with a suck of wet earth. Beneath it sits a brown clay jar, its mouth sealed with old wax. Pressed into the mortar beside the drain are two small handprints, one smaller than the other.",
+    "lift_unmet": "Someone in the village must remember who buried this. The old woman on the bench by the well keeps looking this way.",
+    "open": "You pick the wax free. Inside are a reed whistle cut too long, a twist of faded blue thread, a fold of paper with grey seed in it and a strip of birch bark with writing on it. Reading it feels wrong. You put everything back.",
+    "play": "The whistle gives one long reedy note that bends upward at the end, like a question. For a moment there is nothing. Then, out in the reeds, a wren starts up and does not stop."
+  },
+  "dialogue": {
+    "first": {
+      "lines": [
+        {"speaker": "wenna", "text": "Mind the oatcake. It's spoken for."}
+      ],
+      "choices": [
+        {"text": "Who is it for?", "next": "oatcake"},
+        {"text": "Sorry. I'll leave you be.", "next": ""}
+      ]
+    },
+    "oatcake": {
+      "lines": [
+        {"speaker": "wenna", "text": "My sister. Bryony was late for everything, so I keep her place. Sixty-one years this spring."},
+        {"speaker": "wenna", "text": "She went down on the last ferry before the bell cracked. Said she'd be back for the harvest."}
+      ],
+      "choices": [
+        {"text": "Where did the two of you used to go?", "next": "byre", "event": "met"},
+        {"text": "I hope she comes.", "next": "hope", "event": "met"}
+      ]
+    },
+    "byre": {
+      "lines": [
+        {"speaker": "wenna", "text": "That corner, past the well. There was a byre once, all slate floor and a roof that leaked in one place only. We'd sit out the rain and watch the drip fill the floor like a basin."},
+        {"speaker": "wenna", "text": "They pulled the walls down for the new houses and turfed it over. I couldn't tell you the spot now. My eyes go soft past the well."},
+        {"speaker": "wenna", "text": "The floor will still be there. Slate doesn't go anywhere. When it rains it'll hold water like it always did."}
+      ],
+      "choices": [
+        {"text": "I'll take a look.", "next": ""}
+      ]
+    },
+    "hope": {
+      "lines": [
+        {"speaker": "wenna", "text": "So do I, every morning. Go on. You've a day to get on with."}
+      ],
+      "choices": [
+        {"text": "Where did the two of you used to go?", "next": "byre"},
+        {"text": "Goodbye, Wenna.", "next": ""}
+      ]
+    },
+    "jar_unmet": {
+      "lines": [
+        {"speaker": "wenna", "text": "Where did you get that? That's Bryony's wax. She always pressed her thumb in it."},
+        {"speaker": "wenna", "text": "We buried it in the old byre floor the summer before she went. I've been sat here sixty-one years looking at the wrong bit of grass."}
+      ],
+      "choices": [
+        {"text": "Shall we open it?", "next": "jar", "event": "met"}
+      ]
+    },
+    "jar": {
+      "lines": [
+        {"speaker": "wenna", "text": "The wax is broken. Good. I'd never have managed it. My hands shake just thinking about it.", "when": "opened"},
+        {"speaker": "wenna", "text": "Still sealed. That's her thumb in the wax, look.", "when": "sealed"},
+        {"speaker": "narration", "text": "Wenna lifts out a reed whistle cut too long, a twist of blue thread, a fold of grey cornflower seed and a strip of birch bark."},
+        {"speaker": "wenna", "text": "'W. When the bell rings again, blow this from the old floor and I'll hear it, wherever I've got to. Don't you dare open it before. B.'"},
+        {"speaker": "wenna", "text": "The bell's rung. The neighbours hung its fittings this past while, and I sat here with my back to it. Sixty-one years waiting for a sound and I took it for noise.", "when": "bell"},
+        {"speaker": "wenna", "text": "The bell's still cracked. I'm not waiting on the village to mend it. I've waited long enough.", "when": "no_bell"},
+        {"speaker": "wenna", "text": "I haven't the breath for a whistle any more. You'll do it. From the floor, mind. She was particular."}
+      ],
+      "choices": [
+        {"text": "I'll play it from the floor.", "next": "", "event": "give"},
+        {"text": "Not yet.", "next": ""}
+      ]
+    },
+    "played": {
+      "lines": [
+        {"speaker": "wenna", "text": "That's her call. That's exactly how she ended it, going up."},
+        {"speaker": "wenna", "text": "I'll set that stone back myself and leave the floor showing. The seed can go round the edge where she can't miss it."}
+      ],
+      "choices": [
+        {"text": "Goodbye, Wenna.", "next": ""}
+      ]
+    }
+  },
+  "barks": {
+    "ambient": [
+      "Late again, Bry.",
+      "Oatcake's going stale, you know."
+    ],
+    "noticed": {
+      "default": [
+        "Rain's the thing. Slate drinks nothing.",
+        "If the grass goes pale in a straight line, that's not cows."
+      ],
+      "rain": [
+        "Listen to that. Go and look before it stops."
+      ]
+    },
+    "outlined": {
+      "default": [
+        "You've found the edge? The floor's under it. Turf comes up easy if you treat it like a bed.",
+        "Roll the turf, don't cut it. Somebody might want it back."
+      ],
+      "rain": [
+        "That's it, stood in a square. Just like it used to."
+      ]
+    },
+    "turf": {
+      "default": [
+        "Slate. I can hear it in your boots from here. Lift it gentle, there was a drain-stone.",
+        "The corner stone with the hole in. Bryony said it was where the cows' wishes went."
+      ],
+      "rain": [
+        "Mind you don't slip. That floor was always slick when it rained."
+      ]
+    },
+    "delivered": {
+      "default": [
+        "Go on. Back to the corner. From the floor, she said.",
+        "Don't play it at me. Play it from the floor."
+      ],
+      "rain": [
+        "Wet slate. She'd have liked that. Go on."
+      ]
+    },
+    "complete": {
+      "default": [
+        "Cornflowers are up. She'd say I planted them crooked.",
+        "I've stopped saving the oatcake. Ate it myself this morning. Tasted fine.",
+        "Sat on the floor at dawn. Didn't feel old at all, for a minute."
+      ],
+      "rain": [
+        "Hear it pooling? Go and sit a minute. You've earned the floor."
+      ],
+      "bell": [
+        "Every time that bell goes I look at the corner. Habit."
+      ]
+    }
+  },
+  "dressing": [
+    {"stage": "all", "what": "Wenna Hale on a plank bench against the south wall of the west square house, west of its door, facing the corner. Grey wool shawl over a madder dress, a rush hat on the bench beside her."},
+    {"stage": "before_complete", "what": "An oatcake on a folded blue cloth beside her on the bench."},
+    {"stage": "unnoticed", "what": "Parch lines in clear and cloudy weather: a 1.7 m square outline of paler grass, 6 cm wide, on tile (1,1). Rain: a sharp square of standing water with ripple rings instead."},
+    {"stage": "turf", "what": "Turf rolled to the north edge of the tile, grey slate floor flush with the ground, a bored drain-stone in the south-east corner."},
+    {"stage": "uncovered", "what": "The drain-stone set aside, a brown wax-sealed jar in the drain, two handprints in the mortar."},
+    {"stage": "complete", "what": "The drain-stone stood on end as a low seat, cornflowers round the floor, handprints visible. The oatcake is gone from the bench."}
+  ]
+}

@@ -51,17 +51,17 @@ func TestTamsinPricesAndAccess(t *testing.T) {
 		c.Inventory = Inventory{}
 		*c.Inventory.stack(o.ID) = 1
 		c.Tile = Tile{8, 5}
-		if c.exchange("sell", o.ID) == nil {
+		if _, err := c.exchange("sell", o.ID); err == nil {
 			t.Fatal("sold at the wrong shop")
 		}
 		c.Tile = Tile{47, 10}
 		c.Inventory.Marks = MaxStack - o.Price + 1
 		before := c.Inventory
-		if c.exchange("sell", o.ID) == nil || c.Inventory != before {
+		if _, err := c.exchange("sell", o.ID); err == nil || c.Inventory != before {
 			t.Fatal("purse overflow")
 		}
 		c.Inventory.Marks--
-		if err := c.exchange("sell", o.ID); err != nil || c.Inventory != (Inventory{Marks: MaxStack}) {
+		if sale, err := c.exchange("sell", o.ID); err != nil || c.Inventory != (Inventory{Marks: MaxStack}) || sale.Price != o.Price {
 			t.Fatal(err, c.Inventory)
 		}
 	}
@@ -107,7 +107,7 @@ func TestTamsinTripAndRollback(t *testing.T) {
 	}
 	commit := w.commit
 	w.commit = func(Save) error { return errors.New("disk") }
-	if _, err := w.Advance(epoch); !errors.Is(err, ErrStorage) || w.save.Slots[k].Inventory != c.Inventory {
+	if _, err := w.Advance(epoch); !errors.Is(err, ErrStorage) || w.save.Slots[k].Inventory != c.Inventory || w.Snapshot(k, epoch).MerchantReceipt != nil {
 		t.Fatal("failed payment")
 	}
 	w.commit = commit

@@ -129,6 +129,14 @@ to wear it and click its Gear slot to take it off.
 | Dusk circlet | Engraving 3 | Ferry crest plate, Veil scale and sunstone | 45 | A successful Ward adds 2 damage to the next Spark |
 | Bracken guard | Carpentry 3 | Two rowan logs, hill heather and copper rivets | 45 | Reduce the first unguarded pulse by up to 2 |
 | Chime mantle | Weaving 4 | Bellglass chitin, a restored bell fitting and two sailcloth | 60 | Ward with 1 or 2 ticks left to regain up to 2 HP at the pulse |
+| Moon pendant | Engraving 2 | Moon glass and a Ferry crest plate | 35 | Add 2 Spark damage |
+| Briar boots | Carpentry 2 | Heartwood and sailcloth | 40 | Start with 4 extra HP |
+| Pearl gloves | Crafting 3 | Night pearl, sailcloth and copper rivets | 50 | Add 1 Quick and 2 Power damage |
+| Starfall cape | Weaving 4 | Star opal, Bellglass chitin and two sailcloth | 65 | Reduce each unguarded pulse by 1, to a minimum of 1 damage |
+
+The final four patterns use [rare materials](README.md#rare-materials-at-the-workbench).
+Each takes one rare drop. You can store a piece in the strongbox.
+It still counts toward the one-copy limit while in storage.
 
 For the first coat, forage river mint twice and tend the flax beds
 twice. Weave one sailcloth. Its 20 XP unlocks the pattern. Use the

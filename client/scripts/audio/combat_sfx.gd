@@ -1,13 +1,30 @@
 extends Sfx
-## Replace the scene's Sfx with this subclass and connect the encounter's
-## confirmed impact_cue signal. Inherits Sound, the Master bus and quit path.
+## Inherits Sound, the Master bus and quit path. The detailed impact
+## path aligns with the rig. impact_cue remains available for direct use.
 
+## Full local emphasis during the windup and on contact. Observers only
+## lower the soundscape when a voice actually plays, scaled by proximity.
+signal combat_focus(strength: float)
+
+const Render := preload("res://scripts/audio/pcm_render.gd")
 const TAKES := 4
 const VOICES := 4
+const MAX_PENDING := 16
+const EARSHOT := 8.0
+const DETACHED := Vector2i(-1, -1)
 const LENGTH := {"quick": 0.14, "power": 0.26, "ward": 0.32, "spark": 0.36, "hurt": 0.22}
 # Even four coincident peaks at maximum gain sum to less than 0.64.
 const TRIM_DB := {"quick": -18.0, "power": -16.0, "ward": -18.0, "spark": -19.0, "hurt": -17.0}
 
+var _spatial := false
+var _ear := DETACHED
+var _bake: Render
+var _warming := false
+var _next := 0
+var _tick := -1
+var _index := -1
+var _barrier := 0.0
+var _pending: Array[Dictionary] = []
 var _impacts: Array[AudioStreamPlayer] = []
 var _bank := {}
 var _previous := {}
@@ -16,10 +33,121 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	super()
+	set_process(false)
 	for i in VOICES:
 		var voice := AudioStreamPlayer.new()
 		add_child(voice)
 		_impacts.append(voice)
+
+
+## Opt in by feeding the accepted local tile before Encounter.consume_impacts.
+## Keep direct and pre-integration callers at their original levels.
+func set_listener(tile: Vector2i) -> void:
+	_spatial = true
+	_ear = tile if Grid.in_bounds(tile) else DETACHED
+
+
+func _reach(source: Vector2i) -> float:
+	if _ear == DETACHED or not Grid.in_bounds(source):
+		return 0.0
+	var distance := _ear.distance_to(source)
+	if distance >= EARSHOT:
+		return 0.0
+	# The cave mouth muffles the outside world in either direction.
+	var crossing := (Grid.region_of(_ear) == "hollow") != (Grid.region_of(source) == "hollow")
+	return (0.19 if crossing else 0.56) * (1.0 - smoothstep(1.0, EARSHOT, distance))
+
+
+## Connect Encounter.impact here instead of also connecting impact_cue.
+## The server resolves the hit. Encounter supplies any animation delay.
+## Keep ticks independent, but preserve splash order within a tick.
+func confirmed_impact(info: Dictionary) -> void:
+	if not enabled or not is_inside_tree():
+		return
+	var tick: int = info.get("tick", -1)
+	var index: int = info.get("index", -1)
+	var kind: String = info.get("kind", "")
+	var amount: int = info.get("amount", -1)
+	var wait: float = info.get("contact", 0.0)
+	if tick < 0 or tick < _tick or index < 0 or index >= 32 or not LENGTH.has(kind):
+		return
+	if not is_finite(wait) or wait < 0.0 or wait > 0.5 or amount < 0 or (amount == 0) != (kind == "ward"):
+		return
+	if tick != _tick:
+		_tick = tick
+		_index = -1
+		_barrier = 0.0
+	if index <= _index:
+		return
+	_index = index
+	_barrier = maxf(_barrier, wait)
+	var mine: bool = info.get("mine", false)
+	var local_target := mine and kind in ["hurt", "ward"]
+	# Keep splash order even when the preceding contact was out of range.
+	var source := DETACHED
+	var reach := 1.0
+	if _spatial and not mine:
+		source = Vector2i(info.get("x", -1), info.get("y", -1))
+		reach = _reach(source)
+		if reach == 0.0:
+			return
+	if _barrier == 0.0:
+		_play_impact(kind, amount, local_target, reach)
+		return
+	# Two server batches can overlap. Keep room for a local pair.
+	if _pending.size() >= (MAX_PENDING if mine else MAX_PENDING - 2):
+		return
+	_pending.append({"left": _barrier, "kind": kind, "amount": amount, "local": local_target,
+		"source": source})
+	set_process(true)
+	if mine:
+		combat_focus.emit(1.0)
+
+
+## Optional, idempotent on each accepted state. Build one of each cue
+## before the next set of variations. No work before Sound is enabled.
+func prepare_contacts() -> void:
+	if enabled and not _warming and _bank.size() < LENGTH.size() * TAKES:
+		_warming = true
+		set_process(true)
+
+
+func _prepare_block() -> void:
+	var kinds := LENGTH.keys()
+	if _bake == null:
+		while _next < TAKES * kinds.size():
+			var kind: String = kinds[_next % kinds.size()]
+			var take := floori(float(_next) / kinds.size())
+			_next += 1
+			if not _bank.has(kind + str(take)):
+				_bake = _renderer(kind, take)
+				break
+	if _bake != null:
+		var wav := _bake.advance(640 if _bake.sampling() else 2048)
+		if wav != null:
+			_bank[_bake.cue] = wav
+			_bake = null
+	_warming = _bake != null or _next < TAKES * kinds.size()
+
+
+func _process(delta: float) -> void:
+	_barrier = maxf(0.0, _barrier - delta)
+	var keep := 0
+	for hit: Dictionary in _pending:
+		hit.left -= delta
+		if hit.left <= 0.0:
+			# A runner may have left earshot during the windup.
+			var reach := 1.0 if hit.source == DETACHED else _reach(hit.source)
+			if reach > 0.0:
+				_play_impact(hit.kind, hit.amount, hit.local, reach)
+		else:
+			_pending[keep] = hit
+			keep += 1
+	_pending.resize(keep)
+	if _warming:
+		_prepare_block()
+	if keep == 0 and not _warming:
+		set_process(false)
 
 
 func impact_cue(kind: String, amount: int, local_target: bool) -> void:
@@ -29,9 +157,14 @@ func impact_cue(kind: String, amount: int, local_target: bool) -> void:
 	if amount < 0 or (amount == 0) != (kind == "ward"):
 		return
 
-	# Keep the first voice free for a local guard or hurt in a crowded tick.
+	_play_impact(kind, amount, local_target, 1.0)
+
+
+func _play_impact(kind: String, amount: int, local_target: bool, reach: float) -> void:
+	# A crowd can use the last two voices. Keep a local strike and reply free.
 	# Discard overflow instead of cutting a tail or queuing stale impacts.
-	for i in range(0 if local_target else 1, VOICES):
+	var first := 0 if local_target else (2 if reach < 1.0 else 1)
+	for i in range(first, VOICES):
 		var voice := _impacts[i]
 		if voice.playing:
 			continue
@@ -40,6 +173,13 @@ func impact_cue(kind: String, amount: int, local_target: bool) -> void:
 			take = (int(_previous[kind]) + _rng.randi_range(1, TAKES - 1)) % TAKES
 		else:
 			take = _rng.randi_range(0, TAKES - 1)
+		if _warming:
+			# Prefer an available articulation to a synchronous cache miss.
+			for offset in TAKES:
+				var ready := (take + offset) % TAKES
+				if _bank.has(kind + str(ready)) and ready != _previous.get(kind, -1):
+					take = ready
+					break
 		_previous[kind] = take
 		var key := kind + str(take)
 		if not _bank.has(key):
@@ -48,12 +188,22 @@ func impact_cue(kind: String, amount: int, local_target: bool) -> void:
 		voice.stream = _bank[key]
 		voice.pitch_scale = _rng.randf_range(0.985, 1.015) - 0.04 * weight
 		var gain: float = TRIM_DB[kind] + weight * 2.0
-		voice.volume_db = minf(-15.0, gain + (1.0 if local_target else 0.0))
+		voice.volume_db = minf(-15.0, gain + (1.0 if local_target else 0.0)) + linear_to_db(reach)
 		voice.play()
+		combat_focus.emit(reach)
 		return
 
 
 func stop_all() -> bool:
+	_ear = DETACHED
+	set_process(false)
+	_pending.clear()
+	_bake = null
+	_next = 0
+	_warming = false
+	_tick = -1
+	_index = -1
+	_barrier = 0.0
 	var sounding := super()
 	for voice in _impacts:
 		if voice.playing:
@@ -71,8 +221,10 @@ func _exit_tree() -> void:
 static func synthesize(kind: String, take: int) -> AudioStreamWAV:
 	if not LENGTH.has(kind) or take < 0 or take >= TAKES:
 		return null
-	var noise := RandomNumberGenerator.new()
-	noise.seed = hash(kind) + take
+	return _renderer(kind, take).advance(Sfx.RATE * 2)
+
+
+static func _renderer(kind: String, take: int) -> Render:
 	var tune: float = [0.963, 1.014, 0.992, 1.041][take]
 	var gap := 0.012 + 0.003 * take
 	var damp := 0.35
@@ -117,4 +269,4 @@ static func synthesize(kind: String, take: int) -> AudioStreamWAV:
 				var pulse := sin(TAU * tune * (196.0 - 305.0 * t) * t)
 				var echo := sin(TAU * tune * 143.0 * u) * exp(-28.0 * u)
 				return pulse * exp(-27.0 * t) + 0.46 * echo + 1.45 * n * exp(-18.0 * t)
-	return Sfx._to_wav(Sfx._render(LENGTH[kind], sample, noise, damp))
+	return Render.new(kind + str(take), LENGTH[kind], sample, damp, hash(kind) + take)

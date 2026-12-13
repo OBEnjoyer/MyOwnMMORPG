@@ -8,6 +8,14 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
+func requireMerchantReceipt(t *testing.T, owner, peer response, merchant, side, id string, price int) {
+	t.Helper()
+	want := game.MerchantReceipt{Merchant: merchant, Side: side, Item: id, Price: price, Tick: owner.Tick}
+	if owner.MerchantReceipt == nil || *owner.MerchantReceipt != want || peer.MerchantReceipt != nil {
+		t.Fatalf("private receipt got %+v, want %+v, peer %+v", owner.MerchantReceipt, want, peer.MerchantReceipt)
+	}
+}
+
 func TestMerchantSocketsMigrationAndRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "village.db")
 	db, _, err := openVillage(path)
@@ -44,13 +52,16 @@ func TestMerchantSocketsMigrationAndRestart(t *testing.T) {
 	a.send(`{"type":"move","x":13,"y":8}`)
 	paired(func(r response) bool { return len(r.Players) == 2 && r.Players[0].X == 13 && r.Players[0].Y == 8 })
 	a.send(`{"type":"sell","id":"peat"}`)
-	paired(func(r response) bool { return r.Inventory.Marks == 7 && r.Inventory.Peat == 0 })
+	sold := paired(func(r response) bool { return r.Inventory.Marks == 7 && r.Inventory.Peat == 0 })
+	requireMerchantReceipt(t, sold, seen, "nella", "sell", "peat", 7)
 	for _, want := range []int{10, 13} {
 		a.send(`{"type":"sell","id":"dust"}`)
-		paired(func(r response) bool { return r.Inventory.Marks == want })
+		sold = paired(func(r response) bool { return r.Inventory.Marks == want })
+		requireMerchantReceipt(t, sold, seen, "nella", "sell", "dust", 3)
 	}
 	a.send(`{"type":"buy","id":"reed_staff"}`)
-	paired(func(r response) bool { return r.Inventory.ReedStaff == 1 && r.Inventory.Marks == 1 })
+	bought := paired(func(r response) bool { return r.Inventory.ReedStaff == 1 && r.Inventory.Marks == 1 })
+	requireMerchantReceipt(t, bought, seen, "nella", "buy", "reed_staff", 12)
 	a.send(`{"type":"equip","id":"reed_staff"}`)
 	own := paired(func(r response) bool { return r.Players[0].Gear.Hand == "reed_staff" })
 	if own.Inventory.ReedStaff != 0 || own.Inventory.Marks != 1 || own.Inventory.Dust != 0 || own.Players[0].Gear.Trinket != "badge" ||
@@ -63,7 +74,7 @@ func TestMerchantSocketsMigrationAndRestart(t *testing.T) {
 	url, _ = village(t, path)
 	a = dial(t, url)
 	restored := a.hello("Fern")
-	if restored.Inventory != own.Inventory || restored.Players[0].Gear != own.Players[0].Gear || restored.XP.Magic != 10 {
+	if restored.MerchantReceipt != nil || restored.Inventory != own.Inventory || restored.Players[0].Gear != own.Players[0].Gear || restored.XP.Magic != 10 {
 		t.Fatal("gear, currency or skill lost across restart")
 	}
 	a.send(`{"type":"unequip","id":"reed_staff"}`)

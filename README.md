@@ -76,6 +76,7 @@ on this computer. Use `--name=Fern` to skip the selector during testing.
 | Focus chat or leave the text field | Enter or Esc |
 | Open Bag, Gear, Skills or Quests | Click a tab under the map or press **F1**, **F2**, **F3** or **F4** respectively |
 | Choose a story from the keyboard | Press **J**, use **Up** or **Down**, then press **Enter** or **Space** |
+| Focus an open shop, strongbox or trade window | Press **Tab** with no other control selected, then Tab through the buttons |
 | Fold the open page | Choose its tab or shortcut again |
 | Read a story or claim its reward | Open **F4** and choose a title, or open the full journal with **J** |
 | Adjust graphics | Click **Graphics** in the top left to cycle Low, Medium, High and Ultra |
@@ -365,8 +366,9 @@ odds. **Esc** retreats.
 | Ward | **Space** | **3** | During the warning. Hold off the incoming pulse. |
 | Spark | **Ctrl** + click | **4** | Cast with or without a staff. Recover in 0.75 seconds. |
 
-Try Quick, then watch the wings. Press Space during the
-warning, wait for the block and use Power. A hit shows the health
+Try Quick, then watch the wings. A ring counts down above your
+opponent. Press Space during the warning. A shield confirms your
+Ward is up. Wait for the block and use Power. A hit shows the health
 actually lost. A shield shows how much the Ward absorbed. You can
 also click the illustrated move icons.
 
@@ -380,6 +382,9 @@ the feet and raises the arms. Each confirmed contact triggers a cue
 for the [combat sound generator](client/scripts/audio/combat_sfx.gd).
 When two hits land together, a line points each number back to its
 target. Move keys and icons grow on small screens.
+You can recognize the moth by the closing wing shapes, Mireback by
+a sinking band and Veilfin by its wave and rush symbols. In the
+Hollow, three markers track the Cairnweaver’s rhythm.
 The images below predate these poses and the current controls.
 
 ![The Glimmer moth signals its pulse while Fern prepares a ward](docs/screenshots/bellwater-glimmer.png)
@@ -457,6 +462,11 @@ Sell one alder log, one russet ore, three willow and two tin for 12 marks.
 Nella pays eight marks each for bog yew, blue shale, lantern eel and
 bog myrtle from Lowmere.
 
+You can stop on the way to either counter to cancel an order. Once
+the trade goes through, only your character receives the
+[server receipt](TECHNICAL_ARCHITECTURE.md#merchant-receipts).
+The client currently shows the change in items and marks.
+
 ![Nella's counter with 12 ferry marks available](docs/screenshots/bellwater-trader.png)
 
 *Spend 12 marks on a Reedglass staff. Click the staff in your satchel
@@ -523,7 +533,27 @@ satchel to wear it. [Both players see the fabric change](docs/screenshots/bellwa
 victories. The test advanced server ticks between actions, then rejoined
 the save in Godot. The gear comparison uses fixed daylight. See the
 [cape from behind](docs/screenshots/bellwater-cape.png) and
-[all nine patterns and their effects](SKILL_PROGRESSION.md#equipment-patterns).*
+[all thirteen patterns and their effects](SKILL_PROGRESSION.md#equipment-patterns).*
+
+### Rare materials at the workbench
+
+Each victory gives a common drop. The server also rolls once for a
+rare material. You can finish every story without finding one. If you
+have a rare material, you can also trade it with another player before
+crafting. The finished piece stays with its maker.
+
+| Creature | Rare material | Chance per win | What you can make |
+| --- | --- | ---: | --- |
+| Glimmer moth | Moon glass | 1 in 100,000 | Moon pendant for 2 extra Spark damage |
+| Mireback | Heartwood | 1 in 5,000 | Briar boots for 4 extra starting HP |
+| Veilfin | Night pearl | 1 in 1,250 | Pearl gloves for 1 extra Quick and 2 extra Power damage |
+| Cairnweaver | Star opal | 1 in 625 | Starfall cape to soften every missed pulse by 1 |
+
+Press **G** and scroll below the Chime mantle. Check the
+[skill and materials](SKILL_PROGRESSION.md#equipment-patterns), then
+choose **Craft**. Take off the previous item in that slot before
+putting on the new one. A Starfall cape shares its slot with the
+Wake cape and Chime mantle. You can still block the whole pulse with Ward.
 
 ### Gear from the ridge
 
@@ -544,7 +574,7 @@ when the fight ends. Gathering speed still comes from skill alone.*
 
 At **Weaving level 4**, take one Bellglass chitin, a restored bell
 fitting and two sailcloth to the [workbench](docs/screenshots/bellwater-mantle-pattern.png).
-Press **G**, scroll to the last pattern and choose **Craft** for
+Press **G**, scroll to **Chime mantle** and choose **Craft** for
 60 Weaving XP. If you’re wearing a Wake cape, remove it before you
 equip the mantle from your satchel.
 
@@ -626,10 +656,18 @@ In the current build, folded chat shows a count of new messages.
 Hover for the Local and World counts. Press **Enter** or click the
 button to reopen the panel. Folding it keeps your draft.
 
-Open [Friends](docs/screenshots/bellwater-friends.png) to add a player
-who is online. Their name and map marker turn green. Your list stays
-private and you can remove someone while they’re away. The
-[server](TECHNICAL_ARCHITECTURE.md#chat-and-friends) saves no chat history.
+Open **Friends** to add someone who is online. Their name and map
+marker turn green. Each row shows **Online** or **Away**. To correct
+a slip, press **Undo** within eight seconds of removing a friend.
+This works for the latest removal even if the friend is away. Your
+list stays private. The [server](TECHNICAL_ARCHITECTURE.md#chat-and-friends)
+saves no chat history. [Earlier Friends panel](docs/screenshots/bellwater-friends.png)
+shows the layout before status labels and Undo.
+
+Click the ground to return to walking after using the keyboard in
+a panel. Holding a movement key while a Friends button has focus
+keeps your character in place. The journal also blocks clicks
+beside it. Close it with **J** to resume play.
 
 The map shows the shared time and weather. One day lasts 24 real minutes.
 Watch for birds, breaching fish and a passing sailboat. These details
@@ -664,6 +702,15 @@ exploration, [Linn’s survey](#the-long-measure) and
 [workshop sales](#tamsins-window).
 See the [world playtest checklist](docs/world-experience.md) for the
 planned sign-in, exploration and progression tests.
+
+### Story prototypes
+
+In [Where the Rain Stands](docs/stories/keeping/README.md), a square
+of wet grass marks the floor of a vanished byre. In
+[A Knock in the Millrace](docs/stories/millrace/README.md), a loose
+blue thread leads upstream to a creature that taps the waterwheel.
+Both are standalone design tests. The running game still has ten
+stories and four monster encounters.
 
 ### Account preview
 
@@ -703,8 +750,9 @@ interface organization. Bellwater uses its own world, stories and layout.
 
 Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
 origins. Names are local slots without passwords. Keep the prototype on
-loopback. Stop the server with Ctrl+C. Save formats 1–20 upgrade to 21
-when you start the village. Back up the previous version first.
+loopback. Stop the server with Ctrl+C and make a private backup before
+upgrading. Starting the current server upgrades save formats 1–27 to
+**28**. Keep the older copy if you plan to play an earlier build again.
 
 ### Copy and restore a local village
 
@@ -761,6 +809,9 @@ godot --headless --audio-driver Dummy --path client --script res://tests/combat_
 godot --headless --audio-driver Dummy --path client --script res://tests/qa_camera.gd
 godot --headless --path client --script res://tests/motion_check.gd
 godot --headless --path client --script res://tests/gather_check.gd
+godot --headless --path client --script res://tests/work_check.gd
+godot --headless --path client --script res://tests/stride_check.gd
+godot --headless --path client --script res://tests/reaction_check.gd
 godot --headless --audio-driver Dummy --path client --script res://tests/combat_audio.gd
 ```
 
@@ -797,10 +848,29 @@ For a shorter check, keep the two environment variables above and run
 the playfield fights. The first starts two clients and compares every
 contact. The second takes on the Glimmer moth and Mireback in sequence.
 The observer test checks both views after closing the journal and
-reconnecting.
+reconnecting. The defeat test drops the spectator between pulses
+and checks that the final hit stays where the fight ended.
+
+The full run includes `TestClientLoop/checks` for the standalone
+client suite, gathering, keyboard input and the local selector.
+Targeted runs import the client and verify its collision map first.
+The [crowded village check](docs/performance.md#large-village-snapshots)
+also runs the client decoder on a large server frame when these
+environment variables are set.
 
 ```powershell
-go test ./server -run 'TestClientLoop/(field|observer)' -count=1 -timeout 8m -v
+go test ./server/game -run '^TestCrowdedJournalFrame$' -count=1 -v
+go test ./server -run 'TestClientLoop/(panels|field|observer|defeat)' -count=1 -timeout 8m -v
+```
+
+The [audio tests](server/client_test.go) use Godot's silent driver.
+They exercise eleven scripts for river ambience, music, walking,
+workshop gestures, gathering and creature warnings. These new cues
+are still being tested separately from the live game. The checks
+measure timing and signal levels. A listening pass remains open.
+
+```powershell
+go test ./server -run 'TestClientLoop/audio' -count=1 -timeout 5m -v
 ```
 
 For the original 15 skills, all four ferry deliveries, two event choices
@@ -808,8 +878,17 @@ and a trade from a fresh character, run the extended checks.
 
 ```powershell
 $env:BELLWATER_FULL_TRADES = '1'
-go test ./server -run 'TestClientLoop/(workshop|events|market|gear|ridgegear|mantle|rainstaff|ensemble|idle|outfit)' -count=1 -timeout 12m -v
+go test ./server -run 'TestClientLoop/(workshop|events|market|gear|ridgegear|mantle|rainstaff|ensemble|idle|outfit|tamsin)' -count=1 -timeout 16m -v
 Remove-Item Env:BELLWATER_FULL_TRADES
+```
+
+The rare equipment test starts with fixed materials and skill XP in
+a disposable save. A second client watches the outfit change. The
+[server tests](server/game/rare_gear_test.go) check the roll boundaries
+and interrupted work separately.
+
+```powershell
+go test ./server -run 'TestClientLoop/raregear' -count=1 -timeout 6m -v
 ```
 
 For real frames, set `BELLWATER_CAPTURE` to a new absolute PNG filename
@@ -844,6 +923,8 @@ The [town route](tools/tests/lowmere_loop.gd) saves `-east-road.png`,
 `-larkcross.png`, `-belfry.png` and `-market-street.png`.
 The [tower story](tools/tests/soundings_loop.gd) uses `-measure-tower.png`,
 `-measure.png` and `-measure-done.png`.
+The rare-pattern route adds `-rare-patterns.png`, `-rare-front.png`,
+`-rare-cape.png` and `-rare-pulse.png` from the fixed test supplies.
 The [market test](tools/tests/market_loop.gd) adds `-town-sales.png`,
 `-tower-orders.png` and `-tamsin.png`. The [playfield fight](tools/tests/field_loop.gd)
 adds `-field-spark.png`, `-field-ward.png` and `-field-finish.png`.
