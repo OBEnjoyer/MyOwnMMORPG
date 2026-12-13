@@ -155,6 +155,8 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 	}
 	# Additive v1 sections. Present only when the server sent them, so a
 	# server that sends them on change only keeps the last known values.
+	if msg.has("project"):
+		state["project"] = _parse_project(msg.project)
 	if msg.has("workshop"):
 		state["workshop"] = _parse_workshop(msg.workshop)
 	if msg.has("recipes"):
@@ -284,6 +286,28 @@ static func _station(raw: Variant, fields: Array) -> Dictionary:
 	for field: String in fields:
 		result[field] = int(raw[field])
 	return result
+
+
+static func _parse_project(raw: Variant) -> Dictionary:
+	var project := _station(raw, [])
+	if project.is_empty() or raw.get("id") != "ferry_bell" or not raw.get("parts") is Array:
+		return {}
+	if not raw.get("complete") is bool or raw.parts.is_empty() or raw.parts.size() > 16:
+		return {}
+	var parts := {}
+	for part: Variant in raw.parts:
+		if not part is Dictionary or not part.get("contributor") is String:
+			return {}
+		var key := _as_text(part.get("id"), "")
+		if key.is_empty() or key.length() > 32 or parts.has(key):
+			return {}
+		var owner: String = part.contributor
+		if owner != "" and not is_valid_name(owner):
+			return {}
+		parts[key] = {"name": _as_text(part.get("name"), key).left(48), "owner": owner}
+	project.merge({"id": "ferry_bell", "parts": parts, "complete": raw.complete,
+		"perk": _as_text(raw.get("perk"), "")})
+	return project
 
 
 static func _parse_workshop(raw: Variant) -> Dictionary:

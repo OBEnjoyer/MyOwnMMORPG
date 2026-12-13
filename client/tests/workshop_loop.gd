@@ -1,5 +1,6 @@
 extends SceneTree
 ## Standalone integration test. Use an isolated new server with a fresh save
+## Set BELLWATER_FULL_TRADES=1 to exercise all 15 skills and rebuild the ferry bell.
 ## godot --path client --script res://tests/workshop_loop.gd -- --url=ws://127.0.0.1:8795/ws
 
 var game
@@ -10,6 +11,16 @@ var screenshot := ""
 var guards := 0
 var guarded := false
 var last_tick := -1
+var extended := OS.get_environment("BELLWATER_FULL_TRADES") == "1"
+var jobs := [
+	["herbs", "herbs"], ["flax"], ["cloth"], ["t1", "wood"], ["board"],
+	["r1", "ore"], ["rivets"], ["skiff"], ["chart"], ["t3", "wood"],
+	["r2", "ore"], ["inlay"], ["plate"], ["bellwork"], ["t1", "wood"],
+	["board"], ["r1", "ore"], ["rivets"]
+]
+var deliveries := ["board", "rivets", "bellwork", "chime"]
+var job := 0
+var part := 0
 
 
 func _initialize() -> void:
@@ -24,7 +35,7 @@ func _initialize() -> void:
 	root.add_child(game)
 	current_scene = game
 	state = game.state
-	deadline = Time.get_ticks_msec() + 65000
+	deadline = Time.get_ticks_msec() + (180000 if extended else 65000)
 	await process_frame
 	game.net.server_error.connect(func(code, detail): _fail(code + " " + detail))
 
@@ -60,6 +71,8 @@ func _capture(suffix: String) -> void:
 
 
 func _process(_delta: float) -> bool:
+	if game == null:
+		return false
 	if Time.get_ticks_msec() > deadline:
 		_fail("timeout")
 		return false
@@ -153,5 +166,63 @@ func _process(_delta: float) -> bool:
 					_fail("unexpected XP or no guard")
 					return false
 				print("PASS three quests, workshop, equipment, cooking, reed guard and skill XP")
-				quit(0)
+				if extended:
+					step = "next"
+				else:
+					quit(0)
+		"next":
+			if job == jobs.size():
+				for skill: String in ["woodcutting", "mining", "crafting", "harmony", "fishing",
+					"foraging", "cooking", "gardening", "weaving", "carpentry", "smithing",
+					"engraving", "boatbuilding", "navigation", "restoration"]:
+					if int(state.xp.get(skill, 0)) < 1:
+						_fail("missing XP for " + skill)
+						return false
+				if state.project.is_empty():
+					_fail("missing shared project")
+					return false
+				_click(shop.project_button)
+				step = "deliver"
+				return false
+			var id: String = jobs[job][0]
+			if id == "herbs":
+				if state.activities[id].ready:
+					game._request_activity(game.activity_views[id])
+					step = "output"
+			elif game.node_views.has(id):
+				if state.nodes[id].ready:
+					game._request_gather(game.node_views[id])
+					step = "output"
+			else:
+				shop.scroll.ensure_control_visible(shop.choices[id])
+				step = "recipe"
+		"recipe":
+			_click(shop.choices[jobs[job][0]])
+			step = "output"
+		"output":
+			var item: String = jobs[job].back()
+			if inv.get(item, 0) > 0:
+				job += 1
+				step = "next"
+		"deliver":
+			shop.scroll.ensure_control_visible(shop.parts[deliveries[part]])
+			step = "part"
+		"part":
+			_click(shop.parts[deliveries[part]])
+			step = "credit"
+		"credit":
+			var id: String = deliveries[part]
+			if state.project.parts[id].owner == state.you:
+				if inv[id] != 0 or not shop.parts[id].disabled:
+					_fail("expected a single debit and a disabled contribution")
+					return false
+				part += 1
+				step = "deliver" if part < deliveries.size() else "bell"
+		"bell":
+			if state.project.complete:
+				_capture("-ferry")
+				step = "finish"
+		"finish":
+			print("PASS all 15 skills and four permanent ferry contributions")
+			quit(0)
 	return false
