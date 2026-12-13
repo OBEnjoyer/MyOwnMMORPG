@@ -46,9 +46,29 @@ func TestOpenGroundMatchesCatalog(t *testing.T) {
 	}
 }
 
-// Exercise every destination for each attainable combination of
-// gates. The reference reads obstacles and the three story states
-// directly, without using the compiled grid or journal mask.
+// Build one reference tree per gate combination. Retain complete paths
+// in a map so neither the compact queue nor its parent links are used.
+func referenceRoutes(start Tile, allowed func(Tile) bool) map[Tile][]Tile {
+	paths := map[Tile][]Tile{start: nil}
+	queue := []Tile{start}
+	for len(queue) > 0 {
+		p := queue[0]
+		queue = queue[1:]
+		// The tie order is part of the route preview contract.
+		for _, d := range []Tile{{1, 0}, {-1, 0}, {0, 1}, {0, -1}} {
+			n := p.add(d)
+			if _, seen := paths[n]; seen || !allowed(n) {
+				continue
+			}
+			paths[n] = append(slices.Clip(paths[p]), n)
+			queue = append(queue, n)
+		}
+	}
+	return paths
+}
+
+// Exercise every destination using the live catalog and three story
+// states directly, without the compiled grid or journal mask.
 func TestRouteMatchesDirectAccess(t *testing.T) {
 	start := Tile{10, 8}
 	for _, star := range []bool{false, true} {
@@ -57,11 +77,12 @@ func TestRouteMatchesDirectAccess(t *testing.T) {
 				return p.unoccupied() && (star || !p.beyondGate()) &&
 					(stage >= 1 || !p.southern()) && (stage == 2 || p.X < ValleyWidth)
 			}
+			reference := referenceRoutes(start, allowed)
 			for y := range Height {
 				for x := range Width {
 					dest := Tile{x, y}
 					goal := func(p Tile) bool { return p == dest }
-					want, reachable := routeVia(start, goal, allowed)
+					want, reachable := reference[dest]
 					got, ok := journal.route(start, goal)
 					if ok != reachable || !slices.Equal(got, want) {
 						t.Fatalf("different route to %v with Starwell %t, southern stage %d: %v vs %v", dest, star, stage, got, want)

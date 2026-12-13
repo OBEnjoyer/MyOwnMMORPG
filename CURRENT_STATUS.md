@@ -247,7 +247,7 @@ with the Wake cape. The bonus lasts only for the current encounter.
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 84.1% server and 94.8% game coverage. `go vet ./...` and
+  passed with 84.1% server and 94.9% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - The [mantle tests](server/game/mantle_test.go) checked each tick of
   the Ward window, extra health from boots, an interrupted fight, slot
@@ -392,10 +392,10 @@ with the Wake cape. The bonus lasts only for the current encounter.
   story the same starting state measured 22,572 bytes. The Chime
   mantle pattern and item bring it to 22,838 bytes.
 - The [route benchmark](docs/performance.md#route-searches) measured
-  9.26 microseconds and 352 heap bytes per east-road request. The
-  trip from the square to (42,27) took 20.31 microseconds. All 7,482
-  combinations of destination and gate access agreed with a search
-  using the original obstacle rules. Tests cover a tied destination,
+  6.47 microseconds and 352 heap bytes per east-road request. The
+  trip from the square to (42,27) took 14.40 microseconds. All 7,482
+  combinations of destination and gate access agreed with a separate
+  search that stores whole paths. Tests cover a tied destination,
   a route starting on newly occupied ground and every tile in the grid.
 - [Sixteen live sockets](docs/performance.md#server-traffic) received
   all 48 ticks in each sample and agreed on every position. Three

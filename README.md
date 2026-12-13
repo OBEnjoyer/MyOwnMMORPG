@@ -577,8 +577,9 @@ Only use trusted local saves. Copies contain the whole village.
 ## Network performance
 
 The server plans movement with a [grid search](docs/performance.md#route-searches).
-On the expanded map the east road took about 9.3 microseconds per search.
-The median trip to the far corner of the Hollow took 20.3 on the same PC.
+The [latest benchmark](docs/performance.md#shorter-queue-entries)
+measured a median of 6.47 microseconds to plan a route along the east
+road and 14.40 to reach the far corner of the Hollow on the same PC.
 The server still checks each step against the character’s current access.
 
 In a [16-player walking test](docs/performance.md#server-traffic), an

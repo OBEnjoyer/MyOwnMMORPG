@@ -65,10 +65,12 @@ func (p Tile) ground() bool {
 
 // Only permanent obstacles belong here. Journal gates are checked
 // for the requesting character both when routing and when stepping.
-var openGround [Height][Width]bool
+// One blocked cell of padding lets searches inspect all four neighbors
+// of a valid tile, including at the outer edge of the map.
+var staticBlocked [Height + 2][Width + 2]bool
 
 func (p Tile) open() bool {
-	return p.InBounds() && openGround[p.Y][p.X]
+	return p.InBounds() && !staticBlocked[p.Y+1][p.X+1]
 }
 
 func (p Tile) unoccupied() bool {
@@ -109,49 +111,55 @@ func (p Tile) adjacent(other Tile) bool {
 // route finds a shortest path, excluding the start. The goal may be a set
 // of tiles, e.g. all reachable neighbors of a tree.
 func route(start Tile, goal func(Tile) bool) ([]Tile, bool) {
-	return routeVia(start, goal, Tile.open)
+	return routeVia(start, goal, 0)
 }
 
-func routeVia(start Tile, goal, walkable func(Tile) bool) ([]Tile, bool) {
+func routeVia(start Tile, goal func(Tile) bool, locks gateLocks) ([]Tile, bool) {
 	// A migration may start on occupied ground. Only the neighbors
 	// need to be walkable, but all indices must be inside the grid.
 	if !start.InBounds() {
 		return nil, false
 	}
-	// Visit a cell once. Queue entries double as the path's parent
-	// links. Only the final route escapes into a player's plan.
+	// Store small coordinates and parent indices in the search queue.
+	// An oversized map fails the typed constant check at build time.
+	const cells uint16 = Width * Height
 	type visit struct {
-		tile   Tile
-		parent int
+		x, y, parent uint16
 	}
-	var queue [Width * Height]visit
-	var seen [Height][Width]bool
-	queue[0] = visit{start, -1}
-	seen[start.Y][start.X] = true
+	var queue [cells]visit
+	// Copy the obstacles for this search. A tile that fails a personal
+	// gate check stays unavailable for the remainder of this route.
+	seen := staticBlocked
+	queue[0] = visit{uint16(start.X), uint16(start.Y), 0}
+	seen[start.Y+1][start.X+1] = true
 	tail := 1
 	for head := 0; head < tail; head++ {
-		p := queue[head].tile
+		p := Tile{int(queue[head].x), int(queue[head].y)}
 		if goal(p) {
 			if head == 0 {
 				return nil, true
 			}
 			length := 0
-			for i := head; i > 0; i = queue[i].parent {
+			for i := uint16(head); i > 0; i = queue[i].parent {
 				length++
 			}
 			path := make([]Tile, length)
-			for i := head; i > 0; i = queue[i].parent {
+			for i := uint16(head); i > 0; i = queue[i].parent {
 				length--
-				path[length] = queue[i].tile
+				path[length] = Tile{int(queue[i].x), int(queue[i].y)}
 			}
 			return path, true
 		}
 		for _, n := range p.neighbors() {
-			if n.InBounds() && !seen[n.Y][n.X] && walkable(n) {
-				seen[n.Y][n.X] = true
-				queue[tail] = visit{n, head}
-				tail++
+			if seen[n.Y+1][n.X+1] {
+				continue
 			}
+			seen[n.Y+1][n.X+1] = true
+			if locks != 0 && locks.restricted(n) != nil {
+				continue
+			}
+			queue[tail] = visit{uint16(n.X), uint16(n.Y), uint16(head)}
+			tail++
 		}
 	}
 	return nil, false

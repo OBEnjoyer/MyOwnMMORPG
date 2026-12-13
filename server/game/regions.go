@@ -121,7 +121,7 @@ func (locks gateLocks) walkable(p Tile) bool {
 // Read the journal once per search. Execution still checks the
 // current journal on every tile, including the second step of a run.
 func (j Journal) route(start Tile, goal func(Tile) bool) ([]Tile, bool) {
-	return routeVia(start, goal, j.locks().walkable)
+	return routeVia(start, goal, j.locks())
 }
 
 func (c Character) mapView() MapView {

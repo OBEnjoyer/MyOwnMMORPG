@@ -11,8 +11,11 @@ change that grid. Each route search reads the character’s story gates
 once, using the same choices that produce `state.blocked`. The server
 checks current access again for every step before moving the character.
 Breadth-first search chooses the shortest path in tiles. Each visited
-cell enters a bounded queue once and records its parent there. The
-server allocates the returned path at its final length. See the
+cell enters a bounded queue once. Its two coordinates and its parent
+index each use 16 bits, limiting the bounding rectangle to 65,535
+cells. A copy of the obstacle grid tracks visited tiles. A one-cell
+blocked border covers all four neighbors of an edge tile. The server
+allocates the returned path at its final length. See the
 [route measurements](docs/performance.md#route-searches). Characters can share tiles.
 Gathering routes to a free neighboring tile, consumes time, and awards
 one player per ready node. A new valid destination replaces the old plan.

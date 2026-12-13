@@ -142,6 +142,32 @@ The reference search checked 1,247 possible destinations under each of
 six attainable gate combinations. All 7,482 results agreed on the exact
 sequence of tiles or the lack of a route.
 
+### Shorter queue entries
+
+On the same Hollow map, the [route planner](../server/game/grid.go)
+now uses three 16-bit integers for each queued tile. It copies a grid
+that already marks permanent obstacles and a one-cell border. This
+lets it skip occupied cells and positions outside the map before
+checking personal access. The [reference search](../server/game/routes_test.go)
+uses complete paths in a map and reads the original obstacles.
+All 7,482 comparisons passed, including the choice between tied routes.
+
+These are medians in microseconds for three fresh runs per version.
+The middle column isolates the smaller entries. The last timing
+column includes the padded grid. Heap bytes stayed the same.
+
+| Destination | 828f093 | Smaller entries | Smaller entries and padded grid | Heap bytes |
+| --- | ---: | ---: | ---: | ---: |
+| One step | 0.460 | 0.134 | 0.162 | 16 |
+| East road | 9.06 | 9.15 | 6.47 | 352 |
+| Locked Starwell tile | 9.74 | 10.06 | 7.08 | 0 |
+| Lowmere corner | 18.02 | 18.39 | 13.21 | 704 |
+| Hollow corner | 19.91 | 20.20 | 14.40 | 896 |
+
+Copying the grid cost a little time on a single step. Longer searches
+benefited from skipping repeated checks. The server still advances
+the game once every 250 ms and rechecks each step as the player moves.
+
 ## Server traffic
 
 The [traffic test](../server/traffic_test.go) used the Hollow map,

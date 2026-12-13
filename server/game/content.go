@@ -45,9 +45,9 @@ func init() {
 	sprite = config.Sprite
 	// Spent nodes and resting creatures still occupy their tiles.
 	// Compile the fixed footprint only after validating the catalog.
-	for y := range Height {
-		for x := range Width {
-			openGround[y][x] = (Tile{x, y}).unoccupied()
+	for y := range Height + 2 {
+		for x := range Width + 2 {
+			staticBlocked[y][x] = !(Tile{x - 1, y - 1}).unoccupied()
 		}
 	}
 }
