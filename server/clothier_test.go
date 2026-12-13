@@ -60,6 +60,7 @@ func earnColourSamples(t *testing.T, w *game.World) {
 	for range 3 {
 		do("sell", "willow")
 	}
+	do("craft", "badge")
 	do("move", "")
 	s := w.Snapshot(k, now)
 	if s.Inventory.Marks != 6 || s.XP.Weaving != 20 || s.XP.Gardening != 30 || s.XP.Foraging != 60 || s.Quests[5].Status != "active" || s.Clothier.Options[1].Owned || s.Players[0].Dye != "home" {

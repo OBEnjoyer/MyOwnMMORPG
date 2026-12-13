@@ -63,8 +63,9 @@ survive. Back up the database while the server is stopped before upgrading.
 DEV-026 adds [A Colour for the Crossing](README.md#a-colour-for-the-crossing).
 After the survey, earn Kingfisher blue by gathering sage, tending flax
 and weaving cloth. Both this route and the reed duel can be active.
-The journal and rewards work in Godot. The clothier window, paid dyes
-and switching colours currently have server support only.
+Click [Iven’s window](docs/screenshots/bellwater-iven.png) to buy or
+wear a colour. The [dye book](docs/screenshots/bellwater-clothier.png)
+keeps unlocked colours. Clothes worn over the dyed fabric still show.
 
 Press **B** for [Village activities](docs/screenshots/bellwater-workshop.png).
 The workshop, badge controls, nine trade recipes and timed reed sprite
@@ -366,6 +367,17 @@ Godot support is pending.
   In [Godot](tools/tests/colours_loop.gd), Fern claimed the side story
   with the duel still available. The journal removed the claim control.
   Foraging, Gardening and Weaving reached 75, 50 and 45 XP, respectively.
+  The [window test](client/tests/clothier_loop.gd) verified a locked
+  reward and a paid colour before completion. The two-client run
+  clicked through the book and checked the actual coat materials.
+  Fern spent five of six marks on Madder red, switched back for free,
+  equipped a badge and reconnected. Both clients saw Kingfisher blue
+  with the badge. Milo kept his own colours and spent nothing.
+- The camera test at the east cottage used 80° yaw, 20° pitch and
+  distance 4.2. The wall behind Fern stayed solid and hid Nella’s
+  name. Labels near the edge of a building can appear partly cut
+  off. The six orbit views still showed branches or trunks in front
+  of Fern at the strongbox, mine and south path.
 - The original seven live checks in `TestClientLoop` passed together at 1600×900,
   including the extended workshop route through all four deliveries.
 - One earlier rendered gathering run failed the combined willow animation and
@@ -382,6 +394,6 @@ Godot support is pending.
 ## Next integration
 
 Keep trunks and branches clear of the player during camera turns.
-Test purchases and visible changes at the east cottage with two clients.
+Test the shorter motion messages in Godot on both connection modes.
 Account recovery and further equipment animations are pending.
 No public access or deployment.

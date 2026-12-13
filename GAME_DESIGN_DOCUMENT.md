@@ -62,7 +62,10 @@ The river survey also opens **A Colour for the Crossing**. Iven Pell
 is weaving new coats for the ferrymakers. Gather river sage, tend two
 beds of flax and weave sailcloth to learn Kingfisher blue. The character
 keeps that colour for life. Other colours cost ferry marks once.
-Changing colours has no effect on gathering, combat or skill levels.
+Choose a colour at [Iven’s window](README.md#a-colour-for-the-crossing).
+The coat and mantle underneath equipped clothing take the new colour.
+Other villagers see what you wear. Changing colours has no effect on
+gathering, combat or skill levels.
 
 A quest can teach an activity without restricting future practice. Create original settings,
 characters, dialogue and rules. Document all licensed inputs. Other games

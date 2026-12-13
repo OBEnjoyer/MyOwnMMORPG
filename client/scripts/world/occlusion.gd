@@ -30,6 +30,20 @@ func _collect(n: Node, out: Array[GeometryInstance3D]) -> void:
 		_collect(c, out)
 
 
+## The local villager. When set, the camera line ends at their chest, so a
+## building just behind them never fades: the camera looks at chest height,
+## and its ray only reaches FOCUS_Y a little past the villager.
+var villager: Node3D
+
+
+## Where the camera line ends: the villager's chest when there is one, else
+## where the camera's forward ray reaches player height (null at the sky).
+static func line_end(cam: Camera3D, who: Node3D) -> Variant:
+	if who != null and is_instance_valid(who) and who.is_inside_tree():
+		return who.global_position + Vector3(0, FOCUS_Y, 0)
+	return focus_of(cam)
+
+
 ## Where the camera's forward ray reaches player height, or null when it
 ## points at or above the horizon.
 static func focus_of(cam: Camera3D) -> Variant:
@@ -80,7 +94,7 @@ func _process(delta: float) -> void:
 		_clock = 0.0
 		var cam := get_viewport().get_camera_3d()
 		if cam != null:
-			var f: Variant = focus_of(cam)
+			var f: Variant = line_end(cam, villager)
 			if f != null:
 				update(cam.global_position, f)
 			else:

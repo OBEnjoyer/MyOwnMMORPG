@@ -7,7 +7,7 @@ The characters wear textured clothing and move on an original animated
 mesh. The round map shows the crossing. Satchel and Gear sit above the
 skill grid. For these captures the test client shows the ridge gate at
 dusk and the Starwell mosaic at night. The other ridge scenes, village
-square, gear and strongbox use clear daylight. The clock and weather
+square, gear, strongbox and clothier use clear daylight. The clock and weather
 icon still follow the server.*
 
 Bellwater is an original, classless human sandbox MMORPG in development.
@@ -110,8 +110,18 @@ reed sprite duel. Each story has its own progress.
    twice, then weave sailcloth. The recipes take you to each site.
 3. [Finish the story](docs/screenshots/bellwater-dyebook.png) in **J**
    for 15 Foraging, 20 Gardening and 25 Weaving XP. This also unlocks
-   Kingfisher blue permanently on the server. The clothier's shop
-   and visible colour changes still need client controls.
+   Kingfisher blue for your character.
+4. Click [Iven’s window](docs/screenshots/bellwater-iven.png) on the east
+   cottage. You walk to (12,4) and open the [dye book](docs/screenshots/bellwater-clothier.png).
+   Wear the blue or return to **Village colours** for free.
+
+![Fern in the blue coat earned from the crossing story](docs/screenshots/bellwater-kingfisher.png)
+
+You can visit Iven before finishing the story. Bring five ferry marks
+in your satchel for [Madder red](docs/screenshots/bellwater-madder.png)
+or nine for Saffron gold. Buying a colour adds it to the book. Choose
+**Wear** to put it on. Your reed coat or wake cape covers the cloth
+underneath. Take it off to see the selected colour again.
 
 ### Take the east road
 
@@ -463,7 +473,8 @@ The guide adds `-guide-trader.png` and `-guide-gear.png`.
 The strongbox check saves `-strongbox.png`, `-bank.png` and `-stored.png`.
 The exchange check saves `-invite.png`, `-revised.png`, `-exchange.png`
 and `-receipt.png`.
-The side story check saves `-colours.png` and `-dyebook.png`.
+The side story check saves `-colours.png` and `-dyebook.png`. The visit to
+Iven adds `-iven.png`, `-clothier.png`, `-madder.png` and `-kingfisher.png`.
 The eastern route adds `-bracken.png`, `-lantern.png`, `-starwell.png` and `-rowan.png`.
 The fifth story adds `-starlight.png`, `-veilfin.png`, `-rush.png`, `-thread.png` and `-dace.png`.
 The optional [crowd test](docs/performance.md) saves `-square.png`.

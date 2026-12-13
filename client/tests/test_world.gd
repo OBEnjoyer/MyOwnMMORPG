@@ -254,6 +254,37 @@ func _check_occlusion(world: WorldBuilder) -> void:
 	t.check(f != null and (f as Vector3).distance_to(Vector3(4, 1, 7)) < 0.01, "focus is where the camera ray meets player height")
 	cam.look_at_from_position(Vector3(4, 6, 13), Vector3(4, 9, 7))
 	t.check(Occlusion.focus_of(cam) == null, "upward camera has no focus")
+	# Fern at Iven's window (12,4), camera east of her at pitch 20 looking at
+	# her chest: the ray reaches player height inside CottageEast, behind her.
+	var fern := Node3D.new()
+	world.add_child(fern)
+	fern.global_position = Grid.tile_to_world(Vector2i(12, 4))
+	var chest := fern.global_position + Vector3(0, 1.3, 0)
+	var eye := chest + Vector3(cos(deg_to_rad(20.0)), sin(deg_to_rad(20.0)), 0) * 4.2
+	cam.look_at_from_position(eye, chest)
+	occ.update(eye, Occlusion.focus_of(cam))
+	t.check(_faded_names(occ).has("CottageEast"), "the old ray end lands in the cottage behind the villager")
+	occ.update(eye, Occlusion.line_end(cam, fern))
+	t.check(not _faded_names(occ).has("CottageEast"), "ending the line at the villager keeps the cottage behind them solid (%s)" % [_faded_names(occ)])
+	t.check((Occlusion.line_end(cam, null) as Vector3).is_equal_approx(Occlusion.focus_of(cam)), "without a villager the camera ray is used")
+	occ.update(Vector3(4, 6, -2), Occlusion.line_end(cam, _at(world, Vector2i(4, 7))))
+	t.eq(_faded_names(occ).size(), 1, "a cottage between the camera and the villager still fades")
+	fern.free()
+	occ.update(Vector3(4, 6, 13), Vector3(4, 1, 7))
+
+
+func _at(world: WorldBuilder, tile: Vector2i) -> Node3D:
+	var n := Node3D.new()
+	world.add_child(n)
+	n.global_position = Grid.tile_to_world(tile)
+	return n
+
+
+func _faded_names(occ: Occlusion) -> Array[String]:
+	var names: Array[String] = []
+	for n in occ.faded():
+		names.append(String(n.name))
+	return names
 
 
 func test_camera_looks_up_at_near_zoom() -> void:
@@ -275,6 +306,21 @@ func test_camera_looks_up_at_near_zoom() -> void:
 	t.check(rig.pitch >= 21.0 and fwd.y < -0.3, "zooming out returns to an elevated view (%.1f)" % rig.pitch)
 	t.eq(rig.min_pitch_for(CameraRig.MIN_DIST + 4.0), lerpf(CameraRig.MIN_PITCH, 22.0, 0.5), "mid zoom keeps its old tilt limit")
 	rig.free()
+
+
+func test_other_name_tags_respect_walls() -> void:
+	var me := CharacterView.new()
+	var nella := CharacterView.new()
+	t.root.add_child(me)
+	t.root.add_child(nella)
+	me.setup("Fern", true, Vector2i(12, 4))
+	nella.setup("Nella Vey", false, Vector2i(9, 5))
+	var mine := me.find_children("*", "Label3D", false, false)
+	var hers := nella.find_children("*", "Label3D", false, false)
+	t.check(mine.size() == 1 and (mine[0] as Label3D).no_depth_test, "your own name stays on top")
+	t.check(hers.size() == 1 and not (hers[0] as Label3D).no_depth_test, "another villager's name is hidden by walls in front of it")
+	me.free()
+	nella.free()
 
 
 func test_worn_gear_shows_on_the_villager() -> void:

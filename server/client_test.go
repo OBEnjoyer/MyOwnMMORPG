@@ -70,7 +70,7 @@ func TestClientLoop(t *testing.T) {
 		if !filepath.IsAbs(capture) || filepath.Ext(capture) != ".png" {
 			t.Fatal("BELLWATER_CAPTURE must be an absolute .png path")
 		}
-		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide", "-guide-trader", "-guide-gear", "-friends", "-chat", "-valley", "-event", "-trader", "-staff", "-square", "-sky", "-patterns", "-coat", "-outfit", "-cape", "-staff-walk", "-tidebrand-walk", "-bracken", "-lantern", "-starwell", "-rowan", "-veilfin", "-rush", "-thread", "-dace", "-starlight", "-ridge-patterns", "-ridge-gear", "-charged", "-strongbox", "-bank", "-stored", "-orbit-wall", "-orbit-seam", "-orbit-square", "-orbit-box", "-orbit-south", "-orbit-mine", "-invite", "-revised", "-exchange", "-receipt", "-colours", "-dyebook"} {
+		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide", "-guide-trader", "-guide-gear", "-friends", "-chat", "-valley", "-event", "-trader", "-staff", "-square", "-sky", "-patterns", "-coat", "-outfit", "-cape", "-staff-walk", "-tidebrand-walk", "-bracken", "-lantern", "-starwell", "-rowan", "-veilfin", "-rush", "-thread", "-dace", "-starlight", "-ridge-patterns", "-ridge-gear", "-charged", "-strongbox", "-bank", "-stored", "-orbit-wall", "-orbit-seam", "-orbit-square", "-orbit-box", "-orbit-south", "-orbit-mine", "-invite", "-revised", "-exchange", "-receipt", "-colours", "-dyebook", "-iven", "-clothier", "-madder", "-kingfisher"} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
 			}
@@ -183,7 +183,11 @@ func TestClientLoop(t *testing.T) {
 				t.Log(other)
 			}
 		}()
-		scene(t, url, filepath.Join(testDir, "market_loop.gd"), expect, mode)
+		script := "market_loop.gd"
+		if mode == "--wardrobe" {
+			script = "colours_loop.gd"
+		}
+		scene(t, url, filepath.Join(testDir, script), expect, mode)
 	}
 	t.Run("gear", func(t *testing.T) {
 		if !extended {
@@ -212,8 +216,11 @@ func TestClientLoop(t *testing.T) {
 	t.Run("exchange", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnExchangeSupplies), filepath.Join(testDir, "exchange_loop.gd"), "PASS invite, cancel, changed offer, two confirmations and receipts")
 	})
+	t.Run("clothier", func(t *testing.T) {
+		scene(t, realtimeVillage(t, earnColourSamples), "res://tests/clothier_loop.gd", "PASS clothier window")
+	})
 	t.Run("colours", func(t *testing.T) {
-		scene(t, realtimeVillage(t, earnColourSamples), filepath.Join(testDir, "colours_loop.gd"), "PASS side story, three skills and no second claim")
+		gearRoute(t, realtimeVillage(t, earnColourSamples), "--wardrobe", "PASS earned and purchased colours, one payment and badge", "PASS remote blue, red, original and blue with badge after reconnect")
 	})
 	t.Run("return", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnLantern), filepath.Join(testDir, "return_loop.gd"), "PASS reconnect chose newly active story")

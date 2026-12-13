@@ -375,6 +375,15 @@ preserve bank balances and gear. Old saves start in the original colours
 and cannot contain later unlocks. Selecting a locked colour, repurchasing
 one or drawing on stored marks fails without a debit.
 
+Clicking the window routes the player to the service tile. The client
+waits for the server before changing ownership or applying a colour.
+[CharacterView](client/scripts/world/character_view.gd) updates the
+underlying materials. [GearView](client/scripts/world/gear_view.gd)
+then reapplies worn layers on both the local and remote avatars.
+The reed coat covers the coat, collar and edging. A wake cape covers
+the mantle. A badge leaves both colours alone. Removing a layer reveals
+the latest colour, even after a reconnect.
+
 ## Personal strongbox
 
 Only the owner receives `state.bank`. The `x` and `y` fields mark

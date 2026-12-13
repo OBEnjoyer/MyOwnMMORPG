@@ -144,7 +144,8 @@ toward every active objective that calls for it. Buying or trading the
 item earns no progress. Progress survives logout, including
 partly finished objectives. Quest XP is added to practice XP in the same
 save as completion. There is no second claim or reset. Repeat the activities
-freely without reopening the story.
+freely without reopening the story. Wearing or buying a dye at (12,4)
+grants no XP. You can always wear an unlocked colour again for free.
 
 Press **J** for the journal. After the river survey, accept the third story,
 then open **B** to challenge the [reed sprite](COMBAT_DESIGN.md). Guard with

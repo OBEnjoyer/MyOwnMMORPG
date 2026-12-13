@@ -6,6 +6,9 @@ extends SceneTree
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var ridge := args.has("--ridge")
+	var wardrobe := args.has("--wardrobe")
+	var phase := 0
+	args.erase("--wardrobe")
 	args.erase("--gear")
 	args.erase("--ridge")
 	var config := ClientConfig.from_args(args)
@@ -29,8 +32,34 @@ func _initialize() -> void:
 			scene._request_move(Vector2i(11, 8))
 			moved = true
 		if not scene.characters.has("Fern"):
+			if wardrobe and phase == 4:
+				phase = 5
 			continue
 		var gear: GearView = scene.characters.Fern.get_node("Gear")
+		if wardrobe:
+			var fabric: Variant = gear.part_color("Coat")
+			if original == null and fabric != null:
+				original = fabric
+			var blue := Color("2b78a6")
+			if phase == 0 and fabric == blue and fabric != original:
+				phase = 1
+			elif phase == 1 and fabric == Color("9e3b2f"):
+				phase = 2
+			elif phase == 2 and fabric == original:
+				phase = 3
+			elif phase == 3 and fabric == blue and gear.worn.get("trinket") == "badge":
+				phase = 4
+			elif phase == 5 and fabric == blue and gear.worn.get("trinket") == "badge":
+				if scene.characters.Milo.dye != "home" or scene.state.inventory.marks != 0:
+					printerr("Remote dye altered the observer")
+					quit(1)
+					return
+				scene.queue_free()
+				await create_timer(0.2).timeout
+				print("PASS remote blue, red, original and blue with badge after reconnect")
+				quit(0)
+				return
+			continue
 		if ridge:
 			if gear.pieces().has("dusk_circlet") and gear.pieces().has("bracken_guard"):
 				changed = true
