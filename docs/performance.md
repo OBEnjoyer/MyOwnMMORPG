@@ -258,6 +258,31 @@ try {
 }
 ```
 
+### Large village snapshots
+
+The [server test](../server/game/crowded_test.go) constructs 16
+online characters with full outfits, ten completed stories, large
+bank and bag stacks and 120,000 XP in each skill. Four players fight
+different creatures and twelve gather wood. The server resolves
+eight impacts on the same tick. One character has 50 offline friends.
+The other 15 frames must omit their names.
+
+The largest JSON message including the newline was **32,042 bytes**.
+This is one measured case. The [Godot decoder](../tools/tests/crowded_check.gd)
+checked that the player list, work in progress, contacts, quests,
+skills and friends all survived decoding. Padding the message with
+valid JSON whitespace exercised the UTF-8 size limit. The decoder
+accepted 65,536 bytes and rejected 65,537.
+
+Run from the repository root with Godot on PATH. The Go check also
+works alone without the environment variables.
+
+```powershell
+$env:GODOT_BIN = (Get-Command godot).Source
+$env:BELLWATER_CLIENT_TEST = '1'
+go test ./server/game -run '^TestCrowdedJournalFrame$' -count=1 -v
+```
+
 ## Repeat the test
 
 From the repository root, with Godot available on the command line, run

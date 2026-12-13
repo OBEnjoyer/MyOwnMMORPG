@@ -312,6 +312,11 @@ strongbox. No story needs a rare drop.
 
 ## Verification
 
+- The [crowded frame check](docs/performance.md#large-village-snapshots)
+  measured 32,042 bytes for a character with 50 private friends
+  in a village with four fights and twelve harvests. Godot parsed
+  the full frame and accepted a padded version of exactly 65,536
+  bytes. One byte more failed the size check.
 - The [contact audio check](client/tests/combat_contact_audio.gd)
   passed 18 timing cases and compared a spectator at one, five
   and eight tiles. Preparing 20 clips took 252 blocks and 229,320

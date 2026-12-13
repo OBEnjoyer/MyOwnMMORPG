@@ -854,8 +854,12 @@ and checks that the final hit stays where the fight ended.
 The full run includes `TestClientLoop/checks` for the standalone
 client suite, gathering, keyboard input and the local selector.
 Targeted runs import the client and verify its collision map first.
+The [crowded village check](docs/performance.md#large-village-snapshots)
+also runs the client decoder on a large server frame when these
+environment variables are set.
 
 ```powershell
+go test ./server/game -run '^TestCrowdedJournalFrame$' -count=1 -v
 go test ./server -run 'TestClientLoop/(panels|field|observer|defeat)' -count=1 -timeout 8m -v
 ```
 

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io/fs"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -15,6 +14,7 @@ import (
 	"time"
 
 	"github.com/OBEnjoyer/MyOwnMMORPG/server/game"
+	"github.com/OBEnjoyer/MyOwnMMORPG/server/internal/clienttest"
 )
 
 // TestClientLoop runs the actual game's network layer and 3D scene with
@@ -455,26 +455,7 @@ func godotErrors(output []byte, unit bool) bool {
 // Leave editor caches and local settings alone.
 func copyGodotProject(t *testing.T, project string) {
 	t.Helper()
-	source := os.DirFS("../client")
-	err := fs.WalkDir(source, ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if d.Name() == ".godot" {
-				return fs.SkipDir
-			}
-			return os.MkdirAll(filepath.Join(project, path), 0700)
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		data, err := fs.ReadFile(source, path)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(filepath.Join(project, path), data, 0600)
-	})
+	err := clienttest.CopyProject("../client", project)
 	if err != nil {
 		t.Fatal(err)
 	}
