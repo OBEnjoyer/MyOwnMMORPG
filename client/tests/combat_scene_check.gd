@@ -19,6 +19,8 @@ var peer := Peer.new()
 var main
 var failed := false
 var cues: Array = []
+var field_clicks := 0
+var focus_steps := 0
 
 
 func _initialize() -> void:
@@ -129,6 +131,44 @@ func _exercise(tick: int) -> void:
 	_click_moth()
 	await _pump(3)
 	_check(_orders(start).is_empty(), "nothing fires while the journal is open")
+	# Beside the journal the field stays held: a click there neither walks nor
+	# strikes, and a held movement key never steps.
+	var page: Rect2 = main.hud.journal.get_global_rect()
+	var beside := Vector2(page.position.x - 30.0, page.get_center().y)
+	if beside.x < 10.0:
+		beside = Vector2(page.end.x + 30.0, page.get_center().y)
+	if root.get_visible_rect().has_point(beside) and not main.hud.is_over_ui(beside):
+		for down in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.position = beside
+			e.global_position = beside
+			e.pressed = down
+			root.push_input(e, true)
+		field_clicks += 1
+	var walkable := 0
+	var me := Vector2i(4, 12)
+	for i: int in 4:
+		var code: Key = [KEY_W, KEY_A, KEY_S, KEY_D][i]
+		var held := InputEventKey.new()
+		held.keycode = code
+		held.physical_keycode = code
+		held.pressed = true
+		Input.parse_input_event(held)
+		if not await _send(_duel(tick + 2 + i, {"hp": 8, "pulse_in": 8})):
+			return
+		await _pump(4)
+		main._keyboard_move()
+		if main.get_window().has_focus():
+			focus_steps += 1
+		for step: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			if Grid.is_walkable(me + step, main.state.blocked_tiles()):
+				walkable += 1
+		held.pressed = false
+		Input.parse_input_event(held)
+		await _pump(2)
+	_check(walkable > 0, "a held key had somewhere to step")
+	_check(peer.received.slice(start).is_empty(), "no order of any kind while the journal is open (%s)" % [peer.received.slice(start)])
 	_key(KEY_J)
 	await _pump(3)
 	main.hud.chat.focus_input()
@@ -139,12 +179,12 @@ func _exercise(tick: int) -> void:
 	_check(_orders(start).is_empty(), "nothing fires while typing in chat")
 	main.get_viewport().gui_release_focus()
 	await _pump(2)
-	if not await _send(_duel(tick + 2, {"hp": 8, "pulse_in": 6})):
+	if not await _send(_duel(tick + 6, {"hp": 8, "pulse_in": 6})):
 		return
 	_click_moth(true)
 	await _pump(6)
 	_check(_orders(start) == [{"type": "technique", "id": "power"}], "after closing both, Shift+click sends Power once (%s)" % [_orders(start)])
-	if not await _send(_duel(tick + 3, {"hp": 8, "pulse_in": 4})):
+	if not await _send(_duel(tick + 7, {"hp": 8, "pulse_in": 4})):
 		return
 	_key(KEY_SPACE)
 	await _pump(6)
@@ -171,6 +211,8 @@ func _run() -> void:
 	main.queue_free()
 	await process_frame
 	peer.stop()
+	_check(field_clicks > 0, "a field click beside the journal was tried at some size")
+	print("journal field clicks %d, held-key frames with window focus %d" % [field_clicks, focus_steps])
 	if not failed:
 		print("PASS simultaneous splashes, single presentation and duel input after panels")
 	quit(1 if failed else 0)

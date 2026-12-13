@@ -1110,7 +1110,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_D, KEY_RIGHT:
 				_keyboard_step(Vector2.RIGHT)
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed:
+		# The open journal holds the field: a click beside it neither walks nor strikes.
+		if hud.modal_name() != "":
+			_press_pos = Vector2(-1e6, -1e6)
+		elif event.pressed:
 			_press_pos = event.position
 		elif _press_pos.distance_to(event.position) < 8.0:
 			_click(event.position, event.shift_pressed, event.ctrl_pressed)
@@ -1592,7 +1595,7 @@ func _editing_text() -> bool:
 
 
 func _keyboard_move() -> void:
-	if not state.has_state or _step_tick == state.tick or _editing_text() or not get_window().has_focus():
+	if not state.has_state or _step_tick == state.tick or _editing_text() or hud.blocks_gameplay_input() or not get_window().has_focus():
 		return
 	var direction := Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
