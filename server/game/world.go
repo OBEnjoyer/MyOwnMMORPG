@@ -662,6 +662,7 @@ type Node struct {
 	Ready bool `json:"ready"`
 }
 type State struct {
+	MotionSupported  bool           `json:"motion_supported"`
 	ExchangesEnabled bool           `json:"exchanges_enabled"`
 	Clothier         Clothier       `json:"clothier"`
 	Exchange         *ExchangeView  `json:"exchange,omitempty"`
@@ -706,6 +707,7 @@ func (w *World) Snapshot(key string, now time.Time) State {
 	s.Clothier = me.clothier()
 	s.Exchange = w.exchangeView(key)
 	s.ExchangesEnabled = true
+	s.MotionSupported = true
 	s.ExchangeReceipt = w.receipts[key].token
 	s.Blocked = me.Quests.blocked()
 	s.Friends = w.save.friendsOf(key)
@@ -716,6 +718,9 @@ func (w *World) Snapshot(key string, now time.Time) State {
 	s.Recipes = me.recipeList()
 	s.GearRecipes = me.gearList()
 	s.Project = w.save.project()
+	s.Players = make([]Player, 0, len(w.active))
+	s.Activities = make([]Node, 0, len(activities))
+	s.Nodes = make([]Node, 0, len(resources))
 	for _, k := range slices.Sorted(maps.Keys(w.active)) {
 		c := w.save.Slots[k]
 		view := w.active[k].player(c)

@@ -113,6 +113,7 @@ func write(ctx context.Context, c *websocket.Conn, msg any) error {
 
 func sendLoop(ctx context.Context, c *websocket.Conn, p peer, interval time.Duration) {
 	defer p.cancel()
+	var stream motionStream
 	clock := time.NewTicker(interval)
 	defer clock.Stop()
 	for {
@@ -129,6 +130,13 @@ func sendLoop(ctx context.Context, c *websocket.Conn, p peer, interval time.Dura
 				return
 			}
 		case msg := <-p.out:
+			switch value := msg.(type) {
+			case motionMode:
+				stream = motionStream{enabled: bool(value)}
+				continue
+			case game.State:
+				msg = stream.packet(value)
+			}
 			if err := write(ctx, c, msg); err != nil {
 				return
 			}
@@ -206,6 +214,10 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if count > 20 {
 			write(ctx, c, problem{"error", "rate", "Too many commands. Reconnect and try again."})
 			return
+		}
+		if err == nil && cmd.Type == "motion" {
+			p.send(motionMode(cmd.Enabled))
+			continue
 		}
 		if err == nil {
 			h.mu.Lock()

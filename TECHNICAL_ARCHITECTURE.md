@@ -62,7 +62,7 @@ letters, digits or underscores. A name selects a local save slot.
 {"type":"stop"}
 ```
 
-Each snapshot replaces previous state. A shortened example follows. Players
+Each full snapshot replaces previous state. A shortened example follows. Players
 and resources are public to the village. Only the receiving character's
 inventory and XP appear. Visible actions are `idle`, `walk`, `gather` and
 `craft`, plus `duel` during a [sprite encounter](COMBAT_DESIGN.md). Routes
@@ -78,6 +78,31 @@ Error codes are `hello` for join failures, `invalid` for rejected orders,
 disconnecting a client for too many commands. Clients must also handle
 transport loss without receiving an error. A five-second WebSocket ping
 uses a 1.5-second reply deadline to reclaim stalled slots.
+
+## Optional motion updates
+
+Every connection starts with full snapshots. When a full state advertises
+`motion_supported: true`, a client can send `{"type":"motion","enabled":true}`.
+The next update establishes a fresh full state. The server can then send
+`motion` frames in place of full states on consecutive ticks. The only
+fields in each frame are `type`, `v`, `you`, `base`, `tick`, `players` and
+`world`. See the [encoder](server/motion.go).
+
+1. Require version 1, the same character, `base` equal to the last applied
+   tick and `tick` equal to `base + 1`. Validate the complete player list
+   and sky as for a full state.
+2. Replace `tick`, `players` and `world`. Keep all other state, including
+   private story progress. A player missing from the new list has left.
+3. If a frame cannot be applied, discard it, request full updates with
+   `{"type":"motion","enabled":false}` and wait for a new full state.
+   Never carry a previous connection's data across a login or reconnect.
+
+The writer compares the encoded remainder of each snapshot on its own
+connection. A change to **any** other field triggers a full state, including
+the removal of an offer, receipt or event. Full updates also occur after
+a gap, on a preference change and at least every 40 ticks. The preference
+is connection-local and does not interrupt a route, activity or exchange.
+See the [network measurements](docs/performance.md#server-traffic).
 
 ## Workshop extension
 

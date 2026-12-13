@@ -1,0 +1,136 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/OBEnjoyer/MyOwnMMORPG/server/game"
+	"github.com/coder/websocket"
+)
+
+// TestVillageTraffic16 measures delivered text payloads, including the
+// encoder newline but excluding WebSocket/TCP framing. The production
+// clock and a fresh on-disk village are part of this opt-in measurement.
+func TestVillageTraffic16(t *testing.T) {
+	if os.Getenv("BELLWATER_TRAFFIC_TEST") != "1" {
+		t.Skip("set BELLWATER_TRAFFIC_TEST=1")
+	}
+	t.Run("full", func(t *testing.T) { measureTraffic(t, false) })
+	t.Run("motion", func(t *testing.T) { measureTraffic(t, true) })
+}
+
+func measureTraffic(t *testing.T, compact bool) {
+	store, world, err := openVillage(filepath.Join(t.TempDir(), "traffic.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newHub(world)
+	ts := httptest.NewServer(h)
+	stop := runVillageAt(t, store, h, ts, game.Step)
+	url := "ws" + strings.TrimPrefix(ts.URL, "http") + "/ws"
+	clients := make([]client, maxClients)
+	names := make([]string, maxClients)
+	start := uint64(0)
+	for i := range clients {
+		names[i] = fmt.Sprintf("Walker%02d", i)
+		clients[i] = dial(t, url)
+		r := clients[i].hello(names[i])
+		start = max(start, r.Tick)
+	}
+	// Align every reader on the same tick before starting the sample.
+	start += 2
+	for i, c := range clients {
+		r := c.until(func(r response) bool { return r.Tick >= start })
+		if r.Tick != start || r.You != names[i] || len(r.Players) != len(clients) {
+			t.Fatal("warmup", i)
+		}
+	}
+	if compact {
+		for _, c := range clients {
+			c.send(`{"type":"motion","enabled":true}`)
+		}
+	}
+	const ticks = 48
+	replacements := 0
+	var bytes, largest, active int
+	var spans []time.Duration
+	began := time.Now()
+	last := began
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	for step := range ticks {
+		// Four idle ticks. Then change direction every seven ticks.
+		if step >= 4 && (step-4)%7 == 0 {
+			for i, c := range clients {
+				x := 2
+				if (i+(step-4)/7)%2 == 0 {
+					x = 20
+				}
+				c.send(fmt.Sprintf(`{"type":"move","x":%d,"y":8}`, x))
+			}
+		}
+		var first []game.Player
+		for i, c := range clients {
+			kind, raw, err := c.conn.Read(ctx)
+			if err != nil {
+				t.Fatal(i, step, err)
+			}
+			var state struct {
+				game.State
+				Base uint64 `json:"base"`
+			}
+			if kind != websocket.MessageText || json.Unmarshal(raw, &state) != nil || state.Tick != start+uint64(step)+1 || state.You != names[i] || len(state.Players) != len(clients) {
+				t.Fatal("missed tick, error or wrong recipient", i, step)
+			}
+			switch state.Type {
+			case "state":
+				if !state.MotionSupported {
+					t.Fatal("missing capability")
+				}
+			case "motion":
+				if !compact || step == 0 || state.Base+1 != state.Tick || state.World.ID != game.WorldID {
+					t.Fatal("invalid motion", i, step)
+				}
+				replacements++
+			default:
+				t.Fatal("unexpected packet")
+			}
+			if i == 0 {
+				first = state.Players
+				for _, p := range first {
+					if p.Action == "walk" {
+						active++
+					}
+				}
+			} else if !slices.Equal(first, state.Players) {
+				t.Fatal("players disagree on positions", i, step)
+			}
+			bytes += len(raw)
+			largest = max(largest, len(raw))
+		}
+		now := time.Now()
+		spans = append(spans, now.Sub(last))
+		last = now
+	}
+	for _, c := range clients {
+		c.conn.CloseNow()
+	}
+	stop()
+	if active == 0 {
+		t.Fatal("no movement")
+	}
+	slices.Sort(spans)
+	if compact && replacements == 0 {
+		t.Fatal("no motion updates")
+	}
+	t.Logf("%d motion frames, %d full states", replacements, ticks*len(clients)-replacements)
+	t.Logf("%d players x %d ticks, %d moving player-ticks, %d bytes total, %d maximum, %.2f KiB/s per client, %.2f MiB/s total, intervals p50 %v, p95 %v, max %v", len(clients), ticks, active, bytes, largest, float64(bytes)/last.Sub(began).Seconds()/1024/float64(len(clients)), float64(bytes)/last.Sub(began).Seconds()/(1024*1024), spans[len(spans)/2], spans[len(spans)*95/100], spans[len(spans)-1])
+}

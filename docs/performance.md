@@ -54,6 +54,46 @@ Godot reported 288 MiB of video memory in use at the end of the sample.
 Peak usage was unmeasured. The server ran on the same machine.
 The other seven connections sent no new actions during measurement.
 
+## Server traffic
+
+The [traffic test](../server/traffic_test.go) used 16 real loopback
+WebSockets and a fresh on-disk village. After synchronizing every reader,
+it sampled 48 ticks at 250 ms each. Characters stood still for four ticks
+and then walked in opposite directions, reversing every seven ticks.
+Every reader checked identity, tick order and all 16 player positions.
+Each of three paired runs delivered 768 updates per mode.
+
+| Per 12-second sample | Full snapshots | [Motion enabled](../TECHNICAL_ARCHITECTURE.md#optional-motion-updates) |
+| --- | ---: | ---: |
+| Full states across all clients | 768 | 32 |
+| Motion frames | 0 | 736 |
+| JSON per client, KiB/s | 72.32 | 15.84 |
+| Total JSON, MiB/s | 1.13 | 0.25 |
+| 95th percentile interval between completed ticks, ms | 253–257 | 253–254 |
+
+The smaller frames saved about 78% of payload bytes on this route.
+These measurements count JSON text and its trailing newline. They exclude
+transport framing. The sample uses Go clients on one machine. Frequent
+inventory changes, cooldowns and combat can trigger more full updates.
+The interval includes reading all 16 messages. It is not a measure of
+network latency or rendering speed.
+
+The separate snapshot benchmark constructs all 16 states without JSON
+encoding, socket traffic or disk writes. Preallocating the player, activity
+and node lists reduced allocations from about 509,440 to 357,380 bytes per
+batch. The median of three runs went from 238 to 201 µs on the same Windows
+machine. Timing varies with other work on the host.
+
+```powershell
+go test ./server/game -run '^$' -bench '^BenchmarkSnapshots16$' -benchmem -benchtime=600ms -count=3
+$env:BELLWATER_TRAFFIC_TEST = '1'
+try {
+    go test ./server -run '^TestVillageTraffic16$' -count=3 -timeout 155s -v
+} finally {
+    Remove-Item Env:BELLWATER_TRAFFIC_TEST
+}
+```
+
 ## Repeat the test
 
 From the repository root, with Godot available on the command line, run

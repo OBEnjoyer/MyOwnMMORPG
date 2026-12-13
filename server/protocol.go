@@ -120,7 +120,7 @@ func decode(data []byte) (game.Command, error) {
 		if len(fields) != 1 {
 			return cmd, invalid
 		}
-	case "run":
+	case "run", "motion":
 		enabled, ok := fields["enabled"].(bool)
 		if len(fields) != 2 || !ok {
 			return cmd, invalid

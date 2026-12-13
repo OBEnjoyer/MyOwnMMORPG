@@ -401,6 +401,14 @@ bytes. It refuses a running server, account databases and existing
 destinations. The destination filesystem must support hard links.
 Only use trusted local saves. Copies contain the whole village.
 
+## Network performance
+
+In a [16-player walking test](docs/performance.md#server-traffic), an
+optional server update reduced JSON traffic from 72.32 to 15.84 KiB/s
+per player. The test used Go clients. The current Godot build still
+receives full snapshots. Combat and frequent item changes can require
+more data.
+
 ## Art and verification
 
 The [villager](client/assets/characters/README.md) has a 16-joint skeleton

@@ -167,10 +167,15 @@ to the [running game](README.md#exchange-with-another-player). Two
 neighbours can exchange materials, supplies and marks. Both must
 confirm the latest offers. Invite a player by clicking their tile.
 
+DEV-027 adds [optional motion updates](TECHNICAL_ARCHITECTURE.md#optional-motion-updates)
+to the server. Connections start with full states. Go clients tested both
+modes together over local WebSockets and the isolated account pilot.
+Godot support and mixed-activity measurements are pending.
+
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 81.9% server and 93.8% game coverage. `go vet ./...` and
+  passed with 82.4% server and 93.8% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
@@ -283,7 +288,12 @@ confirm the latest offers. Invite a player by clicking their tile.
   one copy per character, failed saves, two clients, a version 12
   upgrade, reconnect, restart and combat effects. The [earned set](server/gear_test.go)
   route starts empty, dismisses gifts and needs no rare drops. A
-  16-player starting snapshot including the strongbox and wardrobe occupied 18,629 bytes.
+  16-player starting snapshot including the strongbox and wardrobe occupied 18,652 bytes.
+- [Sixteen live sockets](docs/performance.md#server-traffic) received
+  all 48 ticks in each sample and agreed on every position. Three
+  paired runs measured about 78% fewer JSON bytes with motion enabled.
+  [Stream checks](server/motion_test.go) covered quest progress, offer
+  edits, receipts, harvest rewards, resource regrowth and reconnects.
 - The [outfit test](docs/screenshots/bellwater-outfit.png) joined an
   earned save, verified the first six crafted items plus the badge, and
   inspected both the front and [back](docs/screenshots/bellwater-cape.png).
