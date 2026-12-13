@@ -1573,3 +1573,61 @@ func _covers(faces: PackedVector3Array, p: Vector2) -> bool:
 		if Geometry2D.point_is_inside_triangle(p, Vector2(faces[k].x, faces[k].y), Vector2(faces[k + 1].x, faces[k + 1].y), Vector2(faces[k + 2].x, faces[k + 2].y)):
 			return true
 	return false
+
+
+## World speech: a bubble sits on a plate sized to its words, draws over the
+## scene but hides with name tags behind walls, and stacks above a
+## neighbour's bubble instead of overlapping it.
+func test_speech_bubbles_read_and_stack() -> void:
+	var a := CharacterView.new()
+	var b := CharacterView.new()
+	var far := CharacterView.new()
+	for pair: Array in [[a, "Fern", Vector2i(10, 8)], [b, "Wren", Vector2i(11, 8)], [far, "Oak", Vector2i(16, 8)]]:
+		t.root.add_child(pair[0])
+		(pair[0] as CharacterView).setup(pair[1], false, pair[2])
+	var short := SpeechBubble.say(a, "Hello there")
+	t.check(short.plate != null and short.plate.mesh is QuadMesh, "the words sit on a plate")
+	t.check(short.no_depth_test and short.is_in_group(Occlusion.TAGS), "drawn over the scene, hidden whole behind walls like name tags")
+	var tag: Label3D = null
+	for c in a.get_children():
+		if c is Label3D and not c is SpeechBubble:
+			tag = c
+	t.check(short.render_priority > (short.plate.material_override as ShaderMaterial).render_priority and (short.plate.material_override as ShaderMaterial).render_priority > tag.render_priority, "words over plate over name tag")
+	var words := short.text_size()
+	t.check(short.panel_size.x > words.x and short.panel_size.y > words.y and words.x > 0.2, "the plate pads the words (%s around %s)" % [short.panel_size, words])
+	var long := SpeechBubble.say(far, "y".repeat(10) + " the ferry bell rang twice at dusk and nobody knew why it did")
+	t.check(long.panel_size.y > short.panel_size.y * 1.5, "a long line wraps onto more rows (%.2f vs %.2f m)" % [long.panel_size.y, short.panel_size.y])
+	t.check(long.panel_size.x <= SpeechBubble.WIDTH_PX * SpeechBubble.PIXEL + SpeechBubble.PAD.x * 2.0 + 0.001, "and never grows wider than its wrap width (%.2f m)" % long.panel_size.x)
+	t.check(is_equal_approx(long.position.y, SpeechBubble.HEIGHT), "a speaker standing apart is not lifted (%.3f)" % long.position.y)
+	var side := SpeechBubble.say(b, "Hi!")
+	var top := short.position.y + short.panel_size.y - SpeechBubble.PAD.y
+	var bottom := side.position.y - SpeechBubble.PAD.y - SpeechBubble.TAIL
+	t.check(bottom >= top + SpeechBubble.GAP - 0.001, "a neighbour's bubble rises above the first (bottom %.2f, first top %.2f)" % [bottom, top])
+	SpeechBubble.say(a, "Again")
+	await t.process_frame
+	t.eq(a.get_children().filter(func(n: Node) -> bool: return n is SpeechBubble).size(), 1, "a new line replaces the speaker's old bubble")
+	side.transparency = 0.4
+	side._process(0.0)
+	t.check(is_equal_approx(float((side.plate.material_override as ShaderMaterial).get_shader_parameter("fade")), 0.4), "the plate fades with the words")
+	t.eq(Shader.MODE_SPATIAL, (side.plate.material_override as ShaderMaterial).shader.get_mode(), "the plate shader compiles as a spatial shader")
+	for v in [a, b, far]:
+		v.free()
+
+
+## Trader lines are short enough for one bubble, plain ASCII and turn over in order.
+func test_trader_lines() -> void:
+	for table: Dictionary in [NpcLines.GREET, NpcLines.THANKS]:
+		for id: String in table:
+			var seen := {}
+			for s: String in table[id]:
+				t.check(s.length() > 8 and s.length() <= SpeechBubble.MAX_SHOWN and s == ChatPanel.clean(s), "%s line fits a bubble: %s" % [id, s])
+				t.check(not seen.has(s), "%s does not repeat a line" % id)
+				seen[s] = true
+				var ascii := true
+				for ch in s:
+					ascii = ascii and ch.unicode_at(0) < 128
+				t.check(ascii, "ASCII only: %s" % s)
+	t.eq(NpcLines.line("greet", "tamsin", 0), NpcLines.GREET.tamsin[0], "the first greeting first")
+	t.eq(NpcLines.line("greet", "tamsin", NpcLines.GREET.tamsin.size()), NpcLines.GREET.tamsin[0], "and round again after the last")
+	t.eq(NpcLines.line("thanks", "iven", 0), "", "Iven has no trade thanks: his window sells colours, not goods")
+	t.eq(NpcLines.line("greet", "nobody", 3), "", "unknown traders say nothing")
