@@ -7,7 +7,7 @@ const PITCH := {"wood": 1.0, "willow": 0.92, "rowan": 1.08, "yew": 0.84,
 	"ore": 1.0, "tin": 1.12, "sunstone": 1.19, "shale": 0.81,
 	"fish": 1.0, "perch": 0.97, "dace": 1.08, "eel": 0.9,
 	"herbs": 1.0, "sage": 0.95, "heather": 1.08, "myrtle": 0.91}
-const LENGTH := {"wood": 0.18, "stone": 0.26, "pluck": 0.17, "cast": 0.31, "taut": 0.23,
+const LENGTH := {"wood": 0.18, "stone": 0.26, "pluck": 0.17, "cast": 0.33, "taut": 0.23,
 	"split": 0.21, "chips": 0.28, "bundle": 0.24, "catch": 0.36, "release": 0.14}
 
 var _work := AudioStreamPlayer.new()
@@ -26,6 +26,7 @@ var _elapsed := 0
 var _last_motion := -1.0
 var _last_contact := -1.0
 var _contacts := 0
+var _tugged := false
 
 
 func _ready() -> void:
@@ -105,6 +106,7 @@ func observe(state: WorldState, events: Array) -> String:
 		_last_contact = -1.0
 		# Skip past markers on a late join, even if the scene redraws.
 		_last_motion = elapsed * 0.25 if elapsed > 1 else -1.0
+		_tugged = _last_motion >= steps * 0.25 * 0.675
 		if _skill == "foraging" and elapsed > 1:
 			_contacts = floori((_last_motion - 0.36) / (TAU / 4.4)) + 1
 	return ""
@@ -122,9 +124,17 @@ func _confirmed(events: Array) -> bool:
 	return spent and gain and progress
 
 
-## Seconds on the local rig's gathering clock. Pass the already-consumed
-## contact flag from the tool nudge, never consume the rig's flag twice.
-func sync_motion(target: String, seconds: float, contact := false) -> void:
+## Pass the same contact flag used to nudge the resource. Do not consume twice.
+func sync_view(view: CharacterView, contact := false) -> void:
+	if not view.is_local or view.player_name != _owner or view.action != "gather" or view.is_moving():
+		return
+	var tension := -1.0
+	if _skill == "fishing" and view.has_method("line_tension"):
+		tension = float(view.call("line_tension"))
+	sync_motion(view._work_id, view._activity_time, contact, tension)
+
+
+func sync_motion(target: String, seconds: float, contact := false, tension := -1.0) -> void:
 	if _id == "" or _id != target or not is_finite(seconds) or seconds < 0.0 or seconds < _last_motion:
 		return
 	var previous := _last_motion
@@ -139,10 +149,16 @@ func sync_motion(target: String, seconds: float, contact := false) -> void:
 			var trim := minf(2.5, (_contacts - 1) * 0.8)
 			_play(_work, "wood" if _skill == "woodcutting" else "stone", -23.0 - trim)
 	elif _skill == "fishing":
-		if previous < duration * 0.74 and seconds >= duration * 0.74 and seconds < duration * 0.74 + 0.23:
+		# MOTION-02: the line also straightens during the cast. The bite
+		# begins at 66% and rises through half tension by 67.5%.
+		var progress := seconds / duration
+		var loaded := tension >= 0.5 if tension >= 0.0 else progress >= 0.675
+		var squeeze := clampf(duration / 1.6, 0.35, 1.0)
+		if not _tugged and loaded and progress >= 0.66 and progress < 0.78:
+			_tugged = true
 			_play(_work, "taut", -26.0)
-		elif previous < 0.28 and seconds >= 0.28 and seconds < 0.55:
-			_play(_work, "cast", -24.0)
+		elif previous < 0.36 * squeeze and seconds >= 0.36 * squeeze and seconds < 0.62 * squeeze:
+			_play(_work, "cast", -24.0, squeeze)
 	elif _skill == "foraging":
 		var index := floori((seconds - 0.36) / (TAU / 4.4))
 		if index >= _contacts and index < 3:
@@ -150,7 +166,7 @@ func sync_motion(target: String, seconds: float, contact := false) -> void:
 			_play(_work, "pluck", -25.0 - index)
 
 
-func _play(voice: AudioStreamPlayer, cue: String, db: float) -> void:
+func _play(voice: AudioStreamPlayer, cue: String, db: float, squeeze := 1.0) -> void:
 	if not _enabled or not is_inside_tree():
 		return
 	if not _bank.has(cue):
@@ -159,6 +175,9 @@ func _play(voice: AudioStreamPlayer, cue: String, db: float) -> void:
 	_last[cue] = take
 	voice.stream = _bank[cue]
 	voice.pitch_scale = float(PITCH.get(_item, 1.0)) * (0.964 + take * 0.024)
+	if cue == "cast":
+		# The bead lands at 0.62 seconds, regardless of the fish species.
+		voice.pitch_scale = (0.988 + take * 0.008) / squeeze
 	voice.volume_db = db - _rng.randf_range(0.0, 1.35)
 	voice.play()
 
@@ -199,7 +218,7 @@ static func synthesize(cue: String) -> AudioStreamWAV:
 		"cast":
 			# A line unspools, then the float touches the water.
 			sample = func(t: float, n: float) -> float:
-				var u := maxf(0.0, t - 0.218)
+				var u := maxf(0.0, t - 0.26)
 				var line := n * smoothstep(0.0, 0.09, t) * (1.0 - smoothstep(0.13, 0.23, t))
 				return line + 0.54 * sin(TAU * (483.0 + 1950.0 * u) * u) * exp(-46.0 * u)
 		"taut":

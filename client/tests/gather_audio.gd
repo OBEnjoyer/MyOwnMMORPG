@@ -82,25 +82,27 @@ func _interruptions() -> void:
 	_start(fish)
 	audio.sync_motion("pool", 0.1)
 	_check(not audio._work.playing, "no sound on lift")
-	audio.sync_motion("pool", 0.3)
+	audio.sync_motion("pool", 0.38)
 	_check(audio._work.playing and audio._work.stream == audio._bank.cast, "line cast")
 	var pitch := audio._work.pitch_scale
 	audio.sync_motion("pool", 0.2)
-	audio.sync_motion("pool", 0.33)
+	audio.sync_motion("pool", 0.39)
 	_check(audio._work.pitch_scale == pitch, "no replay on clock correction")
 	_update(fish, 23, "gather", 12)
 	audio.sync_motion("pool", 3.1)
 	_check(audio._work.stream == audio._bank.taut and not audio._result.playing, "tension before catch")
 	_update(fish, 24, "walk", 0)
 	_check(audio._work.stream == audio._bank.release and not audio._result.playing, "release on walk")
-	await create_timer(0.32).timeout
+	var time := Time.get_ticks_msec()
+	await create_timer(0.35, true, false, true).timeout
+	_check(Time.get_ticks_msec() - time >= 200, "real mixer time for release")
 	audio.sync_motion("pool", 3.4)
 	_check(not audio._work.playing, "interrupted voice ends")
 	_start(fish, 12)
 	audio.sync_motion("pool", 3.1)
 	_check(not audio._work.playing, "no late cast or tug replay")
 	_start(fish)
-	audio.sync_motion("pool", 0.35)
+	audio.sync_motion("pool", 0.39)
 	_update(JOBS[0], 12, "gather", 0)
 	audio.sync_motion("pool", 3.1)
 	_check(not audio._work.playing, "target switch")
@@ -116,7 +118,7 @@ func _interruptions() -> void:
 	_update(JOBS[2], 1, "idle", 0, 7)
 	_check(audio._id.is_empty() and not audio._result.playing, "new session resets old work")
 	_start(fish)
-	audio.sync_motion("pool", 0.33)
+	audio.sync_motion("pool", 0.39)
 	audio.set_enabled(false)
 	audio.sync_motion("pool", 3.1)
 	_update(fish, 27, "idle", 0, 7)
@@ -154,12 +156,98 @@ func _stress() -> void:
 	print("Gather: 32 outcome combinations, 128 strikes, 2 voices, %d bytes" % size)
 
 
+## Drive the actual rig, consuming its contact flag only once per frame.
+## Verify timing for normal and shortened jobs at three frame rates.
+func _rig_checks() -> void:
+	var actor := CharacterView.new()
+	root.add_child(actor)
+	actor.setup("Fern", true, Vector2i(14, 8))
+	actor.set_process(false)
+	var runs := 0
+	var actual := actor.has_method("line_tension")
+	var max_landing_error := 0.0
+	if OS.get_cmdline_user_args().has("--require-motion"):
+		_check(actual, "MOTION-02 required")
+	var contacts := 0
+	for fps in [24, 60, 120]:
+		for fast in [false, true]:
+			for base: Array in JOBS:
+				var job := base.duplicate()
+				if fast:
+					job[4] /= 2
+				_start(job)
+				actor.set_server_state(actor.tile, "gather")
+				actor.set_work(state.local_player().gather, "")
+				actor.gather_kind = "herb" if job[1] == "forage" else job[1]
+				actor.gather_target = Grid.tile_to_world(Vector2i(15, 8))
+				var seen := {}
+				var strikes := 0
+				var frames := int(job[4]) * int(fps) / 4
+				for frame in frames:
+					if frame > 0 and frame % (int(fps) / 4) == 0:
+						var step := frame * 4 / int(fps)
+						_update(job, 11 + step, "gather", step)
+						actor.set_work(state.local_player().gather, "")
+					actor._process(1.0 / fps)
+					var contact := actor.consume_impact()
+					var count := audio._contacts
+					audio.sync_view(actor, contact)
+					if job[1] in ["tree", "rock"]:
+						if contact:
+							strikes += 1
+						_check(audio._contacts - count == int(contact), "one cue per rig contact")
+					elif job[1] == "fish":
+						if audio._work.playing and audio._work.stream == audio._bank.get("cast"):
+							if not seen.has("cast"):
+								seen.cast = actor._activity_time
+								seen.bead = seen.cast + 0.26 / audio._work.pitch_scale
+						if actual and actor._activity_time >= 0.62 and not seen.has("landing"):
+							seen.landing = actor._activity_time
+							var to_water := actor._float.position.distance_to(actor.to_local(actor.gather_target))
+							_check(to_water < 0.18, "float reached the water")
+						if actual and actor._activity_time > job[4] * 0.25 * 0.65 and not seen.has("load"):
+							if float(actor.call("line_tension")) >= 0.5:
+								seen.load = actor._activity_time
+						if audio._work.playing and audio._work.stream == audio._bank.get("taut"):
+							if not seen.has("taut"):
+								seen.taut = actor._activity_time
+				_check(not audio._result.playing, "pose alone cannot confirm collection")
+				if job[1] in ["tree", "rock"]:
+					_check(strikes > 0, "tool visible contact")
+					contacts += strikes
+				elif job[1] == "fish":
+					_check(absf(seen.get("cast", -1.0) - 0.36) <= 1.01 / fps, "cast within one frame")
+					_check(absf(seen.get("taut", -1.0) - job[4] * 0.25 * 0.675) <= 1.01 / fps, "tension within one frame")
+					if actual:
+						_check(seen.get("taut", -1.0) == seen.get("load", -2.0), "same frame as line tension")
+						var error := absf(seen.get("bead", -1.0) - seen.get("landing", -2.0))
+						max_landing_error = maxf(error, max_landing_error)
+						_check(error <= 1.0 / fps + 0.004, "bead aligns with float")
+				else:
+					_check(audio._contacts >= 1 and audio._contacts <= 3, "bounded leaf plucks")
+				actor.set_server_state(actor.tile, "walk")
+				actor.set_work({}, "")
+				_update(job, 11 + job[4], "walk", 0)
+				_check(not audio._result.playing and audio._id == "", "walk clears job")
+				runs += 1
+				await process_frame
+	if actual:
+		print("MOTION-02 maximum landing offset %.1f ms" % (1000.0 * max_landing_error))
+	actor.free()
+	print("Rig: %d jobs at 24/60/120 fps, %d matched contacts" % [runs, contacts])
+
+
 func _run() -> void:
 	root.add_child(audio)
 	audio.set_enabled(true)
 	_confirmations()
+	# Discard startup deltas from importing the rig and synthesizing
+	# the first sounds before timing a real Dummy-driver release.
+	await process_frame
+	await process_frame
 	await _interruptions()
 	await _stress()
+	await _rig_checks()
 	audio.stop_all()
 	await create_timer(0.15, true, false, true).timeout
 	audio.free()

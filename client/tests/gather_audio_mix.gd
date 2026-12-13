@@ -2,6 +2,7 @@ extends SceneTree
 ## In-memory mixer measurements. Input snapshots are covered by gather_audio.
 const Gather := preload("res://scripts/audio/gather_sfx.gd")
 const River := preload("res://scripts/audio/river_soundscape.gd")
+const Score := preload("res://scripts/audio/gather_score.gd")
 const Combat := preload("res://scripts/audio/combat_sfx.gd")
 var capture := AudioEffectCapture.new()
 var failures := 0
@@ -39,6 +40,8 @@ func _run() -> void:
 	var work := Gather.new()
 	var river := River.new()
 	var combat := Combat.new()
+	var score := Score.new()
+	root.add_child(score)
 	root.add_child(work)
 	root.add_child(river)
 	root.add_child(combat)
@@ -93,6 +96,34 @@ func _run() -> void:
 	_check(active == 11, "exact voice ceiling")
 	var mix := await _measure("eleven voices", 0.55)
 	_check(mix > strike and mix < 0.95, "mix headroom")
+	# Replace the optional river melody with the biome score. A second
+	# music path must not leave its phrase playing over the new one.
+	river.set_music_enabled(false)
+	score.set_music_enabled(true)
+	score.set_scene("bellwater", 360.0, "rain")
+	for i in 100:
+		score._process(1.0 / 60.0)
+	score._wait = 0.0
+	score._process(1.0 / 60.0)
+	river._voices[River.DETAIL].stop()
+	river._detail_wait = 0.0
+	river._process(1.0 / 60.0)
+	_check(not river._voices[River.MUSIC].playing, "single music path")
+	capture.clear_buffer()
+	work._play(work._result, "chips", -22.0)
+	work._play(work._work, "stone", -23.0)
+	for kind: String in ["power", "quick", "spark", "hurt"]:
+		river.impact_cue(kind, 12, kind == "hurt")
+		score.impact_cue(kind, 12, kind == "hurt")
+		combat.impact_cue(kind, 12, kind == "hurt")
+	active = 0
+	for voice in river._voices + combat._impacts + score._parts + [work._work, work._result]:
+		if voice.playing:
+			active += 1
+	_check(active == 12, "twelve active with separate score")
+	var with_score := await _measure("two-part score and ten other voices", 0.55)
+	_check(with_score > strike and with_score < 0.95, "score headroom")
+	score.set_music_enabled(false)
 	work.set_enabled(false)
 	combat.set_enabled(false, false)
 	river.set_enabled(false)
@@ -101,6 +132,7 @@ func _run() -> void:
 	work._play(work._result, "catch", -22.0)
 	_check(await _measure("muted", 0.16) == 0.0, "mute")
 	AudioServer.remove_bus_effect(0, slot)
+	score.free()
 	work.free()
 	combat.free()
 	river.free()
