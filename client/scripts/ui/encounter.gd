@@ -14,6 +14,9 @@ signal impact(info: Dictionary)
 
 const AbilityIcon := preload("res://scripts/combat/ability_icon.gd")
 const MovePlan := preload("res://scripts/combat/move_plan.gd")
+const TellOverlay := preload("res://scripts/combat/tell_overlay.gd")
+## How long a ward or miss note stays in the timing line.
+const FEEDBACK_SECONDS := 1.6
 const MOVES := ["quick", "power", "ward", "spark"]
 const HINTS := ["Fast contact • Attack", "Heavy blow • Strength", "Block the next pulse • Defence", "Cast an arc • Magic"]
 const POINTER := {"quick": "click the creature", "power": "Shift+click it", "ward": "Space during its tell", "spark": "Ctrl+click it"}
@@ -37,6 +40,9 @@ var _last_move := ""
 var _since := 0.0
 var _shown := {}          # "tick|index" already presented on this connection
 var _shown_tick := -1
+var tell := TellOverlay.new()
+var feedback := ""        # what the last confirmed contact taught, briefly
+var _feedback_left := 0.0
 
 
 func _ready() -> void:
@@ -81,6 +87,7 @@ func _ready() -> void:
 	_controls.add_theme_color_override("font_color", Color("a9bdb3"))
 	_controls.text = "Click creature: Quick   Shift: Power   Ctrl: Spark   Space: Ward"
 	rows.add_child(_controls)
+	add_child(tell)   # top level: the panel container does not lay it out
 	hide()
 
 
@@ -180,6 +187,7 @@ func choose(id: String) -> void:
 	if not visible or not _actions.visible or _tick == _sent_tick or buttons[id].disabled:
 		return
 	_sent_tick = _tick
+	buttons[id].flash()
 	order.emit("technique", id)
 
 
@@ -234,6 +242,12 @@ func consume_impacts(state: WorldState) -> void:
 		var info := hit.duplicate()
 		info.mine = mine
 		info.target = "player" if on_player else "creature"
+		# Splashes wait for the striker's contact frame when the server still
+		# shows that move on them (a finishing blow may not).
+		var moving: bool = state.players.get(hit.player, {}).get("technique", "") == hit.kind
+		info.contact = float(CombatMotion.CONTACT.get(hit.kind, 0.0)) if moving and not on_player else 0.0
+		if mine:
+			_learn(hit)
 		impact.emit(info)
 		impact_cue.emit(hit.kind, 0 if hit.kind == "ward" else int(hit.amount), mine and on_player)
 	if _shown.size() > 256:
@@ -242,9 +256,14 @@ func consume_impacts(state: WorldState) -> void:
 
 
 func _process(delta: float) -> void:
+	if _feedback_left > 0.0:
+		_feedback_left -= delta
+		if _feedback_left <= 0.0:
+			feedback = ""
 	if _fight.is_empty() or not visible:
 		return
 	_since += delta
+	tell.since = _since
 	var share := MovePlan.sweep(_fight, _last_move, _since)
 	for b: Control in buttons.values():
 		b.cooldown = share
@@ -258,6 +277,7 @@ func refresh(state: WorldState) -> void:
 	var m: Dictionary = state.monsters.get(state.local_player().get("monster_id", ""), {})
 	var fighting: bool = m.get("phase") == "duel" and m.get("opponent") == state.you
 	_fight = m if fighting else {}
+	tell.show_fight(_fight, 0.0)
 	_last_move = str(state.local_player().get("technique", ""))
 	if fighting or state.monsters.is_empty():
 		_guide = false
@@ -284,6 +304,8 @@ func refresh(state: WorldState) -> void:
 		elif warning:
 			pulse = "Incoming pulse!   [Space] Ward"
 		var cues: Array[String] = []
+		if feedback != "":
+			cues.append(feedback)
 		if m.has("rhythm"):
 			cues.append(rhythm_cue(m))
 		cues.append(pulse)
@@ -331,3 +353,25 @@ func refresh(state: WorldState) -> void:
 			if sealed != "":
 				btn.tooltip_text = sealed + "\n" + btn.tooltip_text
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 14)
+
+
+## A short note on what the local player's last contact means, shown in the
+## timing line: a clean or late Ward, a missed one, or a finish.
+func _learn(hit: Dictionary) -> void:
+	var before := _fight   # the duel row shown when the pulse came
+	match hit.kind:
+		"ward":
+			feedback = "Late ward, %d mended" % int(hit.healed) if int(hit.healed) > 0 else "Clean ward"
+		"hurt":
+			if hit.final:
+				feedback = "Knocked down"
+			elif int(before.get("recovery", 0)) > 0:
+				feedback = "Still recovering when it struck"
+			else:
+				feedback = "Missed the Ward: Space during the tell"
+		_:
+			if hit.final:
+				feedback = "Felled"
+			else:
+				return
+	_feedback_left = FEEDBACK_SECONDS

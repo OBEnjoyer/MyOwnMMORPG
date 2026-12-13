@@ -58,6 +58,9 @@ func _run() -> void:
 	test_splats()
 	await test_drawing()
 	await test_splash_lanes()
+	test_tell_state()
+	await test_tell_drawing()
+	test_contact_timing_and_feedback()
 	check(errors.count == 0, "no engine errors (%d)" % errors.count)
 	OS.remove_logger(errors)
 	print("%d checks, %d failed" % [checks, failures])
@@ -417,3 +420,85 @@ func test_splash_lanes() -> void:
 		layer.free()
 	cam.free()
 	root.size = before
+
+
+func test_tell_state() -> void:
+	var Tell := load("res://scripts/combat/tell_overlay.gd")
+	var m := {"pulse_in": 9, "guard_steps": 4, "guarding": false}
+	check(Tell.tell_state(m, 0.0).phase == "calm", "far from the pulse: calm")
+	m.pulse_in = 6
+	check(Tell.tell_state(m, 0.0).phase == "gather", "two steps before the window: the warning gathers")
+	m.pulse_in = 4
+	var w: Dictionary = Tell.tell_state(m, 0.0)
+	check(w.phase == "window" and w.steps == 4, "the window counts four steps")
+	m.pulse_in = 1
+	check(Tell.tell_state(m, 0.0).steps == 1, "last step")
+	check(Tell.tell_state(m, 0.1).progress > Tell.tell_state(m, 0.0).progress, "the tell eases between steps")
+	check(Tell.tell_state(m, 5.0).left > 0.0, "but never past the next server step")
+	m.guarding = true
+	check(Tell.tell_state(m, 0.0).phase == "warded", "a raised Ward shows as warded")
+	check(Tell.tell_state({"pulse_in": 5, "guard_steps": 5}, 0.0).phase == "window", "a Wake cape's longer window is honoured")
+
+
+## Every creature's warning in every phase, drawn for a few frames.
+func test_tell_drawing() -> void:
+	var Tell := load("res://scripts/combat/tell_overlay.gd")
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.global_position = Vector3(3, 6, 18)
+	cam.look_at(Vector3(3, 1, 12))
+	cam.make_current()
+	var overlay: Control = Tell.new()
+	root.add_child(overlay)
+	var rows := [["glimmer", ""], ["mire", ""], ["veil", "swell"], ["veil", "rush"], ["weaver", "toll"], ["weaver", "echo"], ["weaver", "aftertone"]]
+	for row: Array in rows:
+		for state: Array in [[6, false], [4, false], [2, false], [1, false], [2, true]]:
+			overlay.show_fight({"id": row[0], "x": 3, "y": 12, "pulse_in": state[0], "guard_steps": 4, "guarding": state[1], "rhythm": row[1]}, 0.05)
+			check(overlay.creature_point() != null, "%s is located on screen" % row[0])
+			await process_frame
+	overlay.show_fight({}, 0.0)
+	check(overlay.creature_point() == null, "no fight, no tell")
+	overlay.free()
+	cam.free()
+
+
+func test_contact_timing_and_feedback() -> void:
+	var made := _panel()
+	var panel: Control = made[0]
+	var sink: Sink = made[1]
+	var ws := WorldState.new()
+	ws.apply(_state(400, _moth(12, 12, 1)))
+	panel.refresh(ws)
+	ws.apply(_state(401, _moth(8, 9, 10, 5), [_hit(401, "power", 4), _hit(401, "hurt", 3)], "Fern", "power"))
+	panel.refresh(ws)
+	check(sink.cues.size() == 2, "cues stay immediate for sound and checks")
+	check(is_equal_approx(sink.infos[0].contact, CombatMotion.CONTACT.power) and sink.infos[1].contact == 0.0, "Power waits for its contact frame, the pulse has none")
+	check(panel.feedback == "Missed the Ward: Space during the tell", "a pulse taken with time to Ward explains the miss (%s)" % panel.feedback)
+	var layer: Control = HitSplats.new()
+	root.add_child(layer)
+	for i: Dictionary in sink.infos:
+		layer.add_impact(i)
+	check(layer._live[0].age < -0.39 and layer._live[1].age <= layer._live[0].age + 0.001, "the hurt in the same tick never shows before the blow")
+	layer.free()
+	ws.apply(_state(402, _moth(8, 9, 2, 3)))
+	panel.refresh(ws)
+	ws.apply(_state(403, _moth(8, 6, 10, 2), [_hit(403, "hurt", 3)], "Fern", "power"))
+	panel.refresh(ws)
+	check(panel.feedback == "Still recovering when it struck", "a committed move explains the hit (%s)" % panel.feedback)
+	ws.apply(_state(404, _moth(8, 6, 10, 0), [_hit(404, "ward", 0, 3, 2)], "Fern", "ward"))
+	panel.refresh(ws)
+	check(panel.feedback == "Late ward, 2 mended", "a late Ward with a mend says so")
+	ws.apply(_state(405, _moth(0, 6, 6, 0, false, "", "rest"), [_hit(405, "quick", 2, 0, 0, true)]))
+	panel.refresh(ws)
+	check(sink.infos[-1].contact == 0.0, "a finishing blow with no move left on the villager shows at once")
+	panel._process(FEEDBACK_WAIT)
+	check(panel.feedback == "", "the note clears")
+	# The press itself answers at once, before the server does.
+	ws.apply(_state(406, _moth(12, 12, 8)))
+	panel.refresh(ws)
+	panel.strike(false, false)
+	check(panel.buttons.quick._flash > 0.9, "a sent move brightens its icon")
+	panel.free()
+
+
+const FEEDBACK_WAIT := 2.0

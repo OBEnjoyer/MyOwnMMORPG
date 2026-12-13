@@ -73,7 +73,12 @@ func add_impact(info: Dictionary) -> void:
 	if mine.size() >= MAX_PER_TARGET:
 		_live.erase(mine[0])
 	var point: Variant = anchor.call(info) if anchor.is_valid() else null
-	_live.append({"info": info, "key": key, "age": 0.0, "point": point, "shift": Vector2.ZERO})
+	# Wait for the body's contact frame (info.contact, from CombatMotion), and
+	# never show a later contact of the same tick before an earlier one.
+	var wait := float(info.get("contact", 0.0))
+	if not _live.is_empty() and _live[-1].info.get("tick") == info.get("tick"):
+		wait = maxf(wait, -float(_live[-1].age))
+	_live.append({"info": info, "key": key, "age": -wait, "point": point, "shift": Vector2.ZERO})
 	queue_redraw()
 
 
@@ -221,6 +226,8 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	for row: Dictionary in layout():
 		var s: Dictionary = row.s
+		if s.age < 0.0:
+			continue   # waiting for the contact frame
 		var i: Dictionary = s.info
 		var geo: Dictionary = row.geo
 		var at: Vector2 = row.center
@@ -312,3 +319,12 @@ func _blot(at: Vector2, r: float, fill: Color, edge: Color, t: float) -> void:
 	pts.append(pts[0])
 	draw_polyline(pts, edge, 2.5, true)
 	draw_circle(at + Vector2(r * 0.55, r * 0.7 + 18.0 * minf(t, 0.8)), r * 0.16, fill)
+
+
+## Where a splash is shown this frame (its laid-out centre), or its target's
+## point while it waits; null when off screen. Kept for external checks.
+func screen_point(s: Dictionary) -> Variant:
+	for row: Dictionary in layout():
+		if row.s == s:
+			return row.center
+	return anchor_point(s)
