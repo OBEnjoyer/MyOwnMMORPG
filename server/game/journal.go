@@ -40,6 +40,10 @@ var stories = []Quest{
 	{ID: "echo", Title: "An Answer in the Reeds", Requires: "survey", Description: "Find the sprite that remembers the ferry call. Hold your note until the last pulse fades.",
 		Objectives: []Objective{{"duel", "Win a reed sprite duel", 0, 1}},
 		Rewards:    map[string]int{"harmony": 30, "crafting": 10}},
+	{ID: "lantern", Title: "A Lantern for the Ridge", Requires: "echo",
+		Description: "The keeper of Starwell needs a rowan handle, sailcloth shade and a spark of mothlight. Help her reopen the ridge passage.",
+		Objectives:  []Objective{{"rowan", "Cut rowan on Bracken Rise", 0, 1}, {"cloth", "Weave a length of sailcloth", 0, 1}, {"glimmer", "Defeat the Glimmer moth", 0, 1}},
+		Rewards:     map[string]int{"woodcutting": 35, "weaving": 25, "mining": 30}},
 }
 
 func story(id string) (Quest, bool) {

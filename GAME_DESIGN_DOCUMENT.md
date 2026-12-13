@@ -49,7 +49,12 @@ the same server transaction. There are no repeatable quests or separate
 reward claims. Preserve completed IDs through migrations and reconnects.
 
 The [first stories](SKILL_PROGRESSION.md) cover gathering supplies for the
-workshop, surveying the riverbank and earning the sprite's trust. A quest can teach
+workshop, surveying the riverbank and earning the sprite's trust.
+The fourth story takes the east road to Bracken Rise. A lantern of
+rowan, sailcloth and moth light reveals a way through the ridge.
+Starwell opens permanently for the character who finished the story.
+The gate leaves the village, ferry and main road open to everyone.
+A quest can teach
 an activity without restricting future practice. Create original settings,
 characters, dialogue and rules. Document all licensed inputs. Other games
 inform broad progression principles only.

@@ -26,6 +26,7 @@ type GatherProgress struct {
 var activities = []Resource{
 	{"pool", "fish", Tile{15, 10}}, {"herbs", "forage", Tile{6, 10}},
 	{"pool2", "fish", Tile{15, 4}}, {"herbs2", "forage", Tile{17, 12}},
+	{"pool3", "fish", Tile{30, 13}}, {"herbs3", "forage", Tile{23, 12}},
 }
 
 var commonWork = map[string]GatherInfo{
@@ -40,6 +41,10 @@ var skilledWork = map[string]GatherInfo{
 	"r4":     {"Tin deposit", "mining", "tin", 2, 25, 18},
 	"pool2":  {"Perch shoal", "fishing", "perch", 2, 25, 20},
 	"herbs2": {"River sage", "foraging", "sage", 2, 25, 14},
+	"t5":     {"Rowan", "woodcutting", "rowan", 3, 45, 18},
+	"r5":     {"Sunstone seam", "mining", "sunstone", 3, 45, 20},
+	"pool3":  {"Dace pool", "fishing", "dace", 3, 45, 20},
+	"herbs3": {"Hill heather", "foraging", "heather", 3, 45, 16},
 }
 
 func (r Resource) work(x XP) GatherInfo {
@@ -121,7 +126,21 @@ func (s *Save) MigrateOccupancy() error {
 	if s.Version < 12 {
 		occupied[nella.Tile] = true
 	}
+	if s.Version < 14 {
+		for id := range s.ReadyAt {
+			if r, ok := resource(id); ok && r.X >= 21 {
+				return errors.New("ridge cooldown in a pre-expansion save")
+			}
+		}
+	}
 	for k, c := range s.Slots {
+		if s.Version < 14 {
+			_, hasLantern := c.Quests["lantern"]
+			b := c.Inventory
+			if c.X >= 21 || hasLantern || b.Rowan != 0 || b.Sunstone != 0 || b.Dace != 0 || b.Heather != 0 {
+				return errors.New("ridge progress in a pre-expansion save")
+			}
+		}
 		if !occupied[c.Tile] {
 			continue
 		}

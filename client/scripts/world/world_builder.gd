@@ -3,14 +3,14 @@ extends Node3D
 ## Builds the Bellwater scenery: a PBR splat terrain from the shared material
 ## library, refractive water, wind-blown grass, timber-framed buildings, a
 ## leaf-card forest and an Atmosphere (sky, sun, moon, fog, rain, night lamps)
-## driven by the server clock through set_world. Inside the 21x17 grid the
-## ground stays flat at y = 0.
+## driven by the server clock through set_world. Inside the 33x17 grid the
+## ground stays flat at y = 0, except on solid ridge stones and the dace pool.
 
 const GRID_MIN := Vector2(-0.5, -0.5)
-const GRID_MAX := Vector2(20.5, 16.5)
+const GRID_MAX := Vector2(32.5, 16.5)
 const POND := Vector2(-5.0, 11.0)
 const TERRAIN_MIN := Vector2(-16.0, -14.0)
-const TERRAIN_MAX := Vector2(36.0, 30.0)
+const TERRAIN_MAX := Vector2(48.0, 30.0)
 const CELL := 0.5
 const SPLAT_PER_M := 5.0
 ## Lanes as [from, to, half width] in world metres (tile centres).
@@ -18,9 +18,14 @@ const EARTH_LANES := [
 	[Vector2(4, 6), Vector2(10, 6), 0.55], [Vector2(4, 6), Vector2(4, 7.4), 0.5], [Vector2(10, 6), Vector2(10, 7.4), 0.5],
 	[Vector2(7, -6), Vector2(7, 13), 0.6], [Vector2(7, 13), Vector2(13, 13), 0.5],
 	[Vector2(17, 8), Vector2(17, 11), 0.5], [Vector2(17, 11), Vector2(19, 11), 0.45],
-	[Vector2(24, 4.4), Vector2(24, 8), 0.55], [Vector2(-4, 8), Vector2(-4, 9), 0.5],
+	[Vector2(29, 8), Vector2(29, 3.2), 0.32], [Vector2(-4, 8), Vector2(-4, 9), 0.5],
 ]
-const COBBLE_ROADS := [[Vector2(-16, 8), Vector2(36, 8), 0.7]]
+const COBBLE_ROADS := [[Vector2(-16, 8), Vector2(48, 8), 0.7]]
+## Off-grid landmarks east of Bracken Rise (moved out of the new play area).
+const WINDMILL := Vector2(38.5, 2.5)
+const EAST_FARM := Vector2(38.0, 12.5)
+## Flush star mosaic in the Starwell (walkable, no collision).
+const STARWELL_MOSAIC := Vector2(31.0, 3.5)
 
 var noise := FastNoiseLite.new()
 var path_tiles := {}
@@ -70,6 +75,7 @@ func build() -> void:
 	_build_cottages()
 	Buildings.bridge(self, Vector3(Grid.BRIDGE.x, 0, Grid.BRIDGE.y))
 	_build_border()
+	_build_ridge()
 	_build_beyond()
 	_build_ground_detail()
 	_paint_map()
@@ -87,6 +93,8 @@ func _process(delta: float) -> void:
 		(a.node as Node3D).rotate_object_local(a.axis, a.speed * delta)
 	if bell != null:
 		bell.rotation.x = sin(_time * 1.4) * 0.12
+	if not gate_leaves.is_empty():
+		_swing_gate(delta)
 
 
 # --- Height field ------------------------------------------------------------
@@ -105,24 +113,38 @@ func height_at(x: float, z: float) -> float:
 			h *= 0.12 + smoothstep(-6.5, -9.5, z) * 0.88   # northern square
 		var pd := Vector2(x, z).distance_to(POND)
 		h *= smoothstep(2.4, 5.0, pd)
+		h *= smoothstep(0.6, 3.0, absf(z - 8.0)) * 0.85 + 0.15 if x > GRID_MAX.x and x < GRID_MAX.x + 7.0 else 1.0   # the east road climbs gently
 	var rd := absf(x - Grid.RIVER_X)
 	if d > 0.0:
 		h *= smoothstep(0.9, 3.5, rd)
 	h -= 0.55 * (1.0 - smoothstep(0.4, 0.8, rd))
 	var pond_d := Vector2(x, z).distance_to(POND)
 	h -= 0.5 * (1.0 - smoothstep(1.8, 2.7, pond_d))
+	if d == 0.0:
+		h += _ridge_lift(x, z)
+		h -= 0.32 * (1.0 - smoothstep(0.12, 0.46, Vector2(x, z).distance_to(Vector2(Grid.EAST_POND))))
 	return h
+
+
+## Raised rock under the permanent ridge stones, zero at every cell edge so
+## the walkable neighbours stay flat.
+func _ridge_lift(x: float, z: float) -> float:
+	var t := Vector2i(roundi(x), roundi(z))
+	if not Grid.is_ridge(t):
+		return 0.0
+	var inner := minf(0.5 - absf(x - t.x), 0.5 - absf(z - t.y))
+	return 0.9 * smoothstep(0.0, 0.4, inner)
 
 
 # --- Paths -------------------------------------------------------------------
 
 func _define_paths() -> void:
 	var segs := [
-		[Vector2i(-7, 8), Vector2i(31, 8)],
+		[Vector2i(-7, 8), Vector2i(40, 8)],
 		[Vector2i(4, 6), Vector2i(10, 6)], [Vector2i(4, 6), Vector2i(4, 7)], [Vector2i(10, 6), Vector2i(10, 7)],
 		[Vector2i(7, -6), Vector2i(7, 13)], [Vector2i(7, 13), Vector2i(13, 13)],
 		[Vector2i(17, 8), Vector2i(17, 11)], [Vector2i(18, 11), Vector2i(19, 11)],
-		[Vector2i(24, 2), Vector2i(24, 8)], [Vector2i(-4, 8), Vector2i(-4, 9)],
+		[Vector2i(29, 3), Vector2i(29, 8)], [Vector2i(-4, 8), Vector2i(-4, 9)],
 	]
 	for s in segs:
 		var a: Vector2i = s[0]
@@ -395,6 +417,93 @@ func _build_border() -> void:
 	b.commit(self, "Fence")
 
 
+# --- Bracken Rise: ridge, Starwell gate and mosaic (DEV-023) --------------------
+
+## Stacked weathered stones on every permanent ridge tile, kept inside their
+## own cells; a masonry gate at Grid.GATE with lanterns and two oak leaves
+## that open for characters the server lets through; a flush star mosaic in
+## the Starwell. Only the ridge tiles are solid (obstacles feed the shared
+## collision manifest); the gate tile and the mosaic stay clear.
+var gate_leaves: Array[Node3D] = []
+var gate_lanterns: Array[Vector3] = []
+var _gate_open := false
+var _gate_angle := 0.0
+
+
+func _build_ridge() -> void:
+	var b := Pbr.Batch.new()
+	var mats := Buildings._m()
+	var stone := Pbr.material("rock", Color(0.8, 0.76, 0.68))
+	var dark := Pbr.material("rock", Color(0.62, 0.6, 0.56))
+	var r := RandomNumberGenerator.new()
+	r.seed = 2707
+	for t: Vector2i in Grid.permanent_solids():
+		if not Grid.is_ridge(t):
+			continue
+		var c := Vector3(t.x, 0, t.y)
+		var yaw := r.randf_range(-20, 20)
+		b.box(Vector3(0.62, 1.1, 0.6), c + Vector3(0, 0.5, 0), stone, Vector3(r.randf_range(-4, 4), yaw, r.randf_range(-4, 4)))
+		b.box(Vector3(0.5, 0.75, 0.46), c + Vector3(r.randf_range(-0.06, 0.06), 1.4, r.randf_range(-0.06, 0.06)), dark, Vector3(r.randf_range(-7, 7), yaw + r.randf_range(15, 40), r.randf_range(-7, 7)))
+		if r.randf() < 0.7:
+			b.box(Vector3(0.34, 0.42, 0.32), c + Vector3(r.randf_range(-0.08, 0.08), 1.95, r.randf_range(-0.08, 0.08)), stone, Vector3(r.randf_range(-10, 10), r.randf() * 90.0, r.randf_range(-10, 10)))
+		obstacles.append(Vector3(t.x, t.y, 0.45))
+	# Gate piers stand on the ridge tiles either side of the gate.
+	var g := Vector3(Grid.GATE.x, 0, Grid.GATE.y)
+	for side in [-1.0, 1.0]:
+		var p := g + Vector3(side * 0.75, 0, 0)
+		b.box(Vector3(0.36, 2.4, 0.42), p + Vector3(0, 1.2, 0), mats.masonry)
+		b.box(Vector3(0.44, 0.1, 0.5), p + Vector3(0, 2.45, 0), mats.masonry)
+		obstacles.append(Vector3(p.x, p.z, 0.2))
+		var lantern := p + Vector3(0, 2.0, 0.33)
+		b.box(Vector3(0.16, 0.24, 0.16), lantern, mats.lit_glass)
+		b.cylinder(0.0, 0.14, 0.1, lantern + Vector3(0, 0.17, 0), mats.iron, Vector3(0, 45, 0), 4)
+		b.box(Vector3(0.05, 0.05, 0.14), lantern + Vector3(0, 0.1, -0.13), mats.iron)
+		lamps.append(lantern)
+		gate_lanterns.append(lantern)
+	b.box(Vector3(1.86, 0.2, 0.34), g + Vector3(0, 2.6, 0), mats.oak)   # lintel, overhead only
+	# Star mosaic: a flush stone disc with pale glowing inlay.
+	var m := Vector3(STARWELL_MOSAIC.x, 0.006, STARWELL_MOSAIC.y)
+	b.cylinder(0.95, 0.95, 0.012, m, mats.masonry, Vector3.ZERO, 28)
+	var glow := Pbr.plain(Color(0.72, 0.86, 1.0), 0.3, 0.0, 1.4)
+	for i in 8:
+		var a := i * 45.0
+		var ray := 0.85 if i % 2 == 0 else 0.5
+		var dir := Vector3(sin(deg_to_rad(a)), 0, cos(deg_to_rad(a)))
+		b.box(Vector3(0.05, 0.012, ray), m + dir * ray * 0.5 + Vector3(0, 0.008, 0), glow, Vector3(0, a, 0))
+	b.commit(self, "Ridge")
+	for side in [-1.0, 1.0]:
+		var hinge := Node3D.new()
+		hinge.name = "GateLeafW" if side < 0 else "GateLeafE"
+		hinge.position = g + Vector3(side * 0.55, 0, 0)
+		add_child(hinge)
+		var leaf := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.54, 1.75, 0.07)
+		leaf.mesh = box
+		leaf.material_override = mats.oak
+		leaf.position = Vector3(-side * 0.27, 0.95, 0)
+		hinge.add_child(leaf)
+		gate_leaves.append(hinge)
+	set_gate_open(false)
+
+
+## Opens or closes the Starwell gate leaves (from the server's gate state).
+func set_gate_open(open: bool) -> void:
+	_gate_open = open
+
+
+## Current swing of the gate leaves, 0 closed .. 1 fully open.
+func gate_swing() -> float:
+	return _gate_angle
+
+
+func _swing_gate(delta: float) -> void:
+	_gate_angle = move_toward(_gate_angle, 1.0 if _gate_open else 0.0, delta * 0.8)
+	var swing := smoothstep(0.0, 1.0, _gate_angle)
+	for i in gate_leaves.size():
+		gate_leaves[i].rotation.y = (1.0 if i == 0 else -1.0) * swing * PI * 0.5   # both swing north
+
+
 # --- Beyond the playable grid --------------------------------------------------
 
 func _build_beyond() -> void:
@@ -406,17 +515,17 @@ func _build_beyond() -> void:
 	var wheel := Buildings.watermill(self, Vector3(17.6, height_at(17.6, -3.2), -3.2), 90.0)
 	footprints.append(Rect2(15.8, -5.6, 3.8, 4.8))
 	roofs.append({"rect": Rect2(15.6, -5.6, 4.1, 4.9), "color": Color(0.36, 0.38, 0.42)})
-	roofs.append({"rect": Rect2(23.1, 0.1, 3.8, 3.8), "color": Color(0.36, 0.38, 0.42), "round": true})
+	roofs.append({"rect": Rect2(WINDMILL - Vector2(1.9, 1.9), Vector2(3.8, 3.8)), "color": Color(0.36, 0.38, 0.42), "round": true})
 	animated.append({"node": wheel, "axis": Vector3.BACK, "speed": -0.55})
 	var mill: Node3D = wheel.get_parent()
 	occlusion.add(mill, Rect2(15.6, -5.6, 4.1, 4.9), mill.position.y + 7.4)
-	var sails := Buildings.windmill(self, Vector3(25.0, height_at(25.0, 2.0), 2.0), -70.0)
+	var sails := Buildings.windmill(self, Vector3(WINDMILL.x, height_at(WINDMILL.x, WINDMILL.y), WINDMILL.y), -70.0)
 	animated.append({"node": sails, "axis": Vector3.BACK, "speed": 0.35})
 	var windmill: Node3D = sails.get_parent()
-	occlusion.add(windmill, Rect2(23.1, 0.1, 3.8, 3.8), windmill.position.y + 11.5)
+	occlusion.add(windmill, Rect2(WINDMILL - Vector2(1.9, 1.9), Vector2(3.8, 3.8)), windmill.position.y + 11.5)
 	_house(Vector3(2.6, height_at(2.6, -4.0), -4.0), 0.0, {"name": "SquareWest", "w": 4.0, "d": 3.2, "storeys": 2, "plaster": Color("f0e8d8"), "shutter": Color("3f5d7a"), "lit": true})
 	_house(Vector3(12.8, height_at(12.8, -4.6), -4.6), 0.0, {"name": "SquareEast", "w": 3.4, "d": 3.0, "storeys": 2, "plaster": Color("e4cfa8"), "shutter": Color("5d7a4a")})
-	_house(Vector3(23.5, height_at(23.5, 12.0), 12.0), -90.0, {"name": "EastFarm", "w": 4.4, "d": 3.6, "storeys": 2, "plaster": Color("ece0c8"), "shutter": Color("7a3f34"), "lit": true})
+	_house(Vector3(EAST_FARM.x, height_at(EAST_FARM.x, EAST_FARM.y), EAST_FARM.y), -90.0, {"name": "EastFarm", "w": 4.4, "d": 3.6, "storeys": 2, "plaster": Color("ece0c8"), "shutter": Color("7a3f34"), "lit": true})
 	_house(Vector3(-3.6, height_at(-3.6, 4.0), 4.0), 90.0, {"name": "WestCroft", "w": 3.6, "d": 3.0, "plaster": Color("e6dcc6"), "shutter": Color("4c6b66")})
 
 	var b := Pbr.Batch.new()
@@ -427,7 +536,7 @@ func _build_beyond() -> void:
 	obstacles.append(Vector3(11.8, -1.95, 1.2))
 	Buildings.market_stall(b, mats, Vector3(5.4, 0.0, -5.2), 90.0, Color("2f6a6c"))
 	obstacles.append(Vector3(5.4, -5.2, 0.7))   # counter runs along the lane, 1 m deep
-	for p in [Vector3(5.9, 0, -1.05), Vector3(8.1, 0, -1.05), Vector3(4.2, 0, -1.6), Vector3(14.2, 0, -2.4), Vector3(-1.25, 0, 9.4), Vector3(21.3, 0, 6.6)]:
+	for p in [Vector3(5.9, 0, -1.05), Vector3(8.1, 0, -1.05), Vector3(4.2, 0, -1.6), Vector3(14.2, 0, -2.4), Vector3(-1.25, 0, 9.4), Vector3(33.3, 0, 6.6)]:
 		Buildings.lamp_post(b, mats, p, 90.0)
 		lamps.append(p + Vector3(0.0, 2.12, -0.45))
 		obstacles.append(Vector3(p.x, p.z, 0.15))
@@ -444,7 +553,7 @@ func _build_beyond() -> void:
 	_scatter_trees()
 
 func _reserved(x: float, z: float, margin: float = 0.0) -> bool:
-	if x > -1.4 - margin and x < 21.4 + margin and z > -1.4 - margin and z < 17.4 + margin:
+	if x > GRID_MIN.x - 0.9 - margin and x < GRID_MAX.x + 0.9 + margin and z > GRID_MIN.y - 0.9 - margin and z < GRID_MAX.y + 0.9 + margin:
 		return true
 	var g := ground_at(x, z)
 	if g.r > 0.2 or g.g > 0.2 or absf(x - Grid.RIVER_X) < 1.8:
@@ -456,7 +565,7 @@ func _reserved(x: float, z: float, margin: float = 0.0) -> bool:
 	for f: Rect2 in footprints:
 		if f.grow(1.6 + margin).has_point(Vector2(x, z)):
 			return true
-	if Vector2(x, z).distance_to(Vector2(25, 2)) < 3.6:
+	if Vector2(x, z).distance_to(WINDMILL) < 3.6:
 		return true
 	return false
 
@@ -479,7 +588,7 @@ func _scatter_trees() -> void:
 	r.seed = 84
 	var spots: Array[Vector2] = []
 	var tries := 0
-	while spots.size() < 120 and tries < 9000:
+	while spots.size() < 150 and tries < 12000:
 		tries += 1
 		var x := r.randf_range(TERRAIN_MIN.x + 1, TERRAIN_MAX.x - 1)
 		var z := r.randf_range(TERRAIN_MIN.y + 1, TERRAIN_MAX.y - 1)
@@ -523,10 +632,10 @@ func _scatter_trees() -> void:
 		var t := r.randf()
 		var p := Vector3()
 		match i % 4:
-			0: p = Vector3(lerpf(-1.4, 21.4, t), 0, -1.6)
-			1: p = Vector3(lerpf(-1.4, 21.4, t), 0, 17.6)
+			0: p = Vector3(lerpf(-1.4, GRID_MAX.x + 0.9, t), 0, -1.6)
+			1: p = Vector3(lerpf(-1.4, GRID_MAX.x + 0.9, t), 0, 17.6)
 			2: p = Vector3(-1.6, 0, lerpf(-1.4, 17.4, t))
-			3: p = Vector3(21.6, 0, lerpf(-1.4, 17.4, t))
+			3: p = Vector3(GRID_MAX.x + 1.1, 0, lerpf(-1.4, 17.4, t))
 		var g := ground_at(p.x, p.z)
 		if g.r > 0.1 or g.g > 0.1 or absf(p.x - Grid.RIVER_X) < 1.6 or absf(p.z - 8.0) < 1.3 or absf(p.x - 7.0) < 1.2:
 			continue
@@ -558,7 +667,7 @@ func _build_ground_detail() -> void:
 	holder.name = "Grass"
 	add_child(holder)
 	var mat := Meadow.grass_material(grass_maps.albedo, grass_maps.scale)
-	var rect := Rect2(Vector2(-7.0, -6.0), Vector2(35.0, 30.0))
+	var rect := Rect2(Vector2(-7.0, -6.0), Vector2(47.0, 30.0))
 	grass_clumps = Meadow.scatter(holder, rect, 15.0, _grass_amount, height_at, mat, 501)
 
 
@@ -572,7 +681,7 @@ func _grass_amount(x: float, z: float) -> float:
 	for c: Rect2 in footprints:
 		if c.has_point(Vector2(x, z)):
 			return 0.0
-	if Vector2(x, z).distance_to(POND) < 3.0:
+	if Vector2(x, z).distance_to(POND) < 3.0 or Vector2(x, z).distance_to(STARWELL_MOSAIC) < 1.05:
 		return 0.0
 	var dx := maxf(maxf(GRID_MIN.x - x, x - GRID_MAX.x), 0.0)
 	var dz := maxf(maxf(GRID_MIN.y - z, z - GRID_MAX.y), 0.0)

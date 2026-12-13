@@ -10,6 +10,7 @@ const CHAT_MAX := 160
 const GEAR_SLOTS := ["hand", "trinket", "head", "body", "cape", "amulet", "shield", "gloves", "boots"]
 const ACTIONS := ["idle", "walk", "gather", "fish", "forage", "craft", "duel", "equip", "unequip"]
 const NODE_KINDS := ["tree", "rock"]
+const REGIONS := ["bellwater", "bracken", "starwell"]
 const QUEST_STATUSES := ["locked", "available", "active", "complete"]
 const MAX_TEXT := 400
 const MAX_MESSAGE_BYTES := 65536
@@ -247,6 +248,10 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 		state.friends = names
 	if msg.has("merchant"):
 		state.merchant = _parse_merchant(msg.merchant)
+	if msg.has("map"):
+		var m := _parse_map(msg.map)
+		if not m.is_empty():
+			state.map = m
 	# DEV-022: an optional event offer; absent means no offer.
 	var ev := _parse_event(msg.get("event"))
 	if not ev.is_empty():
@@ -296,6 +301,29 @@ static func _parse_world(raw: Variant) -> Dictionary:
 		out.day_seconds = float(ds)
 	if _is_integral(w.get("weather_until_tick")):
 		out.weather_until_tick = int(w.weather_until_tick)
+	return out
+
+
+## DEV-023 state.map {width, height, region, gate:{x, y, id, quest, open}}.
+## The size never exceeds the client grid; an unknown region reads as the
+## village; a gate is kept only when it lies on the grid with a bool open.
+static func _parse_map(raw: Variant) -> Dictionary:
+	if typeof(raw) != TYPE_DICTIONARY:
+		return {}
+	var m: Dictionary = raw
+	if not _is_integral(m.get("width")) or not _is_integral(m.get("height")):
+		return {}
+	var out := {
+		"width": clampi(int(m.width), 1, Grid.WIDTH),
+		"height": clampi(int(m.height), 1, Grid.HEIGHT),
+		"region": m.region if REGIONS.has(m.get("region")) else "bellwater",
+	}
+	var g: Variant = m.get("gate")
+	if g is Dictionary and _valid_numbers(g, ["x", "y"]) and g.get("open") is bool:
+		var tile := Vector2i(int(g.x), int(g.y))
+		if Grid.in_bounds(tile):
+			out.gate = {"x": tile.x, "y": tile.y, "open": g.open,
+				"id": _as_text(g.get("id"), "").left(32), "quest": _as_text(g.get("quest"), "").left(32)}
 	return out
 
 

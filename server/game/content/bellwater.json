@@ -8,7 +8,9 @@
     {"id": "r2", "kind": "rock", "x": 17, "y": 7},
     {"id": "r3", "kind": "rock", "x": 18, "y": 10},
     {"id": "t4", "kind": "tree", "x": 18, "y": 5},
-    {"id": "r4", "kind": "rock", "x": 19, "y": 13}
+    {"id": "r4", "kind": "rock", "x": 19, "y": 13},
+    {"id": "t5", "kind": "tree", "x": 24, "y": 4},
+    {"id": "r5", "kind": "rock", "x": 30, "y": 2}
   ],
   "workshop": {
     "x": 10, "y": 6,

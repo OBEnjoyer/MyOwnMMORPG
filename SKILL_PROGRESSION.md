@@ -32,13 +32,23 @@ at the cap. Only the first skill benefits are implemented so far.
 | Fishing | Silverfin, 4 s | Perch, 4.75 s | (15,4) |
 | Foraging | River mint, 2.5 s | Sage, 3.25 s | (17,12) |
 
-The new resources grant 25 XP each. Starting resources give 10 XP.
+Starting resources give 10 XP. Level 2 resources give 25 XP.
+Bracken Rise adds four level 3 resources at 80 XP in the relevant
+skill. Each gives 45 XP. The times below include the first reduction.
+
+| Skill | Level 3 resource | Location | Duration | Sale price in marks |
+| --- | --- | --- | --- | --- |
+| Woodcutting | Rowan | (24,4) | 4.25 s | 4 |
+| Mining | Sunstone | (30,2), inside Starwell | 4.75 s | 6 |
+| Fishing | Dace | (30,13) | 4.75 s | 4 |
+| Foraging | Hill heather | (23,12) | 3.75 s | 4 |
+
 Each activity takes one tick less at matching skill levels 2, 6, 10
 and every four levels thereafter, down to half its base duration. A
 tick is 250 ms. The level 2 column already includes the first reduction.
 Only the matching skill affects speed. Neither a badge nor the ferry
 changes it. The ferry affects when a depleted site becomes available.
-You can keep the new materials while their production uses are in design.
+Nella buys all four. Sunstone also requires the fourth story.
 
 ## Active encounter skills
 
@@ -115,6 +125,7 @@ changing clothes nor earning equipment opens a completed quest.
 | A Frame for the Bell (`frame`) | Cut one alder log and mine one ore | 10 XP each in woodcutting, mining and crafting |
 | Where the Water Turns (`survey`) | Catch a silverfin and pick river mint | 15 XP each in fishing and foraging |
 | An Answer in the Reeds (`echo`) | Win a duel against the reed sprite | 30 Harmony XP and 10 crafting XP |
+| A Lantern for the Ridge (`lantern`) | Cut rowan, weave sailcloth and defeat a Glimmer moth | 35 Woodcutting, 25 Weaving and 30 Mining XP plus personal access to Starwell |
 
 Finish each story to unlock the next. Progress survives logout, including
 partly finished objectives. Quest XP is added to practice XP in the same
@@ -126,6 +137,7 @@ then open **B** to challenge the [reed sprite](COMBAT_DESIGN.md). Guard with
 **Space** or the button when it glows gold. A victory and the story award
 give 55 Harmony XP together. Later wins give 25 XP each.
 
-Run `go test ./... -run 'Quest|Journal|Skill|Trade'` to check the rules.
+Run `go test ./... -run 'Quest|Journal|Skill|Trade|Lantern|Starwell|Bracken'` to check the rules.
 The [client checks](README.md#art-and-verification) include a separate
-workshop run through all three stories.
+workshop run through the first three stories. The ridge test starts
+from earned objectives and uses the journal to open the gate.

@@ -43,14 +43,14 @@ with the HUD on one GPU. The horizon is scenery.
 
 DEV-010 and DEV-012 add [three permanent quests and 15 skills](SKILL_PROGRESSION.md)
 to the game. Successful actions advance only active quests. A single
-character transaction commits terminal status and all XP. Save format 13
-migrates formats 1 through 12. Existing quests, equipment, items, timers and XP
+character transaction commits terminal status and all XP. Save format 14
+migrates formats 1 through 13. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 Press **B** for [Village activities](docs/screenshots/bellwater-workshop.png).
 The workshop, badge controls, nine trade recipes and timed reed sprite
 encounter are playable. Press **Space** while the sprite glows gold.
-Use **J** for all three stories. The client integration from 82656dc
+Use **J** to read the journal. The client integration from 82656dc
 also combines simultaneous XP and item notifications.
 
 DEV-006 adds the [shared ferry bell](TECHNICAL_ARCHITECTURE.md#shared-ferry-bell)
@@ -71,7 +71,7 @@ encounters. Press **M** or click either creature. Quick, Power, Ward and Spark
 train Attack, Strength, Defence and Magic on victory.
 
 DEV-015 adds [Nella Vey’s shop](docs/screenshots/bellwater-trader.png).
-Sell one item at a time from 13 kinds of goods. Spend 12 marks on the
+Sell one item at a time from 17 kinds of goods. Spend 12 marks on the
 [Reedglass staff](docs/screenshots/bellwater-staff.png). Equipping it
 adds two damage to Spark. The staff appears in the hand and Gear tab.
 Open [Gear crafting](docs/screenshots/bellwater-patterns.png) with **G**.
@@ -108,17 +108,37 @@ with persistent offers, dismissal and one randomly chosen gift. They
 do not award XP. Choose **Take part** or **Not now** on the
 [event card](docs/screenshots/bellwater-event.png).
 
+DEV-023 extends the map from 21 to 33 columns. The east road reaches
+[Bracken Rise](docs/screenshots/bellwater-bracken.png). A fourth story,
+[A Lantern for the Ridge](docs/screenshots/bellwater-lantern.png),
+opens Starwell for one character. Rowan, heather, dace and sunstone
+each require level 3 and grant 45 XP. The ridge is a small outdoor
+area. The stones look separated in places, but the ridge blocks
+movement except at the gate. Rowan and sunstone reuse earlier models.
+Larger cities and underground dungeons are still planned.
+
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 82.5% server and 92.5% game coverage. `go vet ./...` and
+  passed with 82.5% server and 93.2% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
   steps and unchanged gathering times. A [live scene test](tools/tests/arrival_loop.gd)
   joined through the title, advanced through the guide, ran across the bridge
   and tried to leave the bridge over water. The exported world manifest
-  matched all 18 solid building cells on the server.
+  matched all 29 permanent scenery cells on the server.
+- The [migration test](server/regions_test.go) used both local names
+  and temporary WSS accounts. It checked a version 13 save, a locked
+  observer, personal gate access, new harvests, gear, friends, XP,
+  reconnect, restart, replay rejection and the return trip. The
+  [game tests](server/game/regions_test.go) checked every tile, both
+  steps of a run, failed storage and level gates.
+- The [east road scene](tools/tests/starwell_loop.gd) starts after the
+  server earns three stories and the fourth story’s objectives through
+  normal play at accelerated ticks. Godot clicks the journal reward,
+  checks the route preview, [mines sunstone](docs/screenshots/bellwater-starwell.png)
+  and walks back through the passage at normal speed.
 - A real [Godot run](client/tests/monster_loop.gd) beat the
   [Glimmer moth](docs/screenshots/bellwater-glimmer.png) and
   [Mireback](docs/screenshots/bellwater-mire.png), checked the panel bounds,
@@ -129,7 +149,7 @@ do not award XP. Choose **Take part** or **Not now** on the
 - The [gathering test](client/tests/gathering_loop.gd) interrupted a cut
   before any reward. The first quest reduced alder time from 12 ticks to
   11 and left [fishing](docs/screenshots/bellwater-fishing.png) at 16.
-  The willow gave 25 XP. Server tests checked all four gates, gear and
+  The willow gave 25 XP. Server tests checked all four level 2 gates, gear and
   ferry independence, interruption, failed saves, migration and restart.
 - `go test ./... -run 'Quest|Journal|Skill|Trade'` covers the quest chain, 15
   independent curves, replay attempts, failed writes, separate characters,
@@ -219,6 +239,6 @@ do not award XP. Choose **Take part** or **Not now** on the
 
 ## Next integration
 
-Extend the road into Bracken Rise and test personal access to Starwell.
+Expand encounters and equipment beyond the original village.
 Account recovery and further equipment animations are pending.
 No public access or deployment.

@@ -56,7 +56,7 @@ func _initialize() -> void:
 	title.guide.button_pressed = true
 	title.launch.pressed.emit()
 	await _wait_for(func(): return scene.state.has_state and scene.introduction.visible, "guide after join")
-	if scene.state.you != "Fern" or scene.state.scenery.size() != 18:
+	if scene.state.you != "Fern" or scene.state.scenery.size() != 30:
 		_fail("identity or scenery mismatch")
 		return
 	await create_timer(0.6).timeout

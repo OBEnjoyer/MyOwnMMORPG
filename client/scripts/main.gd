@@ -13,7 +13,7 @@ var welcome: Welcome
 var account: AccountPanel
 var sfx: Sfx
 ## Item gains that make a sound of their own (impacts cover wood and ore).
-const GAIN_SOUNDS := {"fish": "splash", "perch": "splash", "herbs": "rustle", "sage": "rustle", "marks": "coin",
+const GAIN_SOUNDS := {"fish": "splash", "perch": "splash", "dace": "splash", "herbs": "rustle", "sage": "rustle", "heather": "rustle", "marks": "coin",
 	"badge": "craft", "inlay": "craft", "tidebrand": "craft", "reed_coat": "craft", "toll_amulet": "craft",
 	"fen_boots": "craft", "kiln_gloves": "craft", "wake_cape": "craft"}
 var introduction := Introduction.new()
@@ -51,6 +51,7 @@ var _event_pending := ""   # answered offer awaiting the server's verdict
 var _chat_was_open := false   # chat folded away while the workshop is open
 var _quitting := false
 var merchant_view: MerchantView
+const REGION_NEWS := {"bellwater": "You are back among the cottages of Bellwater.", "bracken": "Bracken and heather climb toward the ridge: Bracken Rise.", "starwell": "Beyond the ridge, the Starwell glimmers."}
 const WEATHER_NEWS := {"clear": "The sky clears over Bellwater.", "cloudy": "Clouds gather over the village.", "rain": "Rain begins to fall.", "mist": "Mist rolls in from the river."}
 
 
@@ -379,6 +380,10 @@ func _on_state(s: Dictionary) -> void:
 					earned += int(e.delta)
 			"weather_changed":
 				hud.log_event(WEATHER_NEWS.get(e.to, "The weather turns."))
+			"region_changed":
+				hud.log_event(REGION_NEWS.get(e.to, "You walk on."))
+			"gate_opened":
+				hud.log_event("The Starwell gate swings open for you.", "gain")
 			"friend_added":
 				hud.log_event("%s is now your friend." % e.name, "gain")
 			"friend_removed":
@@ -440,6 +445,8 @@ func _set_quality(level: String, remember: bool = true) -> void:
 func _sync_world() -> void:
 	world.set_world(state.world)
 	hud.set_world(state.world)
+	hud.set_region(state.region())
+	world.set_gate_open(state.gate_open())
 	if state.has_friends:
 		var online: Array = []
 		for n: String in state.friends:

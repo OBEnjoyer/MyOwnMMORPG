@@ -19,7 +19,7 @@ func test_blocked_tiles_match_contract() -> void:
 			t.check(not Grid.is_walkable(Vector2i(x, y)), "house blocks %d,%d" % [x, y])
 	t.check(Grid.is_walkable(Vector2i(6, 4)), "between houses walkable")
 	t.check(not Grid.is_walkable(Vector2i(7, 7), NODES), "node tile blocks")
-	t.check(not Grid.is_walkable(Vector2i(-1, 0)) and not Grid.is_walkable(Vector2i(21, 0)) and not Grid.is_walkable(Vector2i(0, 17)), "out of bounds")
+	t.check(not Grid.is_walkable(Vector2i(-1, 0)) and not Grid.is_walkable(Vector2i(Grid.WIDTH, 0)) and not Grid.is_walkable(Vector2i(0, 17)) and Grid.is_walkable(Vector2i(21, 0)), "out of bounds past x = 32; Bracken Rise is walkable")
 
 
 func test_path_crosses_bridge_cardinally() -> void:

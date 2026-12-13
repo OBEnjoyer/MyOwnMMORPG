@@ -29,6 +29,9 @@ var has_friends := false
 var event := {}
 ## The trader and their offers (state.merchant), kept until replaced.
 var merchant := {}
+## DEV-023 map size, the player's region and the Starwell gate (state.map),
+## kept until replaced; {} from servers before the eastern expansion.
+var map := {}
 
 
 ## Forget everything (used on reconnect so the next snapshot rebuilds the view
@@ -54,6 +57,7 @@ func reset() -> void:
 	world.clear()
 	event.clear()
 	merchant.clear()
+	map.clear()
 	friends.clear()
 	has_friends = false
 
@@ -110,6 +114,11 @@ func apply(s: Dictionary) -> Array:
 			for n: String in friends:
 				if not (s.friends as Array).has(n):
 					events.append({"type": "friend_removed", "name": n})
+		if s.has("map") and not map.is_empty():
+			if s.map.region != map.region:
+				events.append({"type": "region_changed", "from": map.region, "to": s.map.region})
+			if s.map.has("gate") and map.has("gate") and s.map.gate.open and not map.gate.open:
+				events.append({"type": "gate_opened", "id": s.map.gate.id})
 		if s.has("activities"):
 			for a: Dictionary in s.activities:
 				if activities.has(a.id) and activities[a.id].ready != a.ready:
@@ -127,6 +136,8 @@ func apply(s: Dictionary) -> Array:
 	event = s.get("event", {}).duplicate()   # absent clears the offer
 	if s.has("merchant"):
 		merchant = s.merchant.duplicate(true)
+	if s.has("map"):
+		map = s.map.duplicate(true)
 	if s.has("friends"):
 		friends = PackedStringArray(s.friends)
 		has_friends = true
@@ -156,6 +167,22 @@ func apply(s: Dictionary) -> Array:
 		for a: Dictionary in s.activities:
 			activities[a.id] = a.duplicate()
 	return events
+
+
+## The Starwell gate is open for this character: state.map says so, or (for a
+## server without map) the gate tile is not in state.blocked.
+func gate_open() -> bool:
+	if map.has("gate"):
+		return bool(map.gate.open)
+	return not scenery.has(Grid.GATE)
+
+
+## The player's region from the server, or from the local tile.
+func region() -> String:
+	if map.has("region"):
+		return map.region
+	var me := local_player()
+	return Grid.region_of(Vector2i(me.get("x", 0), me.get("y", 0))) if not me.is_empty() else "bellwater"
 
 
 func node_tiles() -> Dictionary:
@@ -204,6 +231,8 @@ func blocked_tiles() -> Dictionary:
 		out[Vector2i(m.x, m.y)] = m.id
 	if not merchant.is_empty():
 		out[Vector2i(merchant.x, merchant.y)] = merchant.id
+	if map.has("gate") and not map.gate.open:
+		out[Vector2i(map.gate.x, map.gate.y)] = "gate"
 	return out
 
 

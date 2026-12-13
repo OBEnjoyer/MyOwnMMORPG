@@ -42,7 +42,13 @@ func _process(_delta: float) -> bool:
 					if state.type != "state" or state.v != 1:
 						_fail("unexpected state " + str(state))
 						return false
-					joined[i] = state.players.size() == 2 and state.nodes.size() == 8
+					if state.nodes.size() != 10 or state.activities.size() != 6 or state.quests.size() != 4:
+						_fail("unexpected resource or quest catalog")
+						return false
+					if state.map.width != 33 or state.map.height != 17 or state.map.gate.open or state.blocked.size() != 30:
+						_fail("unexpected map or starting access")
+						return false
+					joined[i] = state.players.size() == 2
 					var item: String = ["wood", "ore"][i]
 					var skill: String = ["woodcutting", "mining"][i]
 					finished[i] = state.inventory[item] == 1 and state.xp[skill] == 10

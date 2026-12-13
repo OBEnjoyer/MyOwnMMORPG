@@ -4,7 +4,7 @@ package game
 
 import "slices"
 
-const Width, Height = 21, 17
+const Width, Height = 33, 17
 
 type Tile struct {
 	X int `json:"x"`
@@ -38,22 +38,13 @@ func (p Tile) Cardinal() bool {
 }
 
 func (p Tile) solid() bool {
-	return p.Y >= 3 && p.Y <= 5 && ((p.X >= 3 && p.X <= 5) || (p.X >= 9 && p.X <= 11))
+	return p.ridge() || p.Y >= 3 && p.Y <= 5 && ((p.X >= 3 && p.X <= 5) || (p.X >= 9 && p.X <= 11))
 }
 
 // Scenery lists solid cells in row order for route previews. The integration
 // test compares it directly to the bounds emitted by the built Godot scene.
 func Scenery() []Tile {
-	out := make([]Tile, 0, 18)
-	for y := range Height {
-		for x := range Width {
-			p := Tile{x, y}
-			if p.solid() {
-				out = append(out, p)
-			}
-		}
-	}
-	return out
+	return slices.Clone(permanentScenery)
 }
 
 func (p Tile) ground() bool {
@@ -104,6 +95,10 @@ func (p Tile) adjacent(other Tile) bool {
 // route finds a shortest path, excluding the start. The goal may be a set
 // of tiles, e.g. all reachable neighbors of a tree.
 func route(start Tile, goal func(Tile) bool) ([]Tile, bool) {
+	return routeVia(start, goal, Tile.open)
+}
+
+func routeVia(start Tile, goal, walkable func(Tile) bool) ([]Tile, bool) {
 	queue := []Tile{start}
 	previous := map[Tile]Tile{start: start}
 	for head := 0; head < len(queue); head++ {
@@ -118,7 +113,7 @@ func route(start Tile, goal func(Tile) bool) ([]Tile, bool) {
 			return path, true
 		}
 		for _, n := range p.neighbors() {
-			if _, seen := previous[n]; !seen && n.open() {
+			if _, seen := previous[n]; !seen && walkable(n) {
 				previous[n] = p
 				queue = append(queue, n)
 			}

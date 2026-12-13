@@ -6,10 +6,11 @@
 The characters wear textured clothing and move on an original animated
 mesh. The round map shows the crossing. Satchel and Gear sit above the
 skill grid. This view and the gear comparisons use the client’s clear
-daylight setting. The map clock still follows the server.*
+daylight setting, as do the Bracken Rise images. The clock and weather
+icon still follow the server.*
 
 Bellwater is an original, classless human sandbox MMORPG in development.
-One character can learn every skill. The playable build is a local village
+One character can learn every skill. The playable build is a local world
 for desktop clients on the same computer.
 
 The ferry bell has fallen silent. Help the village workshop test a new
@@ -89,8 +90,32 @@ for chopping, mining, fishing, foraging, trades, crafting and leveling.
 The server saves completion and all quest XP in one transaction.*
 
 Activities can be repeated. **Every quest is once per character.**
-You can play [three stories and train 19 independent skills](SKILL_PROGRESSION.md).
-Try weaving a sail or restoring a fitting after the first crossing.
+You can play [four stories and train 19 independent skills](SKILL_PROGRESSION.md).
+
+### Take the east road
+
+After the sprite duel, finish the third story and accept **A Lantern
+for the Ridge**. Follow the bridge road east to Bracken Rise.
+
+![The east road below the Starwell gate](docs/screenshots/bellwater-bracken.png)
+
+1. Train Woodcutting to level 3. Three willow logs after the first
+   story will get you there. Cut a rowan on the north side of the road.
+2. Gather river mint, tend flax and weave sailcloth in **B**. Defeat
+   the Glimmer moth. These objectives can be done in any order.
+3. [Complete the story](docs/screenshots/bellwater-lantern.png) in **J**.
+   Follow the north spur through the gate. It opens permanently for
+   your character, even if another player still sees it closed.
+
+![Fern mining sunstone inside Starwell](docs/screenshots/bellwater-starwell.png)
+
+*Level 3 Mining lets you work the seam. Sunstone earns 45 Mining XP
+and sells for six marks. Rowan, hill heather and dace give 45 XP in
+their own skills and sell for four marks apiece.*
+
+This first version reuses the alder and russet rock models for rowan
+and sunstone. Hover over a target to read its name. The only crossing
+through the ridge is the lantern gate.
 
 ### Creatures of the crossing
 
@@ -245,7 +270,7 @@ interface organization. Bellwater uses its own world, stories and layout.
 Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
 origins. Names are local slots without passwords. Keep the prototype on
 loopback. Stop the server with Ctrl+C. Back up `data/bellwater.db` while
-the server is stopped before changing versions. Older formats 1–12 upgrade
+the server is stopped before changing versions. Older formats 1–13 upgrade
 on open. To run a separate village use `go run ./server -port 8791 -save data/second.db`.
 
 ## Art and verification
@@ -295,6 +320,7 @@ there and adds `-alder.png`, `-ore.png`, `-journal.png`, `-workshop.png`
 `-mire.png`, `-title.png`, `-guide.png`, `-friends.png` and `-chat.png` beside it.
 The rendered valley and sky tests save `-valley.png` and `-sky.png`.
 The guide adds `-guide-trader.png` and `-guide-gear.png`.
+The eastern route adds `-bracken.png`, `-lantern.png` and `-starwell.png`.
 The optional [crowd test](docs/performance.md) saves `-square.png`.
 The gear routes add `-outfit.png`, `-cape.png`,
 `-staff-walk.png` and `-tidebrand-walk.png`. Extended checks add

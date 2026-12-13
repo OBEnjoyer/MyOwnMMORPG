@@ -70,7 +70,7 @@ func TestClientLoop(t *testing.T) {
 		if !filepath.IsAbs(capture) || filepath.Ext(capture) != ".png" {
 			t.Fatal("BELLWATER_CAPTURE must be an absolute .png path")
 		}
-		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide", "-guide-trader", "-guide-gear", "-friends", "-chat", "-valley", "-event", "-trader", "-staff", "-square", "-sky", "-patterns", "-coat", "-outfit", "-cape", "-staff-walk", "-tidebrand-walk"} {
+		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide", "-guide-trader", "-guide-gear", "-friends", "-chat", "-valley", "-event", "-trader", "-staff", "-square", "-sky", "-patterns", "-coat", "-outfit", "-cape", "-staff-walk", "-tidebrand-walk", "-bracken", "-lantern", "-starwell"} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
 			}
@@ -86,7 +86,7 @@ func TestClientLoop(t *testing.T) {
 		if filepath.Base(script) == "market_loop.gd" {
 			args = append(args, "--camera=10,8,43,25,6.2")
 		}
-		if capture != "" && (filepath.Base(script) == "market_loop.gd" || filepath.Base(script) == "scene_loop.gd") {
+		if capture != "" && slices.Contains([]string{"market_loop.gd", "scene_loop.gd", "starwell_loop.gd"}, filepath.Base(script)) {
 			// Hold daylight for before/after material comparisons. Server
 			// time, inventory and player poses remain live.
 			args = append(args, "--sky=630,clear")
@@ -184,6 +184,9 @@ func TestClientLoop(t *testing.T) {
 			}
 		}()
 		scene(t, url, filepath.Join(testDir, "market_loop.gd"), "PASS mint to flax, cloth, coat, wear and removal", "--gear")
+	})
+	t.Run("starwell", func(t *testing.T) {
+		scene(t, realtimeVillage(t, earnLantern), filepath.Join(testDir, "starwell_loop.gd"), "PASS fourth quest, personal gate, sunstone and return")
 	})
 	t.Run("outfit", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnOutfit), filepath.Join(testDir, "market_loop.gd"), "PASS complete earned outfit", "--outfit")

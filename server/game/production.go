@@ -14,7 +14,7 @@ func (c Character) validItems() bool {
 			return false
 		}
 	}
-	for _, v := range []int{b.Fish, b.Herbs, b.Inlay, b.Willow, b.Tin, b.Sage, b.Perch, b.Dust, b.MoonGlass, b.Peat, b.Heartwood} {
+	for _, v := range []int{b.Fish, b.Herbs, b.Inlay, b.Willow, b.Tin, b.Sage, b.Perch, b.Dust, b.MoonGlass, b.Peat, b.Heartwood, b.Rowan, b.Sunstone, b.Heather, b.Dace} {
 		if v < 0 || v > MaxStack {
 			return false
 		}

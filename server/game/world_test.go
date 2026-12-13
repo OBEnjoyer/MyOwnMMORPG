@@ -71,7 +71,7 @@ func TestCommandsAndCancel(t *testing.T) {
 			t.Fatal(bad)
 		}
 	}
-	for _, p := range []Tile{{-1, 0}, {12, 6}, {7, 7}, {15, 7}, {21, 16}, {10, 4}, {3, 3}} {
+	for _, p := range []Tile{{-1, 0}, {12, 6}, {7, 7}, {15, 7}, {Width, 16}, {10, 4}, {3, 3}} {
 		if err := w.Order(a, Command{Type: "move", Tile: p}, epoch); err == nil {
 			t.Fatal(p)
 		}

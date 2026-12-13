@@ -11,15 +11,27 @@ one player per ready node. A new valid destination replaces the old plan.
 
 ## Coordinates
 
-The grid has 21 columns and 17 rows, indexed from zero. Tile centers map to
+The grid has 33 columns and 17 rows, indexed from zero. Tile centers map to
 Godot (x, 0, y). East increases x, south increases y. Spawn at (10,8) or a
 nearby free tile. River column 15 has a single crossing at row 8. The two
 houses occupy columns 3–5 and 9–11 on rows 3–5. Resource tiles remain solid
 during regrowth. The Glimmer moth and Mireback cells also remain solid.
 `state.blocked` contains solid scenery cells in row order. `TestClientLoop`
-compares all of them with the Godot collision manifest. Both cottages
-occupy 18 cells in total. The other buildings, crates, barrels and trees
+compares the 29 permanent cells with the Godot manifest. Both cottages
+occupy 18 cells in total. The other 11 are the ridge along x=27 from
+y=0 through 6, then y=6 from x=28 through 32 except (29,6).
+The other buildings, crates, barrels and decorative trees
 sit outside the walkable grid. Check this manifest again when expanding it.
+
+`state.map` supplies `width`, `height`, `region` and `gate`. The village
+(`bellwater`) ends at x=20. The east road runs through Bracken Rise
+(`bracken`) on y=8. The north spur at x=29 reaches Starwell (`starwell`),
+which occupies x=28–32, y=0–5. The gate itself is on Bracken Rise.
+`gate` contains `id` (`starwell`), `quest` (`lantern`), `x`, `y` and `open`.
+Only a completed fourth story opens the crossing for its owner. A closed
+gate adds (29,6) to that player's `blocked` list. The server checks access
+when routing each order, on both cells of a run and on load. A blocked
+visitor cannot harvest through the ridge or follow another player inside.
 
 | Kind | IDs and tile centers | Reward |
 | --- | --- | --- |
@@ -29,6 +41,10 @@ sit outside the walkable grid. Check this manifest again when expanding it.
 | rock, level 2 | r4 (19,13) | tin + 25 mining XP |
 | fish, level 2 | pool2 (15,4) | perch + 25 fishing XP |
 | forage, level 2 | herbs2 (17,12) | sage + 25 foraging XP |
+| tree, level 3 | t5 (24,4) | rowan + 45 woodcutting XP |
+| rock, level 3 | r5 (30,2) | sunstone + 45 mining XP |
+| fish, level 3 | pool3 (30,13) | dace + 45 fishing XP |
+| forage, level 3 | herbs3 (23,12) | heather + 45 foraging XP |
 
 ## Transport
 
@@ -171,7 +187,7 @@ commits both. A failed write discards the copy. A retry sees either an
 active quest with no reward or a completed quest with all rewards.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 13 upgrades formats 1 through 12 in a transaction. Characters
+Save format 14 upgrades formats 1 through 13 in a transaction. Characters
 without a friend list start with an empty one. The upgrade retains shared
 monster rest deadlines and preserves
 timers, items, XP, journals and ferry contributions. A character on ground
@@ -267,7 +283,7 @@ offer in the same transaction as any payout. The server picks one of
 four equally likely items when it creates the offer. The saved choice
 of wood, ore, fish or herbs stays private until acceptance. A full
 stack leaves the offer open. Dismissal grants nothing. A gift never
-counts as practice or a quest objective. The three permanent stories
+counts as practice or a quest objective. The four permanent stories
 remain separate from these repeatable opportunities.
 
 ## Nella's counter

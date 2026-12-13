@@ -15,7 +15,7 @@ const (
 	Regrowth    = 8 * time.Second
 	HarvestXP   = 10
 	MaxSlots    = 256
-	SaveVersion = 13
+	SaveVersion = 14
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
@@ -56,6 +56,10 @@ type Inventory struct {
 	FenBoots   int `json:"fen_boots"`
 	KilnGloves int `json:"kiln_gloves"`
 	WakeCape   int `json:"wake_cape"`
+	Rowan      int `json:"rowan"`
+	Sunstone   int `json:"sunstone"`
+	Heather    int `json:"heather"`
+	Dace       int `json:"dace"`
 }
 type XP struct {
 	Woodcutting  int `json:"woodcutting"`
@@ -119,7 +123,7 @@ func (s Save) Validate() error {
 		if err := c.Quests.validate(); err != nil {
 			return err
 		}
-		if !validName.MatchString(c.Name) || strings.ToLower(c.Name) != k || !c.Tile.open() ||
+		if !validName.MatchString(c.Name) || strings.ToLower(c.Name) != k || !c.Quests.walkable(c.Tile) ||
 			!c.validItems() || !c.Happenings.valid() {
 			return errors.New("invalid character in save")
 		}
@@ -203,7 +207,7 @@ func (w *World) spawn() Tile {
 		occupied[w.save.Slots[k].Tile] = true
 	}
 	center := Tile{10, 8}
-	path, ok := route(center, func(p Tile) bool { return !occupied[p] })
+	path, ok := routeVia(center, func(p Tile) bool { return !occupied[p] }, Journal(nil).walkable)
 	if ok && len(path) > 0 {
 		return path[len(path)-1]
 	}
@@ -297,11 +301,11 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 			return errors.New("Choose one direction.")
 		}
 		dest := c.Tile.add(cmd.Tile)
-		if !dest.open() {
+		if !c.Quests.walkable(dest) {
 			return errors.New("Choose an open tile.")
 		}
 		next.path = []Tile{dest}
-		if second := dest.add(cmd.Tile); w.running[key] && second.open() {
+		if second := dest.add(cmd.Tile); w.running[key] && c.Quests.walkable(second) {
 			next.path = append(next.path, second)
 		}
 		w.active[key] = next
@@ -353,6 +357,9 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 		next.challenge = true
 		goal = sprite.Tile.adjacent
 	case "move":
+		if cmd.Tile.beyondGate() && !c.Quests.starwell() {
+			return errors.New("Finish A Lantern for the Ridge to enter Starwell.")
+		}
 		if !cmd.Tile.open() {
 			return errors.New("Choose an open tile.")
 		}
@@ -361,6 +368,9 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 		r, ok := resource(cmd.ID)
 		if !ok || (cmd.Type == "gather" && r.Kind != "rock" && r.Kind != "tree") || (cmd.Type != "gather" && cmd.Type != r.Kind) {
 			return errors.New("Unknown resource.")
+		}
+		if r.Tile.beyondGate() && !c.Quests.starwell() {
+			return errors.New("Finish A Lantern for the Ridge to enter Starwell.")
 		}
 		if w.save.ReadyAt[r.ID] > now.UnixMilli() {
 			return errors.New("This resource is regrowing.")
@@ -425,7 +435,7 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 	default:
 		return errors.New("Unknown action.")
 	}
-	path, ok := route(c.Tile, goal)
+	path, ok := routeVia(c.Tile, goal, c.Quests.walkable)
 	if !ok {
 		return errors.New("No open route.")
 	}
@@ -483,6 +493,13 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 			stride := 1
 			if w.running[k] && len(p.path) > 1 && (p.path[1].X == c.X || p.path[1].Y == c.Y) {
 				stride = 2
+			}
+			// Check both cells even for a two-cell run. A stale route
+			// must never carry a player through a closed passage.
+			if !c.Quests.walkable(p.path[0]) || (stride == 2 && !c.Quests.walkable(p.path[1])) {
+				w.active[k] = plan{}
+				notices = append(notices, Notice{k, "The route is blocked."})
+				continue
 			}
 			c.Tile = p.path[stride-1]
 			p.path = p.path[stride:]
@@ -626,6 +643,7 @@ type State struct {
 	Friends     []string       `json:"friends"`
 	Event       *Event         `json:"event,omitempty"`
 	Merchant    Merchant       `json:"merchant"`
+	Map         MapView        `json:"map"`
 	GearRecipes []Recipe       `json:"gear_recipes"`
 }
 
@@ -638,7 +656,8 @@ func (w *World) Snapshot(key string, now time.Time) State {
 	if s.World.ID == "" {
 		s.World = skyAt(now, w.tick)
 	}
-	s.Blocked = Scenery()
+	s.Map = me.mapView()
+	s.Blocked = me.Quests.blocked()
 	s.Friends = w.save.friendsOf(key)
 	s.Event = me.Happenings.offer()
 	s.Merchant = nella.snapshot()
