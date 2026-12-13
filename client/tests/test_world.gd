@@ -99,6 +99,42 @@ func test_bracken_rise_and_the_starwell_gate() -> void:
 					bumps += 1
 	t.eq(bumps, 0, "every walkable tile is flat ground (river banks aside)")
 	t.check(world.height_at(27, 3) > 0.5 and world.height_at(Grid.EAST_POND.x, Grid.EAST_POND.y) < -0.2, "rock rises under the ridge; the dace pool dips")
+	t.check(world.height_at(27, 2.5) > 0.5 and world.height_at(30.5, 6) > 0.5, "the ridge rock runs on unbroken between ridge cells")
+	# The drystone wall is continuous, yet every stone stays inside the ridge
+	# cells (or beyond the fence); the gate cell and its neighbours stay clear.
+	var stray := 0
+	var covered := {}
+	t.check(world.ridge_meshes.size() >= 3, "ridge meshes committed")
+	for mi: MeshInstance3D in world.ridge_meshes:
+		var faces: PackedVector3Array = mi.mesh.get_faces()
+		for i in range(0, faces.size(), 3):
+			var box := AABB(faces[i], Vector3.ZERO).expand(faces[i + 1]).expand(faces[i + 2])
+			if box.position.y < 0.7 and box.end.y > 0.7:
+				# Project onto each run's axis: the x = 27 run and the y = 6 run.
+				if box.position.x >= Grid.RIDGE_X - 0.5 and box.end.x <= Grid.RIDGE_X + 0.5:
+					for qz in range(ceili(box.position.z * 4.0), floori(box.end.z * 4.0) + 1):
+						covered[Vector2i(Grid.RIDGE_X * 4, qz)] = true
+				if box.position.z >= Grid.RIDGE_Y - 0.5 and box.end.z <= Grid.RIDGE_Y + 0.5:
+					for qx in range(ceili(box.position.x * 4.0), floori(box.end.x * 4.0) + 1):
+						covered[Vector2i(qx, Grid.RIDGE_Y * 4)] = true
+			for v: Vector3 in [faces[i], faces[i + 1], faces[i + 2]]:
+				if v.y < 0.05 or v.y > 2.2:
+					continue   # the flush mosaic and the overhead lintel
+				var cell := Vector2i(roundi(v.x), roundi(v.z))
+				if Grid.in_bounds(cell) and not Grid.is_ridge(cell):
+					stray += 1
+	t.eq(stray, 0, "no ridge stone reaches a walkable cell")
+	var gaps := 0
+	for tile: Vector2i in ridge:
+		var vertical := tile.x == Grid.RIDGE_X
+		for q in range(-2, 3):   # quarter-cell steps out to both cell edges
+			var dir := Vector2i(0, signi(q)) if vertical else Vector2i(signi(q), 0)
+			if absi(q) == 2 and Grid.in_bounds(tile + dir) and not Grid.is_ridge(tile + dir):
+				continue   # the wall ends at the gate and at walkable ground
+			var key := Vector2i(tile.x * 4, tile.y * 4 + q) if vertical else Vector2i(tile.x * 4 + q, tile.y * 4)
+			if not covered.has(key):
+				gaps += 1
+	t.eq(gaps, 0, "the wall has no gaps between its stones")
 	# The road, the spur and the gate stay clear of every prop and building.
 	for ob: Vector3 in world.obstacles:
 		var near := Vector2(clampf(ob.x, Grid.GATE.x - 0.5, Grid.GATE.x + 0.5), clampf(ob.y, Grid.GATE.y - 0.5, Grid.GATE.y + 0.5))
@@ -466,3 +502,37 @@ func test_atmosphere_follows_server_time_and_weather() -> void:
 	a.set_world({"minute": 720.0, "day_seconds": 0})
 	t.check(a.rate == 0.0, "missing day length freezes the clock")
 	a.free()
+
+func test_rowan_and_sunstone_have_their_own_models() -> void:
+	var Nature := preload("res://assets/nature/harvest.gd")
+	var holder := Node3D.new()
+	t.root.add_child(holder)
+	var alder: ArrayMesh = Nature.place(holder, "tree", 3, false).mesh
+	var rowan: ArrayMesh = Nature.place(holder, "rowan", 3, false).mesh
+	t.check(rowan != alder and rowan.get_surface_count() == 3, "a rowan has bark, leaves and berries (%d surfaces)" % rowan.get_surface_count())
+	var berry := rowan.surface_get_material(2) as StandardMaterial3D
+	t.check(berry != null and berry.albedo_color.r > 0.6 and berry.albedo_color.g < 0.3, "the berries are red")
+	var box := rowan.get_aabb()
+	var alder_box := alder.get_aabb()
+	t.check(box.size.x < alder_box.size.x and box.size.z < alder_box.size.z, "a narrower crown than the alder (%s vs %s)" % [box.size, alder_box.size])
+	t.check(box.end.y > 3.0 and box.end.y < 4.6, "a full-height tree that stays pickable (%.2f m)" % box.end.y)
+	t.eq(Nature.place(holder, "rowan", 3, true).mesh.get_surface_count(), 2, "a felled rowan leaves a stump without berries")
+	var copper: ArrayMesh = Nature.place(holder, "rock", 1, false).mesh
+	var sun: ArrayMesh = Nature.place(holder, "sunstone", 1, false).mesh
+	t.eq(copper.get_surface_count(), 1, "copper outcrop is rock only")
+	t.eq(sun.get_surface_count(), 2, "sunstone adds amber crystals")
+	var rock := sun.surface_get_material(0) as ShaderMaterial
+	t.check(rock != null and rock.get_shader_parameter("sun") == true, "golden seams in the sunstone rock")
+	var amber := sun.surface_get_material(1) as StandardMaterial3D
+	t.check(amber.emission_enabled and amber.albedo_color.r > amber.albedo_color.b * 2.0, "crystals glow amber")
+	var faces := sun.surface_get_arrays(1)[Mesh.ARRAY_VERTEX] as PackedVector3Array
+	var reach := 0.0
+	for v: Vector3 in faces:
+		reach = maxf(reach, Vector2(v.x, v.z).length())
+	t.check(reach < 0.5, "crystals stay on the node's own tile (%.2f m)" % reach)
+	t.eq(Nature.place(holder, "sunstone", 1, true).mesh.get_surface_count(), 2, "a worked-out seam keeps a few shards")
+	var view := ResourceNodeView.new()
+	holder.add_child(view)
+	view.setup("t5", "tree", Vector2i(24, 4), true, "rowan")
+	t.check((view.get_child(0).get_child(0) as MeshInstance3D).mesh == rowan or (view.get_child(0).get_child(0) as MeshInstance3D).mesh.get_surface_count() == 3, "the rowan node uses the rowan model")
+	holder.free()

@@ -39,7 +39,7 @@ func setup(p_id: String, p_kind: String, p_tile: Vector2i, is_ready: bool, item 
 	_spent = Node3D.new()
 	add_child(_full)
 	add_child(_spent)
-	var model := item if item in ["willow", "tin"] else kind
+	var model := item if item in ["willow", "tin", "rowan", "sunstone"] else kind
 	Nature.place(_full, model, seed_value, false)
 	Nature.place(_spent, model, seed_value, true)
 	_ring = MeshInstance3D.new()
