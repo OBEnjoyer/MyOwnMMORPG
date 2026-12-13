@@ -21,6 +21,7 @@ var failed := false
 var cues: Array = []
 var field_clicks := 0
 var focus_steps := 0
+var reaction_runs := 0
 
 
 func _initialize() -> void:
@@ -123,6 +124,20 @@ func _exercise(tick: int) -> void:
 		for row: Dictionary in rows:
 			_check(root.get_visible_rect().encloses(row.rect), "%s on screen" % row.s.key)
 
+	# With Animation's MOTION-03 view, Fern flinches with the hurt splash, not before.
+	var fern: Node = main.characters.get("Fern")
+	if fern != null and fern.has_method("react_to_impact"):
+		reaction_runs += 1
+		var reacted := false
+		for frame: int in 600:
+			if fern._react_kind == "hurt" and fern._react_time < 0.5:
+				var hurt: Array = main.splats._live.filter(func(h: Dictionary) -> bool: return h.info.kind == "hurt")
+				_check(not hurt.is_empty() and float(hurt[0].age) >= -0.05, "the flinch waits for the hurt splash (%s)" % [hurt.map(func(h: Dictionary) -> float: return h.age)])
+				reacted = true
+				break
+			await process_frame
+		_check(reacted, "Fern reacts to the confirmed hurt")
+
 	# Journal and chat open and close, then the duel still plays from the field.
 	var start := peer.received.size()
 	_key(KEY_J)
@@ -212,7 +227,7 @@ func _run() -> void:
 	await process_frame
 	peer.stop()
 	_check(field_clicks > 0, "a field click beside the journal was tried at some size")
-	print("journal field clicks %d, held-key frames with window focus %d" % [field_clicks, focus_steps])
+	print("journal field clicks %d, held-key frames with window focus %d, reaction checks %d" % [field_clicks, focus_steps, reaction_runs])
 	if not failed:
 		print("PASS simultaneous splashes, single presentation and duel input after panels")
 	quit(1 if failed else 0)
