@@ -18,6 +18,9 @@ var recipes: Array = []
 var gear_recipes: Array = []
 var encounter := {}
 var monsters := {}
+## DEV-039 confirmed contacts of the current tick only (state.impacts), in
+## server order, each with its list index. Omission clears; reset clears.
+var impacts: Array = []
 var scenery := {}
 var activities := {}        # id -> {name, x, y, skill, ready}
 ## Shared clock and weather (state.world); {} until the server sends it.
@@ -62,6 +65,7 @@ func reset() -> void:
 	gear_recipes.clear()
 	encounter.clear()
 	monsters.clear()
+	impacts.clear()
 	scenery.clear()
 	quests.clear()
 	skills.clear()
@@ -220,6 +224,7 @@ func apply(s: Dictionary) -> Array:
 	monsters.clear()
 	for m: Dictionary in s.get("monsters", []):
 		monsters[m.id] = m.duplicate()
+	impacts = (s.get("impacts", []) as Array).duplicate(true)
 	if s.has("encounter"):
 		encounter = s.encounter.duplicate(true)
 	if s.has("quests"):

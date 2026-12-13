@@ -1,9 +1,22 @@
 extends PanelContainer
-## A compact field guide becomes the action strip during a duel.
+## A compact field guide becomes the duel strip: illustrated move icons with
+## keys, recovery sweeps and tell warnings. Play from the field: click the
+## creature you face for Quick, Shift+click for Power, Ctrl+click for Spark,
+## Space to Ward during its tell; 1-4 still work. Confirmed server contacts
+## (state.impacts) become impact signals once per connection, tick and index.
 signal order(kind: String, id: String)
+## One per confirmed contact, in server order. kind: quick, power, spark,
+## ward or hurt. amount is the HP actually lost (0 for ward). local_target
+## is true only for a hurt or ward on the local player.
+signal impact_cue(kind: String, amount: int, local_target: bool)
+## The full confirmed contact for presentation (HitSplats), plus "mine".
+signal impact(info: Dictionary)
 
+const AbilityIcon := preload("res://scripts/combat/ability_icon.gd")
+const MovePlan := preload("res://scripts/combat/move_plan.gd")
 const MOVES := ["quick", "power", "ward", "spark"]
 const HINTS := ["Fast contact • Attack", "Heavy blow • Strength", "Block the next pulse • Defence", "Cast an arc • Magic"]
+const POINTER := {"quick": "click the creature", "power": "Shift+click it", "ward": "Space during its tell", "spark": "Ctrl+click it"}
 const GUIDE_WIDTH := 408.0
 const FIGHT_WIDTH := 520.0   # cues wrap inside this rather than widening the strip
 var rows := VBoxContainer.new()
@@ -12,11 +25,18 @@ var hunts := {}
 var _guide := false
 var _title := Label.new()
 var _health := ProgressBar.new()
+var _vitality := ProgressBar.new()
 var _pulse := ProgressBar.new()
 var _actions := HBoxContainer.new()
+var _controls := Label.new()
 var _timing := Label.new()
 var _sent_tick := -1
 var _tick := -1
+var _fight := {}
+var _last_move := ""
+var _since := 0.0
+var _shown := {}          # "tick|index" already presented on this connection
+var _shown_tick := -1
 
 
 func _ready() -> void:
@@ -34,7 +54,7 @@ func _ready() -> void:
 	_title.add_theme_color_override("font_color", Color("ffe4ad"))
 	_title.add_theme_font_size_override("font_size", 18)
 	rows.add_child(_title)
-	for bar: ProgressBar in [_health, _pulse]:
+	for bar: ProgressBar in [_health, _vitality, _pulse]:
 		bar.show_percentage = false
 		bar.custom_minimum_size.y = 6
 		var track := StyleBoxFlat.new()
@@ -42,19 +62,25 @@ func _ready() -> void:
 		track.set_corner_radius_all(3)
 		bar.add_theme_stylebox_override("background", track)
 		var fill: StyleBoxFlat = track.duplicate()
-		fill.bg_color = Color("e58061") if bar == _health else Color("f7c867")
+		fill.bg_color = {_health: Color("e58061"), _vitality: Color("8fd18a"), _pulse: Color("f7c867")}[bar]
 		bar.add_theme_stylebox_override("fill", fill)
 		rows.add_child(bar)
 	_timing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rows.add_child(_timing)
+	_actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	_actions.add_theme_constant_override("separation", 10)
 	rows.add_child(_actions)
 	for i: int in MOVES.size():
 		var id: String = MOVES[i]
-		var b := _button("%d  %s" % [i + 1, id.capitalize()])
-		b.tooltip_text = HINTS[i]
+		var b := AbilityIcon.new(id, str(i + 1), POINTER[id])
 		b.pressed.connect(choose.bind(id))
 		buttons[id] = b
 		_actions.add_child(b)
+	_controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_controls.add_theme_font_size_override("font_size", 12)
+	_controls.add_theme_color_override("font_color", Color("a9bdb3"))
+	_controls.text = "Click creature: Quick   Shift: Power   Ctrl: Spark   Space: Ward"
+	rows.add_child(_controls)
 	hide()
 
 
@@ -66,8 +92,6 @@ func _button(caption: String) -> Button:
 	b.size_flags_horizontal = SIZE_EXPAND_FILL
 	b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	return b
-
-
 ## DEV-024: why a sealed creature cannot be faced yet, or "" when it can.
 static func locked_hint(m: Dictionary, state: WorldState) -> String:
 	if not m.get("locked", false):
@@ -147,11 +171,34 @@ func toggle(state: WorldState) -> void:
 	refresh(state)
 
 
+## The creature the local player is facing in a duel right now, or "".
+func engaged() -> String:
+	return str(_fight.get("id", ""))
+
+
 func choose(id: String) -> void:
 	if not visible or not _actions.visible or _tick == _sent_tick or buttons[id].disabled:
 		return
 	_sent_tick = _tick
 	order.emit("technique", id)
+
+
+## A click on the creature you face: Quick, Shift for Power, Ctrl for Spark.
+## Returns false when no duel is under way, so the click is handled as usual.
+func strike(heavy: bool, arcane: bool) -> bool:
+	if engaged() == "":
+		return false
+	choose("spark" if arcane else "power" if heavy else "quick")
+	return true
+
+
+## Space during a duel raises the Ward (accepted only during the tell).
+## Returns false outside a duel so Space keeps its other uses.
+func ward() -> bool:
+	if engaged() == "":
+		return false
+	choose("ward")
+	return true
 
 
 func _engage(id: String) -> void:
@@ -160,17 +207,63 @@ func _engage(id: String) -> void:
 	order.emit("engage", id)
 
 
+## Forget presented contacts (a new connection starts empty).
+func reset_impacts() -> void:
+	_shown.clear()
+	_shown_tick = -1
+
+
+## Presents this tick's confirmed contacts, each (tick, index) once per
+## connection, in server order. Nothing is derived from health changes.
+func consume_impacts(state: WorldState) -> void:
+	if not state.has_state:
+		reset_impacts()
+		return
+	if state.tick < _shown_tick:
+		reset_impacts()   # a restarted server counts ticks from zero again
+	_shown_tick = state.tick
+	for hit: Dictionary in state.impacts:
+		var key := "%d|%d" % [int(hit.tick), int(hit.index)]
+		if _shown.has(key) or int(hit.tick) != state.tick:
+			continue
+		_shown[key] = true
+		var mine: bool = hit.player == state.you
+		var on_player: bool = hit.kind in ["hurt", "ward"]
+		var info := hit.duplicate()
+		info.mine = mine
+		info.target = "player" if on_player else "creature"
+		impact.emit(info)
+		impact_cue.emit(hit.kind, 0 if hit.kind == "ward" else int(hit.amount), mine and on_player)
+	if _shown.size() > 256:
+		for key: String in _shown.keys().slice(0, 128):
+			_shown.erase(key)
+
+
+func _process(delta: float) -> void:
+	if _fight.is_empty() or not visible:
+		return
+	_since += delta
+	var share := MovePlan.sweep(_fight, _last_move, _since)
+	for b: Control in buttons.values():
+		b.cooldown = share
+
+
 func refresh(state: WorldState) -> void:
+	if state.tick != _tick:
+		_since = 0.0
 	_tick = state.tick
+	consume_impacts(state)
 	var m: Dictionary = state.monsters.get(state.local_player().get("monster_id", ""), {})
 	var fighting: bool = m.get("phase") == "duel" and m.get("opponent") == state.you
+	_fight = m if fighting else {}
+	_last_move = str(state.local_player().get("technique", ""))
 	if fighting or state.monsters.is_empty():
 		_guide = false
 	visible = fighting or _guide
 	custom_minimum_size.x = FIGHT_WIDTH if fighting else GUIDE_WIDTH
 	if not visible:
 		return
-	for c: Control in [_health, _pulse, _actions]:
+	for c: Control in [_health, _vitality, _pulse, _actions, _controls]:
 		c.visible = fighting
 	for b: Button in hunts.values():
 		b.hide()
@@ -178,6 +271,8 @@ func refresh(state: WorldState) -> void:
 		_title.text = "%s   %d / %d        You   %d / %d" % [m.name, m.hp, m.max_hp, m.player_hp, m.player_max_hp]
 		_health.max_value = m.max_hp
 		_health.value = m.hp
+		_vitality.max_value = m.player_max_hp
+		_vitality.value = m.player_hp
 		_pulse.max_value = m.pulse_steps
 		_pulse.value = m.pulse_steps - m.pulse_in
 		var warning: bool = m.pulse_in > 0 and m.pulse_in <= m.guard_steps
@@ -185,7 +280,7 @@ func refresh(state: WorldState) -> void:
 		if m.guarding:
 			pulse = "Ward raised"
 		elif warning:
-			pulse = "Incoming pulse!   [3] Ward"
+			pulse = "Incoming pulse!   [Space] Ward"
 		var cues: Array[String] = []
 		if m.has("rhythm"):
 			cues.append(rhythm_cue(m))
@@ -198,16 +293,15 @@ func refresh(state: WorldState) -> void:
 				cues.append(extra)
 		_timing.text = pack_cues(cues, _timing.get_theme_font("font"), _timing.get_theme_font_size("font_size"), FIGHT_WIDTH - 24.0)
 		_timing.modulate = Color("ffae69") if warning and not m.guarding else Color("ddece3")
+		var open := MovePlan.ward_open(m)
 		for key: String in buttons:
-			buttons[key].disabled = m.recovery > 0 or (key == "ward" and (not warning or m.guarding))
-		var counter := int(m.get("ward_chain", 0)) >= 3
-		buttons.quick.text = "1  Quick +6" if counter else "1  Quick"
-		buttons.quick.modulate = Color("ffe08a") if counter else Color.WHITE
-		buttons.quick.tooltip_text = "The full ward chain adds 6 to this blow \u2022 Attack" if counter else HINTS[0]
-		var chord := int(m.get("rain_notes", 0)) >= 2
-		buttons.spark.text = "4  Spark +6" if chord else "4  Spark"
-		buttons.spark.modulate = Color("9fe0ff") if chord else Color.WHITE
-		buttons.spark.tooltip_text = "Two rain notes held: this Spark adds 6 \u2022 Magic" if chord else HINTS[3]
+			var icon: Button = buttons[key]
+			icon.disabled = m.recovery > 0 or (key == "ward" and not open)
+			icon.risky = key != "ward" and m.recovery <= 0 and not MovePlan.can_ward_after(key, m)
+			icon.tell = key == "ward" and open and m.recovery <= 0
+			icon.cooldown = MovePlan.sweep(m, _last_move, 0.0)
+		buttons.quick.set_bonus("+6" if int(m.get("ward_chain", 0)) >= 3 else "")
+		buttons.spark.set_bonus("+6" if int(m.get("rain_notes", 0)) >= 2 else "")
 	else:
 		_title.text = "Field guide                                  [M] Close"
 		_timing.text = "Choose a creature to approach it.  Esc retreats."
