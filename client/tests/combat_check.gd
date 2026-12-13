@@ -480,6 +480,8 @@ func test_contact_timing_and_feedback() -> void:
 	for i: Dictionary in sink.infos:
 		layer.add_impact(i)
 	check(layer._live[0].age < -0.39 and layer._live[1].age <= layer._live[0].age + 0.001, "the hurt in the same tick never shows before the blow")
+	check(absf(layer.delay_of(sink.infos[-1]) + float(layer._live[1].age)) < 0.001 and layer.delay_of(sink.infos[-1]) >= layer.delay_of(sink.infos[-2]) - 0.001, "delay_of gives the hurt the blow's wait for its body reaction")
+	check(layer.delay_of({"tick": -5, "index": 0}) == 0.0, "an unknown contact waits for nothing")
 	layer.free()
 	ws.apply(_state(402, _moth(8, 9, 2, 3)))
 	panel.refresh(ws)
