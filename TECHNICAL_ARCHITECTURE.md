@@ -5,7 +5,10 @@ The visual target is realistic 3D with detailed PBR materials,
 human proportions, layered clothing,
 full-body animation and active scenery. Clients submit intentions. A 250 ms server
 step advances a walker one tile or a runner up to two in a straight line.
-Breadth-first search chooses the shortest path in tiles. Characters can share tiles.
+Breadth-first search chooses the shortest path in tiles. Each visited
+cell enters a bounded queue once and records its parent there. The
+server allocates the returned path at its final length. See the
+[route measurements](docs/performance.md#route-searches). Characters can share tiles.
 Gathering routes to a free neighboring tile, consumes time, and awards
 one player per ready node. A new valid destination replaces the old plan.
 

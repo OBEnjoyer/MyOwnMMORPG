@@ -54,6 +54,28 @@ Godot reported 294 MiB of video memory in use at the end of the sample.
 Peak usage was unmeasured. The server ran on the same machine.
 The other seven connections sent no new actions during measurement.
 
+## Route searches
+
+The [pathfinding benchmark](../server/game/routes_test.go) starts at
+(10,8) on the 33 × 17 village map. It measures one search in isolation.
+The numbers are medians from three 400 ms runs on Windows with Go 1.27.5
+and an i9-9900K. The previous implementation is in revision 83258ef.
+
+| Destination | Earlier time | Current time | Earlier heap bytes | Current heap bytes |
+| --- | ---: | ---: | ---: | ---: |
+| One step to (11,8) | 0.392 µs | 0.215 µs | 240 | 16 |
+| East road to (32,8) | 81.92 µs | 15.95 µs | 54,360 | 352 |
+| Exhaust reachable ground looking for a locked tile | 101.39 µs | 17.21 µs | 94,344 | 0 |
+
+The queue has one slot per tile, with a link to the earlier tile on
+the route. A separate grid records visited cells. The heap column excludes
+stack space for those arrays. Memory use grows with the map, so repeat
+the test as regions grow. Movement still follows the same server tick.
+
+```sh
+go test ./server/game -run '^TestRouteChoice' -bench '^BenchmarkVillageRoutes$' -benchmem -benchtime 400ms -count=3
+```
+
 ## Server traffic
 
 Before the seventh story, the [traffic test](../server/traffic_test.go)
@@ -104,8 +126,8 @@ machine. Timing varies with other work on the host.
 go test ./server/game -run '^$' -bench '^BenchmarkSnapshots16$' -benchmem -benchtime=600ms -count=3
 $env:BELLWATER_TRAFFIC_TEST = '1'
 try {
-    go test ./server -run '^TestVillageTraffic16 -count=3 -timeout 155s -v
-    go test ./server -run '^TestVillageTraffic16Harvest -count=3 -timeout 155s -v
+    go test ./server -run '^TestVillageTraffic16$' -count=3 -timeout 155s -v
+    go test ./server -run '^TestVillageTraffic16Harvest$' -count=3 -timeout 155s -v
 } finally {
     Remove-Item Env:BELLWATER_TRAFFIC_TEST
 }

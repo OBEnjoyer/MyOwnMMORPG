@@ -48,7 +48,7 @@ func Scenery() []Tile {
 }
 
 func (p Tile) ground() bool {
-	if p.X < 0 || p.Y < 0 || p.X >= Width || p.Y >= Height {
+	if !p.inBounds() {
 		return false
 	}
 	if p.X == 15 && p.Y != 8 {
@@ -99,25 +99,50 @@ func route(start Tile, goal func(Tile) bool) ([]Tile, bool) {
 }
 
 func routeVia(start Tile, goal, walkable func(Tile) bool) ([]Tile, bool) {
-	queue := []Tile{start}
-	previous := map[Tile]Tile{start: start}
-	for head := 0; head < len(queue); head++ {
-		p := queue[head]
+	// A migration may start on occupied ground. Only the neighbors
+	// need to be walkable, but all indices must be inside the grid.
+	if !start.inBounds() {
+		return nil, false
+	}
+	// Visit a cell once. Queue entries double as the path's parent
+	// links. Only the final route escapes into a player's plan.
+	type visit struct {
+		tile   Tile
+		parent int
+	}
+	var queue [Width * Height]visit
+	var seen [Height][Width]bool
+	queue[0] = visit{start, -1}
+	seen[start.Y][start.X] = true
+	tail := 1
+	for head := 0; head < tail; head++ {
+		p := queue[head].tile
 		if goal(p) {
-			var path []Tile
-			for p != start {
-				path = append(path, p)
-				p = previous[p]
+			if head == 0 {
+				return nil, true
 			}
-			slices.Reverse(path)
+			length := 0
+			for i := head; i > 0; i = queue[i].parent {
+				length++
+			}
+			path := make([]Tile, length)
+			for i := head; i > 0; i = queue[i].parent {
+				length--
+				path[length] = queue[i].tile
+			}
 			return path, true
 		}
 		for _, n := range p.neighbors() {
-			if _, seen := previous[n]; !seen && walkable(n) {
-				previous[n] = p
-				queue = append(queue, n)
+			if n.inBounds() && !seen[n.Y][n.X] && walkable(n) {
+				seen[n.Y][n.X] = true
+				queue[tail] = visit{n, head}
+				tail++
 			}
 		}
 	}
 	return nil, false
+}
+
+func (p Tile) inBounds() bool {
+	return p.X >= 0 && p.X < Width && p.Y >= 0 && p.Y < Height
 }

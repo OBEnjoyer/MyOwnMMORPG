@@ -194,7 +194,7 @@ and defeat Mireback. The skiff remains a reusable navigation tool.
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 84.1% server and 93.8% game coverage. `go vet ./...` and
+  passed with 84.1% server and 93.9% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
@@ -308,6 +308,9 @@ and defeat Mireback. The skiff remains a reusable navigation tool.
   upgrade, reconnect, restart and combat effects. The [earned set](server/gear_test.go)
   route starts empty, dismisses gifts and needs no rare drops. A
   16-player starting snapshot with seven stories occupied 19,191 bytes.
+- The [route benchmark](docs/performance.md#route-searches) measured
+  352 heap bytes per east-road request. Tests cover a tied destination,
+  a route starting on newly occupied ground and every tile in the grid.
 - [Sixteen live sockets](docs/performance.md#server-traffic) received
   all 48 ticks in each sample and agreed on every position. Three
   paired runs measured about 78% fewer JSON bytes with motion enabled.

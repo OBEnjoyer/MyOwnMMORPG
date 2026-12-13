@@ -444,6 +444,9 @@ Only use trusted local saves. Copies contain the whole village.
 
 ## Network performance
 
+The server plans movement with a [grid search](docs/performance.md#route-searches).
+The 22-tile east road took about 16 microseconds per search on the test PC.
+
 In a [16-player walking test](docs/performance.md#server-traffic), an
 optional server update reduced JSON traffic from 72.32 to 15.84 KiB/s
 per player. With eight players gathering and eight walking, it fell from
