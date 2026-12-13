@@ -110,6 +110,51 @@ func test_lowmere_escarpment_gate_and_routes() -> void:
 	world.free()
 
 
+func test_lowmere_marsh_rocks_and_mist() -> void:
+	var world := _world()
+	for tile: Vector2i in [Vector2i(10, 20), Vector2i(10, 22), Vector2i(4, 23), Vector2i(20, 23), Vector2i(28, 23)]:
+		var g := world.ground_at(tile.x, tile.y)
+		t.check(g.r > 0.5 and g.a < 0.35 and g.b < 0.35, "the lane at %s stays trodden earth, not marsh or rock: %s" % [tile, g])
+	var marsh := 0
+	var rocky := 0
+	for y in range(18, Grid.HEIGHT):
+		for x in Grid.WIDTH:
+			var g := world.ground_at(x, y)
+			if x < 13 and g.a > 0.3:
+				marsh += 1
+			if x > 17 and g.b > 0.3:
+				rocky += 1
+	t.check(marsh > 20, "wet marsh ground across western Lowmere (%d tiles)" % marsh)
+	t.check(rocky > 20, "stony ground across eastern Lowmere (%d tiles)" % rocky)
+	var pool := world.get_node_or_null("MarshPool") as MeshInstance3D
+	t.check(pool != null and pool.position.x + 3.0 < -0.5, "the marsh pool lies west of the grid")
+	t.check(world.height_at(WorldBuilder.MARSH_POOL.x, WorldBuilder.MARSH_POOL.y) < -0.2, "the pool sits in a hollow under its water")
+	var on_lane := 0
+	var at_centre := 0
+	var blades := 0
+	for mi: MeshInstance3D in world.find_children("Lowmere*", "MeshInstance3D", false, false):
+		var verts: PackedVector3Array = mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for v: Vector3 in verts:
+			var p := mi.global_transform * v
+			if world.lane_weight(p.x, p.z, false) > 0.05:
+				on_lane += 1
+			if p.y > 0.1:
+				blades += 1
+				if Vector2(p.x, p.z).distance_to(Vector2(roundf(p.x), roundf(p.z))) < 0.25:
+					at_centre += 1
+	t.check(blades > 500, "reed clumps stand in the marsh (%d blade vertices)" % blades)
+	t.eq(on_lane, 0, "no reed or stone lies on a Lowmere lane")
+	t.eq(at_centre, 0, "reeds keep to tile corners, clear of every tile centre")
+	for ob: Vector3 in world.obstacles:
+		t.check(ob.y < Grid.ESCARPMENT_Y + 0.6, "Lowmere adds no obstacles (%s)" % ob)
+	t.eq(world.marsh_mist.size(), 16, "sixteen low mist cards")
+	for card: MeshInstance3D in world.marsh_mist:
+		var p := card.position
+		t.check(p.z > Grid.ESCARPMENT_Y and p.x < 14.0 and p.y - maxf(world.height_at(p.x, p.z), 0.0) < 0.8, "mist hangs low over the marsh at %s" % p)
+		t.eq(card.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "mist casts no shadow")
+	world.free()
+
+
 func test_bracken_rise_and_the_starwell_gate() -> void:
 	t.eq([Grid.WIDTH, Grid.HEIGHT], [33, 29], "the grid reaches x = 32 and, with Lowmere, y = 28")
 	var solids := Grid.permanent_solids()
