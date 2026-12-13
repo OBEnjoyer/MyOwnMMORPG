@@ -2,7 +2,6 @@ package game
 
 import (
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 )
@@ -166,12 +165,5 @@ func (w *World) journalOrder(k string, cmd Command) error {
 	default:
 		return errors.New("Invalid quest action.")
 	}
-	next := w.save
-	next.Slots = maps.Clone(w.save.Slots)
-	next.Slots[k] = c
-	if err := w.commit(next); err != nil {
-		return fmt.Errorf("%w: %w", ErrStorage, err)
-	}
-	w.save = next
-	return nil
+	return w.saveCharacter(k, c)
 }

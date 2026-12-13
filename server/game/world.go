@@ -15,7 +15,7 @@ const (
 	Regrowth    = 8 * time.Second
 	HarvestXP   = 10
 	MaxSlots    = 256
-	SaveVersion = 10
+	SaveVersion = 11
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
@@ -73,10 +73,11 @@ type XP struct {
 type Character struct {
 	Name string `json:"name"`
 	Tile
-	Inventory Inventory `json:"inventory"`
-	XP        XP        `json:"xp"`
-	Equipped  string    `json:"equipped"`
-	Quests    Journal   `json:"quests"`
+	Inventory  Inventory  `json:"inventory"`
+	XP         XP         `json:"xp"`
+	Equipped   string     `json:"equipped"`
+	Quests     Journal    `json:"quests"`
+	Happenings Happenings `json:"happenings"`
 }
 
 // Save is the complete persisted village. Timers use Unix milliseconds so
@@ -109,7 +110,7 @@ func (s Save) Validate() error {
 			return err
 		}
 		if !validName.MatchString(c.Name) || strings.ToLower(c.Name) != k || !c.Tile.open() ||
-			!c.validItems() {
+			!c.validItems() || !c.Happenings.valid() {
 			return errors.New("invalid character in save")
 		}
 	}
@@ -256,6 +257,8 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 	var goal func(Tile) bool
 	var next plan
 	switch cmd.Type {
+	case "event_accept", "event_dismiss":
+		return w.resolveEvent(key, cmd)
 	case "friend_add", "friend_remove":
 		return w.friend(key, cmd.ID, cmd.Type == "friend_add")
 	case "run":
@@ -493,11 +496,18 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 			}
 		} else if r, ok := resource(p.target); ok && c.Tile.adjacent(r.Tile) {
 			info := r.work(c.XP)
+			// A player may have claimed an event gift during this action.
+			if *c.Inventory.stack(info.Item) >= MaxStack {
+				w.active[k] = plan{}
+				notices = append(notices, Notice{k, "No room in that stack."})
+				continue
+			}
 			p.duration = p.workSteps(info)
 			p.elapsed++
 			if p.elapsed >= p.duration {
 				*c.Inventory.stack(info.Item)++
 				*c.XP.counter(info.Skill) += info.XP
+				w.rollEvent(&c.Happenings)
 				if info.Level == 1 {
 					c.record(r.Kind)
 				} else {
@@ -562,6 +572,7 @@ type State struct {
 	World      Sky            `json:"world"`
 	Blocked    []Tile         `json:"blocked"`
 	Friends    []string       `json:"friends"`
+	Event      *Event         `json:"event,omitempty"`
 }
 
 func (w *World) Snapshot(key string, now time.Time) State {
@@ -575,6 +586,7 @@ func (w *World) Snapshot(key string, now time.Time) State {
 	}
 	s.Blocked = Scenery()
 	s.Friends = w.save.friendsOf(key)
+	s.Event = me.Happenings.offer()
 	s.Quests = me.Quests.snapshot()
 	s.Skills = me.XP.skills()
 	s.Recipes = me.recipeList()

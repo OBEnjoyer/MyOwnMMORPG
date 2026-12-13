@@ -171,8 +171,8 @@ commits both. A failed write discards the copy. A retry sees either an
 active quest with no reward or a completed quest with all rewards.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 10 upgrades formats 1 through 9 in a transaction. It starts
-each older character with an empty, private friend list. It retains shared
+Save format 11 upgrades formats 1 through 10 in a transaction. Characters
+without a friend list start with an empty one. The upgrade retains shared
 monster rest deadlines and preserves
 timers, items, XP, journals and ferry contributions. A character on ground
 now occupied by a resource or creature moves to the nearest open tile. Other invalid
@@ -225,7 +225,7 @@ to connections in that village.
 
 ```json
 {"type":"chat","channel":"local","text":"Meet at the bridge?"}
-{"type":"chat","channel":"world","text":"The bell is ringing!"}
+{"type":"chat","channel":"global","text":"The bell is ringing!"}
 {"type":"friend_add","name":"Pip"}
 {"type":"friend_remove","name":"Pip"}
 ```
@@ -233,9 +233,10 @@ to connections in that village.
 The server supplies `from` and `tick` on each `chat` event. It echoes to
 the sender and delivers to other active players on the same channel.
 Local range is six tiles measured as the sum of horizontal and vertical
-distance. World reaches the whole village. The server accepts up to four
+distance. World reaches the whole village. Its wire value is `global`.
+The server still accepts `world` on input. It accepts up to four
 lines per five seconds per character across both channels and reconnects.
-Use 1–120 printable Unicode characters on a single line. Display as plain
+Use 1–160 printable Unicode characters on a single line. Display as plain
 text. Never parse it as markup. No transcript is saved. Delivery is best
 effort when a connection falls behind. Game state takes priority.
 
@@ -244,6 +245,23 @@ character can add up to 50 other villagers while they are online and
 remove them even while they are away. A friendship is one-way. Repeated
 requests for the same state leave it unchanged. A friend update persists
 without interrupting work or disclosing offline registrations.
+
+## Optional events
+
+After a third completed harvest, the server rolls a one-in-four chance
+on that harvest and each subsequent one. By the seventh harvest, it
+offers an event even if all rolls missed. One offer can be open per
+character. Interrupted work does not count. `state.event` is absent
+when idle. Otherwise it contains `id`, `title`, `text` and `reward`.
+
+Send `event_accept` or `event_dismiss` with the current `id`. A fresh
+offer gets a new sequence number. A matching response consumes the
+offer in the same transaction as any payout. The server picks one of
+four equally likely items when it creates the offer. The saved choice
+of wood, ore, fish or herbs stays private until acceptance. A full
+stack leaves the offer open. Dismissal grants nothing. A gift never
+counts as practice or a quest objective. The three permanent stories
+remain separate from these repeatable opportunities.
 
 ## Future boundaries
 

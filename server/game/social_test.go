@@ -70,11 +70,11 @@ func TestChatDistanceAndPlainText(t *testing.T) {
 	if err != nil || msg.From != "Fern" || msg.Text != "[test] 河岸" || !slices.Equal(to, []string{a, b}) {
 		t.Fatal("local recipients", to, err)
 	}
-	_, to, err = w.Chat(a, "world", strings.Repeat("🌿", 120))
+	_, to, err = w.Chat(a, "global", strings.Repeat("🌿", 160))
 	if err != nil || len(to) != 3 {
 		t.Fatal("world delivery")
 	}
-	for _, text := range []string{"", "  ", "a\nb", "a\tb", "x\u202ey", strings.Repeat("水", 121), string([]byte{0xff})} {
+	for _, text := range []string{"", "  ", "a\nb", "a\tb", "x\u202ey", strings.Repeat("水", 161), string([]byte{0xff})} {
 		if _, _, err := w.Chat(a, "local", text); err == nil {
 			t.Fatal("accepted invalid text")
 		}

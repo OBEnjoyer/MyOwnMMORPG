@@ -59,7 +59,7 @@ func TestSocialChatAndFriendsAcrossSockets(t *testing.T) {
 	a.until(func(r response) bool { return r.Type == "chat" && r.Text == "Only nearby" })
 	a.send(`{"type":"chat","channel":"world","text":"Across the river"}`)
 	r := b.until(func(r response) bool { return r.Type == "chat" })
-	if r.Text != "Across the river" || r.Channel != "world" {
+	if r.Text != "Across the river" || r.Channel != "global" {
 		t.Fatal("distant client saw local chat")
 	}
 	a.conn.CloseNow()

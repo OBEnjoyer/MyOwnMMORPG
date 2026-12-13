@@ -86,7 +86,7 @@ func TestClientLoop(t *testing.T) {
 		if !filepath.IsAbs(capture) || filepath.Ext(capture) != ".png" {
 			t.Fatal("BELLWATER_CAPTURE must be an absolute .png path")
 		}
-		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide"} {
+		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide", "-friends", "-chat"} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
 			}
@@ -110,6 +110,9 @@ func TestClientLoop(t *testing.T) {
 	})
 	t.Run("arrival", func(t *testing.T) {
 		scene(t, realtimeVillage(t), filepath.Join(testDir, "arrival_loop.gd"), "PASS local title, guide, shared scenery, run, keyboard and bridge")
+	})
+	t.Run("social", func(t *testing.T) {
+		scene(t, realtimeVillage(t), filepath.Join(testDir, "social_loop.gd"), "PASS shared sky, chat, speech, private friends and map")
 	})
 	t.Run("scene", func(t *testing.T) {
 		url := realtimeVillage(t)

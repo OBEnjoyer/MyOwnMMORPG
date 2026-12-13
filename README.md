@@ -52,6 +52,8 @@ on this computer. Use `--name=Fern` to skip the selector during testing.
 | Run or walk | Click the figure beside the map. The server confirms the change |
 | Turn, tilt and zoom | Right-drag, Q/E to turn, R/F to tilt, mouse wheel to zoom |
 | Replay the [optional guide](docs/screenshots/bellwater-guide.png) | H |
+| Focus chat or leave the text field | Enter or Esc |
+| Adjust graphics | Click **Graphics** in the top left to cycle Low, Medium, High and Ultra |
 | Stop moving or gathering, or leave an encounter | Esc |
 
 Running covers up to two clear tiles in a straight line per tick.
@@ -138,15 +140,31 @@ each. Follow the [workshop route](SKILL_PROGRESSION.md) to make the fitting.
 *All four parts are installed. The [shared bell](TECHNICAL_ARCHITECTURE.md#shared-ferry-bell)
 shortens the wait for depleted resources to return for everyone.*
 
+### A shared village
+
+![Fern and Milo talking beside the path with the clock and map visible](docs/screenshots/bellwater-chat.png)
+
+*Press Enter to chat. Local speech fades above the speaker and reaches
+six tiles. World messages reach every connected player. The small button
+in the top right of the chat panel collapses it.*
+
+Open [Friends](docs/screenshots/bellwater-friends.png) to add a player
+who is online. Their name and map marker turn green. Your list stays
+private and you can remove someone while they’re away. The
+[server](TECHNICAL_ARCHITECTURE.md#chat-and-friends) saves no chat history.
+
+The map shows the shared time and weather. One day lasts 24 real minutes.
+Watch for birds, breaching fish and a passing sailboat. These details
+are local to each client. Buildings fade when they block the camera.
+See [graphics settings and frame times](docs/performance.md) for the
+first measurements. Night scenes can be very dark, especially in cloud.
+
 ## Direction
 
-The [roadmap](DEVELOPMENT_ROADMAP.md) covers more gear, loot traders, connected regions,
-quest-gated dungeons and scalable graphics. The server shares its clock
-and weather. The client can render the new sky in previews. Live sky
-synchronization still needs verification. The [world design](GAME_DESIGN_DOCUMENT.md)
-also calls for wildlife and optional random events.
-The server supports [nearby and world chat and private friend lists](TECHNICAL_ARCHITECTURE.md#chat-and-friends).
-Their controls still need client integration.
+The [roadmap](DEVELOPMENT_ROADMAP.md) covers more gear, loot traders,
+connected regions and quest-gated dungeons. The server can now offer
+[optional village events](TECHNICAL_ARCHITECTURE.md#optional-events)
+after gathering. The event controls are pending.
 See the [world playtest checklist](docs/world-experience.md) for the
 planned sign-in, exploration and progression tests.
 
@@ -166,7 +184,7 @@ interface organization. Bellwater uses its own world, stories and layout.
 Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
 origins. Names are local slots without passwords. Keep the prototype on
 loopback. Stop the server with Ctrl+C. Back up `data/bellwater.db` while
-the server is stopped before changing versions. Older formats 1–9 upgrade
+the server is stopped before changing versions. Older formats 1–10 upgrade
 on open. To run a separate village use `go run ./server -port 8791 -save data/second.db`.
 
 ## Art and verification
@@ -212,7 +230,7 @@ For real frames, set `BELLWATER_CAPTURE` to a new absolute PNG filename
 before running the Go tests. The scene test saves the connected players
 there and adds `-alder.png`, `-ore.png`, `-journal.png`, `-workshop.png`
 `-sprite.png`, `-chopping.png`, `-willow.png`, `-fishing.png`, `-glimmer.png`
-`-mire.png`, `-title.png` and `-guide.png` beside it.
+`-mire.png`, `-title.png`, `-guide.png`, `-friends.png` and `-chat.png` beside it.
 The extended run also adds `-ferry.png`. Use a fresh filename for each
 run. Tests use temporary villages and leave your own save untouched.
 

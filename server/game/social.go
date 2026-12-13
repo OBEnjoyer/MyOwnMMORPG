@@ -88,14 +88,19 @@ type Message struct {
 // Delivery is determined from current server positions. Chat has no history
 // and is never stored with a character or replayed on connection.
 func (w *World) Chat(sender, channel, body string) (Message, []string, error) {
-	if _, ok := w.active[sender]; !ok || (channel != "local" && channel != "world") {
+	// Keep accepting the original server spelling. The client labels the
+	// global channel "World" and expects a single spelling on receipt.
+	if channel == "world" {
+		channel = "global"
+	}
+	if _, ok := w.active[sender]; !ok || (channel != "local" && channel != "global") {
 		return Message{}, nil, errors.New("Choose local or world chat.")
 	}
-	if !utf8.ValidString(body) || utf8.RuneCountInString(body) > 120 || strings.TrimSpace(body) == "" ||
+	if !utf8.ValidString(body) || utf8.RuneCountInString(body) > 160 || strings.TrimSpace(body) == "" ||
 		strings.IndexFunc(body, func(r rune) bool {
 			return !unicode.IsPrint(r)
 		}) >= 0 {
-		return Message{}, nil, errors.New("Use one line of plain text, up to 120 characters.")
+		return Message{}, nil, errors.New("Use one line of plain text, up to 160 characters.")
 	}
 	from := w.save.Slots[sender]
 	message := Message{"chat", channel, from.Name, strings.TrimSpace(body), w.tick}
@@ -104,7 +109,7 @@ func (w *World) Chat(sender, channel, body string) (Message, []string, error) {
 		other := w.save.Slots[k]
 		dx := max(from.X, other.X) - min(from.X, other.X)
 		dy := max(from.Y, other.Y) - min(from.Y, other.Y)
-		if channel == "world" || dx+dy <= 6 {
+		if channel == "global" || dx+dy <= 6 {
 			to = append(to, k)
 		}
 	}

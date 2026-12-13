@@ -17,8 +17,8 @@ for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
 The unsigned ZIP has no public release. The packaging handoff reports a
 two-client extraction and restart test at 7b682cd. That package predates
-the server's run control. Public accounts, social controls, traders and
-random events remain planned. Keep test saves isolated.
+the server's run control. Public accounts, trader controls and the event
+panel remain planned. Keep test saves isolated.
 The current build has no credential entry or public listener.
 
 DEV-007 adds an [isolated account pilot](docs/account-pilot.md). The
@@ -36,12 +36,13 @@ moving grass, clouds, lighting and refractive water. The buildings pass
 from 3e5cdd8 adds timber framing, slate roofs, lamps, bridge railings,
 fences and village landmarks. The forest now uses animated leaf cards,
 bark textures and instanced broadleaf trees, conifers and shrubs.
-GPU performance has yet to be measured.
+Four [graphics presets](docs/performance.md) adjust render scale, shadows,
+grass and lighting. Measurements cover one fixed view on one GPU.
 
 DEV-010 and DEV-012 add [three permanent quests and 15 skills](SKILL_PROGRESSION.md)
 to the game. Successful actions advance only active quests. A single
-character transaction commits terminal status and all XP. Save format 10
-migrates formats 1 through 9. Existing quests, equipment, items, timers and XP
+character transaction commits terminal status and all XP. Save format 11
+migrates formats 1 through 10. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 Press **B** for [Village activities](docs/screenshots/bellwater-workshop.png).
@@ -72,21 +73,28 @@ with an original 36-second instrumental loop and mute button. Press **H**
 to replay the skippable guide. Its panel occupies too much vertical space.
 Quitting directly from the title can leave the audio resource in use at
 shutdown. Entering the village before exit passed without that warning.
+The workshop can cover the upper part of the open chat panel. Collapse
+chat before opening Village activities if the controls overlap.
 
 DEV-019 and DEV-020 add a server clock, weather, scenery checks, keyboard
-travel and running. The renderer passed preview tests for sky transitions.
-Live clock and weather display are pending. Walk with WASD or arrows,
-click the map or ground and switch pace with the button beside the map.
+travel and running. The map clock, sky and weather follow live snapshots.
+Birds, jumping fish and a sailing punt are local scenery. Houses fade
+when they obstruct the camera. Cloudy nights can be very dark.
+Walk with WASD or arrows, click the map or ground and switch pace with
+the button beside the map. Skill tooltips now show resource unlocks.
 
-DEV-021 adds [chat and friends](TECHNICAL_ARCHITECTURE.md#chat-and-friends)
-to the server. The client controls, overhead speech and friend markers
-await integration. The server keeps friend choices private across logins
-and stores no chat history.
+DEV-021 adds [chat and overhead speech](docs/screenshots/bellwater-chat.png)
+and [green friend markers](docs/screenshots/bellwater-friends.png). The
+server keeps friend choices private across logins and stores no chat history.
+
+DEV-022 has three [optional server events](TECHNICAL_ARCHITECTURE.md#optional-events)
+with persistent offers, dismissal and one randomly chosen gift. They
+do not award XP. The event controls still need integration.
 
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 81.7% server and 92.0% game coverage. `go vet ./...` and
+  passed with 82.2% server and 92.3% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
@@ -120,7 +128,7 @@ and stores no chat history.
   the first story and verified level 2 Mining at 20 XP. It accepted the
   second story, fished, foraged, completed it and verified 25 XP each in
   Fishing and Foraging. The third story unlocked. Completed quests had no
-  further action. A clean Godot import passed 27 tests, the check of all 11
+  further action. A clean Godot import passed the UI tests, the check of all 11
   material presets and 33 maps, and the skin, clothing and motion tests.
 - `TestClientLoop/workshop` passed headless and rendered. Fern completed
   three quests, crafted and equipped the badge, cooked stew and used
@@ -132,14 +140,24 @@ and stores no chat history.
 - `go test ./server -run Account -count=10` checked real WSS joins, save
   isolation, unique salts, rollback, duplicate attempts and restored XP,
   inventory, position and permanent quest flags.
-- Five runs of the social tests checked the six-tile boundary, one-way
+- A [live scene and second client](tools/tests/social_loop.gd) agreed on
+  sky and weather, exchanged both kinds of chat, added and removed a
+  friend and verified the name color, map marker and speech expiry.
+- Six runs of the social and event tests checked the six-tile boundary, one-way
   friend lists, offline removals, a version 9 migration, failed writes,
   disconnects, throttling, queue pressure and no saved chat transcript.
+  Event tests covered duplicate claims, full stacks, a version 10 save,
+  failed saves, dismissal and restart without a second payout.
+- All seven live checks in `TestClientLoop` passed together at 1600×900,
+  including the extended workshop route through all four deliveries.
+- One earlier rendered gathering run failed the combined willow animation and
+  XP assertion. The isolated headless test and a fresh rendered run
+  passed both checks. The cause remains unconfirmed.
 - Race detection remains outstanding because the current toolchain has
   cgo disabled and no C compiler on PATH. Keep the prototype on loopback.
 
 ## Next integration
 
-Verify live weather, the clock, camera clearance and social controls.
-Add optional events and loot trading. Account UI and recovery are pending.
+Check night readability, event controls and loot trading. Measure a
+busier scene. Account UI and recovery are pending.
 No public access or deployment.
