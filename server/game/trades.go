@@ -171,6 +171,14 @@ func (b *Inventory) stack(id string) *int {
 		return &b.DuskCirclet
 	case "bracken_guard":
 		return &b.BrackenGuard
+	case "yew":
+		return &b.Yew
+	case "shale":
+		return &b.Shale
+	case "eel":
+		return &b.Eel
+	case "myrtle":
+		return &b.Myrtle
 	}
 	return nil
 }

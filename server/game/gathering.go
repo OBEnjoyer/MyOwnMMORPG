@@ -27,6 +27,7 @@ var activities = []Resource{
 	{"pool", "fish", Tile{15, 10}}, {"herbs", "forage", Tile{6, 10}},
 	{"pool2", "fish", Tile{15, 4}}, {"herbs2", "forage", Tile{17, 12}},
 	{"pool3", "fish", Tile{30, 13}}, {"herbs3", "forage", Tile{23, 12}},
+	{"pool4", "fish", Tile{15, 26}}, {"herbs4", "forage", Tile{6, 26}},
 }
 
 var commonWork = map[string]GatherInfo{
@@ -45,6 +46,10 @@ var skilledWork = map[string]GatherInfo{
 	"r5":     {"Sunstone seam", "mining", "sunstone", 3, 45, 20},
 	"pool3":  {"Dace pool", "fishing", "dace", 3, 45, 20},
 	"herbs3": {"Hill heather", "foraging", "heather", 3, 45, 16},
+	"t6":     {"Bog yew", "woodcutting", "yew", 4, 70, 20},
+	"r6":     {"Blue shale", "mining", "shale", 4, 70, 22},
+	"pool4":  {"Lantern eel", "fishing", "eel", 4, 70, 22},
+	"herbs4": {"Bog myrtle", "foraging", "myrtle", 4, 70, 18},
 }
 
 func (r Resource) work(x XP) GatherInfo {
@@ -143,7 +148,28 @@ func (s *Save) MigrateOccupancy() error {
 			}
 		}
 	}
+	if s.Version < 21 {
+		for _, id := range []string{"t6", "r6", "pool4", "herbs4"} {
+			r, ok := resource(id)
+			if !ok {
+				return errors.New("missing Lowmere resource")
+			}
+			if _, found := s.ReadyAt[id]; found {
+				return errors.New("unexpected Lowmere cooldown")
+			}
+			// The eel shoal was already unwalkable river in v20.
+			if s.Version == 20 && r.Tile.ground() {
+				occupied[r.Tile] = true
+			}
+		}
+	}
 	for k, c := range s.Slots {
+		if _, present := c.Quests["coldlight"]; s.Version < 21 && present {
+			return errors.New("unexpected early lantern eel survey")
+		}
+		if s.Version < 21 && (c.Inventory.hasLowmereGoods() || c.Bank.Items.hasLowmereGoods()) {
+			return errors.New("unexpected Lowmere goods")
+		}
 		if s.Version < 20 && c.Y >= lowmereDoor.Y {
 			return errors.New("southern location in a pre-expansion save")
 		}
@@ -183,4 +209,8 @@ func (s *Save) MigrateOccupancy() error {
 		s.Slots[k] = c
 	}
 	return nil
+}
+
+func (b Inventory) hasLowmereGoods() bool {
+	return b.Yew != 0 || b.Shale != 0 || b.Eel != 0 || b.Myrtle != 0
 }

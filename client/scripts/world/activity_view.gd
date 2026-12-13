@@ -6,6 +6,8 @@ extends Node3D
 var activity_id := ""
 var display := ""
 var skill := ""
+## The server's item for this spot, which picks a look of its own (eel, myrtle).
+var item := ""
 var tile := Vector2i.ZERO
 var ready_state := true
 var hovered := false
@@ -20,6 +22,7 @@ func setup(a: Dictionary) -> void:
 	activity_id = a.id
 	display = a.name
 	skill = a.skill
+	item = str(a.get("item", ""))
 	tile = Vector2i(a.x, a.y)
 	name = "Activity_%s" % activity_id
 	position = Grid.tile_to_world(tile)
@@ -79,9 +82,12 @@ func _process(delta: float) -> void:
 		_fish.visible = ready_state and cycle < 0.7
 		if _fish.visible:
 			var t := cycle / 0.7
-			_fish.position = Vector3(lerpf(-0.25, 0.25, t), -0.1 + sin(t * PI) * 0.35, 0.1)
-			_fish.rotation.z = lerpf(0.9, -0.9, t)
+			var leap := 0.14 if item == "eel" else 0.35   # an eel rolls at the surface, a fish leaps
+			_fish.position = Vector3(lerpf(-0.25, 0.25, t), -0.1 + sin(t * PI) * leap, 0.1)
+			_fish.rotation.z = lerpf(0.9, -0.9, t) * (0.4 if item == "eel" else 1.0)
 	for c in _content.get_children():
+		if c.name.begins_with("Glow"):
+			(c as Node3D).scale = Vector3.ONE * (0.75 + 0.25 * sin(_time * 1.7 + float(c.get_meta("offset")) * TAU))
 		if c.name.begins_with("Ripple"):
 			var phase := fmod(_time * 0.6 + float(c.get_meta("offset")), 1.0)
 			(c as Node3D).scale = Vector3.ONE * (0.3 + phase * 1.1)
@@ -113,6 +119,9 @@ func _build_pool() -> void:
 		_content.add_child(ripple)
 	_fish = Node3D.new()
 	add_child(_fish)
+	if item == "eel":
+		_build_eel()
+		return
 	var b := LowPoly.new(hash(activity_id))
 	b.add(LowPoly.ball(0.1, 8, 5), LowPoly.at(Vector3.ZERO, Vector3.ZERO, Vector3(1.8, 0.7, 0.6)), Color("b9cfd8"), 0.0, 0.0)
 	b.add(LowPoly.cone(0.07, 0.12, 4), LowPoly.at(Vector3(-0.2, 0, 0), Vector3(0, 0, 90)), Color("8fb0be"), 0.0, 0.0)
@@ -236,6 +245,9 @@ static func _along(dir: Vector3) -> Basis:
 func _build_herbs() -> void:
 	var b := LowPoly.new(hash(activity_id))
 	var r := b.rng()
+	if item == "myrtle":
+		_build_myrtle()
+		return
 	var heather := display.to_lower().contains("heather") or activity_id == "herbs3"
 	for i in 9:
 		var a := r.randf() * TAU
@@ -254,3 +266,74 @@ func _build_herbs() -> void:
 		elif i % 2 == 0:
 			b.add(LowPoly.ball(0.04, 6, 3), LowPoly.at(p + Vector3(0, r.randf_range(0.26, 0.34), 0)), Color("c77dd9") if i % 4 == 0 else Color("f4f1e8"), 0.0, 0.05)
 	Palette.mesh_instance(b.commit(), Palette.foliage(), _content)
+
+
+## Lantern eel: a slim, tapering body in a lazy S with pale glowing spots
+## along both flanks, and a few faint lights pulsing just under the water.
+func _build_eel() -> void:
+	var b := Pbr.Batch.new()
+	var skin := Pbr.plain(Color("3b4634"), 0.32)
+	var lamp := Pbr.plain(Color("aef5dc"), 0.3, 0.0, 2.4)
+	var pts: Array[Vector3] = []
+	for k in 9:
+		var t := k / 8.0
+		pts.append(Vector3(lerpf(0.28, -0.3, t), sin(t * 5.0) * 0.025, 0))
+	var radius := func(k: int) -> float: return lerpf(0.036, 0.008, k / 8.0)
+	var joint := SphereMesh.new()
+	joint.radial_segments = 12
+	joint.rings = 6
+	for k in 8:
+		var d: Vector3 = pts[k + 1] - pts[k]
+		b.cylinder(radius.call(k), radius.call(k + 1), d.length(), (pts[k] + pts[k + 1]) * 0.5, skin, Vector3(0, 0, rad_to_deg(atan2(d.y, d.x)) - 90.0), 12)
+		var r: float = radius.call(k)
+		b.add(joint, Transform3D(Basis().scaled(Vector3.ONE * r * 2.0 * (1.3 if k == 0 else 1.0)), pts[k]), skin)
+		if k % 2 == 1 and k < 7:
+			for side: float in [-1.0, 1.0]:
+				b.add(joint, Transform3D(Basis().scaled(Vector3.ONE * 0.016), pts[k] + Vector3(0, r * 0.35, side * r * 0.85)), lamp)
+	b.commit(_fish, "Eel", false)
+	var glow := Pbr.plain(Color("9be8d0"), 0.4, 0.0, 1.6)
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(activity_id)
+	for i in 3:
+		var light := MeshInstance3D.new()
+		light.name = "Glow%d" % i
+		var bead := SphereMesh.new()
+		bead.radius = 0.028
+		bead.height = 0.02
+		bead.radial_segments = 10
+		bead.rings = 5
+		light.mesh = bead
+		light.material_override = glow
+		light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		light.position = Vector3(r.randf_range(-0.3, 0.3), -0.17, r.randf_range(-0.3, 0.3))
+		light.set_meta("offset", i / 3.0)
+		_content.add_child(light)
+
+
+## Bog myrtle: a low woody shrub of red-brown stems, small grey-green leaves
+## held up along their upper half and golden catkins at the tips.
+func _build_myrtle() -> void:
+	var b := Pbr.Batch.new()
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(activity_id)
+	var stem := Pbr.plain(Color("6b4436"), 0.8)
+	var leaves := [Pbr.plain(Color("6d8750"), 0.7), Pbr.plain(Color("8d9e69"), 0.75)]
+	var catkin := Pbr.plain(Color("b8833f"), 0.85)
+	var bead := SphereMesh.new()
+	bead.radial_segments = 10
+	bead.rings = 5
+	for i in 7:
+		var a := i * 2.4 + r.randf() * 0.5
+		var out := Vector3(cos(a), 0, sin(a))
+		var foot := out * r.randf_range(0.03, 0.14)
+		var top := foot + out * r.randf_range(0.06, 0.16) + Vector3.UP * r.randf_range(0.34, 0.5)
+		_stalk(b, foot, top, 0.012, 0.005, stem)
+		for k in 8:
+			var at := foot.lerp(top, 0.35 + k * 0.08)
+			var dir := Vector3(cos(a + k * 2.1), 0.5, sin(a + k * 2.1)).normalized()
+			var frame := Basis.looking_at(dir).scaled_local(Vector3(0.018, 0.006, 0.04))
+			b.add(bead, Transform3D(frame, at + dir * 0.035), leaves[k % 2])
+		for k in 2:
+			var tip := top + Vector3(r.randf_range(-0.02, 0.02), 0.012 + k * 0.022, r.randf_range(-0.02, 0.02))
+			b.add(bead, Transform3D(Basis().scaled(Vector3(0.022, 0.05, 0.022)), tip), catkin)
+	b.commit(_content, "Myrtle")

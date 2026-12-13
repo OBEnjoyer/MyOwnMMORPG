@@ -58,6 +58,10 @@ Use a matching client and server build so their grid bounds agree.
 | rock, level 3 | r5 (30,2) | sunstone + 45 mining XP |
 | fish, level 3 | pool3 (30,13) | dace + 45 fishing XP |
 | forage, level 3 | herbs3 (23,12) | heather + 45 foraging XP |
+| tree, level 4 | t6 (5,20) | yew + 70 woodcutting XP |
+| rock, level 4 | r6 (26,20) | shale + 70 mining XP |
+| fish, level 4 | pool4 (15,26) | eel + 70 fishing XP |
+| forage, level 4 | herbs4 (6,26) | myrtle + 70 foraging XP |
 
 ## Transport
 
@@ -241,10 +245,19 @@ after acceptance. Handing over a finished item cannot advance a story.
 Saves before format 19 must have no `soundings` entry. Availability follows from
 the existing survey record on the next snapshot.
 
+Completing `soundings` makes `coldlight` available. Only actual `yew`,
+`myrtle`, `eel` and `shale` harvests count after acceptance. Completion
+adds 70 XP to each gathering skill. A player can store, trade or sell
+the materials before claiming the award.
+
 The server uses a versioned JSON record in a local bbolt database.
-Save format 20 upgrades formats 1 through 19 in a transaction. The
+Save format 21 upgrades formats 1 through 20 in a transaction. The
 journal determines southern access without a separate unlock flag.
 Saves through format 19 cannot contain a position south of row 16.
+Format 20 characters standing on a new tree, rock or myrtle tile move to
+the nearest free neighbor. The eel site was already river. Reject an
+old position there, early Lowmere items in either storage location,
+premature site timers and premature `coldlight` progress.
 Characters with a missing friend list get an empty one. The upgrade
 preserves shared monster rest deadlines, timers, items, XP, journals
 and ferry contributions. A character on ground now occupied by a resource,
@@ -364,7 +377,7 @@ offer in the same transaction as any payout. The server picks one of
 four equally likely items when it creates the offer. The saved choice
 of wood, ore, fish or herbs stays private until acceptance. A full
 stack leaves the offer open. Dismissal grants nothing. A gift never
-counts as practice or a quest objective. The seven permanent stories
+counts as practice or a quest objective. The eight permanent stories
 remain separate from these repeatable opportunities.
 
 ## Nella's counter

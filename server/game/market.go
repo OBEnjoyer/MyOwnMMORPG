@@ -47,6 +47,10 @@ var nella = Merchant{"nella", "Nella Vey", Tile{8, 4}, []Listing{
 	{"dace", "Dace", "sell", 4},
 	{"veil_scale", "Veil scale", "sell", 12},
 	{"night_pearl", "Night pearl", "sell", 240},
+	{"yew", "Bog yew", "sell", 8},
+	{"shale", "Blue shale", "sell", 8},
+	{"eel", "Lantern eel", "sell", 8},
+	{"myrtle", "Bog myrtle", "sell", 8},
 	{"reed_staff", "Reedglass staff", "buy", 12},
 }}
 

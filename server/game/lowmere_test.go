@@ -51,7 +51,8 @@ func TestLowmereReachability(t *testing.T) {
 					if y == 17 && seen[p] != (south && x == 10) {
 						t.Fatal("scarp breach", p)
 					}
-					if y >= 18 && seen[p] != (south && (x != 15 || y == 23)) {
+					occupied := p == (Tile{5, 20}) || p == (Tile{26, 20}) || p == (Tile{6, 26})
+					if y >= 18 && seen[p] != (south && !occupied && (x != 15 || y == 23)) {
 						t.Fatal("river or reachable bank", p)
 					}
 					if y >= 18 && p.region() != "lowmere" {
@@ -62,7 +63,7 @@ func TestLowmereReachability(t *testing.T) {
 					}
 				}
 			}
-			if (south && count != 354) || (!south && count != 0) {
+			if (south && count != 351) || (!south && count != 0) {
 				t.Fatal("wrong number of new walkable tiles", count)
 			}
 			if south {

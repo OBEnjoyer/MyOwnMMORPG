@@ -130,6 +130,7 @@ func test_lowmere_marsh_rocks_and_mist() -> void:
 	t.check(pool != null and pool.position.x + 3.0 < -0.5, "the marsh pool lies west of the grid")
 	t.check(world.height_at(WorldBuilder.MARSH_POOL.x, WorldBuilder.MARSH_POOL.y) < -0.2, "the pool sits in a hollow under its water")
 	var on_lane := 0
+	var on_site := 0
 	var at_centre := 0
 	var blades := 0
 	for mi: MeshInstance3D in world.find_children("Lowmere*", "MeshInstance3D", false, false):
@@ -138,6 +139,9 @@ func test_lowmere_marsh_rocks_and_mist() -> void:
 			var p := mi.global_transform * v
 			if world.lane_weight(p.x, p.z, false) > 0.05:
 				on_lane += 1
+			for site: Vector2i in WorldBuilder.LOWMERE_SITES:
+				if Vector2(p.x, p.z).distance_to(Vector2(site)) < 0.85:
+					on_site += 1
 			var tile := Vector2i(roundi(p.x), roundi(p.z))
 			if p.y > 0.1 and Grid.in_bounds(tile) and Grid.is_walkable(tile):
 				blades += 1
@@ -145,6 +149,7 @@ func test_lowmere_marsh_rocks_and_mist() -> void:
 					at_centre += 1
 	t.check(blades > 500, "reed clumps stand in the marsh (%d blade vertices)" % blades)
 	t.eq(on_lane, 0, "no reed or stone lies on a Lowmere lane")
+	t.eq(on_site, 0, "proposed resource tiles stay clear of reeds and stones")
 	t.eq(at_centre, 0, "reeds keep to tile corners, clear of every tile centre")
 	for ob: Vector3 in world.obstacles:
 		t.check(ob.y < Grid.ESCARPMENT_Y + 0.6, "Lowmere adds no obstacles (%s)" % ob)
@@ -153,6 +158,19 @@ func test_lowmere_marsh_rocks_and_mist() -> void:
 		var p := card.position
 		t.check(p.z > Grid.ESCARPMENT_Y and p.x < 14.0 and p.y - maxf(world.height_at(p.x, p.z), 0.0) < 0.8, "mist hangs low over the marsh at %s" % p)
 		t.eq(card.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "mist casts no shadow")
+		t.check(card.material_override == world.mist_material, "every card uses the mist shader")
+	var uniforms := world.mist_material.shader.get_shader_uniform_list().map(func(u: Dictionary) -> String: return u.name)
+	t.check(uniforms.has("density") and uniforms.has("soft_depth"), "the mist shader compiles: %s" % [uniforms])
+	var terrain_uniforms := (world.get_node("Terrain").material_override as ShaderMaterial).shader.get_shader_uniform_list().map(func(u: Dictionary) -> String: return u.name)
+	t.check(terrain_uniforms.has("rock_tint") and terrain_uniforms.has("rock_moss"), "the terrain shader compiles with its rock weathering")
+	t.eq(world.mist_material.get_shader_parameter("density"), WorldBuilder.MIST_DENSITY.clear, "clear weather starts with a thin mist")
+	world.set_mist_weather("mist")
+	world._process(1.0)
+	var easing: float = world.mist_material.get_shader_parameter("density")
+	t.check(easing > WorldBuilder.MIST_DENSITY.clear and easing < WorldBuilder.MIST_DENSITY.mist, "mist eases in rather than snapping")
+	for k in 40:
+		world._process(0.5)
+	t.check(is_equal_approx(world.mist_material.get_shader_parameter("density"), WorldBuilder.MIST_DENSITY.mist), "and settles at the misty-weather density")
 	world.free()
 
 
@@ -322,6 +340,11 @@ func _check_horizon(world: WorldBuilder) -> void:
 			if absf(o.x - Horizon.RIVER_X) < 6.0 or absf(o.z - Horizon.ROAD_Z) < 4.0:
 				t.check(false, "%s tree at %s blocks the far river or road" % [nm, o])
 	t.check(world.horizon.far_height(Horizon.RIVER_X, 120.0) < Horizon.WATER_Y, "far river channel stays below the water")
+	var edge := Horizon.RIVER_HALF + 0.5   # the far river plane's half width
+	for z: float in [-150.0, -60.0, -20.0, 50.0, 80.0, 120.0, 170.0]:
+		for side: float in [-1.0, 1.0]:
+			t.check(world.horizon.far_height(Horizon.RIVER_X + side * edge, z) > Horizon.WATER_Y + 0.1, "land covers the far river's edge at z %s" % z)
+		t.check(world.horizon.far_height(Horizon.RIVER_X, z) < Horizon.WATER_Y, "and the channel stays wet at z %s" % z)
 
 
 func _check_quality(world: WorldBuilder) -> void:
@@ -768,6 +791,72 @@ func test_rowan_and_sunstone_have_their_own_models() -> void:
 	holder.add_child(view)
 	view.setup("t5", "tree", Vector2i(24, 4), true, "rowan")
 	t.check((view.get_child(0).get_child(0) as MeshInstance3D).mesh == rowan or (view.get_child(0).get_child(0) as MeshInstance3D).mesh.get_surface_count() == 3, "the rowan node uses the rowan model")
+	holder.free()
+
+
+func test_lowmere_resources_have_their_own_looks() -> void:
+	var Nature := preload("res://assets/nature/harvest.gd")
+	var holder := Node3D.new()
+	t.root.add_child(holder)
+	var alder: ArrayMesh = Nature.place(holder, "tree", 2, false).mesh
+	var yew: ArrayMesh = Nature.place(holder, "yew", 2, false).mesh
+	t.check(yew != alder and yew.get_surface_count() == 3, "a bog yew has bark, needles and arils (%d surfaces)" % yew.get_surface_count())
+	t.eq(yew.surface_get_material(1), Nature.canopy_material(), "yew needles share the see-through canopy")
+	var aril := yew.surface_get_material(2) as StandardMaterial3D
+	t.check(aril != null and aril.albedo_color.r > 0.6 and aril.albedo_color.g < 0.35, "the arils are red")
+	var box := yew.get_aabb()
+	var alder_box := alder.get_aabb()
+	t.check(box.end.y > 2.2 and box.end.y < 3.0, "a low tree (%.2f m)" % box.end.y)
+	t.check(box.size.x > alder_box.size.x * 0.9 and box.size.z > alder_box.size.z * 0.9, "with a broad crown (%s vs alder %s)" % [box.size, alder_box.size])
+	t.check(yew.surface_get_material(0) != alder.surface_get_material(0), "its own red-brown bark")
+	var stump: ArrayMesh = Nature.place(holder, "yew", 2, true).mesh
+	t.check(stump.get_surface_count() == 2 and stump.get_aabb().end.y < 0.5, "a felled yew leaves a low stump")
+	var shale: ArrayMesh = Nature.place(holder, "shale", 1, false).mesh
+	t.eq(shale.get_surface_count(), 1, "shale is stone only")
+	var slate := shale.surface_get_material(0) as StandardMaterial3D
+	t.check(slate != null and slate.albedo_color.b > slate.albedo_color.r, "blue-grey shale (%s)" % slate.albedo_color)
+	var sbox := shale.get_aabb()
+	t.check(sbox.end.y > 0.5 and sbox.end.y < 1.1, "a knee-high stack of plates (%.2f m)" % sbox.end.y)
+	t.check(maxf(absf(sbox.position.x), sbox.end.x) < 0.8 and maxf(absf(sbox.position.z), sbox.end.z) < 0.8, "flakes stay close to the tile (%s)" % sbox)
+	t.check(Nature.place(holder, "shale", 1, true).mesh.get_aabb().end.y < 0.35, "a worked-out seam is a low scatter")
+	var tree := ResourceNodeView.new()
+	holder.add_child(tree)
+	tree.setup("t6", "tree", Vector2i(5, 20), true, "yew")
+	t.eq(tree.model, "yew", "the t6 node takes the yew model from its item")
+	var down := Vector3(0, -1, 0)
+	t.check(tree.ray_distance(tree.global_position + Vector3(0.6, 6.0, 0), down) < 0.5, "the wide crown is pickable away from the trunk")
+	var rock := ResourceNodeView.new()
+	holder.add_child(rock)
+	rock.setup("r6", "rock", Vector2i(26, 20), true, "shale")
+	t.eq(rock.model, "shale", "the r6 node takes the shale model")
+	var eel := ActivityView.new()
+	holder.add_child(eel)
+	eel.setup({"id": "pool4", "name": "Lantern eel", "skill": "fishing", "item": "eel", "x": 15, "y": 26, "ready": true})
+	t.check(not eel.has_own_pond() and eel.find_children("Eel*", "MeshInstance3D", true, false).size() >= 2, "the eel pool is river water with an eel")
+	var glows := eel._content.get_children().filter(func(c: Node) -> bool: return c.name.begins_with("Glow"))
+	t.eq(glows.size(), 3, "three faint lights under the water")
+	var lamps := 0
+	for mi: MeshInstance3D in eel.find_children("Eel*", "MeshInstance3D", true, false):
+		var m := (mi.material_override if mi.material_override != null else mi.mesh.surface_get_material(0)) as StandardMaterial3D
+		if m != null and m.emission_enabled:
+			lamps += 1
+	t.eq(lamps, 1, "the eel's flank spots glow")
+	var herb := ActivityView.new()
+	holder.add_child(herb)
+	herb.setup({"id": "herbs4", "name": "Bog myrtle", "skill": "foraging", "item": "myrtle", "x": 6, "y": 26, "ready": true})
+	var shrub := herb.find_children("Myrtle*", "MeshInstance3D", true, false)
+	t.check(shrub.size() >= 3, "a myrtle shrub of stems, leaves and catkins (%d materials)" % shrub.size())
+	var hbox: AABB = shrub[0].get_aabb()
+	for mi: MeshInstance3D in shrub:
+		hbox = hbox.merge(mi.get_aabb())
+	t.check(hbox.end.y > 0.3 and hbox.end.y < 0.65 and maxf(absf(hbox.position.x), hbox.end.x) < 0.5, "knee-high and on its tile (%s)" % hbox)
+	herb.set_ready_state(false)
+	t.check(shrub.all(func(mi: MeshInstance3D) -> bool: return mi.transparency > 0.5), "a picked shrub fades until it regrows")
+	for id: String in ["yew", "shale", "eel", "myrtle"]:
+		t.check(Hud.ITEM_NAMES.has(id) and Hud.ITEM_GLYPHS.has(id) and Hud.TIER_TINTS.has(id), "%s has a name, icon and tint" % id)
+	t.eq([Hud.ITEM_NAMES.yew, Hud.ITEM_NAMES.shale, Hud.ITEM_NAMES.eel, Hud.ITEM_NAMES.myrtle], ["Bog yew", "Blue shale", "Lantern eel", "Bog myrtle"], "item names match the server's")
+	var main_script := load("res://scripts/main.gd")
+	t.check(main_script.GAIN_SOUNDS.get("eel") == "splash" and main_script.GAIN_SOUNDS.get("myrtle") == "rustle", "eel and myrtle sound like their skills")
 	holder.free()
 
 

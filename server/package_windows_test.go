@@ -36,7 +36,7 @@ func TestWindowsPackage(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("APPDATA", dir)
 	t.Setenv("LOCALAPPDATA", dir)
-	ctx, cancel := context.WithTimeout(t.Context(), 70*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Second)
 	defer cancel()
 	startVillage := func(dbName string) (string, func()) {
 		t.Helper()
@@ -128,17 +128,19 @@ func TestWindowsPackage(t *testing.T) {
 			t.Fatal("offline copy", err, string(out))
 		}
 	}
-	url, _ = startVillage("restored.db")
+	url, stop = startVillage("restored.db")
 	back := play(url, "Fern", "resume", "5", "accept:frame,wait:1,complete:frame")()
 	if back.Inventory != f.Inventory || back.XP != f.XP || back.Position != f.Position {
 		t.Fatal("unexpected changes after restart and attempted replay", back)
 	}
 	check := dial(t, url)
-	defer check.conn.CloseNow()
 	check.checkAvailability(false)
 	s := check.hello("Fern")
-	if len(s.Quests) != 7 || s.Quests[0].Status != "complete" || s.Quests[6].ID != "soundings" || s.Quests[6].Status != "locked" || s.XP != f.XP {
+	if len(s.Quests) != 8 || s.Quests[0].Status != "complete" || s.Quests[6].ID != "soundings" || s.Quests[6].Status != "locked" || s.XP != f.XP {
 		t.Fatal("first quest or locked survey branch changed")
+	}
+	if s.Quests[7].ID != "coldlight" || s.Quests[7].Status != "locked" || len(s.Nodes) != 12 || len(s.Activities) != 8 {
+		t.Fatal("missing Lowmere story or harvest sites")
 	}
 	if len(s.Players) != 1 || len(s.Skills) != 19 || !s.MotionSupported || len(s.Clothier.Options) != 4 || s.Clothier.Options[1].Owned {
 		t.Fatal("missing skills, compact updates or wardrobe locks")
@@ -161,8 +163,36 @@ func TestWindowsPackage(t *testing.T) {
 			break
 		}
 	}
-	if full.Type != "state" || full.You != s.You || full.Inventory != f.Inventory || full.XP != f.XP || len(full.Quests) != 7 || full.Quests[0].Status != "complete" {
+	if full.Type != "state" || full.You != s.You || full.Inventory != f.Inventory || full.XP != f.XP || len(full.Quests) != 8 || full.Quests[0].Status != "complete" {
 		t.Fatal("lost character data when resuming full snapshots")
 	}
-	t.Log("Two release players, local mode, harvests, journal, locked Lowmere, offline restore, replay refusal and motion fallback passed")
+	check.conn.CloseNow()
+	stop()
+
+	// A second, independent save earns the route and ranks through game
+	// orders. The release client must accept the new story and harvest a
+	// real node for credit after receiving the expanded catalogue.
+	db, w, err := openVillage(filepath.Join(dir, "basin.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	func() {
+		defer db.Close()
+		earnMarshRanks(t, w)
+	}()
+	url, stop = startVillage("basin.db")
+	basin := play(url, "Fern", "yew", "12", "accept:coldlight,wait:1,gather:t6")()
+	if basin.Inventory.Yew != 1 || basin.XP.Woodcutting != 265 || basin.XP.Fishing != 200 {
+		t.Fatal("release harvest", basin)
+	}
+	stop()
+	url, _ = startVillage("basin.db")
+	last := dial(t, url)
+	defer last.conn.CloseNow()
+	resumed := last.hello("Fern")
+	if resumed.Map.Region != "lowmere" || !resumed.Map.SouthGate.Open || resumed.Inventory != basin.Inventory || resumed.XP != basin.XP ||
+		len(resumed.Quests) != 8 || resumed.Quests[7].Status != "active" || len(resumed.Quests[7].Objectives) != 4 || resumed.Quests[7].Objectives[0].Current != 1 {
+		t.Fatal("lost Lowmere task after restart")
+	}
+	t.Log("Two release players, restore, replay refusal, motion fallback and a Lowmere harvest with persistent story credit passed")
 }

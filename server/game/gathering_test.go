@@ -10,7 +10,7 @@ func TestGatherOnlyMatchingLevelChangesDuration(t *testing.T) {
 	for _, r := range append(resources, activities...) {
 		t.Run(r.ID, func(t *testing.T) {
 			base := r.work(XP{})
-			if base.Steps < 10 || base.Steps > 20 || base.Item == "" || base.Name == "" {
+			if base.Steps < 10 || base.Steps > 22 || base.Item == "" || base.Name == "" {
 				t.Fatal(base)
 			}
 			c := Character{Equipped: "badge"}
@@ -44,10 +44,14 @@ func TestGatherOnlyMatchingLevelChangesDuration(t *testing.T) {
 func TestGatherTierProgressAndCancel(t *testing.T) {
 	for _, tc := range []struct {
 		kind, id, item, skill string
-		ticks                 int
+		level, ticks, xp      int
 	}{
-		{"gather", "t4", "willow", "woodcutting", 15}, {"gather", "r4", "tin", "mining", 17},
-		{"fish", "pool2", "perch", "fishing", 19}, {"forage", "herbs2", "sage", "foraging", 13},
+		{"gather", "t4", "willow", "woodcutting", 2, 15, 25}, {"gather", "r4", "tin", "mining", 2, 17, 25},
+		{"fish", "pool2", "perch", "fishing", 2, 19, 25}, {"forage", "herbs2", "sage", "foraging", 2, 13, 25},
+		{"gather", "t5", "rowan", "woodcutting", 3, 17, 45}, {"gather", "r5", "sunstone", "mining", 3, 19, 45},
+		{"fish", "pool3", "dace", "fishing", 3, 19, 45}, {"forage", "herbs3", "heather", "foraging", 3, 15, 45},
+		{"gather", "t6", "yew", "woodcutting", 4, 19, 70}, {"gather", "r6", "shale", "mining", 4, 21, 70},
+		{"fish", "pool4", "eel", "fishing", 4, 21, 70}, {"forage", "herbs4", "myrtle", "foraging", 4, 17, 70},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			w := memory(t)
@@ -56,13 +60,21 @@ func TestGatherTierProgressAndCancel(t *testing.T) {
 			r, _ := resource(tc.id)
 			c := w.save.Slots[k]
 			c.Equipped = "badge"
-			*c.XP.counter(tc.skill) = threshold(2) - 1
+			if tc.level == 4 {
+				*c.XP.counter(tc.skill) = threshold(LevelCap)
+				w.save.Slots[k] = c
+				if !errors.Is(w.Order(k, Command{Type: tc.kind, ID: tc.id}, epoch), errLowmereLocked) {
+					t.Fatal("gathering bypassed the southern pass")
+				}
+			}
+			c.Quests = lowmereJournal(tc.level == 3, tc.level == 4)
+			*c.XP.counter(tc.skill) = threshold(tc.level) - 1
 			w.save.Slots[k] = c
 			reject(t, w, k, tc.kind, tc.id)
 			if w.active[k].action() != "idle" {
 				t.Fatal("locked resource caused movement")
 			}
-			*c.XP.counter(tc.skill) = threshold(2)
+			*c.XP.counter(tc.skill) = threshold(tc.level)
 			w.save.Slots[k] = c
 			issue(t, w, k, tc.kind, tc.id)
 			if p := w.Snapshot(observer, epoch).Players[0]; p.Action != "walk" || p.Gather != nil {
@@ -102,7 +114,7 @@ func TestGatherTierProgressAndCancel(t *testing.T) {
 			issue(t, w, k, tc.kind, tc.id)
 			steps(t, w, tc.ticks)
 			result := w.Snapshot(k, epoch)
-			if *result.Inventory.stack(tc.item) != 1 || *result.XP.counter(tc.skill) != 45 || result.Players[0].Gather != nil || w.save.Slots[observer].Inventory != (Inventory{}) {
+			if *result.Inventory.stack(tc.item) != 1 || *result.XP.counter(tc.skill) != threshold(tc.level)+tc.xp || result.Players[0].Gather != nil || w.save.Slots[observer].Inventory != (Inventory{}) {
 				t.Fatal(result.Inventory, result.XP)
 			}
 			c = w.save.Slots[k]

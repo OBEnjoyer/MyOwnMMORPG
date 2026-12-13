@@ -36,26 +36,38 @@ isolate the cost of rain or establish a minimum GPU for multiplayer.
 A crowded street, shoreline, dungeon, startup and memory use need
 separate measurements. Compare the same camera and weather on each device.
 
-## Eight players in the square
+## Village square and Lowmere riverbank
 
-The [connected probe](../tools/tests/crowd.gd) ran client revision d41e4a2 with seven
-other sockets in a fresh village. The [rendered client](screenshots/bellwater-square.png)
-displayed all eight idle characters and the HUD at 1600×900 on High.
-The sky preview held clear daylight at 10:30 while the server clock
-continued normally. After two seconds of warm-up, the probe recorded
-600 frames across 14 server ticks on the same RTX 3080.
+The [connected probe](../tools/tests/crowd.gd) ran client 11769f3 on
+the same RTX 3080 at 1600 × 900 with vertical sync off. Each location
+started in its own village on the same PC. Seven idle connections stayed
+in the [square](screenshots/bellwater-square.png). The rendered client
+kept the HUD open and either stood with them or walked to the
+[riverbank](screenshots/bellwater-shore.png) at (14,26). The second view
+includes moving water, reeds and marsh mist. Its camera faces south.
 
-| Measurement | Median | 95th percentile | Maximum |
-| --- | ---: | ---: | ---: |
-| Frame interval | 5.47 ms | 7.17 ms | 10.62 ms |
-| GPU time | 2.80 ms | 3.77 ms | 3.92 ms |
+Each preset had two seconds to settle, followed by 600 frames with all
+eight connections present. The sky preview stayed at 10:30 in clear
+weather. The last column counts live server ticks during each sample.
+Time cells give the median and 95th percentile in milliseconds. Memory
+is Godot's reported video memory in use at the end of a sample.
 
-Godot reported 296 MiB of video memory in use at the end of the sample.
-Before Lowmere, e1b6e9d measured 5.29 ms median, 6.90 ms at the 95th
-percentile and 294 MiB at the end. The view in both runs is the village.
-These samples cannot isolate the cost of rendering the new marsh itself.
-Peak usage was unmeasured. The server ran on the same machine.
-The other seven connections sent no new actions during measurement.
+| Location | Preset | Frame (ms) | GPU (ms) | MiB | Ticks |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Square | Low | 4.83 / 6.48 | 1.11 / 1.75 | 203 | 12 |
+| Square | Medium | 5.32 / 6.47 | 2.32 / 3.30 | 269 | 13 |
+| Square | High | 5.53 / 6.67 | 2.79 / 3.76 | 298 | 14 |
+| Square | Ultra | 5.81 / 6.89 | 4.34 / 4.97 | 450 | 14 |
+| Lowmere | Low | 2.89 / 3.73 | 0.99 / 1.58 | 203 | 7 |
+| Lowmere | Medium | 3.10 / 3.97 | 2.23 / 3.19 | 268 | 8 |
+| Lowmere | High | 3.53 / 4.34 | 2.76 / 3.75 | 297 | 9 |
+| Lowmere | Ultra | 4.63 / 5.17 | 4.55 / 5.07 | 449 | 11 |
+
+These short samples cover one GPU. They exclude startup and peak memory.
+The camera, visible players and scenery differ between locations. The
+measurements cannot isolate the cost of any one effect. Earlier High
+runs in the square measured 5.29 / 6.90 ms at e1b6e9d and 5.47 / 7.17
+ms at d41e4a2. Neither run visited the riverbank.
 
 ## Route searches
 
@@ -155,13 +167,15 @@ saved preset. A one-run override such as `--quality=low` goes after `--`.
 The presets adjust render scale, grass, shadows, fog, light effects and
 rain. The server uses the same timing and collision rules at every level.
 
-For the connected run, use PowerShell with a fresh output path.
+For the two connected runs, use PowerShell with a fresh output path.
+Each location produces one screenshot on Low and one on High. The log
+reports frame time, GPU time and final video memory use for each preset.
 
 ```powershell
 $env:GODOT_BIN = (Get-Command godot).Source
 $env:BELLWATER_CLIENT_TEST = '1'
 $env:BELLWATER_CROWD = '1'
 $env:BELLWATER_CAPTURE = Join-Path $env:TEMP ("bellwater-" + [guid]::NewGuid() + ".png")
-go test ./server -run 'TestClientLoop/crowd' -count=1 -timeout 5m -v
+go test ./server -run 'TestClientLoop/(crowd|shore)' -count=1 -timeout 6m -v
 Remove-Item Env:BELLWATER_CROWD, Env:BELLWATER_CAPTURE, Env:BELLWATER_CLIENT_TEST
 ```

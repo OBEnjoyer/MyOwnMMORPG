@@ -1,5 +1,6 @@
 extends RefCounted
-## Seeded geometry for a standing alder, its stump and a russet ore outcrop.
+## Seeded geometry for the harvestable trees (alder, willow, rowan, bog yew)
+## and their stumps, and the rock outcrops (russet, tin, sunstone, blue shale).
 ## Each variant shares one mesh across its instances. Nothing here changes a tile.
 
 const TIMBER := preload("res://assets/materials/timber.tres")
@@ -13,7 +14,7 @@ static var _canopy: ShaderMaterial
 var _rng := RandomNumberGenerator.new()
 var _wood := SurfaceTool.new()
 var _leaves := SurfaceTool.new()
-var _extra := SurfaceTool.new()   # rowan berries or sunstone crystals
+var _extra := SurfaceTool.new()   # rowan berries, yew arils or sunstone crystals
 var _bark_count := 0
 var _leaf_count := 0
 var _extra_count := 0
@@ -45,11 +46,21 @@ func _generate(kind: String, variant: int, spent: bool) -> ArrayMesh:
 	_wood.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_extra.begin(Mesh.PRIMITIVE_TRIANGLES)
-	if not kind in ["tree", "willow", "rowan"]:
+	if kind == "shale":
+		return _shale(spent)
+	if not kind in ["tree", "willow", "rowan", "yew"]:
 		return _quarry(spent, kind)
-	_alder(spent, kind == "willow", kind == "rowan")
-	# rowan bark is smooth and finely banded; every trunk clears like the leaves
-	var bark := Pbr.bark(Color("b9b5ab"), Vector3(1.0, 0.35, 1.0)) if kind == "rowan" else Pbr.bark(Color("a39483"))
+	if kind == "yew":
+		_yew(spent)
+	else:
+		_alder(spent, kind == "willow", kind == "rowan")
+	# rowan bark is smooth and finely banded, yew red-brown and flaking;
+	# every trunk clears like the leaves
+	var bark := Pbr.bark(Color("a39483"))
+	if kind == "rowan":
+		bark = Pbr.bark(Color("b9b5ab"), Vector3(1.0, 0.35, 1.0))
+	elif kind == "yew":
+		bark = Pbr.bark(Color("9c6552"), Vector3(1.0, 0.5, 1.0))
 	_wood.set_material(bark)
 	_wood.generate_tangents()
 	var mesh := _wood.commit()
@@ -61,7 +72,7 @@ func _generate(kind: String, variant: int, spent: bool) -> ArrayMesh:
 	_leaves.commit(mesh)
 	if _extra_count > 0:
 		var berry := StandardMaterial3D.new()
-		berry.albedo_color = Color("c8341c")
+		berry.albedo_color = Color("d9423a") if kind == "yew" else Color("c8341c")   # yew arils are a softer, waxy red
 		berry.roughness = 0.28
 		berry.clearcoat_enabled = true
 		berry.clearcoat = 0.6
@@ -137,6 +148,61 @@ func _alder(spent: bool, willow: bool, rowan := false) -> void:
 					_leaf(stem, direction.normalized(), _rng.randf_range(0.105, 0.21))
 
 
+
+## Bog yew: a broad, low evergreen from a short fluted trunk that parts into
+## three leaders. Near-level limbs droop at their tips under flat sprays of
+## dark needles, with a few red arils; the felled yew leaves a wide stump.
+func _yew(spent: bool) -> void:
+	for i in 9:
+		var out := _radial(i * GOLDEN_ANGLE)
+		var length := _rng.randf_range(0.3, 0.5)
+		_tube([out * 0.07 + Vector3.UP * 0.2, out * 0.24 + Vector3.UP * 0.05,
+			out * length - Vector3.UP * 0.02], [0.08, 0.085, 0.024], 8)
+	if spent:
+		var stump := [Vector3(0, -0.06, 0), Vector3(0, 0.16, 0), Vector3(0.02, 0.34, 0.01)]
+		_tube(stump, [0.31, 0.24, 0.17], 18)
+		_cut_face(stump.back())
+		return
+	var fork := Vector3(0.03, 0.72, 0.0)
+	_tube([Vector3(0, -0.06, 0), Vector3(0, 0.18, 0), Vector3(0.02, 0.45, 0.01), fork], [0.31, 0.26, 0.22, 0.2], 18)
+	var tops: Array[Vector3] = []
+	for l in 3:
+		var dir := _radial(l * TAU / 3.0 + _rng.randf_range(-0.3, 0.3))
+		var top := fork + dir * _rng.randf_range(0.35, 0.55) + Vector3.UP * _rng.randf_range(1.35, 1.75)
+		_tube([fork - Vector3.UP * 0.1, fork.lerp(top, 0.5) + dir * 0.08, top], [0.15, 0.1, 0.04], 12)
+		tops.append(top)
+	for i in 18:
+		var t := i / 18.0
+		var base: Vector3 = fork.lerp(tops[i % 3], 0.15 + 0.75 * t)
+		var out := _radial(i * GOLDEN_ANGLE)
+		var reach := _rng.randf_range(0.75, 1.15) * (1.0 - 0.55 * t)
+		var elbow := base + out * reach * 0.55 + Vector3.UP * 0.12
+		var tip := base + out * reach + Vector3.DOWN * _rng.randf_range(0.05, 0.2)
+		_tube([base, elbow, tip], [0.05 - 0.025 * t, 0.025, 0.008], 7)
+		for j in 6:
+			var at := base.lerp(elbow, 0.5 + j * 0.4) if j < 2 else elbow.lerp(tip, (j - 1) / 5.0)
+			_yew_spray(at, (out + _radial(j * GOLDEN_ANGLE + i) * 0.6).normalized())
+	for top in tops:   # a dense cap over each leader
+		for k in 7:
+			var d := (_radial(k * GOLDEN_ANGLE) + Vector3.UP * 0.6).normalized()
+			_yew_spray(top + d * 0.12, d)
+
+
+## A flat yew twig with two rows of short needles, now and then an aril.
+func _yew_spray(start: Vector3, heading: Vector3) -> void:
+	var twig := (heading + Vector3.UP * _rng.randf_range(-0.15, 0.25)).normalized() * _rng.randf_range(0.26, 0.38)
+	_tube([start, start + twig], [0.006, 0.002], 3)
+	var across := twig.cross(Vector3.UP).normalized()
+	if across.length_squared() < 0.01:
+		across = Vector3.RIGHT
+	for m in 7:
+		var stem := start + twig * (0.12 + m * 0.125)
+		for s: float in [-1.0, 1.0]:
+			var d := (across * s + twig.normalized() * 0.35 + Vector3.DOWN * 0.08).normalized()
+			_leaf(stem, d, _rng.randf_range(0.075, 0.1), false, false, true)
+	if _rng.randf() < 0.22:
+		_ball(start + twig * 0.6 + Vector3.DOWN * 0.03, 0.016)
+
 ## Rowan foliage: pinnate leaves, each a slender stalk with paired narrow
 ## leaflets and one at the tip, fanning out along the twig.
 func _rowan_spray(base: Vector3, tip: Vector3, out: Vector3, i: int) -> void:
@@ -209,7 +275,7 @@ static func _quad(surface: SurfaceTool, a: int, stride: int) -> void:
 		surface.add_index(index)
 
 
-func _leaf(start: Vector3, direction: Vector3, length: float, willow := false, rowan := false) -> void:
+func _leaf(start: Vector3, direction: Vector3, length: float, willow := false, rowan := false, yew := false) -> void:
 	var side := direction.cross(Vector3.UP).normalized().rotated(direction, _rng.randf_range(-0.92, 0.92))
 	var normal := side.cross(direction).normalized()
 	var tone := Color("285121").lerp(Color("a4b844"), _rng.randf_range(0.0, 0.84)).srgb_to_linear()
@@ -221,7 +287,10 @@ func _leaf(start: Vector3, direction: Vector3, length: float, willow := false, r
 		tone = tone.lerp(Color("3c6b3a").srgb_to_linear(), 0.4)
 		if _rng.randf() < 0.09:
 			tone = Color("c8762a").srgb_to_linear()
-	var edge := side * length * (0.12 if willow else (0.24 if rowan else 0.38))
+	if yew:
+		# dark, glossy needles, paler on the newest growth
+		tone = Color("1c3818").lerp(Color("4d6e2e"), _rng.randf_range(0.0, 0.7) * _rng.randf()).srgb_to_linear()
+	var edge := side * length * (0.12 if willow or yew else (0.24 if rowan else 0.38))
 	var curl := normal * length * 0.092
 	var tip := start + direction * length - Vector3.UP * length * 0.15
 	var points := [start, middle - edge, middle + curl, middle + edge, tip,
@@ -296,6 +365,34 @@ func _quarry(spent: bool, kind: String) -> ArrayMesh:
 		_extra.set_material(amber)
 		_extra.commit(mesh)
 	return mesh
+
+
+## Blue shale: thin blue-grey plates stacked into a low, stepped outcrop,
+## one slab split away and leaning on it and flakes at its foot. A worked-out
+## seam is a few plates and a scatter of flakes.
+func _shale(spent: bool) -> ArrayMesh:
+	var noise := FastNoiseLite.new()
+	noise.seed = _rng.randi_range(0, 9999)
+	noise.frequency = 2.4
+	noise.fractal_octaves = 3
+	var lift := 0.0
+	for i in (2 if spent else 7):
+		var w := _rng.randf_range(0.36, 0.52) * (1.0 - i * 0.07)
+		var h := _rng.randf_range(0.045, 0.075)
+		var off := Vector3(_rng.randf_range(-0.08, 0.08), 0, _rng.randf_range(-0.08, 0.08))
+		_boulder(noise, off + Vector3(0, lift + h, 0), Vector3(w, h, w * _rng.randf_range(0.7, 0.9)), 20)
+		lift += h * 1.75
+	if not spent:
+		_boulder(noise, Vector3(0.4, 0.24, 0.06), Vector3(0.05, 0.26, 0.21), 16)
+	for i in 9:
+		var s := _rng.randf_range(0.05, 0.12)
+		_boulder(noise, _radial(i * GOLDEN_ANGLE) * _rng.randf_range(0.45, 0.6) + Vector3.UP * s * 0.2, Vector3(s * 1.3, s * 0.3, s), 10)
+	var slate := STONE.duplicate() as StandardMaterial3D
+	slate.albedo_color = Color("8c9aab") if not spent else Color("97a0aa")
+	_wood.set_material(slate)
+	_wood.generate_normals()
+	_wood.generate_tangents()
+	return _wood.commit()
 
 
 ## Sunstone: amber hexagonal crystals breaking out of the warm rock, or a

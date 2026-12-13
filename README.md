@@ -95,7 +95,7 @@ The server saves completion and all quest XP in one transaction.*
 Press **J** to return to your selected story. The journal scrolls to
 its title when it opens. Activities can be repeated. **Every quest is
 once per character.**
-You can play [seven stories and train 19 independent skills](SKILL_PROGRESSION.md).
+You can play [eight stories and train 19 independent skills](SKILL_PROGRESSION.md).
 
 ### A Colour for the Crossing
 
@@ -161,8 +161,29 @@ Follow the lane to the fork at (10,23). Turn west toward the
 [marsh pools](docs/screenshots/bellwater-marsh.png) or cross the bridge
 to see the [cairn on the eastern hill](docs/screenshots/bellwater-hills.png).
 You can log out on either bank and return there. The pools and cairn
-lie beyond the fence. Lowmere is open for exploration. Its gathering
-sites and encounters are still in development.
+lie beyond the fence. The harvest sites are inside it.
+
+### The Cold Light Below
+
+After **Beneath the Ferry Wake**, open **J** and accept
+[The Cold Light Below](docs/screenshots/bellwater-coldlight.png).
+Train each gathering skill to level 4 (180 XP). You can use lower-tier
+resources to get there. Then follow the lights across Lowmere.
+
+| On the way | Action | Skill |
+| --- | --- | --- |
+| Northwest of the fork at (5,20) | [Cut bog yew](docs/screenshots/bellwater-yew.png) | Woodcutting |
+| Southwest at (6,26) | [Pick bog myrtle](docs/screenshots/bellwater-myrtle.png) | Foraging |
+| South of the bridge at (15,26) | [Catch a lantern eel](docs/screenshots/bellwater-eel.png) | Fishing |
+| Across the river at (26,20) | [Mine blue shale](docs/screenshots/bellwater-shale.png) | Mining |
+
+Each harvest gives 70 XP in one skill. Finish all four after accepting
+the story, then [claim another 70 XP in each skill](docs/screenshots/bellwater-coldlight-done.png)
+once. Starting at exactly 180 XP, the harvest and story together bring
+each skill to level 5. You can [sell the shale](docs/screenshots/bellwater-shale-sale.png),
+[store the yew](docs/screenshots/bellwater-stored-yew.png) or exchange
+your finds before claiming. Receiving another player's items gives no
+story credit.
 
 ### Take the east road
 
@@ -263,6 +284,8 @@ Click **Nella Vey** by the gold pennant northwest of the workshop.
 Choose a sale and your character walks over to the cart. Glimmer dust
 earns three marks and Mireback peat earns seven. Prefer gathering?
 Sell one alder log, one russet ore, three willow and two tin for 12 marks.
+Nella pays eight marks each for bog yew, blue shale, lantern eel and
+bog myrtle from Lowmere.
 
 ![Nella's counter with 12 ferry marks available](docs/screenshots/bellwater-trader.png)
 
@@ -398,8 +421,9 @@ click the visible trunk to gather. The faded area can look grainy.
 
 *The distant hills beyond the water are scenery. Play stays within the
 village, Bracken Rise, Starwell and Lowmere. The [frame time measurements](docs/performance.md)
-include a run with [eight players](docs/screenshots/bellwater-square.png)
-connected to one village.*
+cover the [square](docs/screenshots/bellwater-square.png) and
+[riverbank](docs/screenshots/bellwater-shore.png) with eight players
+connected to one village. Distant trees still have simple silhouettes.*
 
 ## Direction
 
@@ -433,7 +457,7 @@ interface organization. Bellwater uses its own world, stories and layout.
 
 Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
 origins. Names are local slots without passwords. Keep the prototype on
-loopback. Stop the server with Ctrl+C. Save formats 1–19 upgrade to 20
+loopback. Stop the server with Ctrl+C. Save formats 1–20 upgrade to 21
 when you start the village. Back up the previous version first.
 
 ### Copy and restore a local village
@@ -531,10 +555,13 @@ The side story check saves `-colours.png` and `-dyebook.png`. The visit to
 Iven adds `-iven.png`, `-clothier.png`, `-madder.png` and `-kingfisher.png`.
 The skiff route adds `-shoals.png`, `-soundings.png` and `-soundings-done.png`.
 The Lowmere route adds `-lock.png`, `-pass.png`, `-marsh.png`, `-lowmere.png`
-and `-hills.png`.
+and `-hills.png`. Harvesting in Lowmere adds `-yew.png`, `-shale.png`,
+`-myrtle.png`, `-eel.png`, `-stored-yew.png`, `-shale-sale.png`,
+`-coldlight.png` and `-coldlight-done.png`.
 The eastern route adds `-bracken.png`, `-lantern.png`, `-starwell.png` and `-rowan.png`.
 The fifth story adds `-starlight.png`, `-veilfin.png`, `-rush.png`, `-thread.png` and `-dace.png`.
-The optional [crowd test](docs/performance.md) saves `-square.png`.
+The optional [performance checks](docs/performance.md) save `-square.png`
+and `-shore.png` on High, plus `-square-low.png` and `-shore-low.png` on Low.
 The gear routes add `-outfit.png`, `-cape.png`, `-staff-walk.png`,
 `-tidebrand-walk.png`, `-ridge-patterns.png`, `-ridge-gear.png`
 and `-charged.png`. Extended checks add
@@ -563,10 +590,15 @@ clients and a village with temporary settings and a fresh save. It checks
 movement, harvesting, quest XP and recovery from an offline copy.
 After the restore it checks both gates and attempts to enter Lowmere
 without the required story. The village must refuse that move.
-The restored server must still offer local mode, seven journal entries,
+The restored server must still offer local mode, eight journal entries,
 19 skills and the expected dye locks. The test switches to compact
 updates and back to full snapshots with the same XP and items. Test the
 launcher and graphics separately using the [play guide](docs/windows.md).
+
+The test earns access to Lowmere in a second village through ordinary
+server actions. A release client accepts the eighth story and cuts bog yew.
+After another restart, the server must report that objective, the yew
+and the character’s Woodcutting XP.
 
 [Status](CURRENT_STATUS.md) · [Roadmap](DEVELOPMENT_ROADMAP.md) ·
 [Design](GAME_DESIGN_DOCUMENT.md) · [Architecture](TECHNICAL_ARCHITECTURE.md)

@@ -75,7 +75,7 @@ func _initialize() -> void:
 		scene._request_move(Vector2i(10, 16))
 		await _wait_for(func(): return _at(10, 16), "approach")
 		_key(KEY_S)
-		await _view(152.0, 21.0, 5.9, "lock")
+		await _view(201.0, 21.0, 5.9, "lock")
 		if not _at(10, 16) or state.region() != "bellwater":
 			_fail("walked into locked region")
 			return
@@ -89,7 +89,7 @@ func _initialize() -> void:
 		return
 	_key(KEY_S)
 	await _wait_for(func(): return _at(10, 16), "near side")
-	await _view(152.0, 21.0, 5.9, "pass")
+	await _view(201.0, 21.0, 5.9, "pass")
 	scene.hud._run_button.button_pressed = true
 	await _wait_for(func(): return state.local_player().running, "run")
 	# The camera faces south after the view of the pass. Up is forward.
@@ -100,7 +100,7 @@ func _initialize() -> void:
 	await _view(106.0, 17.0, 7.1, "marsh")
 	scene._request_move(Vector2i(15, 23))
 	await _wait_for(func(): return _at(15, 23), "south bridge")
-	await _view(42.0, 18.0, 6.8, "lowmere")
+	await _view(142.0, 24.0, 7.4, "lowmere")
 	scene._request_move(Vector2i(29, 23))
 	await _wait_for(func(): return _at(29, 23), "east road")
 	await _view(267.0, 13.0, 6.2, "hills")

@@ -56,6 +56,10 @@ var stories = []Quest{
 		Description: "The lead line came up warm. Chart the shoals past Mireback to open the south gate to Lowmere.",
 		Objectives:  []Objective{{"stew", "Simmer silverfin stew", 0, 1}, {"skiff", "Fit out a survey skiff", 0, 1}, {"chart", "Chart the eastern shoals", 0, 1}, {"mire", "Defeat Mireback", 0, 1}},
 		Rewards:     map[string]int{"cooking": 20, "boatbuilding": 35, "navigation": 40}},
+	{ID: "coldlight", Title: "The Cold Light Below", Requires: "soundings",
+		Description: "Lantern eels vanish under the shale. Trace their light with a pole of yew and a sprig of myrtle. Each task takes level 4.",
+		Objectives:  []Objective{{"yew", "Cut bog yew in the western marsh", 0, 1}, {"myrtle", "Pick bog myrtle south of the road", 0, 1}, {"eel", "Catch a lantern eel below the bridge", 0, 1}, {"shale", "Mine blue shale on the eastern bank", 0, 1}},
+		Rewards:     map[string]int{"woodcutting": 70, "mining": 70, "fishing": 70, "foraging": 70}},
 }
 
 func story(id string) (Quest, bool) {

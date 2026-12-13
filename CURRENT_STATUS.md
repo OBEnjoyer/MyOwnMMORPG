@@ -15,7 +15,7 @@ progress and level-gated resource tiers. Larger regions and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
 The unsigned ZIP has no public release. The last two-client extraction
-check was reported at 7b682cd. The b82f4c0 Windows release passed
+check was reported at 7b682cd. The Windows export of 11769f3 passed
 the [two-client runtime test](server/package_windows_test.go). The test
 ran the release binaries directly with temporary settings and a new
 loopback save. Fern finished the first quest and kept the same inventory,
@@ -26,12 +26,15 @@ The ordinary local build has no credential entry or public listener.
 
 The [offline copy command](README.md#copy-and-restore-a-local-village)
 can back up a stopped development village and restore it under a new
-filename. The Windows test used the b82f4c0 client export and matching
+filename. The Windows test used the 11769f3 client export and format 21
 server to do both operations before rejoining the restored save.
-The server reported local mode, 19 skills, seven stories, a locked
+The server reported local mode, 19 skills, eight stories, a locked
 Kingfisher blue and matching progression across compact and full updates.
 The restored 33 × 29 world still had both gates locked for Fern. The
 server rejected a direct order to move to the southern bridge.
+In a second village, the Windows client accepted **The Cold Light Below**
+and cut bog yew. One log, 265 Woodcutting XP and the first objective
+survived a server restart.
 The [copy tests](server/copy_test.go) cover a live database lock, a
 partial write, a destination collision, mode mismatch, migration and
 independent play after restoring a character with two unlocked colours.
@@ -66,10 +69,10 @@ grass and lighting. Measurements include the distant landscape in
 clear daylight and a rainy night, plus a separate eight-player run
 with the HUD on one GPU. The horizon is scenery.
 
-The [seven permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
+The [eight permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
 share one character. Successful actions advance only active quests.
-Completion and all quest XP commit together. Save format 20 migrates
-formats 1 through 19. Existing quests, equipment, items, timers and XP
+Completion and all quest XP commit together. Save format 21 migrates
+formats 1 through 20. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 DEV-026 adds [A Colour for the Crossing](README.md#a-colour-for-the-crossing).
@@ -103,7 +106,7 @@ encounters. Press **M** or click either creature. Quick, Power, Ward and Spark
 train Attack, Strength, Defence and Magic on victory.
 
 DEV-015 adds [Nella Vey’s shop](docs/screenshots/bellwater-trader.png).
-Sell one item at a time from 19 kinds of goods. Spend 12 marks on the
+Sell one item at a time from 23 kinds of goods. Spend 12 marks on the
 [Reedglass staff](docs/screenshots/bellwater-staff.png). Equipping it
 adds two damage to Spark. The staff appears in the hand and Gear tab.
 Open [Gear crafting](docs/screenshots/bellwater-patterns.png) with **G**.
@@ -195,14 +198,20 @@ and defeat Mireback. The skiff remains a reusable navigation tool.
 
 DEV-029 opens the [pass to Lowmere](README.md#the-pass-to-lowmere)
 for each character who finished that story. A second bridge links the
-two banks. The initial area adds 354 walkable tiles including the gate.
+two banks. Both banks and the gate have 351 walkable tiles in total.
 The story grants the same access to returning players without another
-claim. New resources and encounters in the basin are pending.
+claim.
+
+DEV-030 adds [The Cold Light Below](README.md#the-cold-light-below).
+Four new sites require level 4 in their respective skills. Each gives
+70 XP per harvest and sells for eight marks. The story grants 70 more
+XP once in each skill. A player can keep or sell the items at any
+stage of the story. New encounters in Lowmere are pending.
 
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 84.1% server and 94.1% game coverage. `go vet ./...` and
+  passed with 84.1% server and 94.5% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
@@ -309,16 +318,20 @@ claim. New resources and encounters in the basin are pending.
   covered 1024×600 and 1280×720. Server tests covered price checks,
   interruption, duplicate orders, failed writes and a version 11 save
   on the trader’s tile. Gear and marks survived restart.
-- The [square benchmark](docs/performance.md) measured 600 rendered
-  frames with eight live connections and 14 server ticks on the Lowmere
-  build. At 1600×900 on High the median was 5.47 ms per frame and the
-  95th percentile was 7.17 ms on an RTX 3080.
+- The [frame time tests](docs/performance.md) measured 600 frames at
+  each of four quality settings in two locations with eight connections.
+  On High at 1600×900 on an RTX 3080, the median and 95th percentile
+  were 5.53 and 6.67 ms in the square, 3.53 and 4.34 ms looking south
+  from the Lowmere riverbank. The seven other players stayed in the
+  square. Distant trees still use simple silhouettes. Some views from
+  Lowmere show hover text for a target behind terrain.
 - Ten runs of gear, merchant and monster tests covered six skill gates,
   one copy per character, failed saves, two clients, a version 12
   upgrade, reconnect, restart and combat effects. The [earned set](server/gear_test.go)
   route starts empty, dismisses gifts and needs no rare drops. A
   16-player starting snapshot before Lowmere occupied 19,191 bytes.
-  The same test on the larger map measured 19,738 bytes.
+  The same test on the larger map measured 19,738 bytes, then 21,190
+  bytes with the four new sites and eighth story.
 - The [route benchmark](docs/performance.md#route-searches) measured
   352 heap bytes per east-road request. Tests cover a tied destination,
   a route starting on newly occupied ground and every tile in the grid.
@@ -448,11 +461,22 @@ claim. New resources and encounters in the basin are pending.
   at (29,23) and returned with the same skiff and 60 Navigation XP.
   The [live claim](tools/tests/soundings_loop.gd) opened only the south
   gate. The gate stayed closed until the journal confirmed completion.
+- [Level 4 tests](server/game/marsh_test.go) checked a failed claim,
+  duplicate attempts, trade without a gate unlock, stack limits and
+  the three new occupied tiles. The eel pool remains impassable river.
+  [Two-player tests](server/marsh_test.go) earned the required levels
+  through ordinary play. Both local slots and temporary WSS accounts
+  retained four harvests, a sale, a single claim and the story status
+  through upgrades and restarts.
+- The [playthrough](tools/tests/marsh_loop.gd) picked four sites with
+  the mouse, stored yew, sold shale, claimed the story and reconnected
+  in Lowmere. It checked the new labels and icons, then verified the
+  satchel, strongbox, quest status and all four XP balances after login.
 
 ## Next integration
 
 Retest camera clearance on new terrain, including moving viewpoints.
-Bring level 4 gathering to Lowmere and check migration from format 20.
+Connect the story of the lantern eels to a new underground encounter.
 Recovery UI, notifications, independent checkpoint storage
 and further equipment animations are pending.
 No public access or deployment.

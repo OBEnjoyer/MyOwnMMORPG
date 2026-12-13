@@ -77,6 +77,13 @@ different gates. A character who has finished the story can walk down
 to the second bridge even if the skiff is in storage. The road splits
 west toward the marsh and east toward the hills. Sailing remains planned.
 
+In [The Cold Light Below](README.md#the-cold-light-below), lantern eels
+disappear beneath blue shale. Follow their trail across both banks.
+Each of the four harvests needs level 4 in its own skill. With the story
+award, a player starting at the threshold can reach level 5 in all four
+skills. Only a successful harvest while the story is active counts.
+The underground destination is still planned.
+
 A quest can teach an activity without restricting future practice. Create original settings,
 characters, dialogue and rules. Document all licensed inputs. Other games
 inform broad progression principles only.

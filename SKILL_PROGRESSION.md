@@ -43,6 +43,17 @@ skill. Each gives 45 XP. The times below include the first reduction.
 | Fishing | Dace | (30,13) | 4.75 s | 4 |
 | Foraging | Hill heather | (23,12) | 3.75 s | 4 |
 
+After Beneath the Ferry Wake, Lowmere offers four more resources.
+Each requires 180 XP in its own skill and gives 70 XP. Harvesting
+takes the following time at level 4.
+
+| Skill | Level 4 resource | Location | Duration | Sale price in marks |
+| --- | --- | --- | --- | --- |
+| Woodcutting | Bog yew | (5,20) | 4.75 s | 8 |
+| Mining | Blue shale | (26,20) | 5.25 s | 8 |
+| Fishing | Lantern eel | (15,26) | 5.25 s | 8 |
+| Foraging | Bog myrtle | (6,26) | 4.25 s | 8 |
+
 Each activity takes one tick less at matching skill levels 2, 6, 10
 and every four levels thereafter, down to half its base duration. A
 tick is 250 ms. The level 2 column already includes the first reduction.
@@ -137,11 +148,13 @@ changing clothes nor earning equipment opens a completed quest.
 | A Thread of Night (`thread`) | Catch dace, gather hill heather and defeat the Veilfin | 45 Fishing, 45 Foraging and 30 Magic XP |
 | A Colour for the Crossing (`colours`) | Pick river sage, tend the flax beds twice and weave sailcloth | 15 Foraging, 20 Gardening and 25 Weaving XP plus Kingfisher blue |
 | Beneath the Ferry Wake (`soundings`) | Cook stew, build a skiff, chart the eastern shoals and defeat Mireback | 20 Cooking, 35 Boatbuilding and 40 Navigation XP plus personal access to Lowmere |
+| The Cold Light Below (`coldlight`) | Cut bog yew, pick bog myrtle, catch a lantern eel and mine blue shale | 70 XP each in Woodcutting, Foraging, Fishing and Mining |
 
 The first five stories follow one another. Finishing the survey also
 opens [the clothier's side story](README.md#a-colour-for-the-crossing)
 and [the skiff journey](README.md#beneath-the-ferry-wake).
-You can pursue all three paths at once. Each successful activity counts
+Finishing that journey unlocks [The Cold Light Below](README.md#the-cold-light-below).
+You can pursue several stories at once. Each successful activity counts
 toward every active objective that calls for it. Buying or trading the
 item earns no progress. Progress survives logout, including
 partly finished objectives. Quest XP is added to practice XP in the same
@@ -154,7 +167,7 @@ then open **B** to challenge the [reed sprite](COMBAT_DESIGN.md). Guard with
 **Space** or the button when it glows gold. A victory and the story award
 give 55 Harmony XP together. Later wins give 25 XP each.
 
-Run `go test ./... -run 'Quest|Journal|Skill|Trade|Lantern|Starwell|Bracken|Veilfin|Lowmere|Soundings'` to check the rules.
+Run `go test ./... -run 'Quest|Journal|Skill|Trade|Lantern|Starwell|Bracken|Veilfin|Lowmere|Soundings|ColdLight|Marsh'` to check the rules.
 The [client checks](README.md#art-and-verification) include a separate
 workshop run through the first three stories. The ridge test starts
 from earned objectives and uses the journal to open the gate.

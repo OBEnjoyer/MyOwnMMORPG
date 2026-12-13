@@ -70,7 +70,23 @@ func TestClientLoop(t *testing.T) {
 		if !filepath.IsAbs(capture) || filepath.Ext(capture) != ".png" {
 			t.Fatal("BELLWATER_CAPTURE must be an absolute .png path")
 		}
-		for _, suffix := range []string{"", "-journal", "-alder", "-ore", "-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing", "-glimmer", "-mire", "-title", "-guide", "-guide-trader", "-guide-gear", "-friends", "-chat", "-valley", "-event", "-trader", "-staff", "-square", "-sky", "-patterns", "-coat", "-outfit", "-cape", "-staff-walk", "-tidebrand-walk", "-bracken", "-lantern", "-starwell", "-rowan", "-veilfin", "-rush", "-thread", "-dace", "-starlight", "-ridge-patterns", "-ridge-gear", "-charged", "-strongbox", "-bank", "-stored", "-orbit-wall", "-orbit-seam", "-orbit-square", "-orbit-box", "-orbit-south", "-orbit-mine", "-invite", "-revised", "-exchange", "-receipt", "-colours", "-dyebook", "-iven", "-clothier", "-madder", "-kingfisher", "-soundings", "-shoals", "-soundings-done", "-lock", "-pass", "-marsh", "-lowmere", "-hills"} {
+		for _, suffix := range []string{
+			"", "-journal", "-alder", "-ore",
+			"-workshop", "-sprite", "-ferry", "-chopping", "-willow", "-fishing",
+			"-glimmer", "-mire", "-title", "-guide", "-guide-trader", "-guide-gear",
+			"-friends", "-chat", "-valley", "-event", "-trader", "-staff", "-square", "-shore", "-sky",
+			"-square-low", "-shore-low",
+			"-patterns", "-coat", "-outfit", "-cape", "-staff-walk", "-tidebrand-walk",
+			"-bracken", "-lantern", "-starwell", "-rowan",
+			"-veilfin", "-rush", "-thread", "-dace", "-starlight",
+			"-ridge-patterns", "-ridge-gear", "-charged", "-strongbox", "-bank", "-stored",
+			"-orbit-wall", "-orbit-seam", "-orbit-square", "-orbit-box", "-orbit-south", "-orbit-mine",
+			"-invite", "-revised", "-exchange", "-receipt",
+			"-colours", "-dyebook", "-iven", "-clothier", "-madder", "-kingfisher",
+			"-soundings", "-shoals", "-soundings-done", "-lock", "-pass", "-marsh", "-lowmere", "-hills",
+			"-yew", "-myrtle", "-eel", "-shale",
+			"-coldlight", "-coldlight-done", "-stored-yew", "-shale-sale",
+		} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
 			}
@@ -90,7 +106,7 @@ func TestClientLoop(t *testing.T) {
 			// Use dusk at the gate and daylight for material comparisons.
 			// The server clock, inventory and player poses remain live.
 			switch filepath.Base(script) {
-			case "market_loop.gd", "scene_loop.gd", "veil_loop.gd", "bank_loop.gd", "orbit_loop.gd", "exchange_loop.gd", "colours_loop.gd", "soundings_loop.gd", "lowmere_loop.gd":
+			case "market_loop.gd", "scene_loop.gd", "veil_loop.gd", "bank_loop.gd", "orbit_loop.gd", "exchange_loop.gd", "colours_loop.gd", "soundings_loop.gd", "lowmere_loop.gd", "marsh_loop.gd":
 				args = append(args, "--sky=630,clear")
 			case "starwell_loop.gd":
 				args = append(args, "--sky=1080,clear")
@@ -117,11 +133,11 @@ func TestClientLoop(t *testing.T) {
 		dest := strings.TrimSuffix(capture, ".png") + "-sky.png"
 		run(t, "Screenshot saved", "--windowed", "--resolution", "1600x900", "--audio-driver", "Dummy", "--", "--url="+realtimeVillage(t), "--name=Fern", "--auto=move:15:8", "--camera=15,8,180,-24,2.35", "--screenshot="+dest, "--screenshot-delay=6", "--quit-after=16")
 	})
-	t.Run("crowd", func(t *testing.T) {
+	probe := func(t *testing.T, position string, setup ...func(*testing.T, *game.World)) {
 		if capture == "" || os.Getenv("BELLWATER_CROWD") != "1" {
 			t.Skip("requires BELLWATER_CROWD=1 and a capture path")
 		}
-		url := realtimeVillage(t)
+		url := realtimeVillage(t, setup...)
 		for _, name := range []string{"Milo", "Robin", "Kit", "Lark", "Bay", "Tess", "Parsley"} {
 			peer := dial(t, url)
 			peer.hello(name)
@@ -138,13 +154,20 @@ func TestClientLoop(t *testing.T) {
 			}()
 			t.Cleanup(func() { <-done })
 		}
-		out := run(t, "PASS eight players", "--windowed", "--disable-vsync", "--resolution", "1600x900", "--audio-driver", "Dummy", "--script", filepath.Join(testDir, "crowd.gd"), "--", "--url="+url, "--name=Fern", "--sky=630,clear", "--quality=high", "--screenshot="+capture)
+		out := run(t, "PASS eight players", "--windowed", "--disable-vsync", "--resolution", "1600x900", "--audio-driver", "Dummy", "--script", filepath.Join(testDir, "crowd.gd"), "--", "--url="+url, "--name=Fern", "--sky=630,clear", "--quality=high", "--screenshot="+capture, "--probe="+position)
+		count := 0
 		for line := range bytes.Lines(out) {
-			if bytes.HasPrefix(line, []byte("SQUARE ")) {
+			if bytes.HasPrefix(line, []byte(strings.ToUpper(position)+" ")) {
 				t.Logf("%s", line)
+				count++
 			}
 		}
-	})
+		if count != 4 {
+			t.Fatalf("expected four quality presets, got %d", count)
+		}
+	}
+	t.Run("crowd", func(t *testing.T) { probe(t, "square") })
+	t.Run("shore", func(t *testing.T) { probe(t, "shore", earnMarshRanks) })
 	t.Run("arrival", func(t *testing.T) {
 		scene(t, realtimeVillage(t), filepath.Join(testDir, "arrival_loop.gd"), "PASS local title, guide, shared scenery, run, keyboard and bridge")
 	})
@@ -220,6 +243,9 @@ func TestClientLoop(t *testing.T) {
 		script := filepath.Join(testDir, "lowmere_loop.gd")
 		scene(t, realtimeVillage(t), script, "PASS locked Lowmere", "--unearned")
 		scene(t, realtimeVillage(t, earnLowmere), script, "PASS Lowmere, two banks, bridge, reconnect, and return")
+	})
+	t.Run("marsh", func(t *testing.T) {
+		scene(t, realtimeVillage(t, earnMarshRanks), filepath.Join(testDir, "marsh_loop.gd"), "PASS four Lowmere harvests, progress, rewards and reconnect")
 	})
 	t.Run("motion", func(t *testing.T) {
 		scene(t, realtimeVillage(t), "res://tests/motion_loop.gd", "PASS motion frames")

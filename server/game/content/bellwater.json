@@ -10,7 +10,9 @@
     {"id": "t4", "kind": "tree", "x": 18, "y": 5},
     {"id": "r4", "kind": "rock", "x": 19, "y": 13},
     {"id": "t5", "kind": "tree", "x": 24, "y": 4},
-    {"id": "r5", "kind": "rock", "x": 30, "y": 2}
+    {"id": "r5", "kind": "rock", "x": 30, "y": 2},
+    {"id": "t6", "kind": "tree", "x": 5, "y": 20},
+    {"id": "r6", "kind": "rock", "x": 26, "y": 20}
   ],
   "workshop": {
     "x": 10, "y": 6,
