@@ -58,7 +58,7 @@ func _init() -> void:
 	close.name = "Close"
 	close.text = "\u00d7"
 	close.tooltip_text = "Close (Esc)"
-	close.focus_mode = Control.FOCUS_NONE
+	UiStyle.reachable(close)
 	close.pressed.connect(hide)
 	head.add_child(close)
 	var picker := HBoxContainer.new()
@@ -75,10 +75,13 @@ func _init() -> void:
 		b.text = "All" if n == 0 else str(n)
 		b.toggle_mode = true
 		b.button_group = group
-		b.focus_mode = Control.FOCUS_NONE
+		UiStyle.reachable(b)
 		b.custom_minimum_size = Vector2(46, 0)
 		b.button_pressed = n == amount
-		b.pressed.connect(func() -> void: amount = n)
+		b.pressed.connect(func() -> void:
+			amount = n
+			_update()   # tooltips and the focus note name the new amount
+		)
 		picker.add_child(b)
 		_amounts[n] = b
 	var columns := HBoxContainer.new()
@@ -89,7 +92,7 @@ func _init() -> void:
 	_all = Button.new()
 	_all.name = "DepositAll"
 	_all.text = "Deposit satchel"
-	_all.focus_mode = Control.FOCUS_NONE
+	UiStyle.reachable(_all)
 	_all.pressed.connect(_deposit_all)
 	v.add_child(_all)
 	_note = Label.new()
@@ -151,8 +154,10 @@ func refresh(bank: Dictionary, inventory: Dictionary, here: bool) -> void:
 	if layout != _layout:
 		_layout = layout
 		builds += 1
+		var place := UiStyle.focus_place([_satchel, _vault])
 		_fill(_satchel, _items, "deposit")
 		_fill(_vault, _bank, "withdraw")
+		UiStyle.restore_focus(place, [_satchel, _vault], _amounts[amount])
 		_fit()
 	elif is_inside_tree() and get_viewport_rect().size.y != _fitted_height:
 		_fit()
@@ -204,7 +209,14 @@ func _fill(grid: GridContainer, items: Dictionary, kind: String) -> void:
 	for id: String in keys:
 		var cell := item_cell("%s_%s" % [kind, id], id)
 		cell.pressed.connect(_move.bind(kind, id))
+		cell.focus_entered.connect(_refresh_note)
+		cell.focus_exited.connect(_refresh_note)
 		grid.add_child(cell)
+
+
+## Focus moved between stacks: say what Enter does (after any rebuild).
+func _refresh_note() -> void:
+	_update.call_deferred()
 
 
 ## A framed item slot shared by the strongbox and the exchange: the icon is
@@ -214,9 +226,8 @@ static func item_cell(cell_name: String, id: String) -> Button:
 	var cell := Button.new()
 	cell.name = cell_name
 	cell.custom_minimum_size = Vector2(CELL, CELL)
-	cell.focus_mode = Control.FOCUS_NONE
-	for look: String in ["normal", "hover", "pressed", "disabled"]:
-		cell.add_theme_stylebox_override(look, _cell_style(look))
+	UiStyle.style_slot(cell)
+	UiStyle.reachable(cell)   # Tab reaches every stack; Enter moves it
 	var middle := CenterContainer.new()
 	middle.name = "Icon"
 	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -242,38 +253,42 @@ static func item_cell(cell_name: String, id: String) -> Button:
 	return cell
 
 
-## A framed slot like the satchel's: brighter rim on hover, dim when the
-## strongbox cannot be used from here.
+## The satchel's slot look (kept for callers that frame a single offer).
 static func _cell_style(look: String) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.22, 0.17, 0.12, 0.92)
-	sb.border_color = Color("8c6a3c")
-	match look:
-		"hover":
-			sb.border_color = GOLD
-			sb.bg_color = Color(0.28, 0.21, 0.13, 0.95)
-		"pressed":
-			sb.border_color = GOLD
-			sb.bg_color = Color(0.36, 0.27, 0.12, 0.96)
-		"disabled":
-			sb.bg_color = Color(0.14, 0.11, 0.08, 0.8)
-			sb.border_color = Color("4d3b25")
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(7)
-	sb.set_content_margin_all(2)
-	return sb
+	return UiStyle.slot_box(look)
+
+
+## "Alder logs  x12": the item's name and exact count, the first line of
+## a cell's tooltip and of the note a focused cell shows.
+static func stack_line(id: String, held: int) -> String:
+	return "%s  \u00d7%d" % [Hud.ITEM_NAMES.get(id, id.capitalize()), held]
+
+
+## The button keyboard focus starts on when Tab steps into the strongbox:
+## the first stack that can move, else the first control that can.
+func first_focus() -> Control:
+	for grid: GridContainer in [_satchel, _vault]:
+		for cell: Button in grid.get_children():
+			if not cell.disabled:
+				return cell
+	return UiStyle.first_focusable(self)
 
 
 func _update() -> void:
 	var ready := _here and not pending
+	var focused: Button = null
 	for pair: Array in [[_satchel, _items, "deposit"], [_vault, _bank, "withdraw"]]:
 		for cell: Button in (pair[0] as GridContainer).get_children():
 			var id: String = cell.name.trim_prefix(pair[2] + "_")
 			var held := int((pair[1] as Dictionary).get(id, 0))
-			(cell.get_node("Count") as Label).text = str(held)
+			(cell.get_node("Count") as Label).text = Hud.short_count(held)   # always fits the corner
 			cell.disabled = not ready
 			(cell.get_node("Icon") as Control).modulate.a = 1.0 if ready else 0.55
-			cell.tooltip_text = "%s %s (%d)" % ["Deposit" if pair[2] == "deposit" else "Withdraw", Hud.ITEM_NAMES.get(id, id.capitalize()), held]
+			var act := "%s %d" % [pair[2], count_for(held)]
+			cell.tooltip_text = "%s\n%s" % [stack_line(id, held), ("Click to " + act) if ready else ("Moving..." if pending else "Stand at your strongbox")]
+			cell.set_meta("act", act)
+			if cell.has_focus():
+				focused = cell
 	_all.disabled = not ready or _items.is_empty()
 	if not _here:
 		_note.text = "Stand at your strongbox to move items."
@@ -281,6 +296,8 @@ func _update() -> void:
 		_note.text = "Moving..."
 	elif _notice != "":
 		_note.text = _notice
+	elif focused != null:   # what Enter does, for keyboard players without tooltips
+		_note.text = "%s: Enter to %s" % [focused.tooltip_text.get_slice("\n", 0), str(focused.get_meta("act"))]
 	else:
 		_note.text = "Private to this character. Worn gear stays worn."
 
