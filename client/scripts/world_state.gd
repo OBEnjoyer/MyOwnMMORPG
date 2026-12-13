@@ -103,7 +103,7 @@ func apply(s: Dictionary) -> Array:
 	for p: Dictionary in s.players:
 		new_players[p.name] = {"x": p.x, "y": p.y, "action": p.action, "equipped": p.get("equipped", ""),
 			"monster_id": p.get("monster_id", ""), "technique": p.get("technique", ""),
-			"gather": p.get("gather", {}).duplicate(), "craft_id": p.get("craft_id", ""), "gear": p.get("gear", {}).duplicate(), "dye": p.get("dye", "home")}
+			"gather": p.get("gather", {}).duplicate(), "craft_id": p.get("craft_id", ""), "gear": p.get("gear", {}).duplicate(), "dye": p.get("dye", "home"), "harvest_id": p.get("harvest_id", "")}
 		if p.has("running"):
 			new_players[p.name].running = p.running
 	var new_nodes := {}

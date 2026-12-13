@@ -233,6 +233,10 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 			player.dye = p.dye   # DEV-026 selected colour id; unknown ids render as home
 		if p.get("running") is bool:
 			player.running = p.running
+		# The resource this player actually harvested on this tick (server v1,
+		# only for the one who won it); absent otherwise and on older servers.
+		if typeof(p.get("harvest_id")) == TYPE_STRING and (p.harvest_id as String) != "" and (p.harvest_id as String).length() <= 32:
+			player.harvest_id = p.harvest_id
 		if p.get("gear") is Dictionary:
 			var gear := {}
 			for slot: Variant in (p.gear as Dictionary):
