@@ -23,6 +23,7 @@ func _ready() -> void:
 	_heading.add_theme_color_override("font_color", Color("f5d495"))
 	stack.add_child(_heading)
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_body.custom_minimum_size.x = 355   # wrap at the panel width, not at zero before layout
 	stack.add_child(_body)
 	var actions := HBoxContainer.new()
 	stack.add_child(actions)
@@ -51,4 +52,5 @@ func _advance() -> void:
 	_body.text = PAGES[_page][1]
 	next.text = "Finish" if _page == PAGES.size() - 1 else "Next"
 	show()
+	size = Vector2.ZERO   # shrink to this page before centring
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 18)

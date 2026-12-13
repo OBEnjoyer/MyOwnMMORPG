@@ -89,6 +89,13 @@ func _ready() -> void:
 	player.select_all()
 
 
+## Quitting from the title leaves the theme playing; stop it and drop the
+## stream so the audio server releases the WAV and its playback at exit.
+func _exit_tree() -> void:
+	music.stop()
+	music.stream = null
+
+
 func _layout() -> void:
 	card.reset_size()
 	var ratio := minf(1.0, minf((size.y - 24) / card.size.y, (size.x - 24) / card.size.x))

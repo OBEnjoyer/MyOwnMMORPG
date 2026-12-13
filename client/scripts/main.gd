@@ -43,11 +43,13 @@ var _report := {"states": 0, "first_states": 0, "errors": [], "events": []}
 var _event_answered := ""
 var _event_pending := ""   # answered offer awaiting the server's verdict
 var _chat_was_open := false   # chat folded away while the workshop is open
+var _quitting := false
 var merchant_view: MerchantView
 const WEATHER_NEWS := {"clear": "The sky clears over Bellwater.", "cloudy": "Clouds gather over the village.", "rain": "Rain begins to fall.", "mist": "Mist rolls in from the river."}
 
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false   # see _notification
 	if config == null:
 		config = ClientConfig.from_args(OS.get_cmdline_user_args())
 	for w in config.warnings:
@@ -141,6 +143,7 @@ func _enter_village(chosen: String, show_guide: bool) -> void:
 
 
 func _exit_tree() -> void:
+	get_tree().auto_accept_quit = true
 	if net != null:
 		net.shutdown()
 
@@ -186,7 +189,16 @@ func _run_auto(delta: float) -> void:
 			_request_activity(activity_views.get(parts[1]))
 
 
+## Closing the window goes through _quit so audio is released first.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_quit(0)
+
+
 func _quit(code: int) -> void:
+	if _quitting:
+		return
+	_quitting = true
 	if config.report_path != "":
 		var me := state.local_player()
 		_report["you"] = state.you
@@ -202,6 +214,11 @@ func _quit(code: int) -> void:
 		if f != null:
 			f.store_string(JSON.stringify(_report, "  "))
 			f.close()
+	if welcome != null and welcome.music.playing:
+		# The audio server frees a stopped playback on its next mix; quitting at
+		# once leaks the title theme's WAV and playback.
+		welcome.music.stop()
+		await get_tree().create_timer(0.15, true, false, true).timeout
 	get_tree().quit(code)
 
 
