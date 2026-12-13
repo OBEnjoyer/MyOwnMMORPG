@@ -97,6 +97,7 @@ func _arrival(fps: int) -> void:
 	for frame in range(1, 821):
 		var phase := actor._stride
 		actor._process(dt)
+		var pair_ready := combat._bank.has("power0") and combat._bank.has("hurt0")
 		var start := Time.get_ticks_usec()
 		for layer in layers:
 			if layer.is_processing():
@@ -110,6 +111,7 @@ func _arrival(fps: int) -> void:
 		if first_contact == 0 and not focus.is_empty():
 			first_contact = frame
 			contact_us = elapsed
+			_check(pair_ready, "pair rendered before dispatch")
 			_check(focus.size() == 2, "confirmed pair dispatched together")
 		if ready == 0:
 			times.append(elapsed)
@@ -143,7 +145,70 @@ func _arrival(fps: int) -> void:
 		node.free()
 
 
+# First confirmed pair while a different take is in progress. Every
+# contact must use completed PCM, with no sample creation on dispatch.
+func _pairs() -> void:
+	var checked := 0
+	var slowest := 0
+	for fps in [24, 60, 120]:
+		var dt: float = 1.0 / fps
+		for kind: String in ["quick", "power", "spark"]:
+			var fx := Combat.new()
+			root.add_child(fx)
+			fx.set_enabled(true, false)
+			fx.prepare_contacts()
+			fx._process(dt)
+			var wait: float = {"quick": 0.15, "power": 0.40, "spark": 0.34}[kind]
+			var hit := {"tick": 10, "index": 0, "kind": kind, "amount": 3, "contact": wait, "mine": true}
+			fx.confirmed_impact(hit)
+			fx.confirmed_impact({"tick": 10, "index": 1, "kind": "hurt", "amount": 1, "mine": true})
+			for frame in ceili(wait * fps) + 1:
+				var strike: AudioStreamWAV = fx._bank.get(kind + "0")
+				var hurt: AudioStreamWAV = fx._bank.get("hurt0")
+				var start := Time.get_ticks_usec()
+				fx._process(dt)
+				var elapsed := Time.get_ticks_usec() - start
+				if fx._impacts[0].playing:
+					_check(strike != null and hurt != null, "ready before " + kind + " at " + str(fps))
+					_check(fx._impacts[0].stream == hurt and fx._impacts[1].stream == strike, "reused pair")
+					_check(absf((frame + 1) * dt - wait) <= dt + 0.00001, "pair on original frame")
+					slowest = maxi(slowest, elapsed)
+					checked += 1
+					break
+			_check(fx._pending.is_empty(), "no stale windup")
+			for sound: String in [kind, "hurt"]:
+				var clip: AudioStreamWAV = fx._bank.get(sound + "0")
+				_check(clip != null and clip.data == Combat.synthesize(sound, 0).data, "original attack and tail")
+			fx.stop_all()
+			fx.free()
+			await process_frame
+	_check(checked == 9, "all cold contact pairs")
+	print("Cold %d confirmed pairs, max combat dispatch %d us" % [checked, slowest])
+
+
+func _cancel() -> void:
+	var fx := Combat.new()
+	root.add_child(fx)
+	fx.set_enabled(true, false)
+	fx.prepare_contacts()
+	fx._process(0.01)
+	var hit := {"tick": 7, "index": 0, "kind": "spark", "amount": 3, "contact": 0.34, "mine": true}
+	fx.confirmed_impact(hit)
+	fx._process(0.01)
+	_check(fx._priority != null and fx._bake != null, "one priority and one suspended take")
+	fx.set_enabled(false, false)
+	_check(fx._priority == null and fx._bake == null and not fx.is_processing(), "mute cancels both")
+	fx.set_enabled(true, false)
+	fx.prepare_contacts()
+	fx._process(0.4)
+	_check(not fx._impacts[1].playing and fx._pending.is_empty(), "no deferred replay")
+	fx.stop_all()
+	fx.free()
+
+
 func _run() -> void:
+	_cancel()
+	await _pairs()
 	for fps in [24, 60, 120]:
 		_arrival(fps)
 		await process_frame

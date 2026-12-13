@@ -22,6 +22,7 @@ var _spatial := false
 var _ear := DETACHED
 var _listener_tick := -1
 var _bake: Render
+var _priority: Render
 var _warming := false
 var _next := 0
 var _tick := -1
@@ -148,12 +149,47 @@ func _prepare_block() -> void:
 			if not _bank.has(kind + str(take)):
 				_bake = _renderer(kind, take)
 				break
-	if _bake != null:
-		var wav := _bake.advance(640 if _bake.sampling() else 2048)
-		if wav != null:
-			_bank[_bake.cue] = wav
-			_bake = null
+	if _bake != null and (_bank.has(_bake.cue) or _advance_clip(_bake)):
+		_bake = null
 	_warming = _bake != null or _next < TAKES * kinds.size()
+
+
+func _advance_clip(clip: Render) -> bool:
+	var wav := clip.advance(640 if clip.sampling() else 2048)
+	if wav == null:
+		return false
+	_bank[clip.cue] = wav
+	return true
+
+
+# Only accepted contacts can interrupt the background order. Keep at
+# most one additional renderer, and resume an in-progress take if possible.
+func _next_contact() -> Render:
+	for hit in _pending:
+		var kind: String = hit.kind
+		var take := 1 if _previous.get(kind, -1) == 0 else 0
+		var key := kind + str(take)
+		if not _bank.has(key):
+			return _bake if _bake != null and _bake.cue == key else _renderer(kind, take)
+	return null
+
+
+func _prepare_windup(delta: float) -> void:
+	# Quick plus hurt needs 17 blocks in 150 ms. Leave the last
+	# frame for playback, and cap bursts even after a stalled frame.
+	var rate := 128.0 if _pending[0].kind == "quick" else 84.0
+	var budget := clampi(ceili(delta * rate), 1, 6)
+	for block in budget:
+		if _priority == null:
+			_priority = _next_contact()
+		if _priority == null:
+			if block == 0:
+				_prepare_block()
+			return
+		if _advance_clip(_priority):
+			if _priority == _bake:
+				_bake = null
+			_priority = null
 
 
 func _process(delta: float) -> void:
@@ -169,9 +205,15 @@ func _process(delta: float) -> void:
 		else:
 			_pending[keep] = hit
 			keep += 1
+	var dispatched := keep < _pending.size()
 	_pending.resize(keep)
+	if keep == 0:
+		_priority = null
 	if _warming:
-		_prepare_block()
+		if keep > 0:
+			_prepare_windup(delta)
+		elif not dispatched:
+			_prepare_block()
 	if keep == 0 and not _warming:
 		set_process(false)
 
@@ -222,6 +264,7 @@ func _play_impact(kind: String, amount: int, local_target: bool, reach: float) -
 
 func _clear_impacts() -> bool:
 	_pending.clear()
+	_priority = null
 	_barrier = 0.0
 	set_process(_warming)
 	var sounding := false
