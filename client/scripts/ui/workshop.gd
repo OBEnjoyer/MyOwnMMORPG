@@ -18,6 +18,12 @@ var timing := ProgressBar.new()
 var info := Label.new()
 var equipment := Button.new()
 var recipes := VBoxContainer.new()
+var trades := Button.new()
+var project_button := Button.new()
+var ledger := VBoxContainer.new()
+var description := Label.new()
+var parts := {}
+var _has_badge := false
 var scroll := ScrollContainer.new()
 var choices := {}
 var _catalog: Array = []
@@ -50,7 +56,17 @@ func _ready() -> void:
 	_style(encounter, true)
 	encounter.pressed.connect(_challenge)
 	body.add_child(HSeparator.new())
-	body.add_child(_heading("Village workshop"))
+	var tabs := HBoxContainer.new()
+	body.add_child(tabs)
+	trades.text = "Workshop"
+	for tab: Button in [trades, project_button]:
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tabs.add_child(tab)
+		_style(tab)
+		tab.toggle_mode = true
+		tab.button_group = trades.button_group if tab != trades else ButtonGroup.new()
+	trades.button_pressed = true
+	project_button.toggled.connect(_toggle_project)
 	body.add_child(equipment)
 	_style(equipment)
 	equipment.pressed.connect(_wear_badge)
@@ -58,7 +74,15 @@ func _ready() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	recipes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(recipes)
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+	content.add_child(recipes)
+	content.add_child(ledger)
+	ledger.hide()
+	ledger.add_child(description)
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	description.add_theme_font_size_override("font_size", 14)
 	get_viewport().size_changed.connect(_resize)
 	_resize()
 	_set_open(false)
@@ -67,7 +91,7 @@ func _ready() -> void:
 
 func _resize() -> void:
 	var h := get_viewport_rect().size.y
-	scroll.custom_minimum_size = Vector2(334, clampf(h - 536.0, 80.0, 353.0))
+	scroll.custom_minimum_size = Vector2(334, clampf(h - 565.0, 80.0, 353.0))
 	position.y = 146.0 if h > 620.0 else 12.0
 	position.x = 16.0 if h > 620.0 else 210.0
 
@@ -133,8 +157,10 @@ func refresh(state: WorldState) -> void:
 	_refresh_encounter(state.encounter)
 	var wearing: bool = state.local_player().get("equipped", "") == "badge"
 	var owned := int(state.inventory.get("badge", 0)) > 0
-	equipment.visible = wearing or owned
-	equipment.text = "Remove badge" if wearing else "Equip badge for faster gathering"
+	_has_badge = wearing or owned
+	equipment.visible = _has_badge and not project_button.button_pressed
+	_refresh_project(state.project)
+	equipment.text = "Remove badge" if wearing else "Equip bellmaker's badge"
 	var rows: Array = []
 	if not state.workshop.is_empty():
 		var w := state.workshop
@@ -181,6 +207,52 @@ func _rebuild(rows: Array) -> void:
 		button.pressed.connect(_craft.bind(row.id))
 		recipes.add_child(button)
 		choices[row.id] = button
+
+
+func _toggle_project(on: bool) -> void:
+	ledger.visible = on
+	recipes.visible = not on
+	equipment.visible = _has_badge and not on
+	scroll.scroll_vertical = 0
+
+
+func _refresh_project(project: Dictionary) -> void:
+	project_button.visible = not project.is_empty()
+	if project.is_empty():
+		if project_button.button_pressed:
+			trades.button_pressed = true
+		return
+	if project.parts.keys() != parts.keys():
+		for old in parts.values():
+			ledger.remove_child(old)
+			old.queue_free()
+		parts.clear()
+		for id: String in project.parts:
+			var button := Button.new()
+			_style(button)
+			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			button.pressed.connect(_donate.bind(id))
+			ledger.add_child(button)
+			parts[id] = button
+	var count := 0
+	for id: String in project.parts:
+		var row: Dictionary = project.parts[id]
+		var button: Button = parts[id]
+		var available := int(_state.inventory.get(id, 0))
+		button.disabled = row.owner != "" or available < 1 or project.complete
+		if row.owner != "":
+			count += 1
+			button.text = "%s   /   Fitted by %s" % [row.name, row.owner]
+		else:
+			button.text = "Contribute 1 %s   /   %d held" % [row.name, available]
+	project_button.text = "Ferry bell   %d/%d" % [count, parts.size()]
+	description.text = ("The bell is ringing! " + project.perk) if project.complete else (
+		"Work together to restore the ferry bell. Each contribution takes one item from your satchel and fits it at the landing.")
+
+
+func _donate(id: String) -> void:
+	order.emit("contribute", id)
 
 
 func _craft(id: String) -> void:

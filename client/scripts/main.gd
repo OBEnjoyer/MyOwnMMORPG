@@ -163,7 +163,11 @@ func _on_status(status: String, detail: String) -> void:
 
 
 func _on_state(s: Dictionary) -> void:
+	var built := bool(state.project.get("complete", false))
+	var joined := state.has_state
 	var events := state.apply(s)
+	if joined and not built and state.project.get("complete", false):
+		hud.log_event("The ferry bell rings! " + state.project.perk, "gain")
 	_report.states += 1
 	for e: Dictionary in events:
 		_report.events.append(e)
@@ -173,6 +177,8 @@ func _on_state(s: Dictionary) -> void:
 		_report.events = _report.events.slice(-200)
 	if events.is_empty() and not state.has_state:
 		return
+	# Rebuild stack labels before a newly reacquired item can pulse an old label.
+	hud.set_counts(state.inventory, state.xp, state.skills)
 	var rewards := PackedStringArray()
 	var levels := PackedStringArray()
 	var earned := 0
@@ -227,7 +233,6 @@ func _on_state(s: Dictionary) -> void:
 	_sync_nodes()
 	_sync_activities()
 	_sync_characters()
-	hud.set_counts(state.inventory, state.xp, state.skills)
 	hud.set_quests(state.quests, state.skills)
 	hud.set_peers(state.players.size())
 	workshop.refresh(state)
@@ -402,13 +407,18 @@ func _order(kind: String, id: String) -> void:
 		return
 	_gather_target = ""
 	overlay.clear_route()
-	if kind != "craft" and kind != "challenge":
+	if not kind in ["craft", "challenge", "contribute"]:
 		return
-	var station := state.encounter if kind == "challenge" else state.workshop
-	for row: Dictionary in state.recipes:
-		if row.id == id:
-			station = row
-			break
+	var station := state.workshop
+	if kind == "challenge":
+		station = state.encounter
+	elif kind == "contribute":
+		station = state.project
+	else:
+		for row: Dictionary in state.recipes:
+			if row.id == id:
+				station = row
+				break
 	var me := state.local_player()
 	if station.is_empty() or me.is_empty():
 		return

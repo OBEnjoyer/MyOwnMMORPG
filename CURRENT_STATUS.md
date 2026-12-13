@@ -38,9 +38,9 @@ Use **J** for all three stories. The client integration from 82656dc
 also combines simultaneous XP and item notifications.
 
 DEV-006 adds the [shared ferry bell](TECHNICAL_ARCHITECTURE.md#shared-ferry-bell)
-to the server. The ledger records a contributor for each fitted part.
+to the village. Use **B → Ferry bell** to see who fitted each part.
 Completing the project shortens new resource waits to six seconds across
-the village. Delivery controls are pending.
+the village. Existing timers run to their original deadlines.
 
 ## Verification
 
@@ -67,14 +67,15 @@ the village. Delivery controls are pending.
 - `TestClientLoop/workshop` passed headless and rendered. Fern completed
   three quests, crafted and equipped the badge, cooked stew and used
   [Guard now](docs/screenshots/bellwater-sprite.png). Final totals included
-  55 Harmony XP and 40 Crafting XP. All recipes are listed. The remaining
-  eight trades have simulation coverage and await a full client run.
+  55 Harmony XP and 40 Crafting XP. The separate rendered run with
+  `BELLWATER_FULL_TRADES=1` earned XP in every skill, made a skiff, chart
+  and restored fitting and [installed all four parts](docs/screenshots/bellwater-ferry.png).
+  It checked one debit per part and a disabled button on completion.
 - Race detection remains outstanding because the current toolchain has
   cgo disabled and no C compiler on PATH. The prototype has no account
   security. Keep it on loopback.
 
 ## Next integration
 
-Verify the complete crafting chain and shared deliveries through the
-client. Remove the old badge speed effect and add skill-only work timing.
+Remove the old badge speed effect and add skill-only work timing.
 No public access or deployment.

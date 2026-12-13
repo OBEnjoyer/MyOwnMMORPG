@@ -68,9 +68,14 @@ trade recipes, required materials and rewards.*
 *The [reed sprite](COMBAT_DESIGN.md) signals its next pulse. The four-tick
 guard window lasts one second at level 1.*
 
-The [ferry bell](TECHNICAL_ARCHITECTURE.md#shared-ferry-bell) is a shared
-server project. Fitting all four parts shortens new resource timers for
-everyone, including future villagers. Delivery controls are pending.
+Open **B → Ferry bell** to contribute an alder board, copper rivets,
+a restored fitting or the sprite’s chime. The village needs only one of
+each. Follow the [workshop route](SKILL_PROGRESSION.md) to make the fitting.
+
+![Fern at the landing with all four ferry parts fitted](docs/screenshots/bellwater-ferry.png)
+
+*All four parts are installed. The [shared bell](TECHNICAL_ARCHITECTURE.md#shared-ferry-bell)
+shortens the wait for depleted resources to return for everyone.*
 
 ## Direction
 
@@ -125,10 +130,19 @@ $env:BELLWATER_CLIENT_TEST = '1'
 go test ./server -run 'TestGodotPeer|TestClientLoop' -count=1 -v
 ```
 
+For a separate run from a fresh character through all 15 skills and four
+ferry deliveries, use the same environment and run
+```powershell
+$env:BELLWATER_FULL_TRADES = '1'
+go test ./server -run 'TestClientLoop/workshop' -count=1 -timeout 5m -v
+Remove-Item Env:BELLWATER_FULL_TRADES
+```
+
 For real frames, set `BELLWATER_CAPTURE` to a new absolute PNG filename
 before running the Go tests. The scene test saves the connected players
 there and adds `-alder.png`, `-ore.png`, `-journal.png`, `-workshop.png`
-and `-sprite.png` beside it. Tests use temporary villages and leave your
+and `-sprite.png` beside it. The extended run also adds `-ferry.png`.
+Tests use temporary villages and leave your
 own save untouched.
 
 [Status](CURRENT_STATUS.md) · [Roadmap](DEVELOPMENT_ROADMAP.md) ·

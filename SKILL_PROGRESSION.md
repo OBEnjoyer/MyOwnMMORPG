@@ -40,6 +40,11 @@ and a fish. Make a board, rivets, an inlay, a stew and flax. Weave the
 flax, engrave the inlay and fit out a skiff. Take the skiff and stew to
 the eastern landing, then return with the chart and engraved plate.
 
+For the shared project, make a second board and set of rivets after
+building the skiff. Open **B → Ferry bell** to deliver those, the restored
+fitting and the reed chime. Any villager can fill an open slot. Once
+fitted, a part stays in the ledger across logins and restarts.
+
 ## A single journey per character
 
 | Quest | Objectives after acceptance | Permanent award |
