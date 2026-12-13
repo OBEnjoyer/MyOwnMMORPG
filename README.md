@@ -76,6 +76,7 @@ on this computer. Use `--name=Fern` to skip the selector during testing.
 | Focus chat or leave the text field | Enter or Esc |
 | Open Bag, Gear, Skills or Quests | Click a tab under the map or press **F1**, **F2**, **F3** or **F4** respectively |
 | Choose a story from the keyboard | Press **J**, use **Up** or **Down**, then press **Enter** or **Space** |
+| Focus an open shop, strongbox or trade window | Press **Tab** with no other control selected, then Tab through the buttons |
 | Fold the open page | Choose its tab or shortcut again |
 | Read a story or claim its reward | Open **F4** and choose a title, or open the full journal with **J** |
 | Adjust graphics | Click **Graphics** in the top left to cycle Low, Medium, High and Ultra |
@@ -365,8 +366,9 @@ odds. **Esc** retreats.
 | Ward | **Space** | **3** | During the warning. Hold off the incoming pulse. |
 | Spark | **Ctrl** + click | **4** | Cast with or without a staff. Recover in 0.75 seconds. |
 
-Try Quick, then watch the wings. Press Space during the
-warning, wait for the block and use Power. A hit shows the health
+Try Quick, then watch the wings. A ring counts down above your
+opponent. Press Space during the warning. A shield confirms your
+Ward is up. Wait for the block and use Power. A hit shows the health
 actually lost. A shield shows how much the Ward absorbed. You can
 also click the illustrated move icons.
 
@@ -380,6 +382,9 @@ the feet and raises the arms. Each confirmed contact triggers a cue
 for the [combat sound generator](client/scripts/audio/combat_sfx.gd).
 When two hits land together, a line points each number back to its
 target. Move keys and icons grow on small screens.
+You can recognize the moth by the closing wing shapes, Mireback by
+a sinking band and Veilfin by its wave and rush symbols. In the
+Hollow, three markers track the Cairnweaver’s rhythm.
 The images below predate these poses and the current controls.
 
 ![The Glimmer moth signals its pulse while Fern prepares a ward](docs/screenshots/bellwater-glimmer.png)
@@ -791,6 +796,9 @@ godot --headless --audio-driver Dummy --path client --script res://tests/combat_
 godot --headless --audio-driver Dummy --path client --script res://tests/qa_camera.gd
 godot --headless --path client --script res://tests/motion_check.gd
 godot --headless --path client --script res://tests/gather_check.gd
+godot --headless --path client --script res://tests/work_check.gd
+godot --headless --path client --script res://tests/stride_check.gd
+godot --headless --path client --script res://tests/reaction_check.gd
 godot --headless --audio-driver Dummy --path client --script res://tests/combat_audio.gd
 ```
 
@@ -828,6 +836,10 @@ the playfield fights. The first starts two clients and compares every
 contact. The second takes on the Glimmer moth and Mireback in sequence.
 The observer test checks both views after closing the journal and
 reconnecting.
+
+The full run includes `TestClientLoop/checks` for the standalone
+client suite, gathering, keyboard input and the local selector.
+Targeted runs import the client and verify its collision map first.
 
 ```powershell
 go test ./server -run 'TestClientLoop/(field|observer)' -count=1 -timeout 8m -v

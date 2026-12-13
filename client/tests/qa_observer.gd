@@ -12,6 +12,10 @@ var scenes := {}
 var contacts := {FIGHTER: [], WATCHER: []}
 var cues := {FIGHTER: [], WATCHER: []}
 var reports := {FIGHTER: [], WATCHER: []}
+var shown := {FIGHTER: [], WATCHER: []}
+var active := {FIGHTER: [], WATCHER: []}
+var popups := {FIGHTER: [], WATCHER: []}
+var gains := {FIGHTER: [], WATCHER: []}
 var failed := false
 var observer_xp := {}
 var observer_bag := {}
@@ -51,6 +55,15 @@ func _connect_player(who: String, url: String) -> void:
 	scene.combat.impact_cue.connect(func(kind, amount, local): cues[who].append([kind, amount, local]))
 	# Main has already consumed the snapshot by the time this handler runs.
 	scene.net.state_received.connect(_snapshot.bind(who))
+	# Observe creation, including brief labels gone by the next snapshot.
+	scene.world.child_entered_tree.connect(func(node):
+		if node is Label3D and (" XP" in node.text or "Glimmer dust" in node.text or "Moon glass" in node.text):
+			popups[who].append(node.text)
+	)
+	scene.hud._log.child_entered_tree.connect(func(node):
+		if node is Label and (" xp (" in node.text or "Glimmer dust" in node.text or "Moon glass" in node.text):
+			gains[who].append(node.text)
+	)
 
 
 func _snapshot(state: Dictionary, who: String) -> void:
@@ -69,6 +82,8 @@ func _snapshot(state: Dictionary, who: String) -> void:
 	for hit: Dictionary in state.get("impacts", []):
 		var i: int = contacts[who].size()
 		_check(hit.tick == state.tick and hit.player == FIGHTER and hit.monster_id == TARGET, "wrong contact")
+		for field in ["xp", "loot", "reward", "inventory", "drops"]:
+			_check(not hit.has(field), "private field in public hit " + field)
 		_check(not contacts[who].has(hit), "contact replayed")
 		contacts[who].append(hit.duplicate())
 		if i >= reports[who].size() or i >= cues[who].size():
@@ -86,9 +101,14 @@ func _snapshot(state: Dictionary, who: String) -> void:
 			if mark.info.tick != hit.tick or mark.info.index != hit.index:
 				continue
 			matches += 1
-			if scene.splats.has_method("layout"):
-				var rows: Array = scene.splats.layout().filter(func(row): return row.s.info.tick == hit.tick and row.s.info.index == hit.index)
-				_check(rows.size() == 1 and scene.get_viewport().get_visible_rect().encloses(rows[0].rect), "missing visible splash on " + who)
+			if info.has("contact"):
+				var striking: bool = scene.state.players[FIGHTER].get("technique", "") == hit.kind
+				var delay := 0.0
+				if striking and not defended:
+					delay = float(load("res://scripts/world/combat_motion.gd").CONTACT[hit.kind])
+				if i > 0 and reports[who][i - 1].tick == hit.tick:
+					delay = maxf(delay, reports[who][i - 1].contact)
+				_check(is_equal_approx(-mark.age, delay), "wrong splash delay on " + who)
 			_check(mark.key == ("player:Fern" if defended else "creature:glimmer"), "splash on wrong body")
 			var point: Variant = scene.splats.anchor_point(mark) if scene.splats.has_method("layout") else scene.splats.screen_point(mark)
 			_check(point is Vector2 and scene.get_viewport().get_visible_rect().has_point(point), "splash off screen")
@@ -98,6 +118,35 @@ func _snapshot(state: Dictionary, who: String) -> void:
 			_check(scene.splats.get_script().label(mark.info) == label, "wrong splash number")
 		_check(matches == 1, "%s has %d splashes for %s" % [who, matches, hit.kind])
 	_check(cues[who].size() == contacts[who].size() and reports[who].size() == contacts[who].size(), "extra feedback")
+
+
+# A queued mark with negative age has no draw call yet. Sample after
+# scene processing and count each uninterrupted appearance only once.
+func _sample() -> void:
+	if failed:
+		return
+	for who: String in scenes:
+		var scene = scenes[who]
+		var now := []
+		for mark: Dictionary in scene.splats._live:
+			if mark.age < 0.0:
+				continue
+			var key := Vector2i(mark.info.tick, mark.info.index)
+			_check(not now.has(key), "two concurrent splashes on " + who)
+			now.append(key)
+			if active[who].has(key):
+				continue
+			var i: int = shown[who].size()
+			if i >= contacts[who].size():
+				_check(false, "unconfirmed or replayed splash on " + who)
+				return
+			var hit: Dictionary = contacts[who][i]
+			_check(key == Vector2i(hit.tick, hit.index), "out of order splash on " + who)
+			shown[who].append(key)
+			if scene.splats.has_method("layout"):
+				var rows: Array = scene.splats.layout().filter(func(row): return row.s == mark)
+				_check(rows.size() == 1 and scene.get_viewport().get_visible_rect().encloses(rows[0].rect), "missing visible splash on " + who)
+		active[who] = now
 
 
 func _journal(watcher) -> void:
@@ -172,11 +221,20 @@ func _fight(fern, oak) -> void:
 	_check(observer_bag.dust == 0 and observer_xp.strength == 0 and observer_xp.defence == 0 and observer_xp.magic == 0, "spectator progress")
 	if failed:
 		return
+	if not await _until(func(): return shown[FIGHTER].size() == expected.size() and shown[WATCHER].size() == expected.size(), "some splashes never appeared"):
+		return
+	var rewards: Array = popups[FIGHTER].duplicate()
+	var log_lines: Array = gains[FIGHTER].duplicate()
+	_check(rewards.size() == 1 and "+1 Glimmer dust" in rewards[0] and "+30 XP" in rewards[0], "missing fighter popup " + str(rewards))
+	_check(log_lines.size() == 3, "expected one gain per rewarded skill " + str(log_lines))
 	await _journal(oak)
 	await _rejoin(oak, WATCHER, expected.size())
 	await _rejoin(fern, FIGHTER, expected.size())
 	_check(contacts[FIGHTER] == contacts[WATCHER], "observer replayed contacts")
-	print("Observer ", actual, " | post-rejoin cues ", cues[WATCHER].size())
+	_check(popups[WATCHER].is_empty() and gains[WATCHER].is_empty(), "spectator saw private rewards")
+	_check(rewards == popups[FIGHTER] and log_lines == gains[FIGHTER], "replayed private rewards")
+	print("Fighter popup ", rewards, " XP log rows ", log_lines.size(), " spectator rows ", gains[WATCHER].size())
+	print("Observer ", actual, " | shown ", shown[WATCHER].size(), " | post-rejoin cues ", cues[WATCHER].size())
 
 
 func _run() -> void:
@@ -196,7 +254,9 @@ func _run() -> void:
 	)
 	_connect_player(FIGHTER, url)
 	_connect_player(WATCHER, url)
+	process_frame.connect(_sample)
 	await _fight(scenes[FIGHTER], scenes[WATCHER])
+	process_frame.disconnect(_sample)
 	for scene in scenes.values():
 		scene.net.shutdown()
 		scene.sfx.stop_all()

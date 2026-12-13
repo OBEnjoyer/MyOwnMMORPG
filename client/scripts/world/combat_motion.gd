@@ -175,6 +175,78 @@ const MOVES := {
 }
 
 
+## MOTION-03: reactions to confirmed server contacts (DEV-039 impacts).
+## Offsets over whatever the body is doing, scaled by the contact's weight.
+## hurt: a pulse lands; the head and chest are knocked back, the hips pushed
+## off the feet, the arms thrown open, then the body gathers itself.
+## down: the final pulse; a stagger, then a slump onto bent knees, held.
+## block: a Ward takes the pulse; the guard is driven in and the weight back.
+const REACTIONS := {
+	"hurt": {
+		"lean": [0.0, 0.0, 0.06, -0.22, 0.20, -0.06, 0.48, 0.0],
+		"nod": [0.0, 0.0, 0.05, -0.28, 0.18, 0.06, 0.48, 0.0],
+		"twist": [0.0, 0.0, 0.06, 0.14, 0.48, 0.0],
+		"shift_z": [0.0, 0.0, 0.07, -0.07, 0.25, -0.03, 0.5, 0.0],
+		"sink": [0.0, 0.0, 0.08, 0.04, 0.30, 0.02, 0.5, 0.0],
+		"right": [0.0, 0.0, 0.06, 0.28, 0.42, 0.0],
+		"left": [0.0, 0.0, 0.06, 0.34, 0.42, 0.0],
+		"bend_r": [0.0, 0.0, 0.06, 0.30, 0.42, 0.0],
+		"bend_l": [0.0, 0.0, 0.06, 0.30, 0.42, 0.0],
+		"roll_r": [0.0, 0.0, 0.06, -0.15, 0.42, 0.0],
+		"roll_l": [0.0, 0.0, 0.06, 0.15, 0.42, 0.0],
+	},
+	"down": {
+		"lean": [0.0, 0.0, 0.08, -0.30, 0.40, 0.55, 1.30, 0.50, 1.9, 0.0],
+		"nod": [0.0, 0.0, 0.07, -0.30, 0.40, 0.30, 1.30, 0.25, 1.9, 0.0],
+		"shift_z": [0.0, 0.0, 0.08, -0.10, 0.40, -0.04, 1.9, 0.0],
+		"sink": [0.0, 0.0, 0.10, 0.06, 0.40, 0.22, 1.30, 0.20, 1.9, 0.0],
+		"right": [0.0, 0.0, 0.08, 0.30, 0.40, 0.45, 1.30, 0.40, 1.9, 0.0],
+		"left": [0.0, 0.0, 0.08, 0.36, 0.40, 0.45, 1.30, 0.40, 1.9, 0.0],
+		"bend_r": [0.0, 0.0, 0.08, 0.30, 0.40, 0.60, 1.30, 0.55, 1.9, 0.0],
+		"bend_l": [0.0, 0.0, 0.08, 0.30, 0.40, 0.60, 1.30, 0.55, 1.9, 0.0],
+	},
+	"block": {
+		"shift_z": [0.0, 0.0, 0.05, -0.07, 0.36, 0.0],
+		"sink": [0.0, 0.0, 0.06, 0.03, 0.36, 0.0],
+		"lean": [0.0, 0.0, 0.05, -0.07, 0.36, 0.0],
+		"nod": [0.0, 0.0, 0.05, 0.09, 0.36, 0.0],
+		"bend_r": [0.0, 0.0, 0.05, -0.14, 0.36, 0.0],
+		"bend_l": [0.0, 0.0, 0.05, -0.14, 0.36, 0.0],
+	},
+	# A Ward that mends: after the block the chest lifts on a breath in.
+	"mend": {
+		"lean": [0.0, 0.0, 0.30, 0.0, 0.55, -0.06, 0.95, 0.0],
+		"sink": [0.0, 0.0, 0.30, 0.0, 0.55, -0.012, 0.95, 0.0],
+		"nod": [0.0, 0.0, 0.30, 0.0, 0.55, -0.06, 0.95, 0.0],
+	},
+}
+const REACTION_LENGTH := {"hurt": 0.5, "down": 1.9, "block": 0.36, "mend": 0.95}
+## A finishing strike holds its follow-through: time runs this slowly for
+## FINAL_HOLD seconds after contact before the recovery.
+const FINAL_RATE := 0.35
+const FINAL_HOLD := 0.3
+
+
+## Reaction offsets at t seconds; power 0..1 scales the whole reaction.
+static func reaction(kind: String, t: float, power: float) -> Dictionary:
+	var out := {}
+	if not REACTIONS.has(kind) or t >= REACTION_LENGTH[kind]:
+		return out
+	for ch: String in REACTIONS[kind]:
+		out[ch] = sample(REACTIONS[kind][ch], t) * power
+	return out
+
+
+## How strongly a confirmed contact moves the body, 0..1.
+static func reaction_power(info: Dictionary) -> float:
+	var amount := float(info.get("amount", 0))
+	var absorbed := float(info.get("absorbed", 0))
+	if str(info.get("kind", "")) == "ward":
+		return clampf(0.4 + absorbed / 10.0, 0.4, 1.0)
+	var power := clampf(0.35 + amount / 8.0, 0.35, 1.0)
+	return power * (0.8 if absorbed > 0.0 else 1.0)   # protection takes some of it
+
+
 ## The gear family that shapes a pose.
 static func variant(carry: String) -> String:
 	match carry:

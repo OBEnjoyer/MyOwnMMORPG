@@ -49,6 +49,19 @@ keep the pointer on the opponent. The illustrated keys show recovery.
 Only [confirmed impacts](TECHNICAL_ARCHITECTURE.md#confirmed-impacts)
 can show damage, a successful block, a heal or the finishing blow.
 
+The [warning](client/scripts/combat/tell_overlay.gd) reads `pulse_in`
+and `guard_steps` from the creature. It appears two ticks before the
+Ward window. The countdown follows the server and honours the Wake
+cape. A shield appears when the server confirms the guard. After the
+pulse, the timing strip distinguishes a clean block, healing and a
+miss. The local character can still be recovering when a pulse lands.
+
+When the move is visible in the same snapshot, damage numbers wait
+for contact. Quick takes 0.15 seconds, Power 0.40 and Spark 0.34.
+Two impacts on the same tick keep their original order. Sound signals
+still fire on receipt. The previous turn's notes, charge and chain
+can add a small mark to a hit. The server supplies the actual amount.
+
 ### Playfield and sound checks
 
 The [motion tracks](client/scripts/world/combat_motion.gd) give Quick

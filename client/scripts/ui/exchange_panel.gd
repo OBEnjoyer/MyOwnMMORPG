@@ -107,10 +107,13 @@ func _init() -> void:
 		b.text = "All" if n == 0 else str(n)
 		b.toggle_mode = true
 		b.button_group = group
-		b.focus_mode = Control.FOCUS_NONE
+		UiStyle.reachable(b)
 		b.custom_minimum_size = Vector2(42, 0)
 		b.button_pressed = n == amount
-		b.pressed.connect(func() -> void: amount = n)
+		b.pressed.connect(func() -> void:
+			amount = n
+			_update()   # tooltips and the focus note name the new amount
+		)
 		picker.add_child(b)
 	_satchel = GridContainer.new()
 	_satchel.name = "SatchelItems"
@@ -173,7 +176,7 @@ func _button(parent: Control, label: String, tip: String) -> Button:
 	b.name = label
 	b.text = label
 	b.tooltip_text = tip
-	b.focus_mode = Control.FOCUS_NONE
+	UiStyle.reachable(b)
 	b.custom_minimum_size = Vector2(96, 0)
 	parent.add_child(b)
 	return b
@@ -248,16 +251,40 @@ func count_for(held: int) -> int:
 
 func _fill(keys: Array) -> void:
 	builds += 1
+	var place := UiStyle.focus_place([_satchel])
 	for c in _satchel.get_children():
 		c.free()
 	for id: String in keys:
 		var cell := BankPanel.item_cell("offer_" + id, id)
 		cell.pressed.connect(_offer.bind(id))
+		cell.focus_entered.connect(_refresh_note)
+		cell.focus_exited.connect(_refresh_note)
 		_satchel.add_child(cell)
+	UiStyle.restore_focus(place, [_satchel], _cancel)
+
+
+## Focus moved between stacks: say what Enter does (after any rebuild).
+func _refresh_note() -> void:
+	_update.call_deferred()
+
+
+## The button keyboard focus starts on when Tab steps into the exchange:
+## Accept for an invitation, the first stack that can be offered while
+## editing, otherwise Cancel. Never Confirm, which the player must choose.
+func first_focus() -> Control:
+	match phase:
+		"incoming":
+			return _accept if not _accept.disabled else _cancel
+		"editing":
+			for cell: Button in _satchel.get_children():
+				if not cell.disabled:
+					return cell
+	return _cancel
 
 
 func _update() -> void:
 	var editing := phase == "editing"
+	var focused := ""
 	_editor.visible = editing
 	_accept.visible = phase == "incoming"
 	_confirm.visible = editing
@@ -280,11 +307,13 @@ func _update() -> void:
 		for cell: Button in _satchel.get_children():
 			var id := cell.name.trim_prefix("offer_")
 			var held := int(_items.get(id, 0))
-			(cell.get_node("Count") as Label).text = str(held)
+			(cell.get_node("Count") as Label).text = Hud.short_count(held)   # always fits the corner
 			var why := offer_blocker(id, str(_theirs.get("id", "")), partner)
 			cell.disabled = pending or why != ""
 			(cell.get_node("Icon") as Control).modulate.a = 1.0 if why == "" else 0.45
-			cell.tooltip_text = why if why != "" else "Offer %d %s" % [count_for(held), Hud.ITEM_NAMES.get(id, id.capitalize())]
+			cell.tooltip_text = "%s\n%s" % [BankPanel.stack_line(id, held), why if why != "" else "Click to offer %d" % count_for(held)]
+			if cell.has_focus():
+				focused = "%s: %s" % [BankPanel.stack_line(id, held), why if why != "" else "Enter to offer %d" % count_for(held)]
 		var both := int(_mine.get("count", 0)) > 0 and int(_theirs.get("count", 0)) > 0
 		var mine_done: bool = _mine.get("confirmed", false)
 		_confirm.disabled = pending or not both or mine_done or lock_left > 0.0
@@ -303,6 +332,8 @@ func _update() -> void:
 		_note.text = _notice
 	elif editing and _theirs.get("confirmed", false):
 		_note.text = "%s has confirmed these offers." % partner
+	elif focused != "":   # what Enter does, for keyboard players without tooltips
+		_note.text = focused
 	elif editing:
 		_note.text = "Changing an offer clears both confirmations."
 	else:

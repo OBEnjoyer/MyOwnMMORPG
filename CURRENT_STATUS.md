@@ -312,6 +312,18 @@ strongbox. No story needs a rare drop.
 
 ## Verification
 
+- [Creature warnings](client/scripts/combat/tell_overlay.gd) now
+  count down at the target. The live playfield check follows the
+  moth's position, verifies the shield after Ward and waits for the
+  Spark and finishing numbers to appear in view. The strongbox and
+  exchange use the same button and slot styling. Tab enters an open
+  counter from the world. Empty worn slots show item outlines.
+- [Movement](client/tests/stride_check.gd) and [work](client/tests/work_check.gd)
+  passed 13 and 36 checks. They cover turning, changing pace, carrying
+  different equipment, kneeling to forage and standing at the bench.
+  The [reaction test](client/tests/reaction_check.gd) passes 22 pose
+  checks in isolation. Connecting these reactions to live hits is pending.
+
 - [Fixed materials](server/rare_gear_test.go) in a format 27 test village
   covered a two-player exchange, four crafts, storage, equip and two
   server restarts in local and test account modes. [Rule tests](server/game/rare_gear_test.go)
@@ -332,7 +344,7 @@ strongbox. No story needs a rare drop.
   combat techniques. The duel tests set the headless viewport after
   startup so a 64×64 dummy window cannot distort pointer targeting.
 
-- [Interaction checks](client/tests/combat_check.gd) passed 232 cases.
+- [Interaction checks](client/tests/combat_check.gd) passed 319 cases.
   At four window sizes, the [two labels](client/tests/combat_scene_check.gd)
   stayed apart even with their targets projected within a pixel.
   The first move after reconnect worked on a reused tick. Duplicate
@@ -390,8 +402,8 @@ strongbox. No story needs a rare drop.
   The sound generator passed 256 requests, the four-voice limit, mute
   and shutdown in isolation. The live test checked the connection
   with a silent audio driver. Pressing **1** over the open journal
-  leaves the moth unharmed. Held movement and clicks outside the
-  journal still need a guard.
+  leaves the moth unharmed. At four sizes, holding **D** still sent
+  two steps and clicking outside the journal sent one move.
   The [design bible](docs/design-bible.md) sets the playtest goals.
 
 - DEV-039 added [ordered combat impacts](TECHNICAL_ARCHITECTURE.md#confirmed-impacts).
@@ -760,8 +772,13 @@ strongbox. No story needs a rare drop.
 
 ## Next integration
 
-Check attack timing and the creature warnings together.
-Check held movement outside the journal and poses on the finishing hit.
+Block movement behind the journal and check the finishing pose in play.
+The [camera test](client/tests/qa_camera.gd) found the close camera
+below ground in 12 of 264 views in the Hollow, by up to 2.095 m.
+After a pause, a two-tile run dipped a shoe up to 172 mm below
+the planks for four frames. A late harvest interruption can still
+play the finishing pose even though the server grants no reward.
+Rendered review and new captures remain pending.
 Recovery UI, notifications, independent protection for checkpoints
 and further equipment animations are pending.
 No public access or deployment.

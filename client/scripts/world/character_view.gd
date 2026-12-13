@@ -44,6 +44,22 @@ var _finish_time := 9.0
 var _finish_kind := ""
 var _last_work := {}         # the last chop, mine or fishing pose, for the settle
 const LINE_SEGMENTS := 10
+## MOTION-03: reactions to confirmed contacts, a held finishing strike and
+## exertion that deepens the breath after effort and fades with rest.
+var _react_kind := ""
+var _react_time := 9.0
+var _react_power := 0.0
+var _mend_time := 9.0
+var _final_hold := false
+var exertion := 0.0          # 0 rested .. 1 winded
+var _breath_phase := 0.0
+## MOTION-04: locomotion that leans into turns, shifts weight on starting and
+## stopping, and carries gear differently at a run.
+var _turn_rate := 0.0
+var _last_yaw := 0.0
+var _surge := 0.0
+var _last_speed := 0.0
+var _run_blend := 0.0
 var _line_tension := 0.0
 var _line_sag := 0.0
 var _recovery := 0
@@ -378,12 +394,45 @@ func _prop(grip: Node3D, kind: String) -> Node3D:
 ## The server's latest technique and its recovery ticks, for the player and
 ## observers alike. A rise in recovery means a newly confirmed move.
 func set_technique(id: String, recovery: int) -> void:
-	if recovery > _recovery and not id.is_empty():
-		_prev_technique = _technique if is_striking() else ""
-		_prev_time = _technique_time
-		_technique = id
-		_technique_time = 0.0
+	# A contact may already have started this move a moment ago: no restart.
+	if recovery > _recovery and not id.is_empty() and not (_technique == id and _technique_time < 0.25):
+		_begin(id)
 	_recovery = recovery
+
+
+func _begin(id: String) -> void:
+	_prev_technique = _technique if is_striking() else ""
+	_prev_time = _technique_time
+	_technique = id
+	_technique_time = 0.0
+	_final_hold = false
+	exertion = minf(1.0, exertion + 0.1)
+
+
+## A confirmed server contact (DEV-039 impact, as the encounter panel's
+## impact signal gives it). Only contacts for this villager move them.
+## A strike starts its motion if the snapshot did not (a finishing blow ends
+## the fight in the same tick) and a final one holds its follow-through.
+func react_to_impact(info: Dictionary) -> void:
+	if str(info.get("player", "")) != player_name:
+		return
+	var kind := str(info.get("kind", ""))
+	var final := bool(info.get("final", false))
+	match kind:
+		"quick", "power", "spark":
+			if not (_technique == kind and is_striking() and _technique_time < CombatMotion.CONTACT[kind] + 0.2):
+				_begin(kind)
+			_final_hold = final
+		"hurt":
+			_react_kind = "down" if final else "hurt"
+			_react_time = 0.0
+			_react_power = 1.0 if final else CombatMotion.reaction_power(info)
+			exertion = minf(1.0, exertion + 0.2)
+		"ward":
+			_react_kind = "block"
+			_react_time = 0.0
+			_react_power = CombatMotion.reaction_power(info)
+			_mend_time = 0.0 if int(info.get("healed", 0)) > 0 else 9.0
 
 
 ## Seconds since the latest move began, and whether its motion is still playing.
@@ -408,7 +457,12 @@ func _track_guard(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_frame = delta
-	_technique_time += delta
+	# A finishing strike lingers at the end of its follow-through.
+	var contact: float = CombatMotion.CONTACT.get(_technique, 0.0)
+	var held := _final_hold and _technique_time > contact and _technique_time < contact + CombatMotion.FINAL_HOLD
+	_technique_time += delta * (CombatMotion.FINAL_RATE if held else 1.0)
+	_react_time += delta
+	_mend_time += delta
 	_prev_time += delta
 	_track_guard(delta)
 	_finish_time += delta
@@ -432,6 +486,13 @@ func _process(delta: float) -> void:
 		flat = Vector2(facing.x, facing.z)
 	if flat.length() > 0.001:
 		rotation.y = lerp_angle(rotation.y, atan2(flat.x, flat.y), 1.0 - exp(-delta * 14.0))
+	if delta > 0.0:
+		var follow := 1.0 - exp(-delta * 10.0)
+		_turn_rate = lerpf(_turn_rate, wrapf(rotation.y - _last_yaw, -PI, PI) / delta, follow)
+		_surge = lerpf(_surge, (_speed - _last_speed) / delta, follow)
+	_last_yaw = rotation.y
+	_last_speed = _speed
+	_run_blend = move_toward(_run_blend, 1.0 if running and _speed > 0.05 else 0.0, delta * 4.0)
 	for kind: String in _props:
 		_props[kind].visible = (gathering and kind == gather_kind) or (finishing and kind == _finish_kind)
 	_clock += delta
@@ -440,8 +501,13 @@ func _process(delta: float) -> void:
 	# Fighting blends faster so a strike keeps its snap.
 	var rate := 30.0 if fighting else 19.0
 	if gathering:
-		rate = lerpf(7.0, 19.0, smoothstep(0.0, 0.35, _activity_time))   # ease into the work
+		rate = lerpf(5.0, 19.0, smoothstep(0.0, 0.45, _activity_time))   # ease into the work
 	_weight = 1.0 - exp(-delta * rate)
+	# Effort winds the villager; rest brings the breath back down.
+	if running and travel.length() > 0.001:
+		exertion = minf(1.0, exertion + delta * 0.05)
+	exertion = maxf(0.0, exertion - delta * (0.015 if fighting or gathering else 0.08))
+	_breath_phase += delta * (2.35 + 1.5 * exertion)
 	_update_gesture(delta, not gathering and not fighting and not finishing and action == "idle" and _speed < 0.05)
 	_pose(gathering, fighting, finishing)
 	_fishing_line(gathering and gather_kind == "fish")
@@ -489,16 +555,19 @@ func _rotate(joint: String, pitch: float, yaw := 0.0, roll := 0.0) -> void:
 
 
 func _pose(gathering: bool, fighting := false, finishing := false) -> void:
-	var breath := sin(_clock * 2.35)
+	var breath := sin(_breath_phase)
+	var heave := 1.0 + 2.2 * exertion   # a winded chest moves more
 	var stride := sin(_stride) * _speed
 	var sway := sin(_clock * 1.35)
-	var lean := 0.018 + 0.014 * breath + (0.28 if running else 0.14) * _speed
+	var lean := 0.018 + 0.014 * heave * breath + (0.28 if running else 0.14) * _speed
 	var twist := 0.17 * stride + 0.025 * sway
 	var gaze := sin(1.1 * _clock) * 0.16 * (1.0 - _speed)
-	var nod := 0.035 * breath
-	var right := -0.51 * stride + 0.06
-	var left := 0.51 * stride + 0.06
-	var bend_r := -0.18 - 0.74 * _speed
+	var nod := 0.035 * breath + 0.03 * exertion * breath
+	# Running arms swing wider and fold nearer a right angle.
+	var swing := 0.51 + 0.2 * _run_blend
+	var right := -swing * stride + 0.06
+	var left := swing * stride + 0.06
+	var bend_r := -0.18 - (0.74 + 0.5 * _run_blend) * _speed
 	var bend_l := bend_r
 	var reach := 0.0
 	var crouch := 0.0
@@ -518,21 +587,15 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 				m = GatherMotion.fish(_activity_time, _progress(), _duration, _clock)
 				_last_work = m
 			"herb", "forage":
-				var pluck := smoothstep(-0.6, 0.7, sin(_activity_time * 4.4))
-				crouch = 1.43 + 0.37 * pluck
-				lean = 1.04 + 0.24 * pluck
-				right = -1.5 + 0.31 * pluck
-				bend_r = -0.61 + 0.53 * pluck
-				left = -1.19
-				bend_l = -0.31 - 0.18 * pluck
-				twist = -0.25
-				nod = 0.28
+				# MOTION-05: down on one knee; reach, grasp, pull with a twist, stow.
+				m = GatherMotion.forage(_activity_time)
 			_:
 				# Anticipate, lift, hips lead into contact, recoil, pull free, recover.
 				var impact := _stroke_index(_activity_time)
 				if impact != _impact_index:
 					_impact_index = impact
 					_impact = impact >= 0
+					exertion = minf(1.0, exertion + (0.04 if _impact else 0.0))
 				m = GatherMotion.stroke(gather_kind, _stroke_phase(_activity_time))
 				_last_work = m
 	elif fighting:
@@ -609,6 +672,10 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 				bend_l = -0.62
 				lean = 0.17
 				nod = 0.05
+		# MOTION-05: the feet are planted and the weight moves with the work.
+		_stance = GatherMotion.craft_stance(_recipe, beat, sweep)
+		if _recipe == "flax":
+			crouch = 0.0   # the kneel stance lowers the body instead
 	elif carry == "reed_staff":
 		# A walking staff: forearm forward, the shaft kept upright and planted
 		# with the opposite foot, so it does not swing like a pendulum.
@@ -616,19 +683,25 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 		bend_r = -1.16 + 0.1 * stride - 0.06 * breath
 		wrist = clampf(-PI * 0.5 - (lean + right + bend_r), -0.7, 0.7)
 		twist *= 0.7
+		if _run_blend > 0.0:
+			# At a run the staff is no longer planted: it trails low at the
+			# side, shaft forward and nearly level, and barely swings.
+			right = lerpf(right, -0.12 - 0.12 * stride, _run_blend)
+			bend_r = lerpf(bend_r, -0.62, _run_blend)
+			wrist = lerpf(wrist, clampf(-0.35 - (lean + right + bend_r), -1.2, 1.2), _run_blend)
 	elif carry == "rain_staff":
 		# DEV-034: shouldered, the hand low at the chest and the shaft rising
 		# back over the right shoulder; it barely swings while walking.
-		right = RAIN_CARRY.x - 0.06 * stride
+		right = RAIN_CARRY.x - 0.06 * stride * (1.0 - 0.5 * _run_blend)   # steadied at a run
 		bend_r = RAIN_CARRY.y - 0.03 * breath
 		wrist = RAIN_CARRY.z
 		twist *= 0.8
 	elif carry == "tidebrand":
 		# A blade held loosely, point down and forward, clear of the leg;
 		# the sword arm swings less than the free one.
-		right = -0.08 - 0.26 * stride
-		bend_r = -0.42 - 0.3 * _speed
-		wrist = -0.04 + 0.04 * breath
+		right = -0.08 - (0.26 - 0.08 * _run_blend) * stride
+		bend_r = -0.42 - (0.3 + 0.25 * _run_blend) * _speed   # drawn in tighter at a run
+		wrist = -0.04 + 0.04 * breath + 0.1 * _run_blend
 	if not m.is_empty():
 		# One full-body pose: joints here, pelvis and planted feet via _stance.
 		right = m.get("right", right)
@@ -690,18 +763,39 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 	if shield and not gathering and not fighting and not finishing and action != "duel" and not action in ["craft", "inlay", "trade"]:
 		# A buckler rides the left forearm, carried a little forward and
 		# across the body; that arm swings far less than a free one.
-		left = -0.2 + 0.12 * stride
-		bend_l = -1.02 + 0.04 * breath
+		left = -0.2 + 0.12 * stride * (1.0 - 0.35 * _run_blend)
+		bend_l = -1.02 + 0.04 * breath - 0.2 * _run_blend   # tucked in at a run
+	# Walking and running: lean into a turn and let the weight lead a start
+	# and rock back on a stop.
+	var bank := 0.0
+	if m.is_empty() and not action in ["craft", "inlay", "trade"]:
+		bank = clampf(-_turn_rate * 0.05, -0.14, 0.14) * _speed
+		lean += clampf(_surge * 0.02, -0.07, 0.11)
+
+	# Confirmed contacts layer over whatever the body is doing.
+	var rx := CombatMotion.reaction(_react_kind, _react_time, _react_power)
+	var mend := CombatMotion.reaction("mend", _mend_time, 1.0)
+	for ch: String in mend:
+		rx[ch] = rx.get(ch, 0.0) + mend[ch]
+	lean += rx.get("lean", 0.0)
+	nod += rx.get("nod", 0.0)
+	twist += rx.get("twist", 0.0)
+	right += rx.get("right", 0.0)
+	left += rx.get("left", 0.0)
+	bend_r += rx.get("bend_r", 0.0)
+	bend_l += rx.get("bend_l", 0.0)
+	roll_r += rx.get("roll_r", 0.0)
+	roll_l += rx.get("roll_l", 0.0)
 
 	var pelvis: int = _joints["Pelvis"]
 	var rest := _rig.get_bone_rest(pelvis).origin
 	var bob := (-0.061 + 0.027 * cos(2.0 * _stride)) * _speed
-	var sink: float = _stance.get("sink", 0.0)
-	var drive: float = _stance.get("shift_z", 0.0)
+	var sink: float = _stance.get("sink", 0.0) + rx.get("sink", 0.0)
+	var drive: float = _stance.get("shift_z", 0.0) + rx.get("shift_z", 0.0)
 	var shift := Vector3(0.026 * stride + hip + _stance.get("shift_x", 0.0), bob - sink + 0.004 * breath - 0.84 * (1.0 - cos(crouch * 0.5)), -0.08 * crouch + drive)
 	_rig.set_bone_pose_position(pelvis, _rig.get_bone_pose_position(pelvis).lerp(rest + shift, _weight))
-	_rotate("Pelvis", 0.0, -stride * 0.085 + hip_yaw, stride * 0.035)
-	_rotate("Chest", lean, twist, 0.022 * sway)
+	_rotate("Pelvis", 0.0, -stride * 0.085 + hip_yaw, stride * 0.035 + 0.4 * bank)
+	_rotate("Chest", lean, twist, 0.022 * sway + 0.6 * bank)
 	_rotate("Head", nod - 0.62 * lean, gaze - 0.65 * twist, -0.025 * sway)
 	# The mantle trails the chest, so a fast turn or lunge leaves it settling.
 	var trail := 1.0 - exp(-_frame * 9.0)
@@ -709,8 +803,8 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 	_lag_twist = lerpf(_lag_twist, twist + hip_yaw, trail)
 	_rotate("Mantle", 0.05 - 0.74 * _lag_lean + 0.22 * _speed + 0.047 * sin(_clock * 3.3), -(_lag_twist - hip_yaw) * 0.6)
 	var abduct := -0.08 if carry == "tidebrand" and not gathering and not fighting and not finishing and action != "duel" else 0.0
-	_rotate("ArmR", right, 0.18 * reach, -0.058 + abduct + 0.02 * breath + roll_r)
-	_rotate("ArmL", left, -reach, 0.135 - 0.02 * breath + roll_l)
+	_rotate("ArmR", right, 0.18 * reach, -0.058 + abduct + 0.02 * heave * breath + roll_r)
+	_rotate("ArmL", left, -reach, 0.135 - 0.02 * heave * breath + roll_l)
 	_rotate("ElbowR", bend_r, reach, 0.0)
 	_rotate("ElbowL", bend_l, -reach, 0.0)
 	_rotate("WristR", wrist, 0.0, 0.04 * beat)

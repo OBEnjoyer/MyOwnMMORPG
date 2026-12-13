@@ -1,6 +1,7 @@
 extends SceneTree
 ## Two real clients, no fixture HP or loot. Fern fights entirely through
 ## pointer gestures on the creature and Space. Milo watches the same turn.
+const TellOverlay := preload("res://scripts/combat/tell_overlay.gd")
 var scene
 var state: WorldState
 var observer := false
@@ -60,6 +61,23 @@ func _target(kind: String) -> void:
 		root.push_input(click, true)
 
 
+func _shown(hit: Dictionary) -> bool:
+	for row: Dictionary in scene.splats.layout():
+		var info: Dictionary = row.s.info
+		if info.tick == hit.tick and info.index == hit.index and row.s.age >= 0.07:
+			return root.get_visible_rect().encloses(row.rect)
+	return false
+
+
+func _check_warning(phase: String) -> bool:
+	var overlay = scene.combat.tell
+	var point: Variant = overlay.creature_point()
+	if point == null or overlay.fight.get("id") != "glimmer":
+		return false
+	var projected: Vector2 = scene.rig.camera.unproject_position(scene.monster_views.glimmer.aim_point())
+	return point.distance_to(projected) < 0.5 and TellOverlay.tell_state(overlay.fight, 0.0).phase == phase
+
+
 func _fight() -> void:
 	_target("engage")
 	await _until(func(): return state.monsters.glimmer.phase == "duel", "engage")
@@ -73,20 +91,28 @@ func _fight() -> void:
 	_press(KEY_J)
 	await _until(func(): return not scene.hud.journal.visible, "close journal")
 	await _until(func(): return state.monsters.glimmer.pulse_in == 2, "first warning")
+	if not _check_warning("window"):
+		_fail("missing pulse warning on moth")
+		return
 	_target("quick")
 	await _until(func(): return hits.size() == 2 and state.monsters.glimmer.recovery == 0, "strike and missed block")
 	_target("spark")
 	await _until(func(): return hits.size() == 3, "cast")
+	await _until(func(): return _shown(hits[2]), "Spark reached the moth")
 	await _shot("spark")
 	await _until(func(): return state.monsters.glimmer.pulse_in == 3 and state.monsters.glimmer.recovery == 0, "second warning")
 	_press(KEY_SPACE)
 	await _until(func(): return state.monsters.glimmer.guarding, "guarding")
+	if not _check_warning("warded"):
+		_fail("guard cue")
+		return
 	await _shot("ward")
 	await _until(func(): return hits.size() == 4, "block")
 	_target("power")
 	await _until(func(): return hits.size() == 5 and state.monsters.glimmer.recovery == 0, "power")
 	_target("power")
 	await _until(func(): return hits.size() == 6, "finish")
+	await _until(func(): return _shown(hits[5]), "finishing damage at the last visible position")
 	await _shot("finish")
 
 
@@ -150,6 +176,9 @@ func _initialize() -> void:
 	var last_tick := -1
 	for i in hits.size():
 		var hit := hits[i]
+		if i in [0, 2, 4] and not is_equal_approx(hit.contact, CombatMotion.CONTACT[hit.kind]):
+			_fail("unexpected delay on " + str(hit.kind))
+			return
 		var target := "player" if i == 1 or i == 3 else "creature"
 		if hit.player != "Fern" or hit.monster_id != "glimmer" or hit.target != target or hit.mine == observer or hit.x != 4 or hit.y != 12:
 			_fail("wrong body")

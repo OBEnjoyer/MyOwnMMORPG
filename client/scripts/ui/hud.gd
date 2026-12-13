@@ -769,6 +769,7 @@ func set_equipment(slots: Dictionary) -> void:
 		cell.tooltip_text = worn_text if item != "" else "%s: empty" % slot.capitalize()
 		cell.set_meta("item", item)
 		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if item != "" else Control.CURSOR_ARROW
+		(cell.find_child("Ghost", true, false) as Control).visible = item == ""
 
 
 func _slot_style(filled: bool) -> StyleBoxFlat:
@@ -802,6 +803,14 @@ func _gear_slot(slot: String) -> PanelContainer:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cell.add_child(v)
+	# A faint ghost of what belongs here while the slot is empty, in the
+	# icon's place, so empty slots name themselves and nothing jumps on equip.
+	var server_slot: Variant = SERVER_SLOTS.find_key(slot)
+	var ghost := Glyph.new(str(SLOT_GLYPHS.get(server_slot if server_slot != null else slot, "bell")), 26)
+	ghost.name = "Ghost"
+	ghost.modulate = EMPTY_GHOST
+	ghost.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(ghost)
 	var icon := Glyph.new("bell", 26)
 	icon.name = "Icon"
 	icon.visible = false
@@ -1022,6 +1031,10 @@ func _build_social() -> void:
 			if other.visible and exchange.visible:
 				other.hide.call_deferred()
 		)
+	# One brass button look across every counter, bench and exchange.
+	var counter := UiStyle.counter_theme()
+	for panel: Control in CENTRE_ORDER.map(func(n: String) -> Control: return get(n)):
+		panel.theme = counter
 
 
 ## Battle effects by item from state.gear_recipes and SHOP_EFFECTS, for slot
@@ -1075,6 +1088,10 @@ func is_typing() -> bool:
 ## it, Enter opens chat, F1 to F4 work the side panel. Ctrl and Alt chords
 ## (UI scale) also pass. Everything else waits until the journal closes.
 const MODAL_PASS := [KEY_J, KEY_ENTER, KEY_KP_ENTER, KEY_F1, KEY_F2, KEY_F3, KEY_F4]
+## The centre windows, front first: an open exchange hides the others.
+const CENTRE_ORDER := ["exchange", "bank", "trader", "gear_panel", "clothier"]
+## An empty gear slot's ghost icon: faint river green, clearly not worn.
+const EMPTY_GHOST := Color(0.62, 0.8, 0.72, 0.3)
 
 
 ## The modal HUD surface that is open now ("journal"), or "". While it is
@@ -1088,6 +1105,47 @@ func modal_name() -> String:
 ## True while typing or while a modal surface is open: no gameplay orders.
 func blocks_gameplay_input() -> bool:
 	return is_typing() or modal_name() != ""
+
+
+## The centre window in front, or null: an exchange first, as it hides the rest.
+func open_window() -> Control:
+	for n: String in CENTRE_ORDER:
+		var panel: Control = get(n)
+		if panel != null and panel.visible:
+			return panel
+	return null
+
+
+## Tab with nothing focused steps into the open centre window (its own
+## first stack or button) rather than the HUD's first control, so the
+## strongbox or exchange is usable from the keyboard alone.
+func focus_open_window() -> bool:
+	var panel := open_window()
+	if panel == null:
+		return false
+	var first: Control = panel.call("first_focus") if panel.has_method("first_focus") else UiStyle.first_focusable(panel)
+	if first == null:
+		return false
+	first.grab_focus()
+	return true
+
+
+## The HUD button holding keyboard focus, or null.
+func focused_button() -> BaseButton:
+	var held := get_viewport().gui_get_focus_owner() as BaseButton
+	if held != null and held.is_visible_in_tree() and _root.is_ancestor_of(held):
+		return held
+	return null
+
+
+func _input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k == null or not k.pressed or k.echo or k.keycode != KEY_TAB or k.shift_pressed or k.ctrl_pressed or k.alt_pressed:
+		return
+	if get_viewport().gui_get_focus_owner() != null or chat.is_typing() or modal_name() != "":
+		return
+	if focus_open_window():
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -1106,6 +1164,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k.pressed and chat.is_typing():
 		if k.keycode == KEY_ESCAPE and not k.echo:
 			chat.end_typing()
+		get_viewport().set_input_as_handled()
+		return
+	# A focused HUD button presses on release and lets the key-down through:
+	# keep Enter from also opening chat and Space from reaching the game.
+	if event.is_action("ui_accept") and focused_button() != null:
 		get_viewport().set_input_as_handled()
 		return
 	if not k.pressed or k.echo:

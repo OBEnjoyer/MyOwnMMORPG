@@ -59,10 +59,14 @@ func TestClientLoop(t *testing.T) {
 		return out
 	}
 	run(t, "", "--headless", "--import")
-	run(t, "passed, 0 failed", "--headless", "--script", "res://tests/run_tests.gd", "--quit-after", "8000")
-	run(t, "PASS level gates, progress, peer targets", "--headless", "--script", "res://tests/gathering_check.gd")
-	run(t, "PASS keyboard, text focus", "--headless", "--script", "res://tests/control_check.gd")
-	run(t, "PASS local selector", "--headless", "--script", "res://tests/welcome_check.gd")
+	// Keep standalone suites in the full run. A targeted playthrough
+	// needs only the import and matching terrain manifest to start.
+	t.Run("checks", func(t *testing.T) {
+		run(t, "passed, 0 failed", "--headless", "--script", "res://tests/run_tests.gd", "--quit-after", "8000")
+		run(t, "PASS level gates, progress, peer targets", "--headless", "--script", "res://tests/gathering_check.gd")
+		run(t, "PASS keyboard, text focus", "--headless", "--script", "res://tests/control_check.gd")
+		run(t, "PASS local selector", "--headless", "--script", "res://tests/welcome_check.gd")
+	})
 	manifest := run(t, "grid_tiles", "--headless", "--script", "res://tests/collision_manifest.gd")
 	checkScenery(t, manifest)
 	capture := os.Getenv("BELLWATER_CAPTURE")

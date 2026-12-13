@@ -35,6 +35,7 @@ var tell := false:       # Ward only: the warning is open, act now
 			tell = v
 			queue_redraw()
 var _glow := 0.0
+var _flash := 0.0   # local press response, 0..1, decays in 0.25 s
 
 
 func _init(p_move: String = "quick", p_key: String = "1", p_pointer: String = "") -> void:
@@ -52,6 +53,13 @@ func _init(p_move: String = "quick", p_key: String = "1", p_pointer: String = ""
 	_update_help()
 	mouse_entered.connect(queue_redraw)
 	mouse_exited.connect(queue_redraw)
+
+
+## The press was sent: a brief brightening while the server decides.
+## It promises nothing; recovery and effects follow server state.
+func flash() -> void:
+	_flash = 1.0
+	queue_redraw()
 
 
 func set_bonus(b: String) -> void:
@@ -75,6 +83,9 @@ func _update_help() -> void:
 
 func _process(delta: float) -> void:
 	_fit_screen()
+	if _flash > 0.0:
+		_flash = maxf(0.0, _flash - delta * 4.0)
+		queue_redraw()
 	var target := 1.0 if (tell or (not disabled and is_hovered())) else 0.0
 	if not is_equal_approx(_glow, target):
 		_glow = move_toward(_glow, target, delta * 6.0)
@@ -137,6 +148,9 @@ func _draw() -> void:
 	draw_style_box(inner, r.grow(-4.0))
 	var ink := tint if armed else tint.darkened(0.55)
 	_illustrate(c + Vector2(0, -s * 0.04), s * 0.62, ink, deep)
+	if _flash > 0.0:
+		draw_rect(r.grow(-3.0), Color(1, 0.97, 0.85, 0.35 * _flash))
+		draw_rect(r.grow(1.0 + 3.0 * (1.0 - _flash)), Color(tint, 0.8 * _flash), false, 2.0)
 	if cooldown > 0.0:
 		_sweep(r, cooldown)
 	if tell:
