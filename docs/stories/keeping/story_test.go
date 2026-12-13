@@ -118,7 +118,7 @@ func TestValidateRejectsImpossibleOrCollidingData(t *testing.T) {
 			s.Dialogue["byre"] = n
 		},
 		"missing bark": func(s *Story) { s.BarkSets.Turf.Default = s.BarkSets.Turf.Default[:1] },
-		"non-ascii":    func(s *Story) { s.Results["open"] = "Bryonyâ€™s" },
+		"non-ascii":    func(s *Story) { s.Results["open"] = "Bryony\u2019s" },
 		"orphan node": func(s *Story) {
 			s.Dialogue["extra"] = Node{Lines: []Line{{"wenna", "Hm.", ""}}, Choices: []Choice{{"Bye", "", ""}}}
 		},
