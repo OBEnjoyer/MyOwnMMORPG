@@ -161,6 +161,7 @@ func is_moving() -> bool:
 
 ## Re-dyes the coat and cape for the colour this villager wears (players[].dye).
 ## Unknown ids keep the villager's own colours.
+## Worn cloth gear stays over the dye on the parts it covers (GearView.rebase).
 func set_dye(id: String) -> void:
 	var next := id if DYES.has(id) else "home"
 	if next == dye:
@@ -168,6 +169,9 @@ func set_dye(id: String) -> void:
 	dye = next
 	if _body != null:
 		_dress(_body, _seed)
+		var gear := get_node_or_null("Gear")
+		if gear != null:
+			gear.call("rebase")   # worn cloth stays over the new colour
 
 
 func _dress(body: MeshInstance3D, h: int) -> void:

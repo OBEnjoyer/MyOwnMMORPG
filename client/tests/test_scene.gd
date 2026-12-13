@@ -1026,6 +1026,7 @@ func test_clothier_in_the_scene() -> void:
 	await _pump(server, 200, func() -> bool: return main.state.tick == 5)
 	await _pump(server, 3)
 	t.check(main.hud.clothier.visible, "arriving opens the dye book")
+	var home_coat: Variant = (main.characters["Fern"].get_node("Gear") as GearView).part_color("Coat")
 	mark = server.raw.size()
 	(main.hud.clothier.find_child("Colour_madder", true, false).get_node("Action") as Button).pressed.emit()
 	await _pump(server, 200, func() -> bool: return server.raw.size() > mark)
@@ -1047,6 +1048,26 @@ func test_clothier_in_the_scene() -> void:
 		if m != null and m.resource_name == "Coat":
 			coat_found = m.albedo_color.is_equal_approx(Color(CharacterView.DYES.madder))
 	t.check(coat_found, "the coat material is madder red")
+	var gear: GearView = me.get_node("Gear")
+	s.tick = 7
+	s.players[0].gear = {"body": "reed_coat", "trinket": "badge"}
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 7)
+	await _pump(server, 3)
+	t.eq(gear.part_color("Coat"), Color("7c8a4a"), "a reed coat put on over madder shows")
+	t.eq(gear.part_color("Cape"), Color(CharacterView.DYES.madder).darkened(0.36), "the mantle keeps madder under the reed coat")
+	s.tick = 8
+	s.players[0].dye = "home"
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 8)
+	await _pump(server, 3)
+	t.eq(gear.part_color("Coat"), Color("7c8a4a"), "changing back to home keeps the worn reed coat")
+	s.tick = 9
+	s.players[0].gear = {"trinket": "badge"}
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 9)
+	await _pump(server, 3)
+	t.eq(gear.part_color("Coat"), home_coat, "taking the coat off shows the villager's own colours, not madder")
 	main.hud.clothier.hide()
 	main.free()
 	server.stop()

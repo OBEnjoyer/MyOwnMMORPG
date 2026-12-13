@@ -40,6 +40,17 @@ func attach(view: Node3D) -> void:
 			_base[i] = _body.get_surface_override_material(i)
 
 
+## Re-reads the villager's own materials after CharacterView re-dresses the
+## body (a new dye), then lays the worn gear back over them. Worn cloth wins
+## on the parts it covers; uncovered parts and later removals show the dye.
+func rebase() -> void:
+	if _body == null:
+		return
+	for i in _body.mesh.get_surface_count():
+		_base[i] = _body.get_surface_override_material(i)
+	_retint()
+
+
 ## Applies a gear map {slot: item}; empty strings are unworn slots.
 func apply(gear: Dictionary) -> void:
 	var next := {}
