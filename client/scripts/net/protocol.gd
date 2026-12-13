@@ -11,7 +11,7 @@ const GEAR_SLOTS := ["hand", "trinket", "head", "body", "cape", "amulet", "shiel
 const ACTIONS := ["idle", "walk", "gather", "fish", "forage", "craft", "duel", "equip", "unequip"]
 const NODE_KINDS := ["tree", "rock"]
 const REGIONS := ["bellwater", "bracken", "starwell", "lowmere", "hollow"]
-const MONSTER_IDS := ["glimmer", "mire", "veil"]
+const MONSTER_IDS := ["glimmer", "mire", "veil", "weaver"]
 const QUEST_STATUSES := ["locked", "available", "active", "complete"]
 const MAX_TEXT := 400
 const MAX_MESSAGE_BYTES := 65536
@@ -861,8 +861,11 @@ static func _parse_monsters(raw: Array) -> Array:
 			m.locked = row.locked
 		if typeof(row.get("requires")) == TYPE_STRING and row.requires != "":
 			m.requires = _as_text(row.requires, "").left(32)
-		if row.get("rhythm") in ["swell", "rush"]:
+		if row.get("rhythm") in ["swell", "rush", "toll", "echo", "aftertone"]:
 			m.rhythm = row.rhythm
+		# DEV-031: the Cairnweaver's ward chain, 0..3 (omitted at 0).
+		if _is_integral(row.get("ward_chain")) and int(row.ward_chain) >= 0 and int(row.ward_chain) <= 3:
+			m.ward_chain = int(row.ward_chain)
 		# DEV-025 held gear bonuses; absent from older servers.
 		for key: String in ["charged", "guard_ready"]:
 			if row.get(key) is bool:

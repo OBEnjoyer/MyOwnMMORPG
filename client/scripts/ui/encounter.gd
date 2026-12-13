@@ -81,7 +81,23 @@ static func rhythm_cue(m: Dictionary) -> String:
 			return "Swell: slow pulse every %d steps" % m.pulse_steps
 		"rush":
 			return "Rush: quick pulse every %d steps" % m.pulse_steps
+		"toll":
+			return "Toll: deep pulse every %d steps" % m.pulse_steps
+		"echo":
+			return "Echo: answering pulse every %d steps" % m.pulse_steps
+		"aftertone":
+			return "Aftertone: quick pulse every %d steps" % m.pulse_steps
 	return ""
+
+
+## DEV-031: the Cairnweaver's ward chain, or "". Each pulse warded in a row
+## adds a link; a pulse taken breaks it. At three the next Quick strikes
+## harder (the server applies it; this only explains).
+static func chain_cue(m: Dictionary) -> String:
+	if not m.has("ward_chain") and m.get("id") != "weaver":
+		return ""
+	var links := int(m.get("ward_chain", 0))
+	return "Chain full" if links >= 3 else "Chain %d/3" % links
 
 
 ## Bonuses the server says your gear is holding (DEV-025), or "".
@@ -141,6 +157,9 @@ func refresh(state: WorldState) -> void:
 			cue += "    •    Recovery %d" % m.recovery
 		if m.has("rhythm"):
 			cue = rhythm_cue(m) + "    \u2022    " + cue
+		var chain := chain_cue(m)
+		if chain != "":
+			cue += "    \u2022    " + chain
 		var held := gear_cue(m)
 		if held != "":
 			cue += "    \u2022    " + held
@@ -148,6 +167,10 @@ func refresh(state: WorldState) -> void:
 		_timing.modulate = Color("ffae69") if warning and not m.guarding else Color("ddece3")
 		for key: String in buttons:
 			buttons[key].disabled = m.recovery > 0 or (key == "ward" and (not warning or m.guarding))
+		var counter := int(m.get("ward_chain", 0)) >= 3
+		buttons.quick.text = "1  Quick +6" if counter else "1  Quick"
+		buttons.quick.modulate = Color("ffe08a") if counter else Color.WHITE
+		buttons.quick.tooltip_text = "The full ward chain adds 6 to this blow \u2022 Attack" if counter else HINTS[0]
 	else:
 		_title.text = "Field guide                                  [M] Close"
 		_timing.text = "Choose a creature to approach it.  Esc retreats."

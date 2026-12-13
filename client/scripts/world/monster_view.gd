@@ -22,6 +22,15 @@ var _magic: MeshInstance3D
 var _source := Vector3.ZERO
 var _fin_material: ShaderMaterial
 var rhythm := ""
+## DEV-031 Cairnweaver: the bell carapace, its knees and the three chain lights.
+var _bell_material: ShaderMaterial
+var _knees: Array[Node3D] = []
+var _chain_lights: Array[MeshInstance3D] = []
+var _chain_on := StandardMaterial3D.new()
+var _chain_off := StandardMaterial3D.new()
+var ward_chain := 0
+## The bell's light for each beat: a warm toll, a cold echo, a violet aftertone.
+const WEAVER_TINTS := {"toll": Color("ffd9a0"), "echo": Color("7fe8ff"), "aftertone": Color("c4a8ff")}
 
 
 func setup(id: String) -> void:
@@ -56,6 +65,8 @@ func setup(id: String) -> void:
 		_moth()
 	elif id == "veil":
 		_veilfin()
+	elif id == "weaver":
+		_cairnweaver()
 	else:
 		_mireback()
 
@@ -292,6 +303,107 @@ func _fin_segment(k: int, side: float) -> ArrayMesh:
 	return surface.commit()
 
 
+## DEV-031 Cairnweaver: a bell of pale glass-like carapace, ribbed with cold
+## light, carried high on six long jointed legs. A glowing core hangs inside
+## the bell like a clapper. Three lights on the lip count the ward chain.
+func _cairnweaver() -> void:
+	_light.omni_range = 3.2
+	_light.position = Vector3(0, 0.12, 0)
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 tint = vec3(0.56, 0.82, 1.0);
+uniform float glow = 1.0;
+void fragment() {
+	float around = UV.x;
+	float down = UV.y;
+	float rib = 1.0 - smoothstep(0.0, 0.035, abs(fract(around * 10.0) - 0.5) * 2.0 - 0.93);
+	float band = smoothstep(0.55, 0.62, down) * (1.0 - smoothstep(0.66, 0.72, down));
+	float lip = smoothstep(0.8, 0.95, down) * (1.0 - smoothstep(0.97, 1.0, down));
+	vec3 shell = mix(vec3(0.62, 0.68, 0.74), vec3(0.3, 0.36, 0.44), down);
+	shell *= 0.9 + 0.1 * sin(around * 120.0 + down * 9.0);
+	float lit = max(max(rib * 0.8, band), lip) * (FRONT_FACING ? 1.0 : 0.5);
+	ALBEDO = mix(shell, tint, lit * 0.6);
+	EMISSION = tint * (lit * glow + 0.08);
+	ROUGHNESS = 0.22;
+	METALLIC = 0.1;
+	SPECULAR = 0.8;
+}
+"""
+	_bell_material = ShaderMaterial.new()
+	_bell_material.shader = shader
+	var bell := MeshInstance3D.new()
+	bell.name = "Bell"
+	bell.mesh = bell_mesh()
+	bell.material_override = _bell_material
+	_body.add_child(bell)
+	_ellipsoid(_body, Vector3(0, 0.12, 0), Vector3(0.11, 0.15, 0.11), _mark)   # the clapper core
+	_ellipsoid(_body, Vector3(0, 0.34, 0), Vector3(0.05, 0.12, 0.05), _mark)
+	var limb := _surface("3b4250")
+	limb.roughness = 0.35
+	limb.metallic_specular = 0.7
+	for i in 6:
+		var a := TAU * (i + 0.5) / 6.0
+		var hip := Node3D.new()
+		hip.position = Vector3(sin(a) * 0.3, -0.04, cos(a) * 0.3)
+		hip.rotation.y = a - PI * 0.5   # local +X points out from the bell
+		_body.add_child(hip)
+		_legs.append(hip)
+		var femur := _ellipsoid(hip, Vector3(0.21, 0.12, 0), Vector3(0.242, 0.04, 0.04), limb)
+		femur.rotation.z = 0.519
+		var knee := Node3D.new()
+		knee.position = Vector3(0.42, 0.24, 0)
+		hip.add_child(knee)
+		_knees.append(knee)
+		_ellipsoid(knee, Vector3.ZERO, Vector3.ONE * 0.05, limb)
+		var tibia := _ellipsoid(knee, Vector3(0.14, -0.56, 0), Vector3(0.03, 0.578, 0.03), limb)
+		tibia.rotation.z = 0.245
+		_ellipsoid(knee, Vector3(0.28, -1.12, 0), Vector3(0.05, 0.025, 0.035), _mark)   # a glassy foot
+	for m in [_chain_on, _chain_off]:
+		m.emission_enabled = true
+		m.roughness = 0.2
+	_chain_on.albedo_color = Color("fff1c4")
+	_chain_on.emission = Color("ffe08a")
+	_chain_on.emission_energy_multiplier = 4.0
+	_chain_off.albedo_color = Color("39404c")
+	_chain_off.emission = Color("1a2a3a")
+	_chain_off.emission_energy_multiplier = 0.4
+	for k in 3:
+		var a := (k - 1) * 0.42
+		var light := _ellipsoid(_body, Vector3(sin(a) * 0.6, -0.02, cos(a) * 0.6), Vector3.ONE * 0.04, _chain_off)
+		light.name = "Chain%d" % k
+		_chain_lights.append(light)
+
+
+## The carapace as a lathe: a domed crown flaring to a lip, closed by an
+## inner wall, about 1.2 m across. UV.x runs around it, UV.y from crown to lip.
+static func bell_mesh() -> ArrayMesh:
+	var outer := [Vector2(0.0, 0.66), Vector2(0.16, 0.64), Vector2(0.3, 0.57), Vector2(0.39, 0.44), Vector2(0.43, 0.28),
+		Vector2(0.47, 0.13), Vector2(0.54, 0.02), Vector2(0.62, -0.05)]
+	var inner := [Vector2(0.58, -0.03), Vector2(0.5, 0.05), Vector2(0.41, 0.2), Vector2(0.36, 0.38), Vector2(0.27, 0.5), Vector2(0.0, 0.56)]
+	var profile: Array = outer + inner
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs := 40
+	var rows: int = profile.size()
+	for j in rows:
+		var p: Vector2 = profile[j]
+		var v := float(j) / (outer.size() - 1) if j < outer.size() else 1.0
+		for i in segs + 1:
+			var a := TAU * i / segs
+			st.set_uv(Vector2(float(i) / segs, v))
+			st.add_vertex(Vector3(sin(a) * p.x, p.y, cos(a) * p.x))
+	for j in rows - 1:
+		for i in segs:
+			var a := j * (segs + 1) + i
+			var c := a + segs + 1
+			for idx in [a, c, a + 1, a + 1, c, c + 1]:
+				st.add_index(idx)
+	st.generate_normals()
+	return st.commit()
+
+
 func refresh(m: Dictionary, opponent: Vector3, technique: String) -> void:
 	position = Grid.tile_to_world(Vector2i(m.x, m.y))
 	visible = m.phase != "rest"
@@ -313,6 +425,14 @@ func refresh(m: Dictionary, opponent: Vector3, technique: String) -> void:
 	var tint := Color("ff9231") if _warning else (Color("75e2fb") if monster_id == "glimmer" else Color("c7ed66"))
 	if monster_id == "veil" and not _warning:
 		tint = Color("b49cff") if rhythm == "rush" else Color("5fdcff")
+	if monster_id == "weaver":
+		ward_chain = clampi(int(m.get("ward_chain", 0)), 0, 3) if m.phase == "duel" else 0
+		for k in _chain_lights.size():
+			_chain_lights[k].material_override = _chain_on if k < ward_chain else _chain_off
+		if not _warning:
+			tint = WEAVER_TINTS.get(rhythm, Color("8fd0ff"))
+	if _bell_material != null:
+		_bell_material.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
 	if _fin_material != null:
 		_fin_material.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
 	_mark.albedo_color = tint
@@ -323,7 +443,7 @@ func refresh(m: Dictionary, opponent: Vector3, technique: String) -> void:
 
 
 func aim_point() -> Vector3:
-	return global_position + Vector3.UP * (1.13 if monster_id == "glimmer" else (1.0 if monster_id == "veil" else 0.55))
+	return global_position + Vector3.UP * {"glimmer": 1.13, "veil": 1.0, "weaver": 1.15}.get(monster_id, 0.55)
 
 
 func _process(delta: float) -> void:
@@ -347,6 +467,8 @@ func _process(delta: float) -> void:
 			wing.rotation.z = signf(wing.position.x) * (0.24 + 0.75 * sin(14.0 * _phase - lag))
 	elif monster_id == "veil":
 		_glide(jump)
+	elif monster_id == "weaver":
+		_weave(jump)
 	else:
 		_body.position.y = 0.42 + 0.017 * sin(_phase * 3.74) + 0.13 * jump
 		for leg in _legs:
@@ -354,11 +476,13 @@ func _process(delta: float) -> void:
 	if _magic.visible:
 		_magic.position = _body.position.lerp(_source, _spark / 0.29)
 	var intensity := sin(_phase * 15.0) * 0.32 + 1.0
-	_light.light_energy = 2.3 * intensity if _warning else (0.9 if monster_id == "veil" else 0.42)
+	_light.light_energy = 2.3 * intensity if _warning else (0.9 if monster_id == "veil" or monster_id == "weaver" else 0.42)
 	_mark.emission_energy_multiplier = 2.8 * intensity if _warning else 1.2
 	_rim.scale = Vector3.ONE * (1.04 + 0.14 * intensity if _warning else 1.0)
 	if _fin_material != null:
 		_fin_material.set_shader_parameter("glow", 2.4 * intensity if _warning else 0.9 + 0.3 * sin(_phase * fin_rate()))
+	if _bell_material != null:
+		_bell_material.set_shader_parameter("glow", 2.6 * intensity if _warning else 0.9 + 0.35 * sin(_phase * weave_rate()) + 0.4 * ward_chain)
 
 
 ## Wing beat rate (radians per second): slow and wide in a swell, quick and
@@ -382,3 +506,22 @@ func _glide(jump: float) -> void:
 	for tail in _legs:
 		tail.rotation.y = sin(_phase * rate * 0.5) * 0.25
 		tail.rotation.x = 0.1 + 0.08 * sin(_phase * rate - 1.6)
+
+
+## Rocking rate (radians per second): a slow toll, a quicker echo and a
+## shivering aftertone, so each beat reads before its warning.
+func weave_rate() -> float:
+	return {"toll": 1.4, "echo": 2.6, "aftertone": 4.4}.get(rhythm, 1.8)
+
+
+func _weave(jump: float) -> void:
+	var rate := weave_rate()
+	_body.position.y = 0.95 + 0.035 * sin(_phase * rate) + 0.1 * jump
+	_body.rotation.z = sin(_phase * rate * 0.5) * (0.08 if rhythm == "toll" else 0.035)
+	if rhythm == "aftertone":
+		_body.rotation.z += sin(_phase * 23.0) * 0.012   # the shiver after the note
+	var crouch := 0.1 if _warning else 0.0   # it gathers itself before a pulse
+	for i in _legs.size():
+		var step := 0.07 * sin(_phase * rate + i * PI / 3.0)
+		_legs[i].rotation.z = step - crouch
+		_knees[i].rotation.z = -0.6 * (step - crouch)

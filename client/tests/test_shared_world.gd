@@ -526,3 +526,81 @@ func test_clothier_panel() -> void:
 	panel.refresh({}, 0, "home", false, {})
 	t.check(not panel.visible, "a server without a clothier closes the dye book")
 	panel.free()
+
+
+const WEAVER := '{"id":"weaver","name":"Cairnweaver","x":41,"y":23,"phase":"%s","hp":60,"max_hp":60,"player_hp":20,"player_max_hp":20,"pulse_in":%d,"pulse_steps":%d,"guard_steps":4,"rest_ms":0,"xp":65,"damage":8,"recovery":0,"common":"chitin","rare":"star_opal","rare_one_in":625,"requires":"coldlight","locked":false,"rhythm":"%s","opponent":"Fern"%s}'
+
+
+func test_cairnweaver_rhythm_chain_and_loot() -> void:
+	var Encounter := load("res://scripts/ui/encounter.gd")
+	var s := _state(1, ',"monsters":[%s]' % (WEAVER % ["duel", 9, 12, "toll", ""]))
+	var weaver: Dictionary = s.monsters[0]
+	t.check(weaver.id == "weaver" and weaver.rhythm == "toll" and not weaver.has("ward_chain"), "the Cairnweaver parses; a zero chain is omitted (%s)" % [weaver])
+	t.eq(Encounter.rhythm_cue(weaver), "Toll: deep pulse every 12 steps", "toll cue")
+	t.eq(Encounter.chain_cue(weaver), "Chain 0/3", "an empty chain still shows for the Cairnweaver")
+	var echo: Dictionary = _state(2, ',"monsters":[%s]' % (WEAVER % ["duel", 3, 7, "echo", ',"ward_chain":2'])).monsters[0]
+	t.eq([Encounter.rhythm_cue(echo), Encounter.chain_cue(echo)], ["Echo: answering pulse every 7 steps", "Chain 2/3"], "echo and a two-link chain")
+	var after: Dictionary = _state(3, ',"monsters":[%s]' % (WEAVER % ["duel", 5, 6, "aftertone", ',"ward_chain":3'])).monsters[0]
+	t.eq([Encounter.rhythm_cue(after), Encounter.chain_cue(after)], ["Aftertone: quick pulse every 6 steps", "Chain full"], "aftertone and a full chain")
+	for bad: String in [',"ward_chain":4', ',"ward_chain":-1', ',"ward_chain":"3"', ',"ward_chain":1.5']:
+		t.check(not _state(4, ',"monsters":[%s]' % (WEAVER % ["duel", 5, 6, "aftertone", bad])).monsters[0].has("ward_chain"), "a malformed chain is dropped (%s)" % bad)
+	t.eq(Encounter.chain_cue(_state(5, ',"monsters":[%s]' % MOTH).monsters[0]), "", "other creatures show no chain")
+	# The duel strip names the beat and the chain, and marks the counter on Quick.
+	var ws := WorldState.new()
+	ws.apply(_state(6, ',"monsters":[%s]' % (WEAVER % ["duel", 5, 6, "aftertone", ',"ward_chain":3'])))
+	ws.you = "Fern"
+	ws.players = {"Fern": {"name": "Fern", "x": 40, "y": 23, "action": "idle", "monster_id": "weaver"}}
+	var strip: Control = Encounter.new()
+	t.root.add_child(strip)
+	strip.refresh(ws)
+	t.check(strip.visible and strip._timing.text.contains("Aftertone") and strip._timing.text.contains("Chain full"), "the strip reads the beat and the chain (%s)" % strip._timing.text)
+	t.eq(strip.buttons.quick.text, "1  Quick +6", "a full chain marks the counter on Quick")
+	ws.players = {}   # the fixture villager is not a full snapshot row
+	ws.apply(_state(7, ',"monsters":[%s]' % (WEAVER % ["duel", 9, 12, "toll", ',"ward_chain":1'])))
+	ws.players = {"Fern": {"name": "Fern", "x": 40, "y": 23, "action": "idle", "monster_id": "weaver"}}
+	strip.refresh(ws)
+	t.eq(strip.buttons.quick.text, "1  Quick", "and clears once it is spent or broken")
+	strip.free()
+	for item: String in ["chitin", "star_opal"]:
+		t.check(Hud.ITEM_NAMES.has(item) and Hud.ITEM_GLYPHS.has(item) and Hud.TIER_TINTS.has(item), "%s is named with a tinted icon" % item)
+	t.eq([Hud.ITEM_NAMES.chitin, Hud.ITEM_NAMES.star_opal], ["Bellglass chitin", "Star opal"], "loot names")
+
+
+func test_cairnweaver_view() -> void:
+	var View := load("res://scripts/world/monster_view.gd")
+	var v: Node3D = View.new()
+	t.root.add_child(v)
+	v.setup("weaver")
+	t.check(v._body.get_node_or_null("Bell") != null, "a bell carapace")
+	t.eq([v._legs.size(), v._knees.size(), v._chain_lights.size()], [6, 6, 3], "six jointed legs and three chain lights")
+	var bell: ArrayMesh = v.bell_mesh()
+	var box := bell.get_aabb()
+	t.check(box.size.x > 1.1 and box.size.x < 1.35 and box.size.y > 0.6, "about 1.2 m across (%s)" % box)
+	var m: Dictionary = Protocol.parse(BASE % [1, ',"monsters":[%s]' % (WEAVER % ["duel", 9, 12, "toll", ',"ward_chain":2'])]).state.monsters[0]
+	v.refresh(m, Vector3(40, 0, 23), "")
+	v._process(0.2)
+	t.check(v._body.position.y > 0.85 and v._body.position.y < 1.1, "carried about a metre up (%.2f)" % v._body.position.y)
+	t.check(absf(v.aim_point().y - v.global_position.y - 1.15) < 0.01, "spells aim at the bell")
+	var lit: Array = v._chain_lights.map(func(c: MeshInstance3D) -> bool: return c.material_override == v._chain_on)
+	t.eq(lit, [true, true, false], "two links lit")
+	var toll_rate: float = v.weave_rate()
+	var toll_tint: Vector3 = v._bell_material.get_shader_parameter("tint")
+	m.rhythm = "aftertone"
+	m.pulse_in = 8
+	v.refresh(m, Vector3(40, 0, 23), "")
+	t.check(v.weave_rate() > toll_rate * 2.5, "the aftertone shivers faster than the toll rocks")
+	t.check((v._bell_material.get_shader_parameter("tint") as Vector3).distance_to(toll_tint) > 0.2, "each beat has its own light")
+	m.pulse_in = 3
+	v.refresh(m, Vector3(40, 0, 23), "")
+	t.eq(v._bell_material.get_shader_parameter("tint"), Vector3(Color("ff9231").r, Color("ff9231").g, Color("ff9231").b), "the warning glows like every creature's")
+	m.phase = "ready"
+	v.refresh(m, Vector3.ZERO, "")
+	t.check(v._chain_lights.all(func(c: MeshInstance3D) -> bool: return c.material_override == v._chain_off), "out of a duel the chain is dark")
+	var feet := 0
+	v._process(0.1)
+	for knee: Node3D in v._knees:
+		var foot := knee.global_transform * Vector3(0.28, -1.12, 0)
+		if absf(foot.y - v.global_position.y) < 0.15:
+			feet += 1
+	t.eq(feet, 6, "every foot rests near the floor")
+	v.free()
