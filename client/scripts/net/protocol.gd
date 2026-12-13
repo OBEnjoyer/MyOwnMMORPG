@@ -14,6 +14,9 @@ const QUEST_STATUSES := ["locked", "available", "active", "complete"]
 const MAX_TEXT := 400
 const MAX_MESSAGE_BYTES := 65536
 const MAX_ENTITIES := 512
+const ACCOUNT_WORLD := "bellwater_1"
+const PASSWORD_MIN := 15
+const PASSWORD_MAX := 128
 
 static var _name_re: RegEx
 
@@ -68,6 +71,23 @@ static func encode_id_intent(kind: String, id: String) -> String:
 	return _encode({"type": kind, "id": id})
 
 
+## Account pilot probe; the server answers with an availability message.
+static func encode_availability() -> String:
+	return _encode({"type": "availability"})
+
+
+## Account sign-in or creation: exactly type, world, username and password.
+## Only AccountGate calls this, over a verified WSS socket. The password is
+## sent as typed (spaces and case kept) and never stored or logged.
+static func encode_credentials(kind: String, world: String, username: String, password: String) -> String:
+	return _encode({"type": kind, "world": world, "username": username, "password": password})
+
+
+## Passwords: 15-128 Unicode characters, not trimmed.
+static func is_valid_password(password: String) -> bool:
+	return password.length() >= PASSWORD_MIN and password.length() <= PASSWORD_MAX
+
+
 ## Keeps "type" first on the wire (insertion order, no key sorting).
 static func _encode(msg: Dictionary) -> String:
 	return JSON.stringify(msg, "", false)
@@ -93,6 +113,8 @@ static func parse(text: String) -> Dictionary:
 			return _parse_state(msg)
 		"chat":
 			return _parse_chat(msg)
+		"availability":
+			return _parse_availability(msg)
 		"error":
 			return {
 				"ok": true,
@@ -101,6 +123,19 @@ static func parse(text: String) -> Dictionary:
 				"message": _as_text(msg.get("message", ""), ""),
 			}
 	return _fail("unknown_type")
+
+
+## {type:"availability", mode, auth_available, worlds:[{id, name}]}. Only the
+## shape is checked here; AccountGate decides whether it may ask for a
+## password (it never trusts this message alone; the socket must be verified).
+static func _parse_availability(msg: Dictionary) -> Dictionary:
+	var worlds: Array = []
+	if msg.get("worlds") is Array:
+		for w: Variant in (msg.worlds as Array).slice(0, 8):
+			if typeof(w) == TYPE_DICTIONARY and typeof(w.get("id")) == TYPE_STRING:
+				worlds.append({"id": str(w.id).left(32), "name": _as_text(w.get("name"), str(w.id)).left(40)})
+	return {"ok": true, "type": "availability", "mode": _as_text(msg.get("mode"), "").left(16),
+		"auth_available": msg.get("auth_available") is bool and msg.auth_available, "worlds": worlds}
 
 
 static func _parse_state(msg: Dictionary) -> Dictionary:

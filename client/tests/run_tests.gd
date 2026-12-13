@@ -12,6 +12,7 @@ const SUITES := [
 	"res://tests/test_progression.gd",
 	"res://tests/test_net_client.gd",
 	"res://tests/test_shared_world.gd",
+	"res://tests/test_account.gd",
 	"res://tests/test_world.gd",
 	"res://tests/test_scene.gd",
 ]
@@ -21,10 +22,16 @@ class ErrorCounter:
 	extends Logger
 	var count := 0
 	var last := ""
+	var allowed: PackedStringArray = []   # substrings a test expects (reset per test)
+	var expected_seen := 0
 
 	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool, error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
 		if error_type == Logger.ERROR_TYPE_WARNING:
 			return
+		for pattern: String in allowed:
+			if rationale.contains(pattern) or code.contains(pattern):
+				expected_seen += 1
+				return
 		count += 1
 		last = "%s (%s:%d %s)" % [rationale if rationale != "" else code, file.get_file(), line, function]
 
@@ -65,6 +72,7 @@ func _run() -> void:
 			var before := failed
 			var errors_before := _errors.count
 			await suite.call(mname)
+			_errors.allowed = PackedStringArray()
 			if _errors.count > errors_before:
 				check(false, "engine/script error during test: %s" % _errors.last)
 			if failed == before:
@@ -77,6 +85,13 @@ func _run() -> void:
 		print("  FAIL ", f)
 	OS.remove_logger(_errors)
 	quit(1 if failed > 0 else 0)
+
+
+## Lets the running test declare engine errors it provokes on purpose (for
+## example a refused TLS handshake). Returns how many such errors were seen.
+func allow_errors(patterns: Array) -> int:
+	_errors.allowed = PackedStringArray(patterns)
+	return _errors.expected_seen
 
 
 func check(cond: bool, what: String) -> bool:

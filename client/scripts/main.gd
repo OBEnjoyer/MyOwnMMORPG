@@ -10,6 +10,7 @@ const Workshop := preload("res://scripts/ui/workshop.gd")
 const ReedSprite := preload("res://scripts/world/reed_sprite.gd")
 
 var welcome: Welcome
+var account: AccountPanel
 var introduction := Introduction.new()
 var _guide_requested := false
 var combat := Encounter.new()
@@ -116,7 +117,9 @@ func _ready() -> void:
 	net.state_received.connect(_on_state)
 	net.server_error.connect(_on_server_error)
 	net.chat_received.connect(_on_chat)
-	if config.show_title:
+	if config.account_url != "":
+		_open_account()
+	elif config.show_title:
 		get_window().title = "Bellwater"
 		hud.hide()
 		rig.set_process_unhandled_input(false)
@@ -143,6 +146,39 @@ func _enter_village(chosen: String, show_guide: bool) -> void:
 	get_window().title = "Bellwater \u2014 %s" % config.player_name
 
 
+## Account build: the sign-in screen replaces the local selector. Nothing is
+## typed for the player and nothing is remembered between launches.
+func _open_account() -> void:
+	get_window().title = "Bellwater 1"
+	hud.hide()
+	rig.set_process_unhandled_input(false)
+	rig.set_process(false)
+	account = AccountPanel.new()
+	account.entered.connect(_enter_account)
+	add_child(account)
+	var ca: X509Certificate = null
+	if config.account_ca != "":
+		ca = X509Certificate.new()
+		if ca.load(config.account_ca) != OK:
+			# Fail closed: never fall back to another trust store silently.
+			account._on_refused("The trusted certificate for this server could not be loaded.")
+			return
+	account.start(config.account_url, config.account_host, ca)
+
+
+func _enter_account(you: String, ws: WebSocketPeer, first_state: Dictionary) -> void:
+	if account != null:
+		account.queue_free()
+		account = null
+	config.player_name = you
+	hud.show()
+	rig.set_process(true)
+	rig.set_process_unhandled_input(true)
+	hud.set_player_name(you)
+	net.adopt(ws, config.account_url, you, first_state)
+	get_window().title = "Bellwater 1 \u2014 %s" % you
+
+
 func _exit_tree() -> void:
 	get_tree().auto_accept_quit = true
 	if net != null:
@@ -156,7 +192,7 @@ func _process(delta: float) -> void:
 		_capture.call_deferred()
 	if config.quit_after > 0.0 and _elapsed >= config.quit_after:
 		_quit(0)
-	if welcome != null:
+	if welcome != null or account != null:
 		return
 	_sky_view_tag()
 	_run_auto(delta)
@@ -262,6 +298,9 @@ func _on_status(status: String, detail: String) -> void:
 		"offline":
 			hud.set_connection("offline", "Offline")
 			hud.show_banner("Disconnected: %s" % detail)
+			if config.account_url != "" and get_tree().current_scene == self:
+				# Account sessions never reconnect on their own: sign in again by hand.
+				get_tree().create_timer(2.5).timeout.connect(get_tree().reload_current_scene)
 
 
 func _on_state(s: Dictionary) -> void:
@@ -708,7 +747,7 @@ func _update_action_text() -> void:
 # --- Input -------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if welcome != null or _editing_text():
+	if welcome != null or account != null or _editing_text():
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
