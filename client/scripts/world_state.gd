@@ -47,10 +47,12 @@ func apply(s: Dictionary) -> Array:
 
 	var new_players := {}
 	for p: Dictionary in s.players:
-		new_players[p.name] = {"x": p.x, "y": p.y, "action": p.action, "equipped": p.get("equipped", "")}
+		new_players[p.name] = {"x": p.x, "y": p.y, "action": p.action, "equipped": p.get("equipped", ""),
+			"gather": p.get("gather", {}).duplicate(), "craft_id": p.get("craft_id", "")}
 	var new_nodes := {}
 	for n: Dictionary in s.nodes:
-		new_nodes[n.id] = {"kind": n.kind, "x": n.x, "y": n.y, "ready": n.ready}
+		new_nodes[n.id] = n.duplicate()
+		new_nodes[n.id].erase("id")
 
 	if first:
 		events.append({"type": "first_state"})

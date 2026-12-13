@@ -5,7 +5,7 @@ defines the evidence needed to advance. The first slice is local only.
 
 | Task | Priority | Depends on | Scope, owner and verification gate | State and evidence |
 | --- | --- | --- | --- | --- |
-| DEV-013 | P0 | 010, 012 | Skill-only gathering with visible progress, distinct animations and level-gated higher XP resources. Test cancellation, timing with different gear, migration and reconnect. | In progress • contract agreed, current build still has earlier timing |
+| DEV-013 | P0 | 010, 012 | Skill-only gathering with visible progress, distinct animations and level-gated higher XP resources. Test cancellation, timing with different gear, migration and reconnect. | Verified complete • [timed gathering](docs/screenshots/bellwater-fishing.png), all four unlocks and save upgrade tested |
 | DEV-014 | P1 | 013 | Classless active PvE with original monsters, Attack, Strength, Defence, Magic and Harmony, gear effects and server-rolled loot. Test rare probabilities and once-only rewards. | Planned |
 | DEV-015 | P1 | 014 | Craft equipment upgrades, change clothes, introduce NPC shops and magic staves. Connect biomes and cities with quest-gated dungeons and secrets. | Planned |
 | DEV-016 | P1 | 011 | Original high-resolution UI, sprites and audio. Scalable quality settings, measured frame time and memory across representative scenes. | Planned |

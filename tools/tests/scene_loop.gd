@@ -133,7 +133,7 @@ func _process(_delta: float) -> bool:
 	var tile := Vector2i(me.x, me.y)
 	match step:
 		"join":
-			if game.characters.size() == 2 and game.node_views.size() >= 6:
+			if game.characters.size() == 2 and game.node_views.size() == 8 and game.activity_views.size() == 4:
 				if game.state.inventory.wood != 0 or game.state.inventory.ore != 0:
 					_fail("expected a new character")
 					return false

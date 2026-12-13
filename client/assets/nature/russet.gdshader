@@ -3,6 +3,7 @@ shader_type spatial;
 uniform sampler2D granite : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool tin = false;
 varying vec3 point;
 
 void vertex() {
@@ -24,6 +25,10 @@ void fragment() {
 	float oxide = 1.0 - smoothstep(0.085, 0.195, seam);
 	vec3 vein = mix(vec3(0.38, 0.098, 0.026), vec3(1.0, 0.48, 0.14), smoothstep(0.43, 0.96, chips));
 	vec3 stone = mix(base * vec3(0.51, 0.58, 0.69), vec3(0.22, 0.083, 0.036) * (0.3 + chips), oxide);
+	if (tin) {
+		vein = mix(vec3(0.17, 0.28, 0.39), vec3(0.94, 0.98, 1.0), chips);
+		stone = mix(base * vec3(0.25, 0.3, 0.39), vec3(0.075, 0.14, 0.17), oxide);
+	}
 	ALBEDO = mix(stone, vein, copper) * mix(0.6, 1.0, smoothstep(0.0, 0.34, point.y));
 	NORMAL_MAP = n;
 	NORMAL_MAP_DEPTH = 1.13;

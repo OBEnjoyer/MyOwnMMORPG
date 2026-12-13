@@ -57,7 +57,7 @@ func loadCatalog(raw []byte) (catalog, error) {
 	}
 	r := c.Workshop
 	if c.Revision != 2 || r.Recipe != "badge" || r.Name == "" || !r.Tile.ground() ||
-		r.Steps < 1 || r.Steps > 60 || r.XP < 1 || r.XP > 1000 || r.HarvestBonus < 0 || r.HarvestBonus >= HarvestSteps ||
+		r.Steps < 1 || r.Steps > 60 || r.XP < 1 || r.XP > 1000 || r.HarvestBonus != 0 ||
 		r.Wood < 1 || r.Wood > MaxStack || r.Ore < 1 || r.Ore > MaxStack {
 		return c, errors.New("invalid workshop")
 	}

@@ -88,6 +88,14 @@ func (b *Inventory) stack(id string) *int {
 	switch id {
 	case "wood":
 		return &b.Wood
+	case "willow":
+		return &b.Willow
+	case "tin":
+		return &b.Tin
+	case "perch":
+		return &b.Perch
+	case "sage":
+		return &b.Sage
 	case "ore":
 		return &b.Ore
 	case "chime":

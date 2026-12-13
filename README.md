@@ -54,9 +54,27 @@ player. Each name selects a persistent character on this computer.
 *The first story is complete. Where the Water Turns is now available.
 The server saves completion and all quest XP in one transaction.*
 
-Activities can be repeated. **Every quest is once per character.** The
+Activities can be repeated. **Every quest is once per character.**
 You can play [three stories and train 15 independent skills](SKILL_PROGRESSION.md).
 Try weaving a sail or restoring a fitting after the first crossing.
+
+### Gathering at your own pace
+
+Hover over a resource for its level requirement, duration and XP. Click
+to approach it. The progress bar starts once you’re in range. Press **Esc**
+or move away to cancel. You receive the item and XP only when work ends.
+
+![Fern fishing beside the bridge, with line, float and a live timer](docs/screenshots/bellwater-fishing.png)
+
+*Only Fishing levels shorten the wait for a catch. An equipped badge helps
+with the reed sprite but has no effect on gathering.*
+
+At level 2, try [willow](docs/screenshots/bellwater-willow.png) and tin
+east of the bridge, perch upriver or sage on the far bank. Each earns
+25 XP. Compare the [alder timer](docs/screenshots/bellwater-chopping.png)
+with the durations in the [skill guide](SKILL_PROGRESSION.md).
+
+### Workshop and shared goals
 
 ![Village activities showing badge ingredients and skill XP](docs/screenshots/bellwater-workshop.png)
 
@@ -79,10 +97,8 @@ shortens the wait for depleted resources to return for everyone.*
 
 ## Direction
 
-The next gathering update gives each activity visible, interruptible work
-and its own full-body motion. Only the matching skill level will reduce
-the time. Higher levels will open richer resources. The [roadmap](DEVELOPMENT_ROADMAP.md)
-also covers active monster encounters, equipment, connected regions,
+The [roadmap](DEVELOPMENT_ROADMAP.md) covers active monster encounters,
+equipment, connected regions,
 quest-gated dungeons, graphics settings and a Windows download for friends.
 These are planned features. Private multiplayer across computers needs
 secure character ownership first.
@@ -96,7 +112,7 @@ interface organization. Bellwater uses its own world, stories and layout.
 Use `ws://127.0.0.1:8787/ws`. The server rejects `localhost` and browser
 origins. Names are local slots without passwords. Keep the prototype on
 loopback. Stop the server with Ctrl+C. Back up `data/bellwater.db` while
-the server is stopped before changing versions. Older formats 1–5 upgrade
+the server is stopped before changing versions. Older formats 1–6 upgrade
 on open. To run a separate village use `go run ./server -port 8791 -save data/second.db`.
 
 ## Art and verification
@@ -141,9 +157,9 @@ Remove-Item Env:BELLWATER_FULL_TRADES
 For real frames, set `BELLWATER_CAPTURE` to a new absolute PNG filename
 before running the Go tests. The scene test saves the connected players
 there and adds `-alder.png`, `-ore.png`, `-journal.png`, `-workshop.png`
-and `-sprite.png` beside it. The extended run also adds `-ferry.png`.
-Tests use temporary villages and leave your
-own save untouched.
+`-sprite.png`, `-chopping.png`, `-willow.png` and `-fishing.png` beside it.
+The extended run also adds `-ferry.png`. Use a fresh filename for each
+run. Tests use temporary villages and leave your own save untouched.
 
 [Status](CURRENT_STATUS.md) · [Roadmap](DEVELOPMENT_ROADMAP.md) ·
 [Design](GAME_DESIGN_DOCUMENT.md) · [Architecture](TECHNICAL_ARCHITECTURE.md)

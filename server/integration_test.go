@@ -125,7 +125,7 @@ func TestTwoClientsReconnectAndRestart(t *testing.T) {
 	url, shutdown := village(t, path)
 	fern, bea := dial(t, url), dial(t, url)
 	s := fern.hello("Fern")
-	if s.Version != 1 || s.You != "Fern" || len(s.Players) != 1 || len(s.Nodes) != 6 || s.Players[0].X != 10 {
+	if s.Version != 1 || s.You != "Fern" || len(s.Players) != 1 || len(s.Nodes) != 8 || s.Players[0].X != 10 {
 		t.Fatal(s)
 	}
 	s = bea.hello("Bea")
@@ -147,7 +147,7 @@ func TestTwoClientsReconnectAndRestart(t *testing.T) {
 	if ore.XP.Mining != game.HarvestXP || ore.Nodes[4].Ready {
 		t.Fatal(ore)
 	}
-	seen := bea.until(func(r response) bool { return len(r.Nodes) == 6 && !r.Nodes[4].Ready })
+	seen := bea.until(func(r response) bool { return len(r.Nodes) == 8 && !r.Nodes[4].Ready })
 	if seen.XP.Mining != 0 || seen.Inventory.Ore != 0 {
 		t.Fatal("private reward leaked")
 	}

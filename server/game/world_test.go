@@ -124,12 +124,12 @@ func TestSingleAwardAndCooldown(t *testing.T) {
 			}
 		}
 	}
-	steps(t, w, HarvestSteps-1)
+	steps(t, w, 12-1)
 	if w.save.Slots[a].Inventory.Wood+w.save.Slots[b].Inventory.Wood != 0 {
 		t.Fatal("early reward")
 	}
 	steps(t, w, 1)
-	at := epoch.Add((HarvestSteps - 1) * Step)
+	at := epoch.Add((12 - 1) * Step)
 	if w.save.Slots[a].Inventory.Wood+w.save.Slots[b].Inventory.Wood != 1 ||
 		w.save.Slots[a].XP.Woodcutting+w.save.Slots[b].XP.Woodcutting != HarvestXP {
 		t.Fatal("incorrect award")
@@ -151,9 +151,9 @@ func TestSaveFailureRollsBack(t *testing.T) {
 	if err := w.Order(a, Command{Type: "gather", ID: "r1"}, epoch); err != nil {
 		t.Fatal(err)
 	}
-	steps(t, w, 3+HarvestSteps-1)
+	steps(t, w, 3+14-1)
 	before := w.save.Slots[a]
-	if !before.Tile.adjacent(Tile{12, 6}) || w.active[a].elapsed != HarvestSteps-1 {
+	if !before.Tile.adjacent(Tile{12, 6}) || w.active[a].elapsed != 14-1 {
 		t.Fatal("setup")
 	}
 	w.commit = func(Save) error { return errors.New("disk full") }
@@ -170,13 +170,16 @@ func TestSaveFailureRollsBack(t *testing.T) {
 
 func TestRegrowthAndApproachForEachNode(t *testing.T) {
 	for _, node := range resources {
+		if node.work(XP{}).Level > 1 {
+			continue
+		} // Covered from unlock through restart in gathering tests.
 		t.Run(node.ID, func(t *testing.T) {
 			w := memory(t)
 			k := enter(t, w, "Fern")
 			if err := w.Order(k, Command{Type: "gather", ID: node.ID}, epoch); err != nil {
 				t.Fatal(err)
 			}
-			steps(t, w, 28)
+			steps(t, w, 35)
 			c := w.save.Slots[k]
 			if !c.Tile.adjacent(node.Tile) || c.Inventory.Wood+c.Inventory.Ore != 1 ||
 				c.XP.Mining+c.XP.Woodcutting != 10 || (c.Inventory.Ore == 1) != (node.Kind == "rock") {

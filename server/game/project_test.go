@@ -107,6 +107,7 @@ func TestProjectSharedPerkStartsNextStep(t *testing.T) {
 	visitor.Tile = Tile{7, 8}
 	w.save.Slots[c] = visitor
 	issue(t, w, c, "gather", "t1")
+	steps(t, w, 12-fittingSteps)
 	issue(t, w, b, "contribute", "chime")
 	steps(t, w, fittingSteps)
 	finish := epoch.Add(time.Duration(w.tick-1) * Step)
@@ -116,7 +117,7 @@ func TestProjectSharedPerkStartsNextStep(t *testing.T) {
 	reject(t, w, c, "gather", "t1")
 	steps(t, w, 32)
 	issue(t, w, c, "gather", "t1")
-	steps(t, w, HarvestSteps)
+	steps(t, w, 12)
 	finish = epoch.Add(time.Duration(w.tick-1) * Step)
 	if w.save.ReadyAt["t1"] != finish.Add(6*time.Second).UnixMilli() {
 		t.Fatal("missing shared perk")

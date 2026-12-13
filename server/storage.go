@@ -63,6 +63,11 @@ func openVillage(path string) (*store, *game.World, error) {
 			if saved.Version < 6 {
 				saved.Contributors = make(map[string]string)
 			}
+			if saved.Version < 7 {
+				if err := saved.MigrateGathering(); err != nil {
+					return err
+				}
+			}
 			saved.Version = game.SaveVersion
 			return put(b, saved)
 		}

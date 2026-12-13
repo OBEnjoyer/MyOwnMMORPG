@@ -21,6 +21,10 @@ during regrowth. All remaining ground is traversable.
 | --- | --- | --- |
 | tree | t1 (7,7), t2 (4,10), t3 (12,12) | wood + woodcutting XP |
 | rock | r1 (12,6), r2 (17,7), r3 (18,10) | ore + mining XP |
+| tree, level 2 | t4 (18,5) | willow + 25 woodcutting XP |
+| rock, level 2 | r4 (19,13) | tin + 25 mining XP |
+| fish, level 2 | pool2 (15,4) | perch + 25 fishing XP |
+| forage, level 2 | herbs2 (17,12) | sage + 25 foraging XP |
 
 ## Transport
 
@@ -71,7 +75,7 @@ Canceling, walking away or disconnecting before completion costs nothing.
 
 An owned badge is either in `inventory.badge` or worn as
 `players[].equipped` with value `badge`. Empty equipment is an empty string.
-The current badge speed effect is scheduled for removal in DEV-013.
+The badge affects the reed encounter. Gathering ignores all equipment.
 Each raw material stacks up to 9,999. Only one badge per character is allowed.
 
 The [trade catalog](server/game/content/trades.json) extends `craft` with
@@ -126,15 +130,19 @@ timers run for six seconds. Existing timers and sprite rest are unchanged.
 Completion applies to the entire save. No personal quest requires a free
 project slot, so later characters can still finish their journals.
 
-## Next v1 additions for gathering
+## Timed gathering
 
-DEV-013 keeps the v1 commands and grid. The server will attach `name`,
+DEV-013 keeps the v1 commands and grid. The server attaches `name`,
 `skill`, `item`, `level` (required), `xp` and `steps` to nodes and activities.
 When `players[].action` is `gather`, `gather` holds `id`, `skill`, `elapsed`
 and `steps`. Clear progress when absent. During `craft`, `craft_id` selects
 the recipe or `contribute` animation. Raw materials and XP arrive only on
 the final committed tick. Only the matching skill changes the duration.
-The compatibility field `workshop.harvest_bonus_steps` will become zero.
+The compatibility field `workshop.harvest_bonus_steps` is always zero.
+Duration locks when the character reaches a cardinal neighbor. Duplicate
+orders keep the timer. Stopping, walking away or disconnecting discards
+uncommitted work. A first-tier quest objective still requires its named
+resource. [Timing and tiers](SKILL_PROGRESSION.md#gathering-times).
 
 ## Storage boundary
 
@@ -144,14 +152,14 @@ commits both. A failed write discards the copy. A retry sees either an
 active quest with no reward or a completed quest with all rewards.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 6 upgrades formats 1 through 5 in a transaction. It initializes
-an empty contribution ledger and preserves existing timers, items, skill
-XP and journal entries. Older servers cannot read the new version.
+Save format 7 upgrades formats 1 through 6 in a transaction. It preserves
+timers, items, XP, journals and ferry contributions. A character on ground
+now occupied by a resource moves to the nearest open tile. Other invalid
+locations still fail validation. Older servers cannot read the new version.
 The wire format remains v1 with additive fields.
 A mutex serializes joins, commands, steps and disconnects. Each step with
 movement or rewards commits once before sending snapshots. Resource timers
-are absolute milliseconds on the server clock. At level one, four gathering steps award
-one material and ten skill XP. A node recovers after eight seconds by
+are absolute milliseconds on the server clock. A node recovers after eight seconds by
 default, including time spent offline. Disconnecting clears pending actions. A failed save
 cancels plans and keeps the prior in-memory positions, cooldowns and rewards.
 Unsupported versions, empty files and invalid slot values fail startup.

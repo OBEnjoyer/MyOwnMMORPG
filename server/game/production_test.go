@@ -25,7 +25,7 @@ func TestCatalogValidation(t *testing.T) {
 		}
 	}
 	c, _ := loadCatalog(contentFile)
-	c.Nodes = append(c.Nodes, Resource{"t4", "tree", Tile{15, 8}})
+	c.Nodes = append(c.Nodes, Resource{"t5", "tree", Tile{15, 8}})
 	raw, _ := json.Marshal(c)
 	if _, err := loadCatalog(raw); err == nil {
 		t.Fatal("isolated ore accepted")
@@ -84,9 +84,13 @@ func TestCraftOnceAndWear(t *testing.T) {
 	if err := w.Order(k, Command{Type: "gather", ID: "r1"}, epoch); err != nil {
 		t.Fatal(err)
 	}
-	steps(t, w, 1+HarvestSteps-1)
+	steps(t, w, 1+14-1)
+	if w.save.Slots[k].Inventory.Ore != 1 {
+		t.Fatal("badge shortened mining")
+	}
+	steps(t, w, 1)
 	if w.save.Slots[k].Inventory.Ore != 2 {
-		t.Fatal("missing equipped bonus")
+		t.Fatal("mining failed with badge equipped")
 	}
 	if err := intent("unequip"); err != nil {
 		t.Fatal(err)

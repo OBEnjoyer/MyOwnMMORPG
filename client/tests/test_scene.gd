@@ -135,6 +135,20 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	await _pump(server, 100, func() -> bool: return server.raw[-1].contains("fish"))
 	t.eq(server.raw[-1], '{"type":"fish","id":"pool"}', "fish intent sent")
 
+	# Timed activity progress and stale count rows.
+	var hud: Hud = main.hud
+	hud.set_gather_progress({"id": "t1", "skill": "woodcutting", "elapsed": 3, "steps": 8})
+	var bar_row: Control = hud._root.find_child("GatherProgress", true, false)
+	t.check(bar_row.visible, "gather progress shown")
+	t.eq(hud._gather_bar.max_value, 8.0, "progress uses personal steps")
+	t.check(hud.gather_progress() >= 3.0 / 8.0 and hud.gather_progress() <= 4.0 / 8.0, "progress between ticks")
+	hud.set_gather_progress({})
+	t.check(not bar_row.visible, "gather progress cleared")
+	var old_wood: Label = hud._counts["wood"]
+	hud.set_counts({"wood": 2, "willow": 1}, {})
+	t.check(hud._counts["wood"] != old_wood and not hud._counts.values().has(old_wood), "rebuilt rows drop stale labels")
+	t.eq((hud._counts["willow"] as Label).text, "1", "willow row")
+
 	main.queue_free()
 	await t.process_frame
 	server.stop()

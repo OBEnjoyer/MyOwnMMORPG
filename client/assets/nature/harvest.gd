@@ -33,9 +33,9 @@ func _generate(kind: String, variant: int, spent: bool) -> ArrayMesh:
 	_rng.seed = 9017 + 731 * variant
 	_wood.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
-	if kind != "tree":
-		return _quarry(spent)
-	_alder(spent)
+	if kind != "tree" and kind != "willow":
+		return _quarry(spent, kind == "tin")
+	_alder(spent, kind == "willow")
 	var bark := BARK.duplicate() as StandardMaterial3D
 	bark.albedo_color = Color("a39483")
 	_wood.set_material(bark)
@@ -51,7 +51,7 @@ func _generate(kind: String, variant: int, spent: bool) -> ArrayMesh:
 	return _leaves.commit(mesh)
 
 
-func _alder(spent: bool) -> void:
+func _alder(spent: bool, willow: bool) -> void:
 	var trunk := [Vector3(0, -0.06, 0), Vector3(0, 0.13, 0), Vector3(0.02, 0.38, 0.01)]
 	var widths := [0.259, 0.198, 0.149]
 	for i in 8:
@@ -85,6 +85,19 @@ func _alder(spent: bool) -> void:
 			var tip := base + side * _rng.randf_range(0.16, 0.36) * spread
 			tip += out * _rng.randf_range(0.035, 0.23) + Vector3.UP * _rng.randf_range(-0.09, 0.27)
 			_tube([base, tip], [0.016, 0.004], 5)
+			if willow:
+				# Long pendant shoots and narrow, pale leaves distinguish the second tier.
+				for k in 4:
+					var stem := base.lerp(tip, 0.34 + 0.22 * k)
+					var drift := _radial(k * GOLDEN_ANGLE + i) * _rng.randf_range(0.12, 0.37)
+					var shoulder := stem + drift + Vector3.UP * 0.12
+					var tail := shoulder + drift * 0.3 - Vector3.UP * _rng.randf_range(0.72, 1.26)
+					_tube([stem, shoulder, tail], [0.008, 0.004, 0.001], 4)
+					for leaf in 17:
+						var source := shoulder.lerp(tail, float(leaf) / 17.0)
+						var forward := _radial(leaf * GOLDEN_ANGLE + k) * 0.75 + Vector3.DOWN
+						_leaf(source, forward.normalized(), _rng.randf_range(0.16, 0.27), true)
+				continue
 			for k in 6:
 				var start := base.lerp(tip, 0.18 + 0.162 * k)
 				var heading := _radial(k * GOLDEN_ANGLE + i * 0.54)
@@ -123,12 +136,14 @@ static func _quad(surface: SurfaceTool, a: int, stride: int) -> void:
 		surface.add_index(index)
 
 
-func _leaf(start: Vector3, direction: Vector3, length: float) -> void:
+func _leaf(start: Vector3, direction: Vector3, length: float, willow := false) -> void:
 	var side := direction.cross(Vector3.UP).normalized().rotated(direction, _rng.randf_range(-0.92, 0.92))
 	var normal := side.cross(direction).normalized()
 	var tone := Color("285121").lerp(Color("a4b844"), _rng.randf_range(0.0, 0.84)).srgb_to_linear()
 	var middle := start + direction * length * 0.51
-	var edge := side * length * 0.38
+	if willow:
+		tone = tone.lerp(Color("73966a").srgb_to_linear(), 0.46)
+	var edge := side * length * (0.12 if willow else 0.38)
 	var curl := normal * length * 0.092
 	var tip := start + direction * length - Vector3.UP * length * 0.15
 	var points := [start, middle - edge, middle + curl, middle + edge, tip,
@@ -154,7 +169,7 @@ func _cut_face(center: Vector3) -> void:
 			_leaves.add_vertex(center + offset * 0.16 + Vector3.UP * 0.001)
 
 
-func _quarry(spent: bool) -> ArrayMesh:
+func _quarry(spent: bool, tin: bool) -> ArrayMesh:
 	var noise := FastNoiseLite.new()
 	noise.seed = _rng.randi_range(0, 9999)
 	noise.frequency = 3.7
@@ -176,6 +191,7 @@ func _quarry(spent: bool) -> ArrayMesh:
 	else:
 		var ore := ShaderMaterial.new()
 		ore.shader = VEIN_SHADER
+		ore.set_shader_parameter("tin", tin)
 		ore.set_shader_parameter("granite", STONE.albedo_texture)
 		ore.set_shader_parameter("relief", STONE.normal_texture)
 		ore.set_shader_parameter("grain", STONE.roughness_texture)

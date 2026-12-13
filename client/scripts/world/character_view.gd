@@ -20,6 +20,14 @@ var action := "idle"
 var gather_target := Vector3.ZERO
 var gather_kind := "tree"
 
+var guarding := false
+var _recipe := ""
+var _work_id := ""
+var _duration := 0.0
+var _impact := false
+var _impact_index := -1
+var _line := MeshInstance3D.new()
+var _float := MeshInstance3D.new()
 var _rig: Skeleton3D
 var _joints := {}
 var _props := {}
@@ -50,6 +58,7 @@ func setup(p_name: String, p_local: bool, p_tile: Vector2i) -> void:
 	grip.bone_name = "WristR"
 	for kind: String in ["tree", "rock", "fish"]:
 		_props[kind] = _prop(grip, kind)
+	_make_float()
 	_add_markers()
 
 
@@ -57,7 +66,80 @@ func set_server_state(p_tile: Vector2i, p_action: String) -> void:
 	tile = p_tile
 	if action != p_action:
 		_activity_time = 0.0
+		_impact_index = -1
+		_impact = false
+		guarding = false
 	action = p_action
+
+
+func set_work(gather: Dictionary, recipe: String) -> void:
+	var target: String = gather.get("id", "")
+	if target != _work_id or recipe != _recipe:
+		_activity_time = 0.0
+		_impact = false
+		_impact_index = -1
+		_work_id = target
+		_recipe = recipe
+	_duration = float(gather.get("steps", 0)) * 0.25
+	# Retain continuous motion between ticks. Resync on a late join or dropped frames.
+	var elapsed := float(gather.get("elapsed", 0)) * 0.25
+	if _duration > 0.0 and absf(_activity_time - elapsed) > 0.32:
+		_activity_time = elapsed
+		_impact_index = floori(elapsed / _stroke_period() - 0.64)
+
+
+func _stroke_period() -> float:
+	var base := 1.33 if gather_kind == "tree" else 1.54
+	if _duration <= 0.0:
+		return base
+	return _duration / maxf(1.0, roundf(_duration / base))
+
+
+func consume_impact() -> bool:
+	var hit := _impact
+	_impact = false
+	return hit
+
+
+func _make_float() -> void:
+	var thread := CylinderMesh.new()
+	thread.top_radius = 0.002
+	thread.bottom_radius = 0.002
+	thread.height = 1.0
+	thread.radial_segments = 5
+	_line.mesh = thread
+	_line.material_override = _material("Line", Color("dbcba7"))
+	_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_line)
+	var float_mesh := SphereMesh.new()
+	float_mesh.radius = 0.039
+	float_mesh.height = 0.108
+	_float.mesh = float_mesh
+	_float.material_override = _material("Float", Color("df6332"))
+	add_child(_float)
+	_line.hide()
+	_float.hide()
+
+
+func _fishing_line(fishing: bool) -> void:
+	_line.visible = fishing
+	_float.visible = fishing
+	if not fishing:
+		return
+	var rod: Node3D = _props.fish
+	var tip := to_local(rod.to_global(Vector3(0, 1.26, 0)))
+	var landing := to_local(gather_target) + Vector3(0.0, -0.075 + 0.024 * sin(_clock * 5.3), 0.11)
+	var cast := smoothstep(0.18, 0.61, _activity_time)
+	var reel := smoothstep(0.79, 1.0, _progress())
+	_float.position = (tip + Vector3.DOWN * 0.3).lerp(landing, cast * (1.0 - reel))
+	var delta := _float.position - tip
+	var axis := delta.normalized()
+	var orientation := Quaternion(Vector3.UP, axis)
+	_line.transform = Transform3D(Basis(orientation).scaled_local(Vector3(1, delta.length(), 1)), tip + delta * 0.5)
+
+
+func _progress() -> float:
+	return clampf(_activity_time / _duration, 0.0, 1.0) if _duration > 0.0 else 0.5
 
 
 func is_moving() -> bool:
@@ -183,7 +265,7 @@ func _process(delta: float) -> void:
 	position.y = lerpf(position.y, target.y, 1.0 - exp(-delta * 10.0))
 	_speed = move_toward(_speed, 1.0 if travel.length() > 0.001 else 0.0, delta * 7.0)
 	var gathering := action == "gather" and _speed < 0.3
-	if gathering:
+	if gathering or action == "duel":
 		var facing := gather_target - position
 		flat = Vector2(facing.x, facing.z)
 	if flat.length() > 0.001:
@@ -195,6 +277,7 @@ func _process(delta: float) -> void:
 	_stride = fmod(_stride + travel.length() * TAU / 2.45, TAU)
 	_weight = 1.0 - exp(-delta * 19.0)
 	_pose(gathering)
+	_fishing_line(gathering and gather_kind == "fish")
 
 
 func _rotate(joint: String, pitch: float, yaw := 0.0, roll := 0.0) -> void:
@@ -218,43 +301,69 @@ func _pose(gathering: bool) -> void:
 	var reach := 0.0
 	var crouch := 0.0
 	var beat := sin(_activity_time * 5.1)
+	var wrist := 0.07
 	if gathering:
 		gaze = 0.0
 		match gather_kind:
 			"fish":
-				right = -0.39 - beat * 0.055
-				bend_r = -0.68
-				left = -0.27
-				bend_l = -0.81 + beat * 0.21
-				reach = 0.25
-				nod = 0.24
-				twist = -0.10
+				# Lift the rod, cast, wait with small wrist corrections, then reel.
+				var draw := smoothstep(0.0, 0.23, _activity_time) - smoothstep(0.23, 0.53, _activity_time)
+				var settle := smoothstep(0.5, 0.89, _activity_time)
+				var tug := smoothstep(0.70, 0.83, _progress())
+				var reel := sin(17.0 * _activity_time) * tug
+				right = -0.43 - draw * 0.67 - tug * 0.28 - beat * 0.045
+				bend_r = -0.54 - draw * 0.38 - tug * 0.27
+				wrist = 0.94 - 0.12 * settle - 0.16 * tug
+				left = -0.35 - settle * 0.07 + 0.12 * reel
+				bend_l = -0.94 + beat * 0.10 + 0.23 * reel
+				reach = 0.38
+				lean = 0.11 - 0.17 * (tug + draw)
+				nod = 0.24 + 0.14 * settle
+				twist = -0.13 - 0.11 * draw
 			"herb", "forage":
-				crouch = 1.61 + 0.23 * beat
-				lean = 1.16 + 0.15 * beat
-				right = -1.32 + 0.20 * beat
-				bend_r = -0.33 + 0.23 * beat
-				left = -1.23
-				twist = -0.27
-				nod = 0.18
+				var pluck := smoothstep(-0.6, 0.7, sin(_activity_time * 4.4))
+				crouch = 1.43 + 0.37 * pluck
+				lean = 1.04 + 0.24 * pluck
+				right = -1.5 + 0.31 * pluck
+				bend_r = -0.61 + 0.53 * pluck
+				left = -1.19
+				bend_l = -0.31 - 0.18 * pluck
+				twist = -0.25
+				nod = 0.28
 			_:
+				# Plant, raise, accelerate into contact, follow through and recover.
 				var chop := gather_kind == "tree"
-				var stroke := smoothstep(-0.84, 0.85, beat)
-				lean = 0.10 + stroke * (0.22 if chop else 0.49)
-				twist = lerpf(0.28, -0.24, stroke)
-				right = lerpf(-1.38, -0.90, stroke)
-				bend_r = lerpf(-1.08, -0.16, stroke)
-				left = -0.26 - 0.37 * stroke
-				bend_l = -0.6
-				nod = 0.06 if chop else 0.28
+				var cycle := _activity_time / _stroke_period()
+				var phase := fmod(cycle, 1.0)
+				var windup := smoothstep(0.0, 0.46, phase)
+				var stroke := smoothstep(0.46, 0.68, phase)
+				var load := windup - stroke
+				var hit := stroke - smoothstep(0.72, 1.0, phase)
+				var impact := floori(cycle - 0.64)
+				if impact != _impact_index:
+					_impact_index = impact
+					_impact = impact >= 0
+				crouch = 0.22 + hit * (0.16 if chop else 0.48)
+				lean = 0.16 - 0.17 * load + hit * (0.26 if chop else 0.54)
+				twist = (0.40 * load - 0.31 * hit) if chop else (-0.14 * hit)
+				right = -0.72 - 0.62 * load - 0.29 * hit
+				bend_r = -0.58 - 0.38 * load + 0.46 * hit
+				left = -0.42 - 0.41 * load - 0.35 * hit
+				bend_l = -0.65 - 0.32 * load + 0.15 * hit
+				reach = 0.21 + 0.12 * hit
+				wrist = 0.82 + 0.06 * load + (0.23 if chop else 0.43) * hit
+				nod = 0.12 if chop else 0.34
 	elif action == "duel":
-		right = -0.75 + 0.39 * beat
-		left = -0.75 - 0.39 * beat
-		bend_r = -0.77
-		bend_l = -0.77
-		twist = beat * 0.28
-		crouch = 0.34
+		var pulse := sin(_activity_time * TAU)
+		right = -1.12 if guarding else -0.78 + 0.41 * pulse
+		left = -1.12 if guarding else -0.78 - 0.41 * pulse
+		bend_r = -1.0 if guarding else -0.73
+		bend_l = bend_r
+		twist = 0.05 if guarding else pulse * 0.28
+		reach = 0.48 if guarding else 0.16
+		crouch = 0.54 if guarding else 0.33
 	elif action in ["craft", "inlay", "trade"]:
+		var sweep := cos(_activity_time * 5.1)
 		lean = 0.31
 		right = -0.69
 		left = -0.63
@@ -262,6 +371,58 @@ func _pose(gathering: bool) -> void:
 		bend_l = -0.82
 		nod = 0.29
 		reach = 0.21
+		match _recipe:
+			"stew":  # Stir in a circle with a steadying left hand.
+				twist = sweep * 0.18
+				bend_r = -0.72 + beat * 0.22
+				reach += 0.19 * sweep
+				wrist = 0.34
+			"flax":  # Kneel and tend the soil.
+				crouch = 1.5 + 0.11 * beat
+				lean = 0.91
+				right = -1.4
+				left = -1.25
+				bend_r = -0.43 + 0.27 * beat
+			"cloth":  # Pass a shuttle between alternating hands.
+				right += beat * 0.22
+				left -= beat * 0.22
+				bend_l = -0.85 - 0.38 * beat
+				twist = sweep * 0.23
+			"board":  # Push forward with both hands, then draw back.
+				lean += beat * 0.22
+				bend_r = -0.64 + 0.44 * beat
+				bend_l = bend_r
+				left = right
+			"rivets":
+				var blow := smoothstep(-0.32, 0.85, beat)
+				right = -1.17 + blow * 0.41
+				bend_r = -1.16 + blow * 0.84
+				lean += 0.21 * blow
+			"plate", "inlay":
+				lean = 0.54
+				nod = 0.39
+				twist = 0.04 * sweep
+				bend_r = -1.08 + 0.10 * beat
+				wrist = 0.12 + 0.13 * sin(_activity_time * 10.2)
+			"skiff":
+				crouch = 0.83
+				twist = 0.37 * beat
+				right = -0.96
+				bend_l += 0.26 * sweep
+			"chart":
+				lean = 0.02
+				gaze = 0.55 * sin(_activity_time * 2.0)
+				nod = -0.11
+				right = -1.22
+				bend_r = -1.59
+				reach = 0.43
+			"bellwork", "contribute":
+				right = -1.22 - 0.19 * sweep
+				left = -1.21
+				wrist = 0.12 + 0.28 * beat
+				bend_l = -0.62
+				lean = 0.17
+				nod = 0.05
 
 	var pelvis: int = _joints["Pelvis"]
 	var rest := _rig.get_bone_rest(pelvis).origin
@@ -276,7 +437,7 @@ func _pose(gathering: bool) -> void:
 	_rotate("ArmL", left, -reach, 0.135 - 0.02 * breath)
 	_rotate("ElbowR", bend_r, reach, 0.0)
 	_rotate("ElbowL", bend_l, -reach, 0.0)
-	_rotate("WristR", 0.81 if gathering and gather_kind in _props else 0.07, 0.0, 0.04 * beat)
+	_rotate("WristR", wrist, 0.0, 0.04 * beat)
 	_rotate("WristL", 0.06, 0.0, -0.04 * beat)
 	_leg("R", _stride, crouch, bob)
 	_leg("L", _stride + PI, crouch, bob)

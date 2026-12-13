@@ -23,10 +23,27 @@ at the cap. Only the first skill benefits are implemented so far.
 | Navigation | Carry stew to the eastern landing with a skiff to draw a chart | 20 | Chart one tick faster |
 | Restoration | Match the engraved plate to a chart to restore a bell fitting | 25 | Restore one tick faster |
 
-A tick is 250 ms. A character may own only one badge. Inlays keep the
-workshop useful after the badge is finished. The current build still has
-a badge speed bonus. DEV-013 removes it so only the level of the skill
-being trained can reduce gathering time.
+## Gathering times
+
+| Skill | Starting resource at level 1 | New resource at level 2 | Location |
+| --- | --- | --- | --- |
+| Woodcutting | Alder, 3 s | Willow, 3.75 s | (18,5) |
+| Mining | Russet ore, 3.5 s | Tin, 4.25 s | (19,13) |
+| Fishing | Silverfin, 4 s | Perch, 4.75 s | (15,4) |
+| Foraging | River mint, 2.5 s | Sage, 3.25 s | (17,12) |
+
+The new resources grant 25 XP each. Starting resources give 10 XP.
+Each activity takes one tick less at matching skill levels 2, 6, 10
+and every four levels thereafter, down to half its base duration. A
+tick is 250 ms. The level 2 column already includes the first reduction.
+Only the matching skill affects speed. Neither a badge nor the ferry
+changes it. The ferry affects when a depleted site becomes available.
+You can keep the new materials while their production uses are in design.
+
+## Workshop route
+
+A character may own only one badge. Inlays keep the workshop useful after
+the badge is finished.
 
 Press **B** to see **Village activities**. The button for each recipe
 shows how many of each input you have and how many you need. Select a
