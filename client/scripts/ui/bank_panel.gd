@@ -206,16 +206,56 @@ func _fill(grid: GridContainer, items: Dictionary, kind: String) -> void:
 		cell.name = "%s_%s" % [kind, id]
 		cell.custom_minimum_size = Vector2(CELL, CELL)
 		cell.focus_mode = Control.FOCUS_NONE
-		cell.add_child(Glyph.new(str(Hud.ITEM_GLYPHS.get(id, "bell")), 30))
+		for look: String in ["normal", "hover", "pressed", "disabled"]:
+			cell.add_theme_stylebox_override(look, _cell_style(look))
+		# The icon is centred and the count sits in the bottom-right corner,
+		# both inside the cell whatever its final size (as in the satchel).
+		var middle := CenterContainer.new()
+		middle.name = "Icon"
+		middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var icon := Glyph.new(str(Hud.ITEM_GLYPHS.get(id, "bell")), CELL - 20.0)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.modulate = Hud.TIER_TINTS.get(id, Color.WHITE)
+		middle.add_child(icon)
+		cell.add_child(middle)
 		var count := Label.new()
 		count.name = "Count"
-		count.add_theme_font_size_override("font_size", 13)
+		count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		count.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		count.add_theme_font_size_override("font_size", 14)
 		count.add_theme_color_override("font_color", INK)
-		count.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-		count.position -= Vector2(4, 2)
+		count.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		count.add_theme_constant_override("outline_size", 4)
+		count.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		count.offset_right = -5.0
+		count.offset_bottom = -2.0
 		cell.add_child(count)
 		cell.pressed.connect(_move.bind(kind, id))
 		grid.add_child(cell)
+
+
+## A framed slot like the satchel's: brighter rim on hover, dim when the
+## strongbox cannot be used from here.
+static func _cell_style(look: String) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.22, 0.17, 0.12, 0.92)
+	sb.border_color = Color("8c6a3c")
+	match look:
+		"hover":
+			sb.border_color = GOLD
+			sb.bg_color = Color(0.28, 0.21, 0.13, 0.95)
+		"pressed":
+			sb.border_color = GOLD
+			sb.bg_color = Color(0.36, 0.27, 0.12, 0.96)
+		"disabled":
+			sb.bg_color = Color(0.14, 0.11, 0.08, 0.8)
+			sb.border_color = Color("4d3b25")
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(7)
+	sb.set_content_margin_all(2)
+	return sb
 
 
 func _update() -> void:
@@ -226,6 +266,7 @@ func _update() -> void:
 			var held := int((pair[1] as Dictionary).get(id, 0))
 			(cell.get_node("Count") as Label).text = str(held)
 			cell.disabled = not ready
+			(cell.get_node("Icon") as Control).modulate.a = 1.0 if ready else 0.55
 			cell.tooltip_text = "%s %s (%d)" % ["Deposit" if pair[2] == "deposit" else "Withdraw", Hud.ITEM_NAMES.get(id, id.capitalize()), held]
 	_all.disabled = not ready or _items.is_empty()
 	if not _here:
