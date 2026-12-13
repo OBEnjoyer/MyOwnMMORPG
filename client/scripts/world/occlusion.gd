@@ -40,19 +40,20 @@ static func focus_of(cam: Camera3D) -> Variant:
 	return cam.global_position + fwd * t
 
 
-## Scenery leaves that dither away along the camera line (Forest's shared
-## leaf material); null leaves foliage alone.
-var foliage: ShaderMaterial
+## Leaf materials that dither away along the camera line and in front of the
+## lens (shaders/see_through.gdshaderinc): Forest's scenery leaves and the
+## shared canopy of harvestable trees.
+var foliage: Array[ShaderMaterial] = []
 const CLEAR_RADIUS := 1.5
 
 
 ## Marks every building crossed by the segment from eye to focus, and opens
 ## a see-through channel in the foliage along it.
 func update(eye: Vector3, focus: Vector3) -> void:
-	if foliage != null:
-		foliage.set_shader_parameter("eye", eye)
-		foliage.set_shader_parameter("focus", focus)
-		foliage.set_shader_parameter("clear_radius", CLEAR_RADIUS)
+	for leaves in foliage:
+		leaves.set_shader_parameter("eye", eye)
+		leaves.set_shader_parameter("focus", focus)
+		leaves.set_shader_parameter("clear_radius", CLEAR_RADIUS)
 	for e in entries:
 		var rect: Rect2 = e.rect
 		var top: float = e.top
@@ -82,8 +83,9 @@ func _process(delta: float) -> void:
 			var f: Variant = focus_of(cam)
 			if f != null:
 				update(cam.global_position, f)
-			elif foliage != null:
-				foliage.set_shader_parameter("clear_radius", 0.0)   # looking at the sky: nothing to clear
+			else:
+				for leaves in foliage:
+					leaves.set_shader_parameter("clear_radius", 0.0)   # looking at the sky: nothing to clear
 	for e in entries:
 		var a: float = e.alpha
 		var target: float = e.target

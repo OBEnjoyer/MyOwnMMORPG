@@ -10,6 +10,7 @@ const VEIN_SHADER := preload("res://assets/nature/russet.gdshader")
 const GOLDEN_ANGLE := 2.399963
 
 static var _cache := {}
+static var _canopy: ShaderMaterial
 var _rng := RandomNumberGenerator.new()
 var _wood := SurfaceTool.new()
 var _leaves := SurfaceTool.new()
@@ -31,6 +32,15 @@ static func place(parent: Node3D, kind: String, seed_value: int, spent: bool) ->
 	return item
 
 
+## The one leaf material every standing harvestable tree shares, so the
+## camera's see-through channel (Occlusion) reaches all of them at once.
+static func canopy_material() -> ShaderMaterial:
+	if _canopy == null:
+		_canopy = ShaderMaterial.new()
+		_canopy.shader = LEAF_SHADER
+	return _canopy
+
+
 func _generate(kind: String, variant: int, spent: bool) -> ArrayMesh:
 	_rng.seed = 9017 + 731 * variant
 	_wood.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -50,9 +60,7 @@ func _generate(kind: String, variant: int, spent: bool) -> ArrayMesh:
 		_leaves.set_material(TIMBER)
 		_leaves.generate_tangents()
 	else:
-		var canopy := ShaderMaterial.new()
-		canopy.shader = LEAF_SHADER
-		_leaves.set_material(canopy)
+		_leaves.set_material(canopy_material())
 	_leaves.commit(mesh)
 	if _extra_count > 0:
 		var berry := StandardMaterial3D.new()
