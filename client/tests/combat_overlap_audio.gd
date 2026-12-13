@@ -3,6 +3,7 @@ extends SceneTree
 ## decoder and signal where available, or its contract on older clients.
 const Combat := preload("res://scripts/audio/combat_sfx.gd")
 const EncounterView := preload("res://scripts/ui/encounter.gd")
+const CONTACT := {"quick": 0.15, "power": 0.40, "spark": 0.34}
 signal drained
 var failures := 0
 var dispatch_us := 0
@@ -21,19 +22,19 @@ func _check(ok: bool, label: String) -> void:
 		push_error(label)
 
 
-func _deliver(fx: Combat, reply: String, local_first: bool, reply_only := false) -> void:
+func _deliver(fx: Combat, attack: String, reply: String, local_first: bool) -> void:
 	var panel: Control = EncounterView.new()
 	root.add_child(panel)
 	var hits := []
 	var rows := []
 	for who in (["Fern", "Wren"] if local_first else ["Wren", "Fern"]):
-		if reply_only and who == "Wren":
+		if attack.is_empty() and who == "Wren":
 			continue
 		var monster := "glimmer" if who == "Fern" else "mire"
 		var x := 9 if who == "Fern" else 12
 		rows.append({"name": who, "x": x, "y": 8, "action": "duel", "monster_id": monster,
-			"technique": "" if reply_only else "quick"})
-		for kind in ([reply] if reply_only else ["quick", reply]):
+			"technique": attack})
+		for kind in ([reply] if attack.is_empty() else [attack, reply]):
 			hits.append({"tick": 7, "monster_id": monster, "player": who, "kind": kind,
 				"amount": 0 if kind == "ward" else 3, "absorbed": 5 if kind == "ward" else 0,
 				"healed": 0, "final": false, "x": x, "y": 8})
@@ -53,7 +54,7 @@ func _deliver(fx: Combat, reply: String, local_first: bool, reply_only := false)
 		_check(not OS.get_cmdline_user_args().has("--require-encounter"), "Encounter required")
 		for i in hits.size():
 			var hit: Dictionary = hits[i]
-			hit.merge({"index": i, "mine": hit.player == "Fern", "contact": 0.15 if hit.kind == "quick" else 0.0})
+			hit.merge({"index": i, "mine": hit.player == "Fern", "contact": CONTACT.get(hit.kind, 0.0)})
 			fx.confirmed_impact(hit)
 	dispatch_us = Time.get_ticks_usec() - start
 	panel.free()
@@ -75,7 +76,8 @@ func _close(fx: Combat) -> void:
 	fx.free()
 
 
-func _overlap(fps: int, reply: String) -> void:
+func _overlap(fps: int, attack: String, reply: String) -> void:
+	var delay: float = CONTACT[attack]
 	var dt := 1.0 / fps
 	var worst := 0
 	var prep := 0
@@ -85,9 +87,9 @@ func _overlap(fps: int, reply: String) -> void:
 			var fx := _fresh()
 			for frame in before:
 				fx._process(dt)
-			_deliver(fx, reply, local_first)
+			_deliver(fx, attack, reply, local_first)
 			_check(fx._pending.size() == 4, "two pairs once")
-			for frame in ceili(0.15 * fps) + 1:
+			for frame in ceili(delay * fps) + 1:
 				var ready := fx._bank.values()
 				var start := Time.get_ticks_usec()
 				fx._process(dt)
@@ -98,7 +100,7 @@ func _overlap(fps: int, reply: String) -> void:
 						_check(not voice.playing, "silent windup")
 					continue
 				worst = maxi(worst, cost)
-				_check(absf((frame + 1) * dt - 0.15) <= dt + 0.00001, "contact timing")
+				_check(absf((frame + 1) * dt - delay) <= dt + 0.00001, "contact timing")
 				for voice in fx._impacts:
 					_check(voice.playing, "four voices")
 					misses += int(not ready.has(voice.stream))
@@ -110,7 +112,8 @@ func _overlap(fps: int, reply: String) -> void:
 				break
 			_check(fx._pending.is_empty(), "no deferred crowd")
 			_close(fx)
-	print("Cold overlap %d fps %s, %d/24 misses, prep max %d us, dispatch max %d us" % [fps, reply, misses, prep, worst])
+	_check(misses == 0, "all four streams ready before dispatch at %d fps " % fps + attack + " " + reply)
+	print("Cold overlap %d fps %s %s, %d/24 misses, prep max %d us, dispatch max %d us" % [fps, attack, reply, misses, prep, worst])
 
 
 func _immediate(fps: int, reply: String) -> void:
@@ -119,7 +122,7 @@ func _immediate(fps: int, reply: String) -> void:
 		for frame in frames:
 			fx._process(1.0 / fps)
 		var ready := fx._bank.values()
-		_deliver(fx, reply, true, true)
+		_deliver(fx, "", reply, true)
 		var voice := fx._impacts[0]
 		_check(voice.playing and fx._pending.is_empty(), "immediate " + reply)
 		_check(frames == 0 or ready.has(voice.stream), "ready in one tick " + reply)
@@ -128,11 +131,18 @@ func _immediate(fps: int, reply: String) -> void:
 
 
 func _run() -> void:
+	for kind: String in Combat.LENGTH:
+		var clip := Combat._renderer(kind, 0)
+		var count := 1
+		while clip.advance(640 if clip.sampling() else 2048) == null:
+			count += 1
+		_check(count == Combat.BLOCKS[kind], "preparation budget " + kind)
 	for fps: int in [24, 60, 120]:
 		for response: String in ["hurt", "ward"]:
 			_immediate(fps, response)
-			_overlap(fps, response)
-			await process_frame
+			for attack: String in CONTACT:
+				_overlap(fps, attack, response)
+				await process_frame
 	var deadline := Time.get_ticks_msec() + 200
 	var finish := func() -> void:
 		if Time.get_ticks_msec() >= deadline:

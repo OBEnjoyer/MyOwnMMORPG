@@ -16,6 +16,9 @@ const EARSHOT := 8.0
 const DETACHED := Vector2i(-1, -1)
 # First pass starts with the two replies that can arrive without a windup.
 const LENGTH := {"ward": 0.32, "hurt": 0.22, "quick": 0.14, "power": 0.26, "spark": 0.36}
+# Sampling in blocks of 640 frames, then packing 2048 at a time.
+# The overlap test checks all five counts against actual render deadlines.
+const BLOCKS := {"quick": 7, "hurt": 11, "ward": 16, "power": 12, "spark": 17}
 # Even four coincident peaks at maximum gain sum to less than 0.64.
 const TRIM_DB := {"quick": -18.0, "power": -16.0, "ward": -18.0, "spark": -19.0, "hurt": -17.0}
 
@@ -126,7 +129,7 @@ func confirmed_impact(info: Dictionary) -> void:
 	if _pending.size() >= (MAX_PENDING if mine else MAX_PENDING - 2):
 		return
 	_pending.append({"left": _barrier, "kind": kind, "amount": amount, "local": local_target,
-		"source": source})
+		"source": source, "windup": _barrier})
 	set_process(true)
 	if mine:
 		combat_focus.emit(1.0)
@@ -166,9 +169,15 @@ func _advance_clip(clip: Render) -> bool:
 # Only accepted contacts can interrupt the background order. Keep at
 # most one additional renderer, and resume an in-progress take if possible.
 func _next_contact() -> Render:
+	# Consecutive voices of the same kind cannot share an articulation.
+	# Two suffice even if a third source comes into range mid-frame.
+	var seen := {}
 	for hit in _pending:
 		var kind: String = hit.kind
 		var take := 1 if _previous.get(kind, -1) == 0 else 0
+		if seen.has(kind):
+			take = 1 - take
+		seen[kind] = true
 		var key := kind + str(take)
 		if not _bank.has(key):
 			return _bake if _bake != null and _bake.cue == key else _renderer(kind, take)
@@ -176,10 +185,14 @@ func _next_contact() -> Render:
 
 
 func _prepare_windup(delta: float) -> void:
-	# Quick plus hurt needs 17 blocks in 150 ms. Leave the last
-	# frame for playback, and cap bursts even after a stalled frame.
-	var rate := 128.0 if _pending[0].kind == "quick" else 84.0
-	var budget := clampi(ceili(delta * rate), 1, 6)
+	# Leave the contact frame free. Bound even a stalled frame to one
+	# guard's worth of work, and stop early when samples are ready.
+	var blocks := 0
+	for i in mini(VOICES, _pending.size()):
+		blocks += int(BLOCKS[_pending[i].kind])
+	var windup: float = _pending[0].windup
+	var frames := maxf(1.0, ceilf(windup / maxf(delta, 0.001) - 0.00001) - 1.0)
+	var budget := clampi(ceili(blocks / frames), 1, 16)
 	for block in budget:
 		if _priority == null:
 			_priority = _next_contact()
