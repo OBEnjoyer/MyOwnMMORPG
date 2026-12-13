@@ -6,7 +6,7 @@ extends Control
 ## Every drawable kind; anything else draws a neutral dot.
 const KINDS := ["wood", "ore", "axe", "pick", "connected", "connecting", "offline", "fish", "herb", "bell",
 	"crafting", "harmony", "cooking", "gardening", "weaving", "carpentry", "smithing", "engraving", "boatbuilding", "navigation", "restoration", "walk", "run", "attack", "strength", "defence", "magic", "sun", "moon", "cloudy", "rain", "mist", "coin", "dust", "scale", "pearl",
-	"blade", "coat", "amulet", "boots", "gloves", "cape"]
+	"blade", "coat", "amulet", "boots", "gloves", "cape", "circlet", "shield"]
 
 var kind := "wood":
 	set(v):
@@ -236,7 +236,7 @@ func _draw() -> void:
 			_circle(c + Vector2(-s * 0.11, -s * 0.12), s * 0.06, Color(0.95, 0.97, 1.0))
 		"sun", "moon", "cloudy", "rain", "mist":
 			_weather(c, s)
-		"blade", "coat", "amulet", "boots", "gloves", "cape":
+		"blade", "coat", "amulet", "boots", "gloves", "cape", "circlet", "shield":
 			_gear(c, s)
 		_:
 			if not kind in KINDS:
@@ -365,6 +365,27 @@ func _gear(c: Vector2, s: float) -> void:
 			for k in 3:
 				_arc(c + Vector2(-s * 0.18 + k * s * 0.18, s * 0.22), s * 0.07, PI, TAU, 6, Color("9fd0e8"), 1.2)
 			_circle(c + Vector2(0, -s * 0.32), s * 0.06, Color("d9a441"))
+		"circlet":
+			# a slim engraved band seen at an angle, set with an amber stone
+			_arc(c + Vector2(0, s * 0.04), s * 0.32, PI * 0.02, PI * 0.98, 16, Color("8c6b3c"), 3.0)
+			_arc(c + Vector2(0, s * 0.04), s * 0.32, PI * 1.02, PI * 1.98, 16, Color("d8b46a"), 3.0)
+			for k in 5:
+				var a := PI * (1.2 + k * 0.15)
+				_circle(c + Vector2(0, s * 0.04) + Vector2(cos(a), sin(a) * 0.98) * s * 0.32, s * 0.025, Color("2e3a6e"))
+			var gem := PackedVector2Array([c + Vector2(0, -s * 0.42), c + Vector2(s * 0.09, -s * 0.28), c + Vector2(0, -s * 0.16), c + Vector2(-s * 0.09, -s * 0.28)])
+			draw_colored_polygon(gem, Color("f0a53a"))
+			_polyline(gem + PackedVector2Array([gem[0]]), Color("8a5212"), 1.2)
+			_circle(c + Vector2(-s * 0.02, -s * 0.31), s * 0.025, Color(1, 0.95, 0.8))
+		"shield":
+			# a round plank buckler with an iron boss and a bound rim
+			_circle(c, s * 0.38, Color("5e4a2e"))
+			_circle(c, s * 0.33, Color("9a6b42"))
+			for k in 3:
+				var x := -s * 0.11 + k * s * 0.11
+				_line(c + Vector2(x, -s * 0.31), c + Vector2(x, s * 0.31), Color("6e4a31"), 1.2)
+			_arc(c, s * 0.355, 0, TAU, 28, Color("7c5c8e"), 2.2)
+			_circle(c, s * 0.1, Color("8d969c"))
+			_circle(c + Vector2(-s * 0.03, -s * 0.03), s * 0.035, Color(0.95, 0.97, 1.0, 0.9))
 
 # Antialiased primitives keep the vector icons crisp at any UI scale.
 func _line(a: Vector2, b: Vector2, color: Color, width: float = 1.0) -> void:

@@ -89,6 +89,11 @@ func _process(_delta: float) -> void:
 			held = id
 	if _view.get("carry") != held:
 		_view.set("carry", held)   # CharacterView poses the arm for what is held
+	var guard: Node3D = _pieces.get("bracken_guard")
+	if guard != null:
+		guard.visible = not busy   # slung away while both hands work
+	if _view.get("shield") != (guard != null and not busy):
+		_view.set("shield", guard != null and not busy)
 
 
 func _retint() -> void:
@@ -132,6 +137,10 @@ func _build(id: String) -> Node3D:
 			return _staff()
 		"toll_amulet":
 			return _amulet()
+		"dusk_circlet":
+			return _circlet()
+		"bracken_guard":
+			return _guard()
 		"kiln_gloves":
 			var pair := Node3D.new()
 			pair.name = "KilnGloves"
@@ -225,6 +234,82 @@ func _amulet() -> Node3D:
 	cord.rings = 24
 	cord.ring_segments = 4
 	_mesh(mount, cord, CharacterView._material("Hide", Color("6e4a31"), CharacterView.HIDE), Vector3(0, 0.27, 0.03), Vector3(-0.35, 0, 0))
+	return mount
+
+
+## A slim engraved band across the brow with a sunstone at the front and
+## veil-scale inlays, sitting over the hair and tipped a little forward.
+func _circlet() -> Node3D:
+	var mount := _bone("Head")
+	mount.name = "DuskCirclet"
+	var holder := Node3D.new()
+	holder.position = Vector3(0, 0.19, -0.025)
+	holder.rotation.x = 0.2
+	holder.scale = Vector3(1.0, 1.0, 1.3)
+	mount.add_child(holder)
+	var band := TorusMesh.new()
+	band.inner_radius = 0.111
+	band.outer_radius = 0.119
+	band.rings = 40
+	band.ring_segments = 6
+	var silver := CharacterView._material("Brass", Color("c9b07a"))
+	_mesh(holder, band, silver, Vector3.ZERO)
+	var inlay := CharacterView._material("Enamel", Color("2e3a6e"))
+	for k in 4:
+		var a := PI * 0.5 + (k - 1.5) * 0.42   # around the front of the band
+		var dot := SphereMesh.new()
+		dot.radius = 0.007
+		dot.height = 0.014
+		_mesh(holder, dot, inlay, Vector3(cos(a) * 0.119, 0, sin(a) * 0.119))
+	var stone := SphereMesh.new()
+	stone.radius = 0.016
+	stone.height = 0.026
+	stone.radial_segments = 8
+	stone.rings = 4
+	var amber := StandardMaterial3D.new()
+	amber.albedo_color = Color("f0a53a")
+	amber.roughness = 0.15
+	amber.emission_enabled = true
+	amber.emission = Color("ff9a2e")
+	amber.emission_energy_multiplier = 0.5
+	_mesh(holder, stone, amber, Vector3(0, 0.004, 0.121))
+	return mount
+
+
+## A round buckler of rowan planks with an iron boss, its rim bound in
+## heather cord, strapped to the outside of the left forearm.
+func _guard() -> Node3D:
+	var mount := _bone("ElbowL")
+	mount.name = "BrackenGuard"
+	var holder := Node3D.new()
+	holder.position = Vector3(0.055, -0.13, 0.0)
+	mount.add_child(holder)
+	var wood := CharacterView._material("Handle", Color("b08a5c"))
+	var dark := CharacterView._material("Strap", Color("5e4a2e"), CharacterView.HIDE)
+	var face := CylinderMesh.new()
+	face.top_radius = 0.2
+	face.bottom_radius = 0.2
+	face.height = 0.022
+	face.radial_segments = 28
+	_mesh(holder, face, wood, Vector3(0.012, 0, 0), Vector3(0, 0, PI * 0.5))
+	for k in 3:   # plank seams
+		var seam := BoxMesh.new()
+		seam.size = Vector3(0.004, 0.006, 0.39 - absf(k - 1) * 0.08)
+		_mesh(holder, seam, dark, Vector3(0.024, (k - 1) * 0.1 + 0.05, 0))
+	var rim := TorusMesh.new()
+	rim.inner_radius = 0.19
+	rim.outer_radius = 0.208
+	rim.rings = 36
+	rim.ring_segments = 6
+	_mesh(holder, rim, CharacterView._material("Cloth", Color("7c5c8e"), CharacterView.CLOTH), Vector3(0.012, 0, 0), Vector3(0, 0, PI * 0.5))
+	var boss := SphereMesh.new()
+	boss.radius = 0.055
+	boss.height = 0.055
+	_mesh(holder, boss, CharacterView._material("Iron", Color("8d969c")), Vector3(0.024, 0, 0))
+	for k in 2:   # straps around the forearm
+		var strap := BoxMesh.new()
+		strap.size = Vector3(0.05, 0.022, 0.1)
+		_mesh(holder, strap, dark, Vector3(-0.02, -0.05 + k * 0.1, 0))
 	return mount
 
 

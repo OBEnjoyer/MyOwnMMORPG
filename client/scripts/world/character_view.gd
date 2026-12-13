@@ -22,6 +22,7 @@ var gather_kind := "tree"
 
 var guarding := false
 var running := false
+var shield := false   # a guard on the left forearm (GearView), for its carry pose
 var carry := ""   # hand item shown by GearView (tidebrand, reed_staff) for carry poses
 var _technique := ""
 var _strike := 0.0
@@ -470,6 +471,11 @@ func _pose(gathering: bool) -> void:
 		right = -0.08 - 0.26 * stride
 		bend_r = -0.42 - 0.3 * _speed
 		wrist = -0.04 + 0.04 * breath
+	if shield and not gathering and action != "duel" and not action in ["craft", "inlay", "trade"]:
+		# A buckler rides the left forearm, carried a little forward and
+		# across the body; that arm swings far less than a free one.
+		left = -0.2 + 0.12 * stride
+		bend_l = -1.02 + 0.04 * breath
 
 	var pelvis: int = _joints["Pelvis"]
 	var rest := _rig.get_bone_rest(pelvis).origin
