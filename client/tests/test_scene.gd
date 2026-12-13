@@ -1429,6 +1429,10 @@ func test_tamsin_window_in_the_scene() -> void:
 	var trader: TraderPanel = main.hud.trader
 	main._click(spot)
 	t.check(trader.visible and trader.merchant_id == "tamsin", "the window opens Tamsin's counter")
+	var said := func() -> String:
+		var bubble: Node = shop.figure.get_node_or_null("SpeechBubble")
+		return (bubble as SpeechBubble).text if bubble != null and not bubble.is_queued_for_deletion() else ""
+	t.eq(said.call(), NpcLines.GREET.tamsin[0], "Tamsin greets you over the counter")
 	t.check(trader.find_child("sell_board", true, false) != null and trader.find_child("buy_reed_staff", true, false) == null, "her offers, none of Nella's")
 	t.check(trader.find_child("sell_plate", true, false) == null, "tower orders stay locked")
 	var mark: int = server.raw.size()
@@ -1440,21 +1444,27 @@ func test_tamsin_window_in_the_scene() -> void:
 	server.send_all(s)
 	await _pump(server, 200, func() -> bool: return main.state.tick == 4)
 	t.eq(trader.merchant_id, "tamsin", "a snapshot keeps the counter on Tamsin")
-	# The measure is done: the server adds her tower orders.
+	t.eq(said.call(), NpcLines.GREET.tamsin[0], "no thanks before the server settles the sale")
 	s.tick = 5
+	s.inventory = {"marks": 5, "board": 0}
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 5)
+	t.eq(said.call(), NpcLines.THANKS.tamsin[0], "and thanks once it has")
+	# The measure is done: the server adds her tower orders.
+	s.tick = 6
 	tamsin.offers = counter + [{"id": "plate", "name": "Ferry crest plate", "side": "sell", "price": 5},
 		{"id": "chime", "name": "Reed chime", "side": "sell", "price": 9},
 		{"id": "bellwork", "name": "Restored bell fitting", "side": "sell", "price": 22}]
 	s.other_merchants = [tamsin]
 	server.send_all(s)
-	await _pump(server, 200, func() -> bool: return main.state.tick == 5)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 6)
 	t.check(trader.find_child("sell_bellwork", true, false) != null and trader.find_child("sell_plate", true, false) != null, "unlocked orders appear on the open counter")
 	# An empty counter says so instead of showing a blank panel.
-	s.tick = 6
+	s.tick = 7
 	tamsin.offers = []
 	s.other_merchants = [tamsin]
 	server.send_all(s)
-	await _pump(server, 200, func() -> bool: return main.state.tick == 6)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 7)
 	t.check(trader.visible and trader.find_child("EmptyStock", true, false) != null and trader.find_child("sell_board", true, false) == null, "an empty counter reads as empty")
 	# Switching to Nella shows only her stock.
 	trader.open(main.state.merchant_by_id("nella"), main.state.inventory)
@@ -1462,10 +1472,11 @@ func test_tamsin_window_in_the_scene() -> void:
 	# Tamsin leaves the snapshot: her view goes, and her counter closes if open.
 	main._click(spot)
 	t.eq(trader.merchant_id, "tamsin", "clicking her window switches the open counter back")
-	s.tick = 7
+	t.eq(said.call(), NpcLines.THANKS.tamsin[0], "she does not greet again so soon")
+	s.tick = 8
 	s.other_merchants = []
 	server.send_all(s)
-	await _pump(server, 200, func() -> bool: return main.state.tick == 7)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 8)
 	await _pump(server, 2)
 	t.check(not trader.visible and not main.other_merchant_views.has("tamsin") and main._merchant_at(spot) == "", "a vanished trader closes her counter and stops being a target")
 	main.free()
