@@ -2,6 +2,11 @@ extends Node3D
 ## Bellwater client entry point: builds the scene, connects to the server and
 ## renders authoritative state. Input becomes intents (move, gather, stop).
 
+const Workshop := preload("res://scripts/ui/workshop.gd")
+const ReedSprite := preload("res://scripts/world/reed_sprite.gd")
+
+var workshop := Workshop.new()
+var sprite := ReedSprite.new()
 var config: ClientConfig
 var state := WorldState.new()
 var net: NetClient
@@ -13,6 +18,7 @@ var characters := {}   # name -> CharacterView
 var node_views := {}   # id -> ResourceNodeView
 var activity_views := {}  # id -> ActivityView
 
+var _reward: Label3D
 var _gather_target := ""
 var _hovered_node: ResourceNodeView
 var _press_pos := Vector2.ZERO
@@ -33,6 +39,7 @@ func _ready() -> void:
 	world.name = "World"
 	add_child(world)
 	world.build()
+	world.add_child(sprite)
 	overlay = TileOverlay.new()
 	overlay.name = "Overlay"
 	add_child(overlay)
@@ -49,6 +56,16 @@ func _ready() -> void:
 	hud.accept_requested.connect(func(id: String) -> void: _send_quest("accept", id))
 	hud.complete_requested.connect(func(id: String) -> void: _send_quest("complete", id))
 	hud.set_counts({}, {})
+	hud.journal.get_parent().add_child(workshop)
+	workshop.order.connect(_order)
+	hud.journal.visibility_changed.connect(func() -> void:
+		if hud.journal.visible:
+			workshop.close()
+	)
+	workshop.panel.visibility_changed.connect(func() -> void:
+		if workshop.panel.visible and hud.journal.visible:
+			hud.toggle_journal()
+	)
 	net = NetClient.new()
 	net.name = "Net"
 	add_child(net)
@@ -136,6 +153,8 @@ func _on_status(status: String, detail: String) -> void:
 			if lost:
 				hud.log_event("Connection lost. Your progress is kept by the server.", "warn")
 			state.reset()
+			workshop.refresh(state)
+			sprite.refresh({})
 			overlay.clear_route()
 			_gather_target = ""
 		"offline":
@@ -154,6 +173,10 @@ func _on_state(s: Dictionary) -> void:
 		_report.events = _report.events.slice(-200)
 	if events.is_empty() and not state.has_state:
 		return
+	var rewards := PackedStringArray()
+	var levels := PackedStringArray()
+	var earned := 0
+	var completed := false
 	for e: Dictionary in events:
 		match e.type:
 			"first_state":
@@ -173,31 +196,42 @@ func _on_state(s: Dictionary) -> void:
 			"inventory_changed":
 				if e.delta > 0:
 					var label: String = Hud.ITEM_NAMES.get(e.item, e.item)
-					_popup("+%d %s" % [e.delta, label], Color("fff1c9"))
+					rewards.append("+%d %s" % [e.delta, label])
 					hud.pulse_count(e.item)
 			"xp_changed":
 				if e.delta > 0:
 					var skill: String = _skill_name(e.skill)
 					hud.log_event("+%d %s xp (%d total)" % [e.delta, skill, e.total], "gain")
-					_popup("+%d xp" % e.delta, Color("ffd36b"), 0.35)
+					earned += int(e.delta)
 			"level_up":
 				hud.log_event("%s reached level %d!" % [e.name, e.level], "gain")
-				_popup("%s level %d" % [e.name, e.level], Color("ffe9a8"), 0.7)
+				levels.append("%s %d" % [e.name, e.level])
 			"quest_status":
 				match e.to:
 					"active":
 						hud.log_event("Quest started: %s" % e.title, "gain")
 					"complete":
 						hud.log_event("Quest complete: %s" % e.title, "gain")
-						_popup("Quest complete", Color("b8f0a8"), 0.7)
+						completed = true
 					"available":
 						hud.log_event("New quest available: %s" % e.title)
+	if completed:
+		rewards.insert(0, "Quest complete")
+	if earned > 0:
+		rewards.append("+%d XP" % earned)
+	if not rewards.is_empty() or not levels.is_empty():
+		var message := "   ".join(rewards)
+		if not levels.is_empty():
+			message += "\n" + "   ".join(levels)
+		_popup(message, Color("c2f8c5") if completed else Color("ffe6a2"))
 	_sync_nodes()
 	_sync_activities()
 	_sync_characters()
 	hud.set_counts(state.inventory, state.xp, state.skills)
 	hud.set_quests(state.quests, state.skills)
 	hud.set_peers(state.players.size())
+	workshop.refresh(state)
+	sprite.refresh(state.encounter)
 	_update_action_text()
 
 
@@ -303,6 +337,17 @@ func _update_action_text() -> void:
 				hud.set_action("axe" if nv.kind == "tree" else "pick", "Heading to the %s" % ResourceNodeView.display_name(nv.kind).to_lower())
 			else:
 				hud.set_action("bell", "Walking")
+		"craft":
+			hud.set_action("bell", "Working at the village workshop")
+		"duel":
+			var e := state.encounter
+			var prompt := "Listen to the reed sprite"
+			if not e.is_empty() and e.opponent == state.you:
+				if e.guarding:
+					prompt = "Guard raised"
+				elif e.pulse_in <= e.guard_steps:
+					prompt = "Guard now   [Space]"
+			hud.set_action("bell", prompt)
 		"gather":
 			if activity_views.has(_gather_target):
 				var av: ActivityView = activity_views[_gather_target]
@@ -333,6 +378,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					overlay.clear_route()
 					_gather_target = ""
 					hud.log_event("Stopped.")
+			KEY_B:
+				workshop.toggle()
+			KEY_SPACE:
+				workshop.guard()
 			KEY_J:
 				hud.toggle_journal()
 			KEY_EQUAL:
@@ -343,7 +392,38 @@ func _unhandled_input(event: InputEvent) -> void:
 					_scale_ui(-0.1)
 
 
+func _order(kind: String, id: String) -> void:
+	if not state.has_state:
+		return
+	if kind == "guard":
+		net.send_guard()
+		return
+	if not net.send_intent(kind, id):
+		return
+	_gather_target = ""
+	overlay.clear_route()
+	if kind != "craft" and kind != "challenge":
+		return
+	var station := state.encounter if kind == "challenge" else state.workshop
+	for row: Dictionary in state.recipes:
+		if row.id == id:
+			station = row
+			break
+	var me := state.local_player()
+	if station.is_empty() or me.is_empty():
+		return
+	var start := Vector2i(me.x, me.y)
+	var goal := Vector2i(station.x, station.y)
+	if kind == "challenge":
+		overlay.set_route(Grid.approach_path(start, goal, state.blocked_tiles()))
+	else:
+		overlay.set_route(Grid.find_path(start, goal, state.blocked_tiles()))
+	overlay.pulse(goal, Hud.GOLD)
+
+
 func _click(screen_pos: Vector2) -> void:
+	if workshop.contains(screen_pos):
+		return
 	if not state.has_state:
 		hud.log_event("Not connected yet \u2014 hold on a moment.", "warn")
 		return
@@ -420,7 +500,7 @@ func _pick_node(screen_pos: Vector2) -> ResourceNodeView:
 
 func _update_hover() -> void:
 	var mouse := get_viewport().get_mouse_position()
-	if hud.is_over_ui(mouse) or rig.camera == null:
+	if workshop.contains(mouse) or hud.is_over_ui(mouse) or rig.camera == null:
 		_set_hovered(null)
 		overlay.hide_hover()
 		hud.hide_tooltip()
@@ -484,23 +564,26 @@ func _scale_ui(step: float) -> void:
 
 # --- Feedback ------------------------------------------------------------------
 
-func _popup(text: String, color: Color, offset: float = 0.0) -> void:
+func _popup(text: String, color: Color) -> void:
 	var me: CharacterView = characters.get(state.you)
 	if me == null:
 		return
+	if is_instance_valid(_reward):
+		_reward.queue_free()
 	var l := Label3D.new()
+	_reward = l
 	l.text = text
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.fixed_size = true
-	l.pixel_size = 0.0012
-	l.font_size = 30
-	l.outline_size = 10
+	l.pixel_size = 0.00087
+	l.font_size = 21
+	l.outline_size = 7
 	l.modulate = color
 	l.outline_modulate = Color(0.15, 0.1, 0.05, 0.9)
 	l.render_priority = 3
 	world.add_child(l)
-	l.global_position = me.global_position + Vector3(0, 1.75 + offset, 0)
+	l.global_position = me.global_position + Vector3(0, 2.75, 0)
 	var tw := l.create_tween().set_parallel()
 	tw.tween_property(l, "global_position:y", l.global_position.y + 0.8, 1.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.tween_property(l, "modulate:a", 0.0, 1.3).set_delay(0.4)
