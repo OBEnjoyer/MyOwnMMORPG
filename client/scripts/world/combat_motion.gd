@@ -237,6 +237,27 @@ static func reaction(kind: String, t: float, power: float) -> Dictionary:
 	return out
 
 
+## MOTION-07: the creature's pulse warning is up. The villager reads it:
+## chin up and eyes on the foe, weight forward onto the balls of the feet
+## with both heels lifting, hands drawn up a little, a held breath. It is
+## an offset over the stance and stays well short of the Ward brace, so it
+## never reads as a block.
+const ALERT := {
+	"nod": -0.07, "sink": 0.012, "shift_z": 0.015, "toe_l": 0.16, "toe_r": 0.16, "lift_l": 0.022, "lift_r": 0.022,
+	"right": -0.2, "left": -0.2, "bend_r": -0.18, "bend_l": -0.18, "lean": 0.04,
+}
+const ALERT_IN := 0.12   # seconds to rise onto the toes once the warning shows
+
+
+## The stance with the alert laid over it at weight w (0..1).
+static func alert(pose: Dictionary, w: float, clock: float) -> Dictionary:
+	var out := pose.duplicate()
+	for ch: String in ALERT:
+		out[ch] = out.get(ch, 0.0) + ALERT[ch] * w
+	out.wrist = out.get("wrist", 0.0) + 0.01 * sin(clock * 19.0) * w   # held breath, small tremor
+	return out
+
+
 ## How strongly a confirmed contact moves the body, 0..1.
 static func reaction_power(info: Dictionary) -> float:
 	var amount := float(info.get("amount", 0))

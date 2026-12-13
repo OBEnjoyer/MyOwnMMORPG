@@ -23,6 +23,10 @@ var gather_target := Vector3.ZERO
 var gather_kind := "tree"
 
 var guarding := false
+## MOTION-07: true while this villager's creature shows its pulse warning (the
+## Ward window), set from the snapshot like guarding. Only moves the body.
+var threat := false
+var _alert := 0.0
 var running := false
 var shield := false   # a guard on the left forearm (GearView), for its carry pose
 var carry := ""   # hand item shown by GearView (tidebrand, reed_staff, rain_staff) for carry poses
@@ -131,6 +135,7 @@ func set_server_state(p_tile: Vector2i, p_action: String) -> void:
 		_impact_index = -1
 		_impact = false
 		guarding = false
+		threat = false
 	action = p_action
 
 
@@ -462,6 +467,7 @@ func _process(delta: float) -> void:
 	var held := _final_hold and _technique_time > contact and _technique_time < contact + CombatMotion.FINAL_HOLD
 	_technique_time += delta * (CombatMotion.FINAL_RATE if held else 1.0)
 	_react_time += delta
+	_alert = move_toward(_alert, 1.0 if threat and action == "duel" and not guarding else 0.0, delta / CombatMotion.ALERT_IN)
 	_mend_time += delta
 	_prev_time += delta
 	_track_guard(delta)
@@ -604,6 +610,8 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 		if _prev_technique != "" and _technique_time < CombatMotion.BLEND:
 			var was := CombatMotion.pose(_prev_technique, _prev_time, _guard_time, _release_time, carry, shield, _clock)
 			m = CombatMotion.mix(was, m, smoothstep(0.0, CombatMotion.BLEND, _technique_time))
+		if _alert > 0.0:   # reading the creature's warning, less so mid-strike
+			m = CombatMotion.alert(m, _alert * (0.4 if is_striking() else 1.0), _clock)
 		# A staff is aimed: the wrist takes whatever keeps the shaft at the
 		# authored angle, so it reads the same whatever the arm is doing.
 		if CombatMotion.variant(carry) == "staff":
