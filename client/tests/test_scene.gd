@@ -211,7 +211,29 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	await _pump(server, 100, func() -> bool: return main.characters["Wren"].get_node_or_null("SpeechBubble") != null)
 	t.check(main.characters["Wren"].get_node_or_null("SpeechBubble") != null, "local chat shows a speech bubble")
 	t.eq(main.hud.chat._lines["local"].size(), 1, "received line in local chat")
-
+	# DEV-022 event offer: shown once, dismissed once, cleared when withdrawn.
+	var se := MockServer.state(52, "Fern", 10, 8)
+	se.players.append({"name": "Wren", "x": 11, "y": 8, "action": "idle"})
+	se.friends = []
+	se.event = {"id": "fair1", "title": "Harvest fair", "text": "Raise the stalls.", "reward": "Random prize"}
+	server.send_all(se)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 52)
+	await _pump(server, 3)
+	t.check(main.hud.event_card.visible and main.hud.event_card.event_id == "fair1", "event offer shown")
+	var event_mark: int = server.raw.size()
+	main.hud.event_card.dismiss()
+	await _pump(server, 200, func() -> bool: return server.raw.size() > event_mark)
+	t.eq(server.raw[-1], '{"type":"event_dismiss","id":"fair1"}', "dismiss sent with the offer id")
+	se.tick = 53
+	server.send_all(se)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 53)
+	await _pump(server, 3)
+	t.check(not main.hud.event_card.visible, "a dismissed offer does not pop up again")
+	se.tick = 54
+	se.erase("event")
+	server.send_all(se)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 54)
+	t.check(main.state.event.is_empty() and not main.hud.event_card.visible, "withdrawn offer cleared")
 	main.queue_free()
 	await t.process_frame
 	server.stop()

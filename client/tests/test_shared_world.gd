@@ -63,3 +63,15 @@ func test_chat_messages() -> void:
 	t.check(not net.send_chat("guild", "x") and not net.send_chat("local", " \t "), "bad chat never sent")
 	t.check(not net.send_friend(true, "9bad"), "bad friend name never sent")
 	net.free()
+
+
+func test_event_offers() -> void:
+	var s := _state(1, ',"event":{"id":"fair1","title":"Harvest fair","text":"Raise the stalls.","reward":"Random prize"}')
+	t.eq(s.event, {"id": "fair1", "title": "Harvest fair", "text": "Raise the stalls.", "reward": "Random prize"}, "event parsed")
+	t.check(not _state(2, ',"event":{"title":"No id"}').has("event"), "event without id ignored")
+	var ws := WorldState.new()
+	ws.apply(s)
+	t.eq(ws.event.id, "fair1", "event stored")
+	ws.apply(_state(3, ''))
+	t.check(ws.event.is_empty(), "absent event clears the offer")
+	t.eq(JSON.parse_string(Protocol.encode_id_intent("event_dismiss", "fair1")), {"type": "event_dismiss", "id": "fair1"}, "dismiss encoding")

@@ -18,6 +18,9 @@ const WEATHERS := {
 	"mist": {"cover": 0.58, "dark": 0.2, "fog": 0.028, "vol": 0.04, "rain": 0.0, "sun": 0.5, "drift": 0.003},
 }
 const LIT_GLASS := Color(1.0, 0.72, 0.38)
+## Night fill so the darkest hour (cloudy, before dawn) stays readable.
+const NIGHT_FILL := Color(0.34, 0.39, 0.52)
+const MIN_AMBIENT := 0.55
 
 var env: Environment
 var sun: DirectionalLight3D
@@ -285,14 +288,19 @@ func _apply(delta: float, snap: bool) -> void:
 	sun.light_energy = sun_e
 	sun.light_color = sun_col
 	sun.basis = Basis.looking_at(-_lift(sd), Vector3.UP)
-	var moon_e := 0.32 * night * (1.0 - float(blend.cover) * 0.6)
+	# moonlight dims under cloud but never below a readable floor
+	var moon_e := 0.5 * night * (1.0 - float(blend.cover) * 0.45)
 	moon.visible = moon_e > 0.01 and not sun.visible
 	moon.light_energy = moon_e
 	moon.shadow_enabled = moon.visible
 	moon.basis = Basis.looking_at(-_lift(md), Vector3.UP)
 
-	env.ambient_light_energy = lerpf(0.22, 0.9, dayk) * lerpf(1.0, 0.85, overcast)
-	env.tonemap_exposure = lerpf(1.35, 1.0, dayk)
+	# A cool fill colour carries the night: the dark sky alone would leave the
+	# village unreadable, most of all under cloud before dawn.
+	env.ambient_light_color = NIGHT_FILL
+	env.ambient_light_sky_contribution = lerpf(0.35, 1.0, dayk)
+	env.ambient_light_energy = lerpf(MIN_AMBIENT, 0.9, dayk) * lerpf(1.0, 0.9, overcast * dayk)
+	env.tonemap_exposure = lerpf(1.55, 1.0, dayk)
 	env.fog_light_color = hor.lerp(Color(0.62, 0.65, 0.68) * (0.2 + 0.8 * dayk), overcast * 0.6)
 	env.fog_density = float(blend.fog)
 	env.volumetric_fog_density = float(blend.vol)

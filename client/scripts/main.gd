@@ -40,6 +40,7 @@ var _auto_wait := 0.0
 var _report := {"states": 0, "first_states": 0, "errors": [], "events": []}
 
 
+var _event_answered := ""
 const WEATHER_NEWS := {"clear": "The sky clears over Bellwater.", "cloudy": "Clouds gather over the village.", "rain": "Rain begins to fall.", "mist": "Mist rolls in from the river."}
 
 
@@ -69,6 +70,8 @@ func _ready() -> void:
 	hud.run_toggled.connect(_request_run)
 	hud.chat_sent.connect(_send_chat)
 	hud.quality_requested.connect(_set_quality)
+	hud.event_accepted.connect(func(id: String) -> void: _answer_event("event_accept", id))
+	hud.event_dismissed.connect(func(id: String) -> void: _answer_event("event_dismiss", id))
 	_set_quality(Quality.chosen(), false)
 	hud.friend_add_requested.connect(func(n: String) -> void: _send_friend(true, n))
 	hud.friend_remove_requested.connect(func(n: String) -> void: _send_friend(false, n))
@@ -307,6 +310,7 @@ func _on_state(s: Dictionary) -> void:
 	hud.set_peers(state.players.size())
 	hud.skills_panel.set_unlocks(state.nodes.values() + state.activities.values())
 	_sync_world()
+	_sync_event()
 	workshop.refresh(state)
 	sprite.refresh(state.encounter)
 	_update_action_text()
@@ -341,6 +345,22 @@ func _name_label(view: Node) -> Label3D:
 		if c is Label3D and not c is SpeechBubble:
 			return c
 	return null
+
+
+## Shows a new server event offer once; an answered or withdrawn offer hides.
+func _sync_event() -> void:
+	var eid := str(state.event.get("id", ""))
+	if eid == "":
+		_event_answered = ""
+		hud.show_event({})
+	elif eid != _event_answered and not (hud.event_card.visible and hud.event_card.event_id == eid):
+		hud.show_event(state.event)
+
+
+func _answer_event(kind: String, id: String) -> void:
+	_event_answered = id
+	if id == str(state.event.get("id", "")):
+		net.send_intent(kind, id)
 
 
 func _send_chat(channel: String, text: String) -> void:
