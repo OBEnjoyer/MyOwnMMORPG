@@ -489,8 +489,9 @@ Only use trusted local saves. Copies contain the whole village.
 ## Network performance
 
 The server plans movement with a [grid search](docs/performance.md#route-searches).
-The 22-tile east road took about 17 microseconds per search on the test PC.
-A route from the square to the far corner of Lowmere took about 65.
+On the test PC, the east road took about 8.5 microseconds per search.
+A route from the square to the far corner of Lowmere took about 16.5.
+The server still checks each step against the character’s current access.
 
 In a [16-player walking test](docs/performance.md#server-traffic), an
 optional server update reduced JSON traffic from 72.32 to 15.84 KiB/s

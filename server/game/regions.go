@@ -67,17 +67,31 @@ func (j Journal) lowmere() bool {
 }
 
 func (j Journal) restricted(p Tile) error {
-	if p.beyondGate() && !j.starwell() {
+	return j.locks().restricted(p)
+}
+
+func (locks gateLocks) restricted(p Tile) error {
+	if p.beyondGate() && locks&lockRidge != 0 {
 		return errStarwellLocked
 	}
-	if p.southern() && !j.lowmere() {
+	if p.southern() && locks&lockSouth != 0 {
 		return errLowmereLocked
 	}
 	return nil
 }
 
 func (j Journal) walkable(p Tile) bool {
-	return p.open() && j.restricted(p) == nil
+	return j.locks().walkable(p)
+}
+
+func (locks gateLocks) walkable(p Tile) bool {
+	return p.open() && locks.restricted(p) == nil
+}
+
+// Read the journal once per search. Execution still checks the
+// current journal on every tile, including the second step of a run.
+func (j Journal) route(start Tile, goal func(Tile) bool) ([]Tile, bool) {
+	return routeVia(start, goal, j.locks().walkable)
 }
 
 func (c Character) mapView() MapView {
@@ -88,33 +102,47 @@ func (c Character) mapView() MapView {
 	}
 }
 
-// Each story can be completed independently. Precompute the four
-// combinations and return a private slice for each player.
-var (
-	permanentScenery = scenery(false, false)
-	lockedScenery    = scenery(true, true)
-	starwellLocked   = scenery(true, false)
-	lowmereLocked    = scenery(false, true)
+type gateLocks uint8
+
+const (
+	lockRidge gateLocks = 1 << iota
+	lockSouth
+	lockCombinations
 )
 
-func (j Journal) blocked() []Tile {
-	switch {
-	case j.starwell() && j.lowmere():
-		return Scenery()
-	case j.starwell():
-		return slices.Clone(lowmereLocked)
-	case j.lowmere():
-		return slices.Clone(starwellLocked)
+// Cache each combination of closed gates in row order. Give the
+// transport its own copy so it cannot mutate another character's view.
+var sceneryByLocks = func() [lockCombinations][]Tile {
+	var rows [lockCombinations][]Tile
+	for locks := range rows {
+		rows[locks] = scenery(gateLocks(locks))
 	}
-	return slices.Clone(lockedScenery)
+	return rows
+}()
+var permanentScenery = sceneryByLocks[0]
+
+func (j Journal) locks() gateLocks {
+	var locks gateLocks
+	if !j.starwell() {
+		locks |= lockRidge
+	}
+	if !j.lowmere() {
+		locks |= lockSouth
+	}
+	return locks
 }
 
-func scenery(lockStarwell, lockLowmere bool) []Tile {
+func (j Journal) blocked() []Tile {
+	return slices.Clone(sceneryByLocks[j.locks()])
+}
+
+func scenery(locks gateLocks) []Tile {
 	out := make([]Tile, 0, 62)
 	for y := range Height {
 		for x := range Width {
 			p := Tile{x, y}
-			if p.solid() || (p == starwellDoor && lockStarwell) || (p == lowmereDoor && lockLowmere) {
+			if p.solid() || p == starwellDoor && locks&lockRidge != 0 ||
+				p == lowmereDoor && locks&lockSouth != 0 {
 				out = append(out, p)
 			}
 		}

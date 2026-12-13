@@ -226,7 +226,7 @@ func (w *World) spawn() Tile {
 		occupied[w.save.Slots[k].Tile] = true
 	}
 	center := Tile{10, 8}
-	path, ok := routeVia(center, func(p Tile) bool { return !occupied[p] }, Journal(nil).walkable)
+	path, ok := Journal(nil).route(center, func(p Tile) bool { return !occupied[p] })
 	if ok && len(path) > 0 {
 		return path[len(path)-1]
 	}
@@ -473,7 +473,7 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 	default:
 		return errors.New("Unknown action.")
 	}
-	path, ok := routeVia(c.Tile, goal, c.Quests.walkable)
+	path, ok := c.Quests.route(c.Tile, goal)
 	if !ok {
 		return errors.New("No open route.")
 	}

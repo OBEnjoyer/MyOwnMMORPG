@@ -5,6 +5,11 @@ The visual target is realistic 3D with detailed PBR materials,
 human proportions, layered clothing,
 full-body animation and active scenery. Clients submit intentions. A 250 ms server
 step advances a walker one tile or a runner up to two in a straight line.
+The server builds a grid of permanent obstacles after validating the
+content catalog at startup. Resource regrowth and creature rest never
+change that grid. Each route search reads the character’s story gates
+once, using the same choices that produce `state.blocked`. The server
+checks current access again for every step before moving the character.
 Breadth-first search chooses the shortest path in tiles. Each visited
 cell enters a bounded queue once and records its parent there. The
 server allocates the returned path at its final length. See the

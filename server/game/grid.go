@@ -57,7 +57,15 @@ func (p Tile) ground() bool {
 	return !p.solid()
 }
 
+// Only permanent obstacles belong here. Journal gates are checked
+// for the requesting character both when routing and when stepping.
+var openGround [Height][Width]bool
+
 func (p Tile) open() bool {
+	return p.inBounds() && openGround[p.Y][p.X]
+}
+
+func (p Tile) unoccupied() bool {
 	if !p.ground() || p == nella.Tile {
 		return false
 	}

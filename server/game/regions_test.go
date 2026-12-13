@@ -62,7 +62,7 @@ func TestStarwellPathsAndPersonalGate(t *testing.T) {
 	for y := range Height {
 		for x := range Width {
 			tile := Tile{x, y}
-			_, ok := routeVia(c.Tile, func(p Tile) bool { return p == tile }, c.Quests.walkable)
+			_, ok := c.Quests.route(c.Tile, func(p Tile) bool { return p == tile })
 			if ok != (tile.open() && !tile.beyondGate() && !tile.southern()) {
 				t.Fatal("wrong reachability", tile, ok)
 			}
@@ -97,7 +97,7 @@ func TestStarwellPathsAndPersonalGate(t *testing.T) {
 	if err := w.save.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.Snapshot(k, epoch); got.Map.Region != "starwell" || !got.Map.Gate.Open || !slices.Equal(got.Blocked, lowmereLocked) || got.Map.SouthGate.Open {
+	if got := w.Snapshot(k, epoch); got.Map.Region != "starwell" || !got.Map.Gate.Open || !slices.Equal(got.Blocked, sceneryByLocks[lockSouth]) || got.Map.SouthGate.Open {
 		t.Fatal("unlocked view")
 	}
 	if err := w.Order(k, Command{Type: "move", Tile: Tile{10, 8}}, epoch); err != nil {

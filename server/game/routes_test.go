@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Keep the old end points alongside a journey using the southern pass.
+// Keep the old end points alongside routes through the southern pass.
 func BenchmarkVillageRoutes(b *testing.B) {
 	start := Tile{10, 8}
 	for _, test := range []struct {
@@ -23,12 +23,50 @@ func BenchmarkVillageRoutes(b *testing.B) {
 			b.ReportAllocs()
 			goal := func(p Tile) bool { return p == test.dest }
 			for b.Loop() {
-				path, ok := routeVia(start, goal, test.journal.walkable)
+				path, ok := test.journal.route(start, goal)
 				if ok != test.found || ok && path[len(path)-1] != test.dest {
 					b.Fatal("route")
 				}
 			}
 		})
+	}
+}
+
+// Compare cached geometry to the live catalog, including a one-tile border outside its bounds.
+func TestOpenGroundMatchesCatalog(t *testing.T) {
+	for y := -1; y <= Height; y++ {
+		for x := -1; x <= Width; x++ {
+			p := Tile{x, y}
+			if p.open() != p.unoccupied() {
+				t.Fatal("stale terrain", p)
+			}
+		}
+	}
+}
+
+// Exercise every destination for each attainable combination of
+// gates. The reference reads obstacles and the two story states
+// directly, without using the compiled grid or journal mask.
+func TestRouteMatchesDirectAccess(t *testing.T) {
+	start := Tile{10, 8}
+	for _, star := range []bool{false, true} {
+		for stage, journal := range []Journal{lowmereJournal(star, false), lowmereJournal(star, true)} {
+			allowed := func(p Tile) bool {
+				return p.unoccupied() && (star || !p.beyondGate()) &&
+					(stage >= 1 || !p.southern())
+			}
+			for y := range Height {
+				for x := range Width {
+					dest := Tile{x, y}
+					goal := func(p Tile) bool { return p == dest }
+					want, reachable := routeVia(start, goal, allowed)
+					got, ok := journal.route(start, goal)
+					if ok != reachable || !slices.Equal(got, want) {
+						t.Fatalf("different route to %v with Starwell %t, southern stage %d: %v vs %v", dest, star, stage, got, want)
+					}
+				}
+			}
+		}
 	}
 }
 

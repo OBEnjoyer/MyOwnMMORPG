@@ -94,6 +94,26 @@ the test as regions grow. Movement still follows the same server tick.
 go test ./server/game -run '^TestRouteChoice' -bench '^BenchmarkVillageRoutes$' -benchmem -benchtime 400ms -count=3
 ```
 
+### Permanent obstacles and personal gates
+
+On the same 33 × 29 map, the server now records static obstacles once
+after validating the content catalog. Each search reads gate access from
+the character’s journal once. Movement checks both cells of a run against
+current access. The [route tests](../server/game/routes_test.go) compare
+all 957 destinations for each of four combinations of open and closed
+gates with a search that checks the original objects and stories directly.
+
+These medians use the same benchmark command and machine as above.
+The shorter searches have less work to save. The single step cost about
+29 nanoseconds more in this run. Heap allocations stayed the same.
+
+| Destination | 0fdec7d | Cached obstacles | Heap bytes per search |
+| --- | ---: | ---: | ---: |
+| One step to (11,8) | 0.302 µs | 0.331 µs | 16 |
+| East road to (32,8) | 17.71 µs | 8.49 µs | 352 |
+| Locked Starwell tile | 19.34 µs | 9.45 µs | 0 |
+| Lowmere corner at (32,28) | 66.65 µs | 16.52 µs | 704 |
+
 ## Server traffic
 
 Before the seventh story, the [traffic test](../server/traffic_test.go)

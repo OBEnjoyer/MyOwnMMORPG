@@ -67,7 +67,7 @@ func TestLowmereReachability(t *testing.T) {
 				t.Fatal("wrong number of new walkable tiles", count)
 			}
 			if south {
-				path, ok := routeVia(Tile{10, 16}, func(p Tile) bool { return p == (Tile{28, 23}) }, j.walkable)
+				path, ok := j.route(Tile{10, 16}, func(p Tile) bool { return p == (Tile{28, 23}) })
 				if !ok || !slices.Contains(path, lowmereDoor) || !slices.Contains(path, Tile{15, 23}) || len(path) != 25 {
 					t.Fatal("south road", path)
 				}

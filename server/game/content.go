@@ -43,6 +43,13 @@ func init() {
 	resources = config.Nodes
 	workshop = config.Workshop
 	sprite = config.Sprite
+	// Spent nodes and resting creatures still occupy their tiles.
+	// Compile the fixed footprint only after validating the catalog.
+	for y := range Height {
+		for x := range Width {
+			openGround[y][x] = (Tile{x, y}).unoccupied()
+		}
+	}
 }
 
 func loadCatalog(raw []byte) (catalog, error) {
