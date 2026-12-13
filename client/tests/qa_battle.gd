@@ -297,6 +297,110 @@ func _impacts(s: Dictionary) -> void:
 	cues.clear()
 
 
+func _hold(s: Dictionary, code: Key) -> void:
+	# Inject only into this headless process. A tap misses the repeat
+	# path which polls physical keys after the next server tick.
+	var key := InputEventKey.new()
+	key.keycode = code
+	key.physical_keycode = code
+	key.pressed = true
+	Input.parse_input_event(key)
+	await _pump(6)
+	_check(Input.is_physical_key_pressed(code), "physical press not held")
+	s.tick += 1
+	await _send(s)
+	var up := key.duplicate() as InputEventKey
+	up.pressed = false
+	Input.parse_input_event(up)
+	await _pump(5)
+
+
+# Delay the fake peer's removal confirmation across an Undo click.
+# Compare with an Undo click made after that confirmation.
+func _friend_undo(s: Dictionary, chat, early: bool) -> void:
+	s.tick += 1
+	s.friends = ["dj12"]
+	if not await _send(s):
+		return
+	var remove := chat.find_child("Remove", true, false) as Button
+	if remove == null or not remove.is_visible_in_tree():
+		_check(false, "missing friend remove button")
+		return
+	var start := peer.received.size()
+	_pointer(remove.get_global_rect().get_center())
+	await _pump(8)
+	var undo := chat.find_child("UndoRemove", true, false) as Button
+	if undo == null or not undo.is_visible_in_tree():
+		_check(false, "missing friend undo")
+		return
+	_check(peer.received.slice(start) == [{"type": "friend_remove", "name": "dj12"}], "wrong removal")
+	start = peer.received.size()
+	if early:
+		_pointer(undo.get_global_rect().get_center())
+		await _pump(4)
+	s.tick += 1
+	s.friends = []
+	if not await _send(s):
+		return
+	if not early:
+		_pointer(undo.get_global_rect().get_center())
+	await _pump(10)
+	var orders := peer.received.slice(start)
+	if early:
+		print("Early Undo ", root.size, " orders ", orders, " still offered ", undo.is_visible_in_tree())
+	else:
+		_check(orders == [{"type": "friend_add", "name": "dj12"}], "Undo after removal " + str(orders))
+
+
+# Use keys which would move, open the journal and cast if focus escaped.
+func _friends(s: Dictionary) -> void:
+	var chat = main.hud.chat
+	chat.set_collapsed(false)
+	await _pump(3)
+	var start := peer.received.size()
+	var tab: Button = chat._tabs.friends
+	_pointer(tab.get_global_rect().get_center())
+	await _pump(4)
+	var field: LineEdit = chat._friend_input
+	_check(field.is_visible_in_tree() and root.get_visible_rect().encloses(field.get_global_rect()), "friend field clipped")
+	_pointer(field.get_global_rect().get_center())
+	await _pump(3)
+	_check(field.has_focus(), "friend field did not take focus")
+	_key(KEY_D, "d".unicode_at(0))
+	_key(KEY_J, "j".unicode_at(0))
+	_key(KEY_1, KEY_1)
+	_key(KEY_2, KEY_2)
+	await _pump(6)
+	_check(field.text == "dj12" and not main.hud.journal.visible, "friend name became gameplay input")
+	_key(KEY_ENTER)
+	await _pump(10)
+	_check(peer.received.slice(start) == [{"type": "friend_add", "name": "dj12"}], "unexpected friend orders " + str(peer.received.slice(start)))
+	if field.has_focus():
+		_key(KEY_ESCAPE)
+	await _pump(3)
+	_check(not main.hud.is_typing(), "friend focus retained")
+	# The early HUD focus helper also ships without keyboard chat tabs.
+	if chat.has_method("undo_remove"):
+		await _friend_undo(s, chat, true)
+		await _friend_undo(s, chat, false)
+		_check(tab.focus_mode == Control.FOCUS_ALL, "friend tab is not keyboard accessible")
+		tab.grab_focus()
+		await _pump(3)
+		_check(main.hud.focused_button() == tab, "friend tab focus")
+		start = peer.received.size()
+		await _hold(s, KEY_RIGHT)
+		_check(peer.received.size() == start, "arrow moved player while navigating friends")
+		tab.grab_focus()
+		await _hold(s, KEY_D)
+		_check(tab.has_focus(), "D stole friend tab focus")
+		print("Friend tab D ", root.size, " orders ", peer.received.slice(start))
+	chat.show_tab("local")
+	start = peer.received.size()
+	_click_moth(true)
+	await _pump(10)
+	_check(peer.received.slice(start) == [{"type": "technique", "id": "power"}], "field click after friends")
+
+
 func _journal(s: Dictionary) -> void:
 	s.monsters[0].pulse_in = 2
 	s.tick += 3
@@ -319,20 +423,7 @@ func _journal(s: Dictionary) -> void:
 	_check(peer.received.size() == start, "Ward through journal")
 	var at := root.get_visible_rect().size * Vector2(0.74, 0.52)
 	_check(not main.hud.journal.get_global_rect().has_point(at), "probe over journal")
-	# Inject only into this headless process. A tap misses the repeat
-	# path which polls physical keys after the next server tick.
-	var key := InputEventKey.new()
-	key.keycode = KEY_D
-	key.physical_keycode = KEY_D
-	key.pressed = true
-	Input.parse_input_event(key)
-	await _pump(6)
-	s.tick += 1
-	await _send(s)
-	var up := key.duplicate() as InputEventKey
-	up.pressed = false
-	Input.parse_input_event(up)
-	await _pump(5)
+	await _hold(s, KEY_D)
 	var held := peer.received.slice(start)
 	start = peer.received.size()
 	_pointer(at)
@@ -403,6 +494,10 @@ func _controls(s: Dictionary) -> void:
 		_key({"power": KEY_2, "ward": KEY_3, "spark": KEY_4}[id])
 		await _pump(12)
 		_check(peer.received.slice(start) == [{"type": "technique", "id": id}], "wrong hotkey order for " + id)
+	s.tick += 6
+	if not await _send(s):
+		return
+	await _friends(s)
 	await _journal(s)
 	m.pulse_in = 8
 	s.tick += 4

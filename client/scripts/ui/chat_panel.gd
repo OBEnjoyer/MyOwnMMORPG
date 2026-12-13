@@ -23,6 +23,9 @@ const INK_DIM := Color("cbb994")
 const GOLD := Color("e2b664")
 const FRIEND := Color("6fe07a")
 const WORLD_TINT := Color("9fd0ff")
+const AWAY := Color(0.62, 0.62, 0.58)
+const UNDO_SECONDS := 8.0
+const READD_WAIT := 10.0   # how long an early Undo waits for the removal to land
 
 var channel := "local"
 var friends: PackedStringArray = []
@@ -40,6 +43,14 @@ var _friend_box: VBoxContainer
 var _friend_list: VBoxContainer
 var _friend_input: LineEdit
 var _friend_hint: Label
+var _friend_count: Label
+var _add: Button
+var _undo: Button
+var _undo_name := ""
+var _undo_left := 0.0
+var _readd_name := ""   # Undo pressed before the server confirmed the removal
+var _readd_left := 0.0
+var _key_press := false
 var _toggle: Button
 var _head: HBoxContainer
 ## Folded chat: one small "Chat" button with the unread count; one click reopens.
@@ -83,7 +94,7 @@ func _init() -> void:
 		var b := Button.new()
 		b.name = "Tab_" + key
 		b.toggle_mode = true
-		b.focus_mode = Control.FOCUS_NONE
+		UiStyle.reachable(b)   # Tab can switch channels
 		b.add_theme_font_size_override("font_size", 14)
 		UiStyle.style_tab(b)
 		b.pressed.connect(show_tab.bind(key))
@@ -94,12 +105,19 @@ func _init() -> void:
 	head.add_child(spacer)
 	_toggle = Button.new()
 	_toggle.name = "Collapse"
-	_toggle.focus_mode = Control.FOCUS_NONE
+	UiStyle.reachable(_toggle)
 	_toggle.tooltip_text = "Hide chat"
 	_toggle.text = "\u2013"
 	_toggle.custom_minimum_size = Vector2(30, 0)
 	UiStyle.style_tab(_toggle)
 	_toggle.pressed.connect(func() -> void: set_collapsed(not _collapsed))
+	for b: Button in [_pill, _toggle]:   # remember whether a fold came from a key or the pointer
+		b.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton:
+				_key_press = false
+			elif e.is_action("ui_accept"):
+				_key_press = true
+		)
 	head.add_child(_toggle)
 
 	_body = VBoxContainer.new()
@@ -135,8 +153,15 @@ func _init() -> void:
 	_friend_box.visible = false
 	_friend_box.add_theme_constant_override("separation", 4)
 	v.add_child(_friend_box)
+	_friend_count = Label.new()
+	_friend_count.name = "OnlineCount"
+	_friend_count.add_theme_font_size_override("font_size", 12)
+	_friend_count.add_theme_color_override("font_color", INK_DIM)
+	_friend_box.add_child(_friend_count)
 	var fs := ScrollContainer.new()
-	fs.custom_minimum_size = Vector2(0, LOG_HEIGHT - 18)
+	fs.name = "FriendScroll"
+	fs.follow_focus = true
+	fs.custom_minimum_size = Vector2(0, LOG_HEIGHT - 36)
 	fs.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_friend_box.add_child(fs)
 	_friend_list = VBoxContainer.new()
@@ -162,15 +187,34 @@ func _init() -> void:
 	var add := Button.new()
 	add.name = "AddFriend"
 	add.text = "Add"
-	add.focus_mode = Control.FOCUS_NONE
+	UiStyle.style_button(add)
+	UiStyle.reachable(add)
 	add.pressed.connect(request_add)
 	add_row.add_child(add)
+	_add = add
+	_undo = Button.new()
+	_undo.name = "UndoRemove"
+	_undo.text = "Undo"
+	_undo.visible = false
+	UiStyle.style_button(_undo)
+	UiStyle.reachable(_undo)
+	_undo.pressed.connect(undo_remove)
+	add_row.add_child(_undo)
 	_refresh_friends()
 	show_tab("local")
 
 
 func _process(delta: float) -> void:
 	_cooldown = maxf(_cooldown - delta, 0.0)
+	if _undo_left > 0.0:
+		_undo_left -= delta
+		if _undo_left <= 0.0:
+			_clear_undo()
+	if _readd_left > 0.0:
+		_readd_left -= delta
+		if _readd_left <= 0.0 and _readd_name != "":
+			_friend_hint.text = "%s is still a friend." % _readd_name   # the removal never landed
+			_readd_name = ""
 
 
 ## Removes control characters and surrounding space, clips to MAX_LEN.
@@ -279,8 +323,12 @@ func set_collapsed(on: bool) -> void:
 	_toggle.tooltip_text = "Show chat" if on else "Hide chat"
 	if on and is_typing():
 		end_typing()
+	var keyboard := _key_press and (_toggle.has_focus() or _pill.has_focus())   # folded or opened from the keyboard
+	_key_press = false
 	_head.visible = not on
 	_pill.visible = on
+	if keyboard:
+		(_pill if on else _toggle).grab_focus.call_deferred()
 	custom_minimum_size.x = 0.0 if on else WIDTH
 	show_tab(channel)
 	if on:
@@ -349,6 +397,8 @@ func set_friends(names: Array, online_names: Array = []) -> void:
 	friends = PackedStringArray(names)
 	online = PackedStringArray(online_names)
 	_refresh_friends()
+	if _readd_name != "" and not (_readd_name in friends):
+		_ask_readd(_readd_name)   # the removal landed: now the early Undo can ask
 
 
 func request_add() -> bool:
@@ -365,35 +415,136 @@ func request_add() -> bool:
 	return true
 
 
+## Friends in list order: online first, then away, each as the server sent them.
+func friend_order() -> PackedStringArray:
+	var here := PackedStringArray()
+	var away := PackedStringArray()
+	for n in friends:
+		if n in online:
+			here.append(n)
+		else:
+			away.append(n)
+	return here + away
+
+
 func _refresh_friends() -> void:
 	if _friend_list == null:
 		return
+	# Keep keyboard focus on the list across a rebuild (a confirmed removal).
+	var held := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	var focus_row := -1
+	if held != null and held.get_parent() != null and held.get_parent().get_parent() == _friend_list:
+		focus_row = held.get_parent().get_index()
 	for c in _friend_list.get_children():
 		c.free()
 	if friends.is_empty():
 		_friend_hint.text = "Add a villager by name. Friends show green in the world and on the map."
-	for n in friends:
+		_friend_count.text = ""
+	else:
+		var here := online_count()
+		_friend_count.text = "%d of %d online" % [here, friends.size()]
+	for n in friend_order():
+		var on := n in online
 		var row := HBoxContainer.new()
 		row.name = "Friend_" + n
+		row.custom_minimum_size.y = 30
+		row.add_theme_constant_override("separation", 6)
+		# Shape and word, not only colour: a filled dot and "Online", or a ring and "Away".
 		var dot := Label.new()
-		dot.text = "\u25cf"
-		dot.add_theme_color_override("font_color", FRIEND if n in online else Color(0.45, 0.45, 0.42))
-		dot.tooltip_text = "Online" if n in online else "Away"
+		dot.name = "Dot"
+		dot.text = "\u25cf" if on else "\u25cb"
+		dot.add_theme_color_override("font_color", FRIEND if on else AWAY)
 		dot.mouse_filter = Control.MOUSE_FILTER_PASS
 		row.add_child(dot)
 		var l := Label.new()
+		l.name = "Name"
 		l.text = n
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.add_theme_color_override("font_color", FRIEND)
+		l.add_theme_color_override("font_color", FRIEND if on else INK_DIM)
+		l.clip_text = true
 		row.add_child(l)
+		var status := Label.new()
+		status.name = "Status"
+		status.text = "Online" if on else "Away"
+		status.add_theme_font_size_override("font_size", 12)
+		status.add_theme_color_override("font_color", INK if on else AWAY)
+		row.add_child(status)
+		row.tooltip_text = "%s is %s" % [n, "online now" if on else "away"]
 		var rm := Button.new()
 		rm.name = "Remove"
 		rm.text = "Remove"
-		rm.focus_mode = Control.FOCUS_NONE
+		rm.tooltip_text = "Remove %s from friends (Undo for a few seconds)" % n
+		UiStyle.style_button(rm)
 		rm.add_theme_font_size_override("font_size", 12)
-		rm.pressed.connect(func() -> void: friend_remove_requested.emit(n))
+		UiStyle.reachable(rm)
+		rm.pressed.connect(_remove_friend.bind(n))
 		row.add_child(rm)
 		_friend_list.add_child(row)
+	if focus_row >= 0:
+		var count := _friend_list.get_child_count()
+		var target: Control = _undo if _undo.visible else _add
+		if count > 0:
+			target = _friend_list.get_child(mini(focus_row, count - 1)).get_node("Remove")
+		target.grab_focus()
+
+
+func online_count() -> int:
+	var n := 0
+	for f in friends:
+		if f in online:
+			n += 1
+	return n
+
+
+## Asks the server to remove a friend and offers Undo for a few seconds;
+## Undo only asks to add them back (the server decides, as for any add).
+func _remove_friend(n: String) -> void:
+	friend_remove_requested.emit(n)
+	_readd_name = ""   # a fresh Remove replaces any Undo still waiting
+	_readd_left = 0.0
+	_undo_name = n
+	_undo_left = UNDO_SECONDS
+	_undo.visible = true
+	_undo.tooltip_text = "Ask to add %s back" % n
+	_friend_hint.text = "Asked to remove %s." % n
+
+
+## Undo works before or after the server confirms the removal. Before it
+## does, the name is still listed: the intent is kept and the add is asked
+## for once the removal lands (or dropped if it never does).
+func undo_remove() -> bool:
+	if _undo_name == "":
+		return false
+	var n := _undo_name
+	_clear_undo()   # also keeps keyboard focus in the row
+	if n in friends:
+		_readd_name = n
+		_readd_left = READD_WAIT
+		_friend_hint.text = "Will ask to add %s back once the removal lands." % n
+		return true
+	_ask_readd(n)
+	return true
+
+
+func _ask_readd(n: String) -> void:
+	_readd_name = ""
+	_readd_left = 0.0
+	_friend_hint.text = "Asked to add %s back." % n
+	friend_add_requested.emit(n)
+
+
+## Whether an early Undo is still waiting for the removal to land.
+func readd_pending() -> String:
+	return _readd_name
+
+
+func _clear_undo() -> void:
+	_undo_name = ""
+	_undo_left = 0.0
+	if _undo != null:
+		if _undo.has_focus():   # the offer ran out under the keyboard: stay in the row
+			_add.grab_focus()
+		_undo.visible = false
 
 
 ## A dark outline keeps lines readable over bright terrain while the chat is quiet.

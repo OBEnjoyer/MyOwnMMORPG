@@ -78,6 +78,7 @@ const SKILL_NAMES := {"woodcutting": "Woodcutting", "mining": "Mining", "craftin
 
 var minimap: Minimap
 var _root: Control
+var _overlay: Control   # unscaled, under every panel: world-anchored marks (hit splats)
 var _name_label: Label
 var _status_glyph: Glyph
 var _status_label: Label
@@ -140,6 +141,11 @@ func _ready() -> void:
 	_heading_font.font_weight = 700
 	_body_font = SystemFont.new()
 	_body_font.font_names = PackedStringArray(["Segoe UI", "Trebuchet MS", "Verdana", "sans-serif"])
+	_overlay = Control.new()
+	_overlay.name = "Overlay"
+	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_overlay)   # first child: drawn beneath the HUD root and all its panels
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -660,6 +666,7 @@ func _build_satchel() -> void:
 	bag.add_theme_constant_override("separation", 6)
 	_satchel_scroll = ScrollContainer.new()
 	_satchel_scroll.name = "SatchelScroll"
+	_satchel_scroll.follow_focus = true   # keyboard focus never leaves the view
 	_satchel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_satchel_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	bag.add_child(_satchel_scroll)
@@ -676,6 +683,7 @@ func _build_satchel() -> void:
 	# Gear
 	var gear_scroll := ScrollContainer.new()
 	gear_scroll.name = "GearScroll"
+	gear_scroll.follow_focus = true
 	gear_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var gear := VBoxContainer.new()
 	gear.name = "GearPage"
@@ -713,6 +721,7 @@ func _build_satchel() -> void:
 	quests.add_theme_constant_override("separation", 6)
 	var qscroll := ScrollContainer.new()
 	qscroll.name = "QuestScroll"
+	qscroll.follow_focus = true
 	qscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	qscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	quests.add_child(qscroll)
@@ -1102,9 +1111,23 @@ func modal_name() -> String:
 	return "journal" if journal != null and journal.visible else ""
 
 
-## True while typing or while a modal surface is open: no gameplay orders.
+## True while typing, while a modal surface is open, or while the keyboard
+## is driving a HUD button (Tab into the strongbox, exchange, friends or a
+## tab): no gameplay orders. main.gd polls WASD and the arrow keys for
+## walking, and the arrows also move HUD focus, so polled movement must
+## check this. A click on the world first lets go of HUD keyboard focus, so
+## gating world clicks on it never leaves the world unclickable.
 func blocks_gameplay_input() -> bool:
-	return is_typing() or modal_name() != ""
+	return is_typing() or modal_name() != "" or focused_button() != null
+
+
+## A full-screen layer for marks placed in viewport units at world points
+## (Combat's hit splats): drawn beneath every HUD panel, ignoring the
+## mouse, and never scaled with the panels. Parent such marks here, not to
+## the panels' root, so a later small-window enlargement of the panels
+## cannot move them off their targets.
+func overlay_layer() -> Control:
+	return _overlay
 
 
 ## The centre window in front, or null: an exchange first, as it hides the rest.
@@ -1139,6 +1162,13 @@ func focused_button() -> BaseButton:
 
 
 func _input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb != null:
+		# A press on the world hands the keyboard back to the game before
+		# main.gd sees the click (and before any blocks_gameplay_input gate).
+		if mb.pressed and focused_button() != null and not is_over_ui(mb.position):
+			get_viewport().gui_release_focus()
+		return
 	var k := event as InputEventKey
 	if k == null or not k.pressed or k.echo or k.keycode != KEY_TAB or k.shift_pressed or k.ctrl_pressed or k.alt_pressed:
 		return
@@ -1169,6 +1199,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	# A focused HUD button presses on release and lets the key-down through:
 	# keep Enter from also opening chat and Space from reaching the game.
 	if event.is_action("ui_accept") and focused_button() != null:
+		get_viewport().set_input_as_handled()
+		return
+	# While the keyboard drives a HUD button, gameplay keys (WASD, 1 to 4,
+	# M, B, G, H...) wait, as over the journal: J, Enter and F1 to F4 still
+	# pass. Esc (if no open window took it first) hands the keys back.
+	# main.gd's polled walking needs its own blocks_gameplay_input() guard.
+	if k.pressed and focused_button() != null and not k.ctrl_pressed and not k.alt_pressed and not MODAL_PASS.has(k.keycode):
+		if k.keycode == KEY_ESCAPE and not k.echo:
+			get_viewport().gui_release_focus()
 		get_viewport().set_input_as_handled()
 		return
 	if not k.pressed or k.echo:

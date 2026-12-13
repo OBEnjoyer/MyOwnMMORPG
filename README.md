@@ -656,10 +656,17 @@ In the current build, folded chat shows a count of new messages.
 Hover for the Local and World counts. Press **Enter** or click the
 button to reopen the panel. Folding it keeps your draft.
 
-Open [Friends](docs/screenshots/bellwater-friends.png) to add a player
-who is online. Their name and map marker turn green. Your list stays
-private and you can remove someone while they’re away. The
-[server](TECHNICAL_ARCHITECTURE.md#chat-and-friends) saves no chat history.
+Open **Friends** to add someone who is online. Their name and map
+marker turn green. Each row shows **Online** or **Away**. To correct
+a slip, press **Undo** within eight seconds of removing a friend.
+This works for the latest removal even if the friend is away. Your
+list stays private. The [server](TECHNICAL_ARCHITECTURE.md#chat-and-friends)
+saves no chat history. [Earlier Friends panel](docs/screenshots/bellwater-friends.png)
+shows the layout before status labels and Undo.
+
+Click the ground to return to walking after using the keyboard in
+a panel. Release movement keys before opening Friends or the journal.
+Held keys can still move your character behind a panel.
 
 The map shows the shared time and weather. One day lasts 24 real minutes.
 Watch for birds, breaching fish and a passing sailboat. These details

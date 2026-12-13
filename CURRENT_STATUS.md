@@ -312,6 +312,19 @@ strongbox. No story needs a rare drop.
 
 ## Verification
 
+- [Two connections](tools/tests/social_loop.gd) verified immediate
+  Undo, Undo after confirmation and Undo while a friend was away.
+  The returning friend regained a green name and map marker and saw
+  no reciprocal entry. [Server checks](server/game/social_test.go)
+  covered rollback, privacy, expiry and disconnect. At four window
+  sizes the [input test](client/tests/qa_battle.gd) observed one add
+  after immediate Undo. Held **D** still sent two steps from the
+  focused Friends tab.
+- [Street checks](client/tests/qa_streets.gd) sampled six paths at
+  three heights. The closest mesh was 0.30 m from the centre line
+  at the village doors. [Server routes](tools/tests/qa_progress_test.go)
+  checked both walking and running through those paths and stopped
+  at the counter.
 - Two clients verified [defeat and reconnect](client/tests/qa_observer.gd).
   The spectator rejoined during the fight, saw all five contacts
   once and kept the final number at the moth. Both inventories and

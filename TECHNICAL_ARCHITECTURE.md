@@ -493,6 +493,17 @@ remove them even while they are away. A friendship is one-way. Repeated
 requests for the same state leave it unchanged. A friend update persists
 without interrupting work or disclosing offline registrations.
 
+For eight seconds after Remove, the client offers **Undo**. If the
+player clicks before the removal is confirmed, the client waits for
+the name to disappear before sending one `friend_add`. The server
+allows the same character to restore their most recently removed
+friend for ten seconds from the committed removal, including two
+seconds for transit. That one name can be restored while away.
+A failed write leaves the previous option intact. Removing a name
+already absent cannot create or extend the option. Adding the friend
+back, another successful removal, logout, restart or expiry clears
+it. The server saves only the resulting list.
+
 ## Optional events
 
 After a third completed harvest, the server rolls a one-in-four chance

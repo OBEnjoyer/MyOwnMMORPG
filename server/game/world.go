@@ -209,6 +209,7 @@ type World struct {
 	exchanges   map[string]*exchange
 	inviteAfter map[string]uint64
 	receipts    map[string]exchangeReceipt
+	removed     map[string]friendRemoval
 	save        Save
 	active      map[string]plan
 	running     map[string]bool
@@ -229,6 +230,7 @@ func New(s Save, commit func(Save) error) (*World, error) {
 		exchanges:   make(map[string]*exchange),
 		inviteAfter: make(map[string]uint64),
 		receipts:    make(map[string]exchangeReceipt),
+		removed:     make(map[string]friendRemoval),
 	}, nil
 }
 
@@ -289,6 +291,7 @@ func (w *World) join(name string, account bool, create func(Save) error) (string
 func (w *World) Leave(key string) {
 	w.cancelExchange(key)
 	delete(w.receipts, key)
+	delete(w.removed, key)
 	delete(w.active, key)
 	delete(w.joinedAt, key)
 	delete(w.running, key)
@@ -341,7 +344,7 @@ func (w *World) Order(key string, cmd Command, now time.Time) error {
 	case "event_accept", "event_dismiss":
 		return w.resolveEvent(key, cmd)
 	case "friend_add", "friend_remove":
-		return w.friend(key, cmd.ID, cmd.Type == "friend_add")
+		return w.friend(key, cmd.ID, cmd.Type == "friend_add", now)
 	case "run":
 		w.running[key] = cmd.Enabled
 		return nil
@@ -511,6 +514,11 @@ func (w *World) Advance(now time.Time) ([]Notice, error) {
 	w.sales = nil
 	var hits []Impact
 	var sales map[string]MerchantReceipt
+	for key, removal := range w.removed {
+		if !removal.recent(now) {
+			delete(w.removed, key)
+		}
+	}
 	for k, e := range w.exchanges {
 		if e.expires <= w.tick {
 			w.cancelExchange(k)

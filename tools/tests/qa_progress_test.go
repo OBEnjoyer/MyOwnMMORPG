@@ -501,3 +501,74 @@ func TestQALanternCommitBoundaries(t *testing.T) {
 	locked("oak")
 	observer(5)
 }
+
+// The same centre lines as qa_streets.gd, this time using authoritative
+// routes. A cut corner, detour or short stride must be visible in both views.
+func TestQAStreetRoutes(t *testing.T) {
+	for _, lane := range []struct {
+		name       string
+		start, end game.Tile
+	}{
+		{"doors", game.Tile{X: 2, Y: 6}, game.Tile{X: 11, Y: 6}},
+		{"north", game.Tile{X: 34, Y: 6}, game.Tile{X: 55, Y: 6}},
+		{"south", game.Tile{X: 34, Y: 10}, game.Tile{X: 55, Y: 10}},
+		{"tower", game.Tile{X: 41, Y: 8}, game.Tile{X: 41, Y: 11}},
+		{"street", game.Tile{X: 44, Y: 0}, game.Tile{X: 44, Y: 16}},
+		{"shop", game.Tile{X: 47, Y: 8}, game.Tile{X: 47, Y: 10}},
+	} {
+		t.Run(lane.name, func(t *testing.T) {
+			if !lane.end.InBounds() {
+				t.Skip("requires Larkcross")
+			}
+			v := beginTrip(t)
+			v.finish(game.Command{Type: "move", Tile: lane.start})
+			for stride := 1; stride <= 2; stride++ {
+				v.issue(game.Command{Type: "run", Enabled: stride == 2})
+				from, to := lane.start, lane.end
+				if stride == 2 {
+					from, to = to, from
+				}
+				v.issue(game.Command{Type: "move", Tile: to})
+				for at := from; at != to; {
+					at.X += max(-stride, min(stride, to.X-at.X))
+					at.Y += max(-stride, min(stride, to.Y-at.Y))
+					v.tick()
+					for _, name := range []string{"fern", "oak"} {
+						p := v.actor(v.Snapshot(name, v.now))
+						if p.Tile != at || (p.Action == "idle") != (at == to) {
+							t.Fatal(name, "stride", stride, "want", at, "got", p.Tile, p.Action)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestQAStopAtCounter(t *testing.T) {
+	if !(game.Tile{X: 47, Y: 10}).InBounds() {
+		t.Skip("requires Larkcross")
+	}
+	for _, front := range []game.Tile{{X: 47, Y: 10}, {X: 41, Y: 11}} {
+		v := beginTrip(t)
+		v.finish(game.Command{Type: "move", Tile: game.Tile{X: front.X, Y: front.Y - 1}})
+		v.issue(game.Command{Type: "run", Enabled: true})
+		step := game.Command{Type: "step", Tile: game.Tile{Y: 1}}
+		v.issue(step)
+		v.tick()
+		wall := game.Command{Type: "move", Tile: game.Tile{X: front.X, Y: front.Y + 1}}
+		for _, c := range []game.Command{step, wall} {
+			if v.Order("fern", c, v.now) == nil {
+				t.Fatal("entered building", c)
+			}
+			v.tick()
+			if v.actor(v.me()).Tile != front {
+				t.Fatal("missed service tile", front)
+			}
+		}
+		v.restart()
+		if v.actor(v.Snapshot("oak", v.now)).Tile != front {
+			t.Fatal("reloaded inside building", front)
+		}
+	}
+}

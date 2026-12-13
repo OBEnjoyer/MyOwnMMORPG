@@ -212,7 +212,7 @@ func _initialize() -> void:
 		scene(t, realtimeVillage(t), filepath.Join(testDir, "arrival_loop.gd"), "PASS local title, guide, shared scenery, run, keyboard and bridge")
 	})
 	t.Run("social", func(t *testing.T) {
-		scene(t, realtimeVillage(t), filepath.Join(testDir, "social_loop.gd"), "PASS shared sky, chat, speech, private friends and map")
+		scene(t, realtimeVillage(t), filepath.Join(testDir, "social_loop.gd"), "PASS shared sky, chat, speech, private friends and map, early and late Undo, offline Undo and rejoin")
 	})
 	t.Run("events", func(t *testing.T) {
 		if !extended {
@@ -270,6 +270,9 @@ func _initialize() -> void:
 	})
 	t.Run("defeat", func(t *testing.T) {
 		run(t, "Quick and four pulses, Down at (4,12)", "--headless", "--audio-driver", "Dummy", "--script", "res://tests/qa_observer.gd", "--", "--url="+realtimeVillage(t), "--defeat")
+	})
+	t.Run("streets", func(t *testing.T) {
+		run(t, "PASS street clearance", "--headless", "--audio-driver", "Dummy", "--script", "res://tests/qa_streets.gd")
 	})
 	// Exercise the isolated generators without opening the system audio
 	// device. These checks do not establish how the game sounds in play.

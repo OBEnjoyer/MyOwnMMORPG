@@ -5,7 +5,80 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestFriendUndoOnlyAfterOwnLatestRemoval(t *testing.T) {
+	w := memory(t)
+	a, b := enter(t, w, "Fern"), enter(t, w, "Oak")
+	join := func(name string) {
+		key := enter(t, w, name)
+		issue(t, w, a, "friend_add", name)
+		w.Leave(key)
+	}
+	join("Milo")
+	join("Pip")
+	issue(t, w, a, "friend_remove", "Milo")
+	commit := w.commit
+	w.commit = func(Save) error { return errors.New("disk") }
+	remove := Command{Type: "friend_remove", ID: "Pip"}
+	if !errors.Is(w.Order(a, remove, epoch), ErrStorage) || w.removed[a].key != "milo" {
+		t.Fatal("failed removal replaced undo")
+	}
+	w.commit = commit
+	issue(t, w, a, "friend_remove", "Pip")
+	add := Command{Type: "friend_add", ID: "PIP"}
+	reject(t, w, a, "friend_add", "Milo")
+	reject(t, w, b, "friend_add", "Pip")
+	reject(t, w, b, "friend_remove", "Oak")
+	issue(t, w, b, "friend_remove", "Pip")
+	reject(t, w, b, "friend_add", "Pip")
+	if w.Order(a, add, epoch.Add(-time.Second)) == nil {
+		t.Fatal("accepted a time before removal")
+	}
+	w.commit = func(Save) error { return errors.New("disk") }
+	if !errors.Is(w.Order(a, add, epoch), ErrStorage) || len(w.save.Friends) != 0 {
+		t.Fatal("failed undo changed list")
+	}
+	w.commit = commit
+	if err := w.Order(a, add, epoch.Add(10*time.Second-time.Nanosecond)); err != nil {
+		t.Fatal("retry failed", err)
+	}
+	if len(w.removed) != 0 || !slices.Equal(w.Snapshot(a, epoch).Friends, []string{"Pip"}) || len(w.Snapshot(b, epoch).Friends) != 0 {
+		t.Fatal("failed to consume private undo")
+	}
+}
+
+func TestFriendUndoExpires(t *testing.T) {
+	for _, reason := range []string{"leave", "command", "tick"} {
+		t.Run(reason, func(t *testing.T) {
+			w := memory(t)
+			a, b := enter(t, w, "Fern"), enter(t, w, "Pip")
+			issue(t, w, a, "friend_add", "Pip")
+			w.Leave(b)
+			issue(t, w, a, "friend_remove", "Pip")
+			until := epoch.Add(10 * time.Second)
+			if err := w.Order(a, Command{Type: "friend_remove", ID: "Pip"}, until.Add(-time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			switch reason {
+			case "leave":
+				w.Leave(a)
+				a = enter(t, w, "Fern")
+				until = epoch.Add(9 * time.Second)
+			case "tick":
+				if _, err := w.Advance(until); err != nil || len(w.removed) != 0 {
+					t.Fatal("stale undo on idle tick")
+				}
+			}
+			offline := w.Order(a, Command{Type: "friend_add", ID: "Pip"}, until)
+			unknown := w.Order(a, Command{Type: "friend_add", ID: "Nobody"}, until)
+			if offline == nil || unknown == nil || offline.Error() != unknown.Error() || len(w.save.Friends) != 0 {
+				t.Fatal("expired undo disclosed offline status or restored friend")
+			}
+		})
+	}
+}
 
 func TestFriendsPrivateAtomicAndIndependent(t *testing.T) {
 	w := memory(t)
