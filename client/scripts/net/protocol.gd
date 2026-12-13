@@ -10,7 +10,7 @@ const CHAT_MAX := 160
 const GEAR_SLOTS := ["hand", "trinket", "head", "body", "cape", "amulet", "shield", "gloves", "boots"]
 const ACTIONS := ["idle", "walk", "gather", "fish", "forage", "craft", "duel", "equip", "unequip"]
 const NODE_KINDS := ["tree", "rock"]
-const REGIONS := ["bellwater", "bracken", "starwell"]
+const REGIONS := ["bellwater", "bracken", "starwell", "lowmere"]
 const MONSTER_IDS := ["glimmer", "mire", "veil"]
 const QUEST_STATUSES := ["locked", "available", "active", "complete"]
 const MAX_TEXT := 400
@@ -386,13 +386,25 @@ static func _parse_map(raw: Variant) -> Dictionary:
 		"height": clampi(int(m.height), 1, Grid.HEIGHT),
 		"region": m.region if REGIONS.has(m.get("region")) else "bellwater",
 	}
-	var g: Variant = m.get("gate")
-	if g is Dictionary and _valid_numbers(g, ["x", "y"]) and g.get("open") is bool:
-		var tile := Vector2i(int(g.x), int(g.y))
-		if Grid.in_bounds(tile):
-			out.gate = {"x": tile.x, "y": tile.y, "open": g.open,
-				"id": _as_text(g.get("id"), "").left(32), "quest": _as_text(g.get("quest"), "").left(32)}
+	var g := _parse_gate(m.get("gate"))
+	if not g.is_empty():
+		out.gate = g
+	# DEV-029: Lowmere's gate in the escarpment, same shape as the Starwell's.
+	var sg := _parse_gate(m.get("south_gate"))
+	if not sg.is_empty():
+		out.south_gate = sg
 	return out
+
+
+## A quest gate {x, y, open, id, quest} on the grid; {} when invalid.
+static func _parse_gate(g: Variant) -> Dictionary:
+	if not (g is Dictionary and _valid_numbers(g, ["x", "y"]) and g.get("open") is bool):
+		return {}
+	var tile := Vector2i(int(g.x), int(g.y))
+	if not Grid.in_bounds(tile):
+		return {}
+	return {"x": tile.x, "y": tile.y, "open": g.open,
+		"id": _as_text(g.get("id"), "").left(32), "quest": _as_text(g.get("quest"), "").left(32)}
 
 
 ## A trader {id, name, x, y, offers:[{id, name, side: sell|buy, price}]};

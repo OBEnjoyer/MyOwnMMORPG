@@ -9,7 +9,7 @@ const WATER_Y := -0.13
 const FLOCK := 7
 const CENTRE := Vector3(10, 0, 8)
 ## Southern river stretch the punt drifts along, clear of the bridge and grid.
-const BOAT_Z := Vector2(19.0, 28.5)
+const BOAT_Z := Vector2(30.5, 41.0)   # south of Lowmere and its bridge (DEV-029)
 
 var height_at: Callable
 var rng := RandomNumberGenerator.new()
@@ -225,8 +225,8 @@ func _fish_spot() -> Vector3:
 	for attempt in 8:
 		var p: Vector3
 		if rng.randf() < 0.7:
-			var z := rng.randf_range(-12.0, 28.0)
-			if absf(z - Grid.BRIDGE.y) < 2.0:
+			var z := rng.randf_range(-12.0, 42.0)
+			if absf(z - Grid.BRIDGE.y) < 2.0 or absf(z - Grid.SOUTH_BRIDGE.y) < 2.0:
 				continue
 			p = Vector3(Grid.RIVER_X + rng.randf_range(-0.25, 0.25), WATER_Y, z)
 		else:

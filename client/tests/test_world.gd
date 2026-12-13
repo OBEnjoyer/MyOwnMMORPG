@@ -65,8 +65,53 @@ func test_scenery_keeps_roads_and_tiles_clear() -> void:
 	world.free()
 
 
+func test_lowmere_escarpment_gate_and_routes() -> void:
+	var solids := Grid.permanent_solids()
+	var sorted := solids.duplicate()
+	sorted.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y * 100 + a.x < b.y * 100 + b.x)
+	t.eq(solids, sorted, "the manifest is in row-major order")
+	var rocks := solids.filter(func(p: Vector2i) -> bool: return Grid.is_escarpment(p))
+	t.eq(rocks.size(), 31, "31 escarpment rocks along y = 17")
+	t.check(not Grid.is_escarpment(Grid.SOUTH_GATE) and Grid.is_walkable(Grid.SOUTH_GATE), "the south gate tile is a gap the server alone may block")
+	t.check(not Grid.is_walkable(Vector2i(15, 17)) and Grid.is_river(Vector2i(15, 17)), "the river runs through the escarpment at x = 15")
+	t.check(Grid.is_walkable(Grid.SOUTH_BRIDGE) and Grid.surface_height(Grid.SOUTH_BRIDGE) == Grid.BRIDGE_HEIGHT, "Lowmere's bridge carries walkers over the river at y = 23")
+	t.eq([Grid.region_of(Vector2i(10, 16)), Grid.region_of(Grid.SOUTH_GATE), Grid.region_of(Vector2i(10, 18)), Grid.region_of(Vector2i(30, 28))], ["bellwater", "bellwater", "lowmere", "lowmere"], "Lowmere begins at y = 18")
+	var down := Grid.find_path(Grid.SPAWN, Vector2i(10, 23))
+	t.check(not down.is_empty() and down.has(Grid.SOUTH_GATE), "an open gate leads down x = 10 to the crossing")
+	t.check(Grid.find_path(Grid.SPAWN, Vector2i(10, 23), {Grid.SOUTH_GATE: "south_gate"}).is_empty(), "a closed gate seals Lowmere: no way round the escarpment")
+	var across := Grid.find_path(Vector2i(2, 23), Vector2i(30, 23), {Grid.SOUTH_GATE: "south_gate"})
+	t.check(not across.is_empty() and across.has(Grid.SOUTH_BRIDGE), "inside Lowmere y = 23 crosses the river by the bridge")
+	var world := _world()
+	for tile: Vector2i in [Vector2i(10, 20), Vector2i(10, 16), Vector2i(4, 23), Vector2i(15, 23), Vector2i(28, 23)]:
+		t.check(world.is_path(tile.x, tile.y) and world.lane_weight(tile.x, tile.y) > 0.5, "the route is a lane at %s" % tile)
+	var bumps := 0
+	for y in range(18, Grid.HEIGHT):
+		for x in Grid.WIDTH:
+			if Grid.is_walkable(Vector2i(x, y)) and absf(world.height_at(x, y) - (0.0 if x != 15 else 0.0)) > 0.01 and not Grid.is_bridge(Vector2i(x, y)):
+				bumps += 1
+	t.eq(bumps, 0, "every walkable Lowmere tile centre is level ground")
+	t.check(world.height_at(5, 17) > 0.9 and absf(world.height_at(5, 16)) < 0.01 and absf(world.height_at(5, 18)) < 0.01, "the bank rises on its own row only")
+	var outside := 0
+	for mi: MeshInstance3D in world.find_children("Escarpment*", "MeshInstance3D", false, false):
+		var verts: PackedVector3Array = mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for v: Vector3 in verts:
+			var p := mi.global_transform * v
+			var in_gap := absf(p.x - Grid.SOUTH_GATE.x) < 0.5 or absf(p.x - Grid.RIVER_X) < 0.5
+			if absf(p.z - Grid.ESCARPMENT_Y) > 0.5 or in_gap or p.x < -0.5 or p.x > Grid.WIDTH - 0.5:
+				outside += 1
+	t.eq(outside, 0, "every crag and post stays on the escarpment cells, clear of the gate and the gorge")
+	t.eq(world.south_gate_leaves.size(), 2, "two leaves hang in the gap")
+	world.set_south_gate_open(true)
+	for k in 20:
+		world._process(0.1)
+	t.check(world.south_gate_swing() > 0.99 and absf(world.south_gate_leaves[0].rotation.y) > 1.5, "an opened gate swings into Lowmere")
+	var south_deck := world.find_children("SouthBridge*", "MeshInstance3D", false, false).filter(func(m: MeshInstance3D) -> bool: return absf(m.get_aabb().get_center().z - Grid.SOUTH_BRIDGE.y) < 0.5)
+	t.check(not south_deck.is_empty(), "a second bridge spans the river at y = 23")
+	world.free()
+
+
 func test_bracken_rise_and_the_starwell_gate() -> void:
-	t.eq([Grid.WIDTH, Grid.HEIGHT], [33, 17], "the village grid reaches x = 32")
+	t.eq([Grid.WIDTH, Grid.HEIGHT], [33, 29], "the grid reaches x = 32 and, with Lowmere, y = 28")
 	var solids := Grid.permanent_solids()
 	var ridge: Array[Vector2i] = []
 	for y in 7:
@@ -74,7 +119,7 @@ func test_bracken_rise_and_the_starwell_gate() -> void:
 	for x: int in [28, 30, 31, 32]:
 		ridge.append(Vector2i(x, 6))
 	var houses := solids.filter(func(p: Vector2i) -> bool: return Grid.is_house(p))
-	t.eq(solids.size(), 29, "29 permanent solid tiles")
+	t.eq(solids.size(), 60, "60 permanent solid tiles: 29 in the village and 31 escarpment rocks")
 	t.eq(houses.size(), 18, "18 of them are the two cottages")
 	for p: Vector2i in ridge:
 		t.check(solids.has(p) and Grid.is_ridge(p), "ridge stone at %s" % p)

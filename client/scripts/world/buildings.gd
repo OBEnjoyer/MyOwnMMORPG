@@ -322,7 +322,7 @@ static func fence(b: Pbr.Batch, mats: Dictionary, from: Vector3, to: Vector3, gr
 
 ## Oak footbridge over the river with masonry abutments. The deck crown sits
 ## at the bridge tile's walking height (Grid.tile_to_world).
-static func bridge(parent: Node3D, center: Vector3) -> void:
+static func bridge(parent: Node3D, center: Vector3, node_name := "Bridge") -> void:
 	var mats := _m()
 	var deck := Pbr.material("timber", Color(0.78, 0.7, 0.6))
 	var b := Pbr.Batch.new()
@@ -350,7 +350,7 @@ static func bridge(parent: Node3D, center: Vector3) -> void:
 		for i in 5:
 			var x := -span * 0.5 + 0.08 + (span - 0.16) * i / 4.0
 			b.box(Vector3(0.1, 1.0, 0.1), center + Vector3(x, deck_y.call(x) + 0.47, sz * 0.66), mats.timber)
-	b.commit(parent, "Bridge")
+	b.commit(parent, node_name)
 
 
 # --- Village square -------------------------------------------------------------

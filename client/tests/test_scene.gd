@@ -643,7 +643,7 @@ func test_bracken_rise_in_the_scene() -> void:
 		t.check(maxf(absf(box.position.x), absf(box.end.x)) < 0.56 and maxf(absf(box.position.z), absf(box.end.z)) < 0.56, "the bank stays on its tile (%s)" % box)
 		t.check(box.end.y > 0.35 and box.end.y < 0.8, "reeds stand knee high (%.2f m)" % box.end.y)
 	t.check(not main.activity_views["herbs3"].has_own_pond(), "heather is a meadow patch")
-	t.eq(main.state.scenery.size(), 30, "29 permanent solids plus the locked gate")
+	t.eq(main.state.scenery.size(), 61, "60 permanent solids plus the locked gate")
 	s.tick = 4
 	s.map = {"width": 33, "height": 17, "region": "starwell", "gate": {"x": 29, "y": 6, "id": "starwell", "quest": "lantern", "open": true}}
 	s.blocked = blocked

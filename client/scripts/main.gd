@@ -55,7 +55,8 @@ var strongbox_view: StrongboxView
 var _bank_on_arrival := false   # open the strongbox once the walk there ends
 var clothier_view: ClothierView
 var _clothier_on_arrival := false   # open the dye book once the walk to the window ends
-const REGION_NEWS := {"bellwater": "You are back among the cottages of Bellwater.", "bracken": "Bracken and heather climb toward the ridge: Bracken Rise.", "starwell": "Beyond the ridge, the Starwell glimmers."}
+const REGION_NEWS := {"bellwater": "You are back among the cottages of Bellwater.", "bracken": "Bracken and heather climb toward the ridge: Bracken Rise.", "starwell": "Beyond the ridge, the Starwell glimmers.", "lowmere": "Below the escarpment, mist lies on the reeds: Lowmere."}
+const GATE_NEWS := {"starwell": "The Starwell gate swings open for you.", "lowmere": "The escarpment gate swings open: the way down to Lowmere is yours."}
 const WEATHER_NEWS := {"clear": "The sky clears over Bellwater.", "cloudy": "Clouds gather over the village.", "rain": "Rain begins to fall.", "mist": "Mist rolls in from the river."}
 
 
@@ -414,7 +415,7 @@ func _on_state(s: Dictionary) -> void:
 			"region_changed":
 				hud.log_event(REGION_NEWS.get(e.to, "You walk on."))
 			"gate_opened":
-				hud.log_event("The Starwell gate swings open for you.", "gain")
+				hud.log_event(GATE_NEWS.get(e.id, GATE_NEWS.starwell), "gain")
 			"friend_added":
 				hud.log_event("%s is now your friend." % e.name, "gain")
 			"friend_removed":
@@ -481,6 +482,7 @@ func _sync_world() -> void:
 	hud.set_world(state.world)
 	hud.set_region(state.region())
 	world.set_gate_open(state.gate_open())
+	world.set_south_gate_open(state.south_gate_open())
 	if state.has_friends:
 		var online: Array = []
 		for n: String in state.friends:

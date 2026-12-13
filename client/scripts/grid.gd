@@ -5,7 +5,7 @@ extends RefCounted
 ## every real position.
 
 const WIDTH := 33   # DEV-023: Bracken Rise extends the village east to x = 32
-const HEIGHT := 17
+const HEIGHT := 29   # DEV-029: Lowmere extends the map south to y = 28
 const RIVER_X := 15
 const BRIDGE := Vector2i(15, 8)
 const SPAWN := Vector2i(10, 8)
@@ -20,6 +20,14 @@ const RIDGE_Y := 6
 const GATE := Vector2i(29, 6)
 const STARWELL := Rect2i(28, 0, 5, 6)
 const EAST_POND := Vector2i(30, 13)   # the dace pool: a one-tile pond on dry ground
+## DEV-029 Lowmere. A natural escarpment closes the village along y = 17,
+## broken only by the south gate (10, 17) and the river at x = 15. South of
+## it lies Lowmere (y 18..28), crossed by a second bridge at (15, 23). The
+## gate, like the Starwell's, is solid only while the server lists it in
+## state.blocked (characters who have not opened it).
+const ESCARPMENT_Y := 17
+const SOUTH_GATE := Vector2i(10, 17)
+const SOUTH_BRIDGE := Vector2i(15, 23)
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 
@@ -41,31 +49,43 @@ static func is_ridge(t: Vector2i) -> bool:
 	return (t.x == RIDGE_X and t.y >= 0 and t.y <= RIDGE_Y) or (t.y == RIDGE_Y and t.x > RIDGE_X and t.x < WIDTH)
 
 
-## Every permanent solid scenery tile (houses and ridge), in row order. This is
-## the static collision manifest shared with the server (29 tiles).
+## Permanent escarpment rocks along y = 17 (not the south gate, not the river).
+static func is_escarpment(t: Vector2i) -> bool:
+	return t.y == ESCARPMENT_Y and t.x >= 0 and t.x < WIDTH and t != SOUTH_GATE and t.x != RIVER_X
+
+
+## A bridge deck over the river (the village bridge or Lowmere's).
+static func is_bridge(t: Vector2i) -> bool:
+	return t == BRIDGE or t == SOUTH_BRIDGE
+
+
+## Every permanent solid scenery tile (houses, ridge and escarpment), in row
+## order. This is the static collision manifest shared with the server (60).
 static func permanent_solids() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for y in HEIGHT:
 		for x in WIDTH:
 			var t := Vector2i(x, y)
-			if is_house(t) or is_ridge(t):
+			if is_house(t) or is_ridge(t) or is_escarpment(t):
 				out.append(t)
 	return out
 
 
 ## The named area a tile belongs to (matches state.map.region).
 static func region_of(t: Vector2i) -> String:
+	if t.y > ESCARPMENT_Y:
+		return "lowmere"
 	if STARWELL.has_point(t):
 		return "starwell"
 	return "bracken" if t.x >= 21 else "bellwater"
 
 
 static func is_river(t: Vector2i) -> bool:
-	return t.x == RIVER_X and t != BRIDGE
+	return t.x == RIVER_X and not is_bridge(t)
 
 
 static func is_terrain_blocked(t: Vector2i) -> bool:
-	return is_river(t) or is_house(t) or is_ridge(t)
+	return is_river(t) or is_house(t) or is_ridge(t) or is_escarpment(t)
 
 
 ## node_tiles: Dictionary of Vector2i -> node id. Resource nodes block movement.
@@ -74,7 +94,7 @@ static func is_walkable(t: Vector2i, node_tiles: Dictionary = {}) -> bool:
 
 
 static func surface_height(t: Vector2i) -> float:
-	return BRIDGE_HEIGHT if t == BRIDGE else 0.0
+	return BRIDGE_HEIGHT if is_bridge(t) else 0.0
 
 
 static func tile_to_world(t: Vector2i) -> Vector3:

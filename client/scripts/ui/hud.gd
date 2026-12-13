@@ -518,7 +518,7 @@ func set_world(world: Dictionary) -> void:
 
 
 ## DEV-023: the named area the player stands in, under the world name.
-const REGION_NAMES := {"bellwater": "Village", "bracken": "Bracken Rise", "starwell": "The Starwell"}
+const REGION_NAMES := {"bellwater": "Village", "bracken": "Bracken Rise", "starwell": "The Starwell", "lowmere": "Lowmere"}
 
 
 func set_region(region: String) -> void:

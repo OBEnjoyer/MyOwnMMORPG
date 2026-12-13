@@ -171,6 +171,8 @@ func apply(s: Dictionary) -> Array:
 				events.append({"type": "region_changed", "from": map.region, "to": s.map.region})
 			if s.map.has("gate") and map.has("gate") and s.map.gate.open and not map.gate.open:
 				events.append({"type": "gate_opened", "id": s.map.gate.id})
+			if s.map.has("south_gate") and map.has("south_gate") and s.map.south_gate.open and not map.south_gate.open:
+				events.append({"type": "gate_opened", "id": s.map.south_gate.id})
 		if s.has("activities"):
 			for a: Dictionary in s.activities:
 				if activities.has(a.id) and activities[a.id].ready != a.ready:
@@ -235,6 +237,15 @@ func gate_open() -> bool:
 	if map.has("gate"):
 		return bool(map.gate.open)
 	return not scenery.has(Grid.GATE)
+
+
+## DEV-029: the Lowmere gate in the escarpment is open for this character.
+## Only the server opens it (state.map.south_gate, or the tile missing from
+## state.blocked on a server without map); nothing unlocks it locally.
+func south_gate_open() -> bool:
+	if map.has("south_gate"):
+		return bool(map.south_gate.open)
+	return not scenery.has(Grid.SOUTH_GATE)
 
 
 ## The player's region from the server, or from the local tile.
@@ -316,6 +327,8 @@ func blocked_tiles() -> Dictionary:
 		out[Vector2i(merchant.x, merchant.y)] = merchant.id
 	if map.has("gate") and not map.gate.open:
 		out[Vector2i(map.gate.x, map.gate.y)] = "gate"
+	if map.has("south_gate") and not map.south_gate.open:
+		out[Vector2i(map.south_gate.x, map.south_gate.y)] = "south_gate"
 	return out
 
 
