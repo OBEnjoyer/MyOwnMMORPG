@@ -124,8 +124,9 @@ technique earns 45 XP in its skill on victory. Practice and loot are
 repeatable. The story reward is permanent. The Veilfin now shows spotted
 upper fins over a softer mosaic and amber crystals stand clear of the
 rock. [Night capture](docs/screenshots/bellwater-starlight.png) uses a
-clear sky at 22:00. When orbiting near the fence, foliage can still
-block the camera even at medium zoom.
+clear sky at 22:00. The [view from the fence](docs/screenshots/bellwater-orbit-wall.png)
+now stays clear through scenery leaves. The ridge wall has alternating
+flat stones along its top.
 
 DEV-025 adds [two ridge patterns](README.md#gear-from-the-ridge).
 The Dusk circlet charges Spark after a successful Ward. The Bracken
@@ -283,6 +284,11 @@ are in separate server tests.
   The next two unguarded pulses dealt one and three. Retreat cleared
   the effects and gave no XP. Longer ingredient lists can still be
   cut short in the panel. See the [recipes](SKILL_PROGRESSION.md#equipment-patterns).
+- The [camera test](tools/tests/orbit_loop.gd) records four angles for
+  visual inspection. Both Starwell views cleared up in the running game.
+  The harvestable alder at the west cottage can still obscure a player
+  and the tree at the square can hide their feet. The look-up test
+  still showed trees against the sky.
 - The [strongbox tests](server/game/bank_test.go) covered all 40 item
   types, duplicate gear, interrupted writes and overfilled stacks.
   [Two connections](server/bank_test.go) checked version 16 migration,
@@ -301,7 +307,7 @@ are in separate server tests.
 
 ## Next integration
 
-Verify camera clearance around the cottage and the ridge. Test
+Verify harvestable tree clearance around the cottage and square. Test
 two-character exchanges with explicit agreement and cancellation.
 Account recovery and further equipment animations are pending.
 No public access or deployment.

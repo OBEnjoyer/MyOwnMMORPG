@@ -1,0 +1,58 @@
+extends SceneTree
+## Repeat the four camera angles that obscured Fern in playtests. Render
+## each to a separate PNG for inspection. Only the camera uses fixed poses.
+var scene
+var prefix := ""
+
+
+func _fail(message: String) -> void:
+	printerr("FAIL orbit ", message)
+	quit(1)
+
+
+func _pose(tile: Vector2i, yaw: float, pitch: float, distance: float, tag: String) -> void:
+	scene._request_move(tile)
+	var deadline := Time.get_ticks_msec() + 15000
+	while scene.characters.Fern.tile != tile or scene.characters.Fern.is_moving():
+		if Time.get_ticks_msec() >= deadline:
+			_fail("walk to " + tag)
+			return
+		await process_frame
+	scene.rig._yaw_goal = yaw
+	scene.rig._pitch_goal = pitch
+	scene.rig._dist_goal = distance
+	await create_timer(1.7).timeout
+	await RenderingServer.frame_post_draw
+	var img := root.get_texture().get_image()
+	var path := prefix + "-orbit-" + tag + ".png"
+	if FileAccess.file_exists(path) or img.save_png(path) != OK:
+		_fail("new PNG file required")
+		return
+
+
+func _initialize() -> void:
+	var cfg := ClientConfig.from_args(OS.get_cmdline_user_args())
+	if not cfg.url.begins_with("ws://127.0.0.1:") or cfg.url == ClientConfig.DEFAULT_URL or cfg.screenshot_path.is_empty() or DisplayServer.get_name() == "headless":
+		_fail("isolated rendered village required")
+		return
+	prefix = cfg.screenshot_path.get_basename()
+	cfg.screenshot_path = ""
+	cfg.show_title = false
+	scene = load("res://scenes/main.tscn").instantiate()
+	scene.config = cfg
+	root.add_child(scene)
+	current_scene = scene
+	var deadline := Time.get_ticks_msec() + 10000
+	while not scene.state.has_state or not scene.characters.has("Fern"):
+		if Time.get_ticks_msec() >= deadline:
+			_fail("join")
+			return
+		await process_frame
+	await _pose(Vector2i(29, 4), 211, 32, 6.6, "wall")
+	await _pose(Vector2i(30, 3), 132, 26, 5.7, "seam")
+	await _pose(Vector2i(10, 8), 16, 17, 4.3, "square")
+	await _pose(Vector2i(6, 5), 36, 25, 4.6, "box")
+	scene.queue_free()
+	await create_timer(0.25).timeout
+	print("PASS four orbit captures")
+	quit(0)
