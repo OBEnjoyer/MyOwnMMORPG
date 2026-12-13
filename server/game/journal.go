@@ -1,0 +1,177 @@
+package game
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+)
+
+// Stable IDs are permanent save keys. A completed record is never retired,
+// even after its story is taken out of the active catalog.
+type Progress struct {
+	Status string         `json:"status"`
+	Counts map[string]int `json:"counts"`
+}
+type Journal map[string]Progress
+
+type Objective struct {
+	event    string
+	Label    string `json:"label"`
+	Current  int    `json:"current"`
+	Required int    `json:"required"`
+}
+type Quest struct {
+	ID          string         `json:"id"`
+	Title       string         `json:"title"`
+	Description string         `json:"description"`
+	Requires    string         `json:"requires"`
+	Status      string         `json:"status"`
+	Objectives  []Objective    `json:"objectives"`
+	Rewards     map[string]int `json:"rewards"`
+}
+
+var stories = []Quest{
+	{ID: "frame", Title: "A Frame for the Bell", Description: "Joiner Linn needs sturdy timber and a fleck of russet ore to test a new bell frame.",
+		Objectives: []Objective{{"tree", "Cut an alder log", 0, 1}, {"rock", "Mine russet ore", 0, 1}},
+		Rewards:    map[string]int{"woodcutting": 10, "mining": 10, "crafting": 10}},
+	{ID: "survey", Title: "Where the Water Turns", Requires: "frame", Description: "The ferry keeper wants to know if the old shallows still shelter silverfin and river mint.",
+		Objectives: []Objective{{"fish", "Catch a silverfin", 0, 1}, {"forage", "Collect river mint", 0, 1}},
+		Rewards:    map[string]int{"fishing": 15, "foraging": 15}},
+	{ID: "echo", Title: "An Answer in the Reeds", Requires: "survey", Description: "Find the sprite that remembers the ferry call. Hold your note until the last pulse fades.",
+		Objectives: []Objective{{"duel", "Win a reed sprite duel", 0, 1}},
+		Rewards:    map[string]int{"harmony": 30, "crafting": 10}},
+}
+
+func story(id string) (Quest, bool) {
+	for _, q := range stories {
+		if q.ID == id {
+			return q, true
+		}
+	}
+	return Quest{}, false
+}
+
+func (j Journal) status(q Quest) string {
+	if p, ok := j[q.ID]; ok {
+		return p.Status
+	}
+	if q.Requires != "" && j[q.Requires].Status != "complete" {
+		return "locked"
+	}
+	return "available"
+}
+
+func (j Journal) snapshot() []Quest {
+	out := slices.Clone(stories)
+	for i, q := range out {
+		out[i].Status = j.status(q)
+		out[i].Objectives = slices.Clone(q.Objectives)
+		out[i].Rewards = maps.Clone(q.Rewards)
+		for n, o := range q.Objectives {
+			out[i].Objectives[n].Current = j[q.ID].Counts[o.event]
+		}
+	}
+	return out
+}
+
+func (j Journal) validate() error {
+	for id, p := range j {
+		q, ok := story(id)
+		if !ok || (p.Status != "active" && p.Status != "complete") || p.Counts == nil ||
+			(q.Requires != "" && j[q.Requires].Status != "complete") {
+			return errors.New("bad quest status")
+		}
+		known := 0
+		for _, o := range q.Objectives {
+			v, found := p.Counts[o.event]
+			if found {
+				known++
+			}
+			if v < 0 || v > o.Required || (p.Status == "complete" && v != o.Required) {
+				return errors.New("bad objective progress")
+			}
+		}
+		if known != len(p.Counts) {
+			return errors.New("unknown objective")
+		}
+	}
+	return nil
+}
+
+// Progress only comes from successful, server-resolved actions. Clone on
+// write so the previous save remains intact even on a failed transaction.
+func (c *Character) record(event string) {
+	for _, q := range stories {
+		p := c.Quests[q.ID]
+		if p.Status != "active" {
+			continue
+		}
+		for _, o := range q.Objectives {
+			if o.event != event || p.Counts[event] >= o.Required {
+				continue
+			}
+			p.Counts = maps.Clone(p.Counts)
+			p.Counts[event]++
+			c.Quests = maps.Clone(c.Quests)
+			c.Quests[q.ID] = p
+		}
+	}
+}
+
+// The hub serializes this transition with steps and logins. There is no
+// separate claim command. The terminal status and XP share a transaction.
+func (w *World) journalOrder(k string, cmd Command) error {
+	q, ok := story(cmd.ID)
+	if !ok {
+		return errors.New("Unknown quest.")
+	}
+	c := w.save.Slots[k]
+	status := c.Quests.status(q)
+	if status == "complete" {
+		return errors.New("This story is already complete.")
+	}
+	if status == "locked" {
+		return errors.New("Finish the earlier story first.")
+	}
+	c.Quests = maps.Clone(c.Quests)
+	if c.Quests == nil {
+		c.Quests = Journal{}
+	}
+	switch cmd.Type {
+	case "accept":
+		if status != "available" {
+			return errors.New("This story is already active.")
+		}
+		c.Quests[q.ID] = Progress{"active", map[string]int{}}
+	case "complete":
+		if status != "active" {
+			return errors.New("Accept the story first.")
+		}
+		p := c.Quests[q.ID]
+		for _, o := range q.Objectives {
+			if p.Counts[o.event] < o.Required {
+				return errors.New("Finish the objectives first.")
+			}
+		}
+		for skill, xp := range q.Rewards {
+			value := c.XP.counter(skill)
+			if value == nil || xp <= 0 {
+				return errors.New("Invalid story reward.")
+			}
+			*value += xp
+		}
+		p.Status = "complete"
+		c.Quests[q.ID] = p
+	default:
+		return errors.New("Invalid quest action.")
+	}
+	next := w.save
+	next.Slots = maps.Clone(w.save.Slots)
+	next.Slots[k] = c
+	if err := w.commit(next); err != nil {
+		return fmt.Errorf("%w: %w", ErrStorage, err)
+	}
+	w.save = next
+	return nil
+}

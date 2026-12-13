@@ -1,8 +1,8 @@
 # Bellwater • local v1 design
 
 A single Go process owns one village. Godot 4 interpolates between positions.
-The first scene is a transitional baseline. The visual target is realistic
-3D with detailed PBR materials, human proportions, layered clothing,
+The visual target is realistic 3D with detailed PBR materials,
+human proportions, layered clothing,
 full-body animation and active scenery. Clients submit intentions. A 250 ms server
 step advances each player at most one cardinal tile. Uniform movement costs
 make breadth-first search sufficient here. Characters can share tiles.
@@ -56,6 +56,7 @@ uses a 1.5-second reply deadline to reclaim stalled slots.
 
 ```json
 {"type":"craft","id":"badge"}
+{"type":"craft","id":"inlay"}
 {"type":"equip","id":"badge"}
 {"type":"unequip","id":"badge"}
 ```
@@ -63,8 +64,9 @@ uses a 1.5-second reply deadline to reclaim stalled slots.
 The [catalog](server/game/content/bellwater.json) supplies the nodes and
 the `workshop` field of each snapshot. It is embedded at build time and
 validated for duplicate IDs, positions, costs, sources and reachability.
-Crafting walks to the workshop at (10,6) and takes six steps there.
+Crafting walks to the workshop at (10,6) and takes six steps at level one.
 One wood and one ore become a badge and 20 crafting XP in a single commit.
+Inlays use the same inputs and XP, and can be made repeatedly.
 Canceling, walking away or disconnecting before completion costs nothing.
 
 An owned badge is either in `inventory.badge` or worn as
@@ -72,21 +74,41 @@ An owned badge is either in `inventory.badge` or worn as
 Wearing the badge cuts a harvest from four to three steps. Each raw
 material stacks up to 9,999. Only one badge per character is allowed.
 
+## Quests and training
+
+```json
+{"type":"accept","id":"frame"}
+{"type":"complete","id":"frame"}
+{"type":"fish","id":"pool"}
+{"type":"forage","id":"herbs"}
+```
+
+The `quests` array exposes each story's ID, title, description, prerequisite
+ID (`requires`), status, objectives and rewards. Each objective gives a label,
+current count and required count. Status advances from `locked` to `available`,
+then `active` and finally `complete`. A character's journal records successful
+events only while that quest is active. Server commands cannot supply XP,
+set counts or reopen a completed ID. See [progression](SKILL_PROGRESSION.md).
+
+Each `skills` entry contains `id`, `name`, `xp`, `level`, `floor`, `next` and
+`perk`. The `activities` entries describe the silverfin pool (15,10) and
+river mint (6,10) with `id`, `name`, `skill`, `x`, `y` and `ready`. Both use
+automatic approach to a cardinal neighbor and shared resource cooldowns.
+
 ## Storage boundary
 
-The next schema adds stable quest IDs, character-local progress and
-individual skill XP. Only the server evaluates objectives. A single write
-must include completion and every XP award. A completed ID is permanent.
-Migration must preserve existing characters, and the UI rebuilds from the
-committed snapshot after a reconnect. See [design](GAME_DESIGN_DOCUMENT.md).
+Quest completion clones the character's journal and updates XP on a private
+copy. The hub holds the world lock until the single bbolt transaction
+commits both. A failed write discards the copy. A retry sees either an
+active quest with no reward or a completed quest with all rewards.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 3 upgrades formats 1 and 2 in a transaction with new counters
+Save format 4 upgrades formats 1 through 3 in a transaction with new counters
 and timers at zero. Older servers cannot read the new version.
 The wire format remains v1 with additive fields.
 A mutex serializes joins, commands, steps and disconnects. Each step with
 movement or rewards commits once before sending snapshots. Resource timers
-are absolute milliseconds on the server clock. Four gathering steps award
+are absolute milliseconds on the server clock. At level one, four gathering steps award
 one material and ten skill XP. A node recovers after eight seconds, including
 time spent offline. Disconnecting clears all pending actions. A failed save
 cancels plans and keeps the prior in-memory positions, cooldowns and rewards.

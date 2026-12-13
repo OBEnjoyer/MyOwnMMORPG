@@ -31,8 +31,8 @@ objective progress. Completion is permanent and includes the reward in
 the same server transaction. There are no repeatable quests or separate
 reward claims. Preserve completed IDs through migrations and reconnects.
 
-First stories in development include gathering supplies for the workshop,
-surveying the riverbank and earning the sprite's trust. A quest can teach
+The [first stories](SKILL_PROGRESSION.md) cover gathering supplies for the
+workshop, surveying the riverbank and earning the sprite's trust. A quest can teach
 an activity without restricting future practice. Create original settings,
 characters, dialogue and rules. Document all licensed inputs. Other games
 inform broad progression principles only.

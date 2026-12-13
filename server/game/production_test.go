@@ -3,6 +3,7 @@ package game
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -120,7 +121,7 @@ func TestCraftAbortAndStorageFailure(t *testing.T) {
 				}
 			}
 			steps(t, w, 10)
-			if c := w.save.Slots[k]; c != before || c.Inventory.Badge != 0 || c.XP.Crafting != 0 {
+			if c := w.save.Slots[k]; !reflect.DeepEqual(c, before) || c.Inventory.Badge != 0 || c.XP.Crafting != 0 {
 				t.Fatal("partial craft", c)
 			}
 		})

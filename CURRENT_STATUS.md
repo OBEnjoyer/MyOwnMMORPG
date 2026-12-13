@@ -1,94 +1,50 @@
-# Bellwater • development status
+# Bellwater • current status
 
-**Foundation in progress.** The owner authorized continuous development across
-checkpoints. An owner stop or failed session check takes priority. Outside an
-explicit assignment the default is paused. This file cannot start a session.
+**Local multiplayer prototype.** Continuous work requires an explicit owner
+assignment. Default to paused otherwise. A stop or failed session check
+takes priority. This document cannot authorize development.
 
-## Current priorities
+[Run locally](README.md#play-locally) · [Roadmap](DEVELOPMENT_ROADMAP.md) ·
+[Design](GAME_DESIGN_DOCUMENT.md) · [Protocol](TECHNICAL_ARCHITECTURE.md)
 
-DEV-010 and DEV-011 take priority. The owner replaced the low-poly direction
-with richly textured realistic 3D, natural human proportions, layered
-clothing, expressive full-body animation and lively surroundings. Preserve
-the playable checkpoint at f2ddb89 as a visual reference. The [materials
-library](docs/materials.md) from dfd2f15 passed a clean Godot 4.8 import,
-`res://assets/materials/check.gd` (11 presets and 33 maps) and all 20
-client tests. No realistic render has been verified yet.
+## Playable today
 
-The server and client are adding a journal with permanent once-per-character
-quests, atomic quest XP, new repeatable activities and individual skill levels.
-Test old saves, duplicate requests, separate characters, storage failure,
-reconnect and restart. The [design](GAME_DESIGN_DOCUMENT.md) records the
-target. Public access and credentials stay out of scope.
+The published desktop client supports two visible characters, click movement,
+harvesting wood and ore, inventory, XP, and reconnecting. The [gameplay
+capture](docs/screenshots/bellwater-baseline.png) is from the verified
+transitional scene at f2ddb89. It predates the current realistic art pass.
 
-## Kickoff from e839de6
+DEV-010 adds [three permanent quests and six skills](SKILL_PROGRESSION.md)
+to the server. Successful actions advance only active quests. A single
+character transaction commits terminal status and all XP. Save format 4
+migrates formats 1 through 3. Existing equipment, items, timers and XP
+survive. Back up the database while the server is stopped before upgrading.
 
-- Codex owns DEV-001 on main. Claude owns DEV-002 under `client/` on a separate
-  branch. Only Codex publishes integrated checkpoints.
-- The checkout was clean and matched origin/main. Git 2.56.1, Go 1.27.5 and
-  Godot 4.8 stable responded locally. PostgreSQL, Docker, Blender and a C
-  compiler were absent from PATH. None is required for the first loop.
-- Updated the working agreement and README. Added the [roadmap](DEVELOPMENT_ROADMAP.md),
-  [research notes](RESEARCH_AND_ANALYSIS.md), [technical plan](TECHNICAL_ARCHITECTURE.md)
-  and [threat model](SECURITY_THREAT_MODEL.md).
-- The setup image predates this work.
+Changed `server/game` progression, gathering, production and encounter
+rules, `server` transport, storage and tests. Updated the progression guide,
+technical contract, design, roadmap and README. Crafting, sprite encounters,
+journal and additional skills still need integrated client controls.
 
-## DEV-001 • local server
+## Verification
 
-Added the Go module, ignore rules, `server/game` simulation, WebSocket hub,
-bbolt persistence and tests under `server/`. Run `go run ./server` from
-the root. See [README](README.md) for the optional Godot check.
+- Go 1.27.5 and Godot 4.8 stable on Windows. With GODOT_BIN configured,
+  `go test -cover -count=3 ./...` passed with 74.2% server and 93.6% game
+  coverage. `go vet ./...` passed.
+- `go test ./... -run 'Quest|Journal|Skill'` covers the quest chain, six
+  independent curves, replay attempts, failed writes, separate characters,
+  an existing save, a mid-quest disconnect and a post-reward restart.
+- `TestClientLoop` passed against the upgraded server with real client
+  networking, scene input and two players. The earlier rendered run at
+  f2ddb89 verified the actual frame. The [surface library](docs/materials.md)
+  merged at b243d7c. A clean import loaded all 11 presets and 33 maps.
+- Race detection remains outstanding because the current toolchain has
+  cgo disabled and no C compiler on PATH. The prototype has no account
+  security. Keep it on loopback.
 
-- Go build, `go mod verify` and `go vet ./...` passed. With GODOT_BIN set,
-  `go test -cover -count=3 ./...` passed. Coverage was 70.2% in server and
-  92.4% in game. The four-second decoder fuzz run passed 5,941 executions.
-- Two Godot peers saw each other, gathered different materials and received
-  10 XP each. Go socket tests verified movement across the bridge, duplicate
-  login rejection, private rewards, disconnect, relog and database restart.
-  Simulation tests covered competing claims and rollback on write failure.
-- Race testing is outstanding. The installed Go environment has cgo disabled
-  and no C compiler on PATH. No external exposure, accounts or trade.
+## Next integration
 
-## Independent review and workshop server
-
-Claude independently ran vet and both Go packages at 4629c81. Review
-identified a stalled socket that could hold a character name. Added a
-heartbeat and tests for eviction, a healthy connection and the command
-budget. Aligned route tie-breaking and documented the address and errors.
-
-Codex verified 18/18 client tests from a clean export of the protocol layer.
-Two instances of its real networking and model code crossed the bridge,
-observed shared regrowth timers, earned private XP and rejoined the running
-server. That layer alone lacks the main scene. It stays on the client branch
-until the graphical client is ready.
-
-DEV-004 adds the [village catalog](server/game/content/bellwater.json),
-crafting and equipment in `server/game`, wire commands, save migration and
-regression tests. With GODOT_BIN set, `go test -cover -count=5 ./...`
-passed on Windows at 74.8% server and 93.4% game coverage. Vet and build
-passed. Tests cover cancellation, duplicate commands, storage faults,
-equipping, the speed bonus and database restart. The badge has no UI yet.
-
-## DEV-005 • reed sprite server
-
-With the workshop server verified at 66f11da, added catalog-driven encounter
-rules, challenge and guard commands, exclusive engagement, safe return,
-rewards and a persistent rest timer. [Combat notes](COMBAT_DESIGN.md)
-include the protocol and exact tests. The graphical encounter is pending.
-With GODOT_BIN set, `go test -cover -count=3 ./...` passed with 74.8% server
-and 93.2% game coverage. Server build and vet passed too.
-
-## DEV-002 and DEV-003 • graphical baseline
-
-Integrated Claude's `client/` commits 8b58102 and 976ca34 after review.
-The headless suite passed. With GODOT_BIN, BELLWATER_CLIENT_TEST and
-BELLWATER_CAPTURE set as in the [README](README.md), the full
-`go test ./server -run TestClientLoop -count=1 -v` passed. The harness in
-`server/client_test.go` and `tools/tests/` imported a clean project, checked
-two live network clients and drove the scene with Godot mouse events.
-The first test attempt targeted an offscreen rock. Zooming out through
-normal input made the route visible. Inspected the [actual frame](docs/screenshots/bellwater-baseline.png)
-with two villagers, both items and both XP gains. The baseline has no
-crafting, quest or encounter controls.
-
-Next, complete the once-only quest transaction tests and integrate journal,
-skills and reviewed visual changes with fresh captures.
+Codex reviews the client journal and the separate human character change.
+Verify the new environment actually uses the PBR materials, check layered
+clothes and movement in the running client, exercise quest progression
+through the UI and capture the integrated game. Until then, the earlier
+image remains labeled. No public access or deployment.
