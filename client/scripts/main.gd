@@ -57,6 +57,13 @@ var merchant_view: MerchantView
 ## DEV-037: views of the other traders by id: a ShopView for one serving from a
 ## window inside a building, otherwise a MerchantView with a cart.
 var other_merchant_views := {}
+## World speech: the next line per trader and kind, when each trader last
+## greeted, and the trader awaiting the server after a trade request.
+var _npc_turn := {}
+var _npc_greeted := {}
+var _thanks_for := ""
+var _thanks_until := 0.0
+var _thanks_item := ""
 var strongbox_view: StrongboxView
 var _bank_on_arrival := false   # open the strongbox once the walk there ends
 var clothier_view: ClothierView
@@ -419,6 +426,9 @@ func _on_state(s: Dictionary) -> void:
 				else:
 					hud.log_event("Exchange with %s closed. Nothing changed hands." % e.partner)
 			"inventory_changed":
+				if _thanks_for != "" and _now() < _thanks_until and e.item in ["marks", _thanks_item]:
+					_npc_say(_thanks_for, "thanks")   # the sale or purchase went through
+					_thanks_for = ""
 				if e.delta > 0:
 					var label: String = Hud.ITEM_NAMES.get(e.item, e.item)
 					rewards.append("+%d %s" % [e.delta, label])
@@ -609,6 +619,10 @@ func _wear(kind: String, id: String) -> void:
 func _trade(kind: String, id: String) -> void:
 	if state.merchant_by_id(hud.trader.merchant_id).is_empty() or not net.send_intent(kind, id):
 		hud.log_event("The trader can't hear you right now.", "warn")
+		return
+	_thanks_for = hud.trader.merchant_id   # thanked once the server settles it
+	_thanks_item = id
+	_thanks_until = _now() + 20.0   # the server may walk you to the counter first
 
 
 func _sync_merchant() -> void:
@@ -770,6 +784,7 @@ func _sync_clothier() -> void:
 
 func _open_dye_book() -> void:
 	hud.clothier.open(state.clothier, int(state.inventory.get("marks", 0)), _my_dye(), state.at_clothier(), _quest_titles())
+	_npc_say("iven", "greet")
 
 
 func _my_dye() -> String:
@@ -1199,6 +1214,7 @@ func _click(screen_pos: Vector2, shift := false, ctrl := false) -> void:
 	var trader_id := _merchant_at(screen_pos)
 	if trader_id != "":
 		hud.trader.open(state.merchant_by_id(trader_id), state.inventory, _kept_gear())
+		_npc_say(trader_id, "greet")
 		return
 	if _pick_strongbox(screen_pos):
 		open_strongbox()
@@ -1651,3 +1667,37 @@ func _impact_anchor(info: Dictionary) -> Variant:
 	if actor != null and Vector2(actor.global_position.x - contact.x, actor.global_position.z - contact.z).length() < 1.2:
 		return actor.global_position + Vector3.UP * 2.0
 	return contact + Vector3.UP * 2.0
+
+
+# --- World speech: what traders say overhead ---------------------------------
+
+func _now() -> float:
+	return Time.get_ticks_msec() * 0.001
+
+
+## The figure a trader speaks from: Nella's cart, a shop window or Iven.
+func _npc_figure(id: String) -> Node3D:
+	if merchant_view != null and merchant_view.merchant_id == id:
+		return merchant_view.figure
+	var view: Node3D = other_merchant_views.get(id)
+	if view != null and is_instance_valid(view):
+		return view.get("figure")
+	if id == "iven" and clothier_view != null:
+		return clothier_view.figure
+	return null
+
+
+## Shows a trader's next line of a kind over their head; a greeting comes at
+## most once per NpcLines.GREET_EVERY for each trader.
+func _npc_say(id: String, kind: String) -> void:
+	if kind == "greet" and _now() - float(_npc_greeted.get(id, -INF)) < NpcLines.GREET_EVERY:
+		return
+	var figure := _npc_figure(id)
+	var key := kind + ":" + id
+	var text := NpcLines.line(kind, id, int(_npc_turn.get(key, 0)))
+	if figure == null or text == "":
+		return
+	_npc_turn[key] = int(_npc_turn.get(key, 0)) + 1
+	if kind == "greet":
+		_npc_greeted[id] = _now()
+	SpeechBubble.say(figure, text)
