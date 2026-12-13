@@ -2,8 +2,9 @@
 
 Bellwater is a classless human sandbox. Players keep the same character
 as they learn different trades, explore and fight. The current local
-prototype covers one village. The client renders shared state and the
-server controls movement, inventory, XP and quest completion.
+prototype covers one village and the Lowmere basin below it. The client
+renders shared state and the server controls movement, inventory, XP and
+quest completion.
 
 The client targets natural proportions, physically based HD materials,
 smooth activity-specific animation and readable high-resolution icons.
@@ -57,6 +58,13 @@ travel to its work site. Each recipe shows how many ingredients you have
 and how many it needs. To help other players restore the ferry bell, open
 **Ferry bell** and contribute an available part. A successful delivery
 uses one item. Everyone in that village shares the permanent result.
+
+A rock escarpment closes the south of the village. The gate where the
+lane leaves southward opens for a character only when the server reports
+that character's quest for it complete. Below lies **Lowmere**: a
+reedy marsh with pools and low mist west of the river, stony hills to the
+east and a second bridge between them. The basin is scenery and routes
+for now; its resources arrive with the server.
 
 ## Art and motion
 
