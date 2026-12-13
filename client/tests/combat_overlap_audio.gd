@@ -22,19 +22,23 @@ func _check(ok: bool, label: String) -> void:
 		push_error(label)
 
 
-func _deliver(fx: Combat, attack: String, reply: String, local_first: bool) -> void:
+func _deliver(fx: Combat, attack: String, reply: String, local_first: bool,
+		peer := "", splats: Control = null) -> void:
 	var panel: Control = EncounterView.new()
 	root.add_child(panel)
 	var hits := []
 	var rows := []
-	for who in (["Fern", "Wren"] if local_first else ["Wren", "Fern"]):
+	for who: String in (["Fern", "Wren"] if local_first else ["Wren", "Fern"]):
 		if attack.is_empty() and who == "Wren":
 			continue
 		var monster := "glimmer" if who == "Fern" else "mire"
-		var x := 9 if who == "Fern" else 12
+		var remote := who == "Wren" and not peer.is_empty()
+		var x := 9 if who == "Fern" else (16 if remote else 12)
+		var move := peer if remote else attack
+		var response := "ward" if remote else reply
 		rows.append({"name": who, "x": x, "y": 8, "action": "duel", "monster_id": monster,
-			"technique": attack})
-		for kind in ([reply] if attack.is_empty() else [attack, reply]):
+			"technique": move})
+		for kind in ([reply] if attack.is_empty() else [move, response]):
 			hits.append({"tick": 7, "monster_id": monster, "player": who, "kind": kind,
 				"amount": 0 if kind == "ward" else 3, "absorbed": 5 if kind == "ward" else 0,
 				"healed": 0, "final": false, "x": x, "y": 8})
@@ -47,6 +51,8 @@ func _deliver(fx: Combat, attack: String, reply: String, local_first: bool) -> v
 	fx.observe_listener(state)
 	var start := Time.get_ticks_usec()
 	if panel.has_signal("impact"):
+		if splats != null:
+			panel.connect("impact", Callable(splats, "add_impact"))
 		panel.connect("impact", fx.confirmed_impact)
 		panel.call("consume_impacts", state)
 		panel.call("consume_impacts", state)
@@ -130,7 +136,72 @@ func _immediate(fps: int, reply: String) -> void:
 		_close(fx)
 
 
+# Main schedules each reply from HitSplats.delay_of. A quicker second
+# attack can be held by an earlier, slower strike from a different duel.
+func _mixed() -> void:
+	var path := "res://scripts/combat/hit_splats.gd"
+	if not ResourceLoader.exists(path):
+		_check(not OS.get_cmdline_user_args().has("--require-splats"), "HitSplats required")
+		return
+	var splats: Control = load(path).new()
+	root.add_child(splats)
+	splats.set_process(false)
+	if not splats.has_method("delay_of"):
+		_check(not OS.get_cmdline_user_args().has("--require-splats"), "splash timing required")
+		splats.free()
+		return
+	var cases := 0
+	var played := 0
+	for fps: int in [24, 60, 120]:
+		var dt := 1.0 / fps
+		for peer: String in ["power", "spark"]:
+			for local_first: bool in [true, false]:
+				for leave: bool in [false, true]:
+					splats.call("clear")
+					var fx := _fresh()
+					var levels := []
+					fx.combat_focus.connect(func(gain: float) -> void: levels.append(gain))
+					_deliver(fx, "quick", "hurt", local_first, peer, splats)
+					var live: Array = splats.get("_live")
+					_check(live.size() == 4 and fx._pending.size() == 4, "both duels accepted once")
+					for i in live.size():
+						var wait: float = splats.call("delay_of", live[i].info)
+						_check(is_equal_approx(wait, fx._pending[i].left), "shared reaction delay")
+					levels.clear() # Exclude the two local windup focus signals.
+					for frame in ceili(0.5 * fps):
+						# Exercise the listener boundary at the next tick, before the slower pair lands.
+						if leave and frame == int(fps / 4.0):
+							fx.set_listener(Vector2i(8, 8))
+						splats.call("_process", dt)
+						var ready := fx._bank.values()
+						fx._process(dt)
+						for entry: Dictionary in live:
+							var info: Dictionary = entry.info
+							var slot := 1 if info.mine else 2
+							if info.target == "player":
+								slot = 0 if info.mine else 3
+							var audible: bool = entry.age >= 0.0 and (info.mine or not leave)
+							var voice := fx._impacts[slot]
+							_check(voice.playing == audible, "mixed splash and listener frame")
+							if audible:
+								_check(ready.has(voice.stream), "precomputed mixed voice")
+								var key: String = info.kind + str(fx._previous[info.kind])
+								_check(voice.stream == fx._bank[key], "matched mixed sound")
+						if fx._pending.is_empty():
+							break
+					_check(fx._pending.is_empty(), "mixed pair drained")
+					_check(levels.size() == (2 if leave else 4), "no duck from departed observer")
+					played += levels.size()
+					cases += 1
+					_close(fx)
+				await process_frame
+	splats.free()
+	_check(cases == 24 and played == 72, "mixed contact coverage")
+	print("Contact mixed %d cases, %d audible, 24 beyond earshot" % [cases, played])
+
+
 func _run() -> void:
+	await _mixed()
 	for kind: String in Combat.LENGTH:
 		var clip := Combat._renderer(kind, 0)
 		var count := 1
