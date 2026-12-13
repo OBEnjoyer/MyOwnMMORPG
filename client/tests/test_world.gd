@@ -308,6 +308,40 @@ func test_worn_gear_shows_on_the_villager() -> void:
 	view.free()
 
 
+func test_dye_and_worn_gear_share_the_coat() -> void:
+	var view := CharacterView.new()
+	t.root.add_child(view)
+	view.setup("Fern", true, Vector2i(10, 8))
+	var gear := GearView.new()
+	gear.attach(view)
+	var home_coat: Color = gear.part_color("Coat")
+	var home_cape: Color = gear.part_color("Cape")
+	var madder := Color(CharacterView.DYES["madder"])
+	var blue := Color(CharacterView.DYES["kingfisher"])
+	view.set_dye("madder")
+	t.eq(gear.part_color("Coat"), madder, "a dye recolours the coat")
+	gear.apply({"trinket": "badge"})
+	t.eq(gear.part_color("Coat"), madder, "equipping a badge keeps the dyed coat")
+	gear.apply({})
+	t.eq(gear.part_color("Coat"), madder, "and so does taking the badge off")
+	gear.apply({"body": "reed_coat", "gloves": "kiln_gloves"})
+	t.eq(gear.part_color("Coat"), Color("7c8a4a"), "a reed coat worn over a dye shows the reed coat")
+	t.eq(gear.part_color("Cape"), madder.darkened(0.36), "the uncovered cape keeps the dye")
+	view.set_dye("kingfisher")
+	t.eq(gear.part_color("Coat"), Color("7c8a4a"), "changing dye keeps the worn reed coat")
+	t.eq(gear.part_color("Cape"), blue.darkened(0.36), "and recolours the uncovered cape")
+	t.eq(gear.pieces(), ["kiln_gloves"], "changing dye keeps the gloves on")
+	gear.apply({"gloves": "kiln_gloves"})
+	t.eq(gear.part_color("Coat"), blue, "taking the coat off shows the current dye, not an older one")
+	gear.apply({"cape": "wake_cape", "trinket": "badge"})
+	view.set_dye("home")
+	t.eq(gear.part_color("Cape"), Color("2a5873"), "the wake cape stays over a change back to home")
+	t.eq(gear.part_color("Coat"), home_coat, "home restores the villager's own coat")
+	gear.apply({})
+	t.eq(gear.part_color("Cape"), home_cape, "and the villager's own mantle once the cape is off")
+	view.free()
+
+
 func _bone_xf(view: CharacterView, bone: String) -> Transform3D:
 	return view._rig.global_transform * view._rig.get_bone_global_pose(view._rig.find_bone(bone))
 

@@ -53,6 +53,8 @@ var _quitting := false
 var merchant_view: MerchantView
 var strongbox_view: StrongboxView
 var _bank_on_arrival := false   # open the strongbox once the walk there ends
+var clothier_view: ClothierView
+var _clothier_on_arrival := false   # open the dye book once the walk to the window ends
 const REGION_NEWS := {"bellwater": "You are back among the cottages of Bellwater.", "bracken": "Bracken and heather climb toward the ridge: Bracken Rise.", "starwell": "Beyond the ridge, the Starwell glimmers."}
 const WEATHER_NEWS := {"clear": "The sky clears over Bellwater.", "cloudy": "Clouds gather over the village.", "rain": "Rain begins to fall.", "mist": "Mist rolls in from the river."}
 
@@ -89,6 +91,8 @@ func _ready() -> void:
 	hud.trade_requested.connect(_trade)
 	hud.bank_transfer_requested.connect(_bank_transfer)
 	hud.bank_deposit_all_requested.connect(_bank_deposit_all)
+	hud.dye_buy_requested.connect(func(id: String) -> void: _dye_sent(net.send_intent("buy_dye", id)))
+	hud.dye_wear_requested.connect(func(id: String) -> void: _dye_sent(net.send_intent("wear_dye", id)))
 	hud.exchange_join_requested.connect(func(token: String) -> void: _exchange_sent(net.send_exchange("exchange_join", token)))
 	hud.exchange_cancel_requested.connect(func(token: String) -> void: _exchange_sent(net.send_exchange("exchange_cancel", token)))
 	hud.exchange_offer_requested.connect(func(token: String, revision: int, id: String, count: int) -> void: _exchange_sent(net.send_exchange_offer(token, revision, id, count)))
@@ -382,6 +386,10 @@ func _on_state(s: Dictionary) -> void:
 					hud.log_event("%s would like to exchange with you." % e.partner)
 				else:
 					hud.log_event("You invited %s to exchange." % e.partner)
+			"dye_unlocked":
+				hud.log_event("%s is yours: wear it from %s's window." % [e.name, state.clothier.get("name", "Iven")] if not state.clothier.is_empty() else "%s is yours." % e.name, "gain")
+			"dye_changed":
+				hud.log_event("You now wear %s." % _dye_name(e.id))
 			"exchange_joined":
 				hud.log_event("Exchange with %s open: choose what each of you gives." % e.partner)
 			"exchange_closed":
@@ -452,6 +460,7 @@ func _on_state(s: Dictionary) -> void:
 	_sync_merchant()
 	_sync_bank()
 	hud.exchange.refresh(state.exchange, state.inventory, state.tick)
+	_sync_clothier()
 	_sync_gear()
 	workshop.refresh(state)
 	sprite.refresh(state.encounter)
@@ -664,11 +673,87 @@ func _bank_deposit_all(revision: int) -> void:
 		hud.log_event("Your strongbox can't be reached right now.", "warn")
 
 
+# --- DEV-026 clothier ----------------------------------------------------------
+
+func _sync_clothier() -> void:
+	if state.clothier.is_empty():
+		if clothier_view != null:
+			clothier_view.queue_free()
+			clothier_view = null
+		hud.clothier.refresh({}, 0, "home", false, {})
+		_clothier_on_arrival = false
+		return
+	if clothier_view == null or clothier_view.tile != state.clothier_tile():
+		if clothier_view != null:
+			clothier_view.queue_free()
+		clothier_view = ClothierView.new()
+		world.add_child(clothier_view)
+		clothier_view.setup(state.clothier)
+	if _clothier_on_arrival and state.at_clothier():
+		_clothier_on_arrival = false
+		_open_dye_book()
+	elif hud.clothier.visible:
+		hud.clothier.refresh(state.clothier, int(state.inventory.get("marks", 0)), _my_dye(), state.at_clothier(), _quest_titles())
+
+
+func _open_dye_book() -> void:
+	hud.clothier.open(state.clothier, int(state.inventory.get("marks", 0)), _my_dye(), state.at_clothier(), _quest_titles())
+
+
+func _my_dye() -> String:
+	return str(state.local_player().get("dye", "home"))
+
+
+func _quest_titles() -> Dictionary:
+	var titles := {}
+	for q: Dictionary in state.quests:
+		titles[q.id] = str(q.get("title", q.id))
+	return titles
+
+
+func _dye_name(id: String) -> String:
+	for o: Dictionary in state.clothier.get("options", []):
+		if o.id == id:
+			return str(o.name)
+	return id.capitalize()
+
+
+## A click on Iven's window: open the dye book here, or walk to the window
+## first. Browsing is allowed from anywhere; buying and wearing need the tile.
+func open_clothier() -> void:
+	if state.clothier.is_empty():
+		return
+	if state.at_clothier():
+		_open_dye_book()
+		return
+	var t := state.clothier_tile()
+	if net.send_move(t):
+		_clothier_on_arrival = true
+		_gather_target = ""
+		var me := state.local_player()
+		overlay.set_route(Grid.find_path(Vector2i(me.x, me.y), t, state.blocked_tiles()))
+		overlay.pulse(t, TileOverlay.ROUTE)
+
+
+func _pick_clothier(screen_pos: Vector2) -> bool:
+	if clothier_view == null:
+		return false
+	var origin := rig.camera.project_ray_origin(screen_pos)
+	var dir := rig.camera.project_ray_normal(screen_pos)
+	var offset := clothier_view.aim_point() - origin
+	return offset.dot(dir) > 0 and offset.cross(dir).length() < 0.55
+
+
+func _dye_sent(ok: bool) -> void:
+	if not ok:
+		hud.clothier.release("Not connected.")
+
+
 # --- DEV-008 exchange ----------------------------------------------------------
 
-## Exchanges ship with the strongbox server; older servers have neither.
+## Only when the server says it settles exchanges (state.exchanges_enabled).
 func _exchanges_enabled() -> bool:
-	return not state.bank.is_empty()
+	return state.exchanges_enabled
 
 
 ## Another villager standing on this tile, or "".
@@ -748,6 +833,7 @@ func _on_server_error(code: String, message: String) -> void:
 		hud.show_banner(message)
 	hud.bank.release(message if message != "" else "Your strongbox changed. Try again.")
 	hud.exchange.release(message if message != "" else "The exchange changed. Check the offers again.")
+	hud.clothier.release(message if message != "" else "Iven could not do that.")
 	if code in ["busy", "invalid", "storage"]:
 		_gather_target = ""
 		overlay.clear_route()
@@ -787,6 +873,7 @@ func _sync_characters() -> void:
 				rig.target = view
 		view.set_server_state(Vector2i(p.x, p.y), p.action)
 		view.running = p.get("running", false)
+		view.set_dye(str(p.get("dye", "home")))
 		view.set_work(p.gather, p.craft_id)
 		var gear := p.get("gear", {}) as Dictionary
 		if gear.is_empty() and str(p.get("equipped", "")) != "":
@@ -1034,11 +1121,15 @@ func _click(screen_pos: Vector2) -> void:
 		hud.log_event("Not connected yet \u2014 hold on a moment.", "warn")
 		return
 	_bank_on_arrival = false   # any new click replaces a walk to the strongbox
+	_clothier_on_arrival = false
 	if _pick_merchant(screen_pos):
 		hud.trader.open(state.merchant, state.inventory, _kept_gear())
 		return
 	if _pick_strongbox(screen_pos):
 		open_strongbox()
+		return
+	if _pick_clothier(screen_pos):
+		open_clothier()
 		return
 	var mid := _pick_monster(screen_pos)
 	if mid != "":
@@ -1144,6 +1235,15 @@ func _update_hover() -> void:
 		_set_hovered(null)
 		overlay.hide_hover()
 		hud.show_tooltip("Open your strongbox" if state.at_bank() else "Walk to your strongbox", mouse)
+		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
+		return
+	var over_window := state.has_state and not over_box and _pick_clothier(mouse)
+	if clothier_view != null:
+		clothier_view.set_hovered(over_window)
+	if over_window:
+		_set_hovered(null)
+		overlay.hide_hover()
+		hud.show_tooltip("Browse %s's colours" % state.clothier.name if state.at_clothier() else "Walk to %s's window" % state.clothier.name, mouse)
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 		return
 	var mid := _pick_monster(mouse)

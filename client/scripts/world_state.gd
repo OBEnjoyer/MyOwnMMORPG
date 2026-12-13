@@ -40,6 +40,10 @@ var bank := {}
 ## exchange that settled since login (never shown).
 var exchange := {}
 var exchange_receipt := ""
+## True once the server says it settles exchanges (state.exchanges_enabled).
+var exchanges_enabled := false
+## DEV-026 clothier {x, y, name, options}, kept until replaced; {} before it.
+var clothier := {}
 
 
 ## Forget everything (used on reconnect so the next snapshot rebuilds the view
@@ -68,6 +72,8 @@ func reset() -> void:
 	bank.clear()
 	exchange.clear()
 	exchange_receipt = ""
+	exchanges_enabled = false
+	clothier.clear()
 	map.clear()
 	friends.clear()
 	has_friends = false
@@ -85,7 +91,7 @@ func apply(s: Dictionary) -> Array:
 	for p: Dictionary in s.players:
 		new_players[p.name] = {"x": p.x, "y": p.y, "action": p.action, "equipped": p.get("equipped", ""),
 			"monster_id": p.get("monster_id", ""), "technique": p.get("technique", ""),
-			"gather": p.get("gather", {}).duplicate(), "craft_id": p.get("craft_id", ""), "gear": p.get("gear", {}).duplicate()}
+			"gather": p.get("gather", {}).duplicate(), "craft_id": p.get("craft_id", ""), "gear": p.get("gear", {}).duplicate(), "dye": p.get("dye", "home")}
 		if p.has("running"):
 			new_players[p.name].running = p.running
 	var new_nodes := {}
@@ -120,6 +126,17 @@ func apply(s: Dictionary) -> Array:
 		_diff_counters(inventory, s.inventory, kind, "item", events)
 		if banked:
 			events.append({"type": "bank_changed", "revision": s.bank.revision})
+		var me_before: Dictionary = players.get(s.you, {})
+		var me_after: Dictionary = new_players.get(s.you, {})
+		if not me_before.is_empty() and not me_after.is_empty() and me_before.dye != me_after.dye:
+			events.append({"type": "dye_changed", "id": me_after.dye})
+		if s.has("clothier") and not clothier.is_empty():
+			var had := {}
+			for o: Dictionary in clothier.options:
+				had[o.id] = o.owned
+			for o: Dictionary in s.clothier.options:
+				if o.owned and had.has(o.id) and not had[o.id]:
+					events.append({"type": "dye_unlocked", "id": o.id, "name": o.name})
 		var next: Dictionary = s.get("exchange", {})
 		if exchange.is_empty() and not next.is_empty():
 			events.append({"type": "exchange_opened", "phase": next.phase, "partner": next.partner})
@@ -175,6 +192,10 @@ func apply(s: Dictionary) -> Array:
 		bank = s.bank.duplicate(true)
 	exchange = s.get("exchange", {}).duplicate(true)   # absent ends the offer
 	exchange_receipt = str(s.get("exchange_receipt", exchange_receipt))
+	if s.has("exchanges_enabled"):
+		exchanges_enabled = s.exchanges_enabled
+	if s.has("clothier"):
+		clothier = s.clothier.duplicate(true)
 	if s.has("map"):
 		map = s.map.duplicate(true)
 	if s.has("friends"):
@@ -233,6 +254,17 @@ func node_tiles() -> Dictionary:
 
 func local_player() -> Dictionary:
 	return players.get(you, {})
+
+
+## Iven's window tile, or (-1, -1) before the clothier exists.
+func clothier_tile() -> Vector2i:
+	return Vector2i(clothier.x, clothier.y) if not clothier.is_empty() else Vector2i(-1, -1)
+
+
+## Standing idle on the clothier's tile, where colours can be bought and worn.
+func at_clothier() -> bool:
+	var me := local_player()
+	return not clothier.is_empty() and not me.is_empty() and Vector2i(me.x, me.y) == clothier_tile() and me.get("action", "") == "idle"
 
 
 ## The strongbox tile, or (-1, -1) when this server has no bank.

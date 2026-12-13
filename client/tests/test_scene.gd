@@ -936,7 +936,7 @@ func test_exchange_in_the_scene() -> void:
 	var s := MockServer.state(4, "Fern", 10, 8)
 	s.players.append({"name": "Wren", "x": 12, "y": 8, "action": "idle"})
 	s.inventory = {"wood": 2, "ore": 0}
-	s.bank = {"x": 6, "y": 5, "items": {}, "revision": 0}
+	s.exchanges_enabled = true
 	server.send_all(s)
 	await _pump(server, 300, func() -> bool: return main.state.has_state)
 	await _pump(server, 3)
@@ -983,5 +983,91 @@ func test_exchange_in_the_scene() -> void:
 	t.check(_logged(main, "Exchange complete: gave 2 Alder logs, received 3 Russet ore."), "the log states exactly what changed hands")
 	var shown: String = main._reward.text if is_instance_valid(main._reward) else ""
 	t.check(not shown.contains("+3"), "a trade pops no gathering gain (%s)" % shown)
+	main.free()
+	server.stop()
+
+
+func test_clothier_in_the_scene() -> void:
+	var server = MockServer.new()
+	t.eq(server.start(), OK, "fixture listens")
+	t.root.size = Vector2i(1600, 900)
+	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	main.config = ClientConfig.from_args(PackedStringArray(["--name=Fern", "--url=ws://127.0.0.1:%d/ws" % server.port]))
+	t.root.add_child(main)
+	t.check(await _pump(server, 400, func() -> bool: return server.received.size() >= 1), "hello sent")
+	var s := MockServer.state(4, "Fern", 10, 8)
+	s.inventory = {"marks": 6}
+	s.clothier = {"x": 12, "y": 4, "name": "Iven Pell", "options": [
+		{"id": "home", "name": "Village colours", "price": 0, "owned": true},
+		{"id": "kingfisher", "name": "Kingfisher blue", "price": 0, "requires": "colours", "owned": false},
+		{"id": "madder", "name": "Madder red", "price": 5, "owned": false},
+		{"id": "saffron", "name": "Saffron gold", "price": 9, "owned": false}]}
+	server.send_all(s)
+	await _pump(server, 300, func() -> bool: return main.state.has_state)
+	await _pump(server, 3)
+	var view: ClothierView = main.clothier_view
+	t.check(view != null and view.tile == Vector2i(12, 4), "Iven's window stands beside its tile")
+	t.check(Grid.is_walkable(Vector2i(12, 4), main.state.blocked_tiles()), "the window tile stays clear to stand on")
+	var iven := view.figure.global_position
+	t.check(Grid.world_to_tile(iven) != Vector2i(12, 4) and iven.x > 11.45 and iven.x < 11.9, "Iven stands by the wall, off the customer's tile (%s)" % iven)
+	var parts: Array = view.find_children("Window*", "MeshInstance3D", false, false)
+	var box: AABB = parts[0].get_aabb()
+	for p: MeshInstance3D in parts:
+		box = box.merge(p.get_aabb())
+	t.check(box.position.z > -ClothierView.WALL - 0.01 and box.end.z < -0.05, "the window and counter stay between the wall and the customer (%s)" % box)
+	var mark: int = server.raw.size()
+	main.open_clothier()
+	await _pump(server, 200, func() -> bool: return server.raw.size() > mark)
+	t.eq(server.raw[-1], '{"type":"move","x":12,"y":4}', "a click on the window walks to it")
+	s.tick = 5
+	s.players[0].x = 12
+	s.players[0].y = 4
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 5)
+	await _pump(server, 3)
+	t.check(main.hud.clothier.visible, "arriving opens the dye book")
+	var home_coat: Variant = (main.characters["Fern"].get_node("Gear") as GearView).part_color("Coat")
+	mark = server.raw.size()
+	(main.hud.clothier.find_child("Colour_madder", true, false).get_node("Action") as Button).pressed.emit()
+	await _pump(server, 200, func() -> bool: return server.raw.size() > mark)
+	t.eq(server.raw[-1], '{"type":"buy_dye","id":"madder"}', "buy request")
+	s.tick = 6
+	s.inventory = {"marks": 1}
+	s.clothier.options[2].owned = true
+	s.players[0].dye = "madder"
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 6)
+	await _pump(server, 3)
+	t.check(_logged(main, "Madder red is yours") and _logged(main, "You now wear Madder red"), "unlock and change are logged")
+	var me: CharacterView = main.characters["Fern"]
+	t.eq(me.dye, "madder", "Fern's coat takes the colour")
+	var coat_found := false
+	var body: MeshInstance3D = me._body
+	for i in body.mesh.get_surface_count():
+		var m := body.get_surface_override_material(i) as StandardMaterial3D
+		if m != null and m.resource_name == "Coat":
+			coat_found = m.albedo_color.is_equal_approx(Color(CharacterView.DYES.madder))
+	t.check(coat_found, "the coat material is madder red")
+	var gear: GearView = me.get_node("Gear")
+	s.tick = 7
+	s.players[0].gear = {"body": "reed_coat", "trinket": "badge"}
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 7)
+	await _pump(server, 3)
+	t.eq(gear.part_color("Coat"), Color("7c8a4a"), "a reed coat put on over madder shows")
+	t.eq(gear.part_color("Cape"), Color(CharacterView.DYES.madder).darkened(0.36), "the mantle keeps madder under the reed coat")
+	s.tick = 8
+	s.players[0].dye = "home"
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 8)
+	await _pump(server, 3)
+	t.eq(gear.part_color("Coat"), Color("7c8a4a"), "changing back to home keeps the worn reed coat")
+	s.tick = 9
+	s.players[0].gear = {"trinket": "badge"}
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 9)
+	await _pump(server, 3)
+	t.eq(gear.part_color("Coat"), home_coat, "taking the coat off shows the villager's own colours, not madder")
+	main.hud.clothier.hide()
 	main.free()
 	server.stop()

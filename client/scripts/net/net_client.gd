@@ -99,7 +99,7 @@ func send_guard() -> bool:
 
 ## Only the intent and server-issued identifier are sent.
 func send_intent(kind: String, id: String) -> bool:
-	if not kind in ["accept", "complete", "fish", "forage", "craft", "equip", "unequip", "challenge", "contribute", "engage", "technique", "event_accept", "event_dismiss", "buy", "sell"]:
+	if not kind in ["accept", "complete", "fish", "forage", "craft", "equip", "unequip", "challenge", "contribute", "engage", "technique", "event_accept", "event_dismiss", "buy", "sell", "buy_dye", "wear_dye"]:
 		return false
 	return _send(Protocol.encode_id_intent(kind, id))
 

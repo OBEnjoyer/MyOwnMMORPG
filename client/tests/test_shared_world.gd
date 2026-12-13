@@ -399,3 +399,74 @@ func test_exchange_panel() -> void:
 	t.check(not panel.visible, "the panel closes when the offer ends")
 	t.eq(ExchangePanel.describe({"id": "marks", "count": 7}), "7 Marks", "exact quantities and names")
 	panel.free()
+
+
+const SHOP := ',"clothier":{"x":12,"y":4,"name":"Iven Pell","options":[{"id":"home","name":"Village colours","price":0,"owned":true},{"id":"kingfisher","name":"Kingfisher blue","price":0,"requires":"colours","owned":%s},{"id":"madder","name":"Madder red","price":5,"owned":%s},{"id":"saffron","name":"Saffron gold","price":9,"owned":false},{"id":"","name":"x","price":1,"owned":false},{"id":"madder","name":"dup","price":1,"owned":false},{"id":"bad","name":"Bad","price":-3,"owned":false}]}'
+
+
+func test_clothier_state() -> void:
+	var s := _state(1, (SHOP % ["false", "false"]) + ',"exchanges_enabled":true')
+	t.eq(s.clothier.name, "Iven Pell", "clothier parsed")
+	t.eq(s.clothier.options.map(func(o: Dictionary) -> String: return o.id), ["home", "kingfisher", "madder", "saffron"], "blank, duplicate and negative-price rows dropped, order kept")
+	t.eq(s.clothier.options[1], {"id": "kingfisher", "name": "Kingfisher blue", "price": 0, "owned": false, "requires": "colours"}, "requirement kept")
+	t.check(s.exchanges_enabled, "exchange flag parsed")
+	for bad: String in [',"clothier":{"x":99,"y":4,"name":"I","options":[{"id":"home","name":"H","price":0,"owned":true}]}', ',"clothier":{"x":12,"y":4,"name":"I","options":[]}', ',"clothier":"window"']:
+		t.check(not Protocol.parse(BASE % [2, bad]).state.has("clothier"), "malformed clothier ignored: %s" % bad)
+	var dyed: Dictionary = Protocol.parse(BASE.replace('"action":"idle"},{"name":"Wren"', '"action":"idle","dye":"madder"},{"name":"Wren"') % [3, ""]).state
+	t.eq(dyed.players[0].dye, "madder", "players[].dye parsed")
+	var ws := WorldState.new()
+	ws.apply(s)
+	t.eq(ws.clothier_tile(), Vector2i(12, 4), "clothier tile")
+	t.check(ws.exchanges_enabled and not ws.at_clothier(), "Fern is not at the window")
+	t.eq(ws.local_player().dye, "home", "no dye sent means the villager's own colours")
+	var next: Dictionary = Protocol.parse((BASE.replace('"x":10,"y":8,"action":"idle"', '"x":12,"y":4,"action":"idle","dye":"madder"') % [2, SHOP % ["false", "true"]])).state
+	var ev := ws.apply(next)
+	t.check(ws.at_clothier(), "idle at the window")
+	t.check(ev.has({"type": "dye_unlocked", "id": "madder", "name": "Madder red"}), "a purchase is reported as an unlock")
+	t.check(ev.has({"type": "dye_changed", "id": "madder"}), "a change of colour is reported")
+	ws.reset()
+	t.check(ws.clothier.is_empty() and not ws.exchanges_enabled, "reset clears the clothier and the flag")
+	t.eq(Protocol.encode_id_intent("buy_dye", "madder"), '{"type":"buy_dye","id":"madder"}', "buy encoding")
+	var net := NetClient.new()
+	t.check(not net.send_intent("dye_everything", "madder"), "unknown intents never leave the client")
+	net.free()
+
+
+func test_clothier_panel() -> void:
+	var titles := {"colours": "A Colour for the Crossing"}
+	var shop: Dictionary = Protocol.parse(BASE % [1, SHOP % ["false", "false"]]).state.clothier
+	var o := {}
+	for row: Dictionary in shop.options:
+		o[row.id] = row
+	t.eq(ClothierPanel.choice(o.home, 0, "home", true, titles).text, "Wearing", "the colour worn says so")
+	t.eq(ClothierPanel.choice(o.kingfisher, 50, "home", true, titles).why, "Finish A Colour for the Crossing to unlock Kingfisher blue", "the quest is named before anything is tried")
+	t.eq(ClothierPanel.choice(o.madder, 3, "home", true, titles).why, "You need 5 marks in your satchel (you have 3)", "the price is explained")
+	t.eq(ClothierPanel.choice(o.madder, 9, "home", false, titles).why, "Stand at the window to buy", "buying needs the window")
+	t.eq(ClothierPanel.choice(o.madder, 9, "home", true, titles), {"action": "buy", "text": "Buy (5 marks)", "why": ""}, "ready to buy")
+	var panel := ClothierPanel.new()
+	t.root.add_child(panel)
+	var sent: Array = []
+	panel.buy_requested.connect(func(id: String) -> void: sent.append(["buy", id]))
+	panel.wear_requested.connect(func(id: String) -> void: sent.append(["wear", id]))
+	panel.open(shop, 6, "home", true, titles)
+	var buy: Button = panel.find_child("Colour_madder", true, false).get_node("Action")
+	var saffron: Button = panel.find_child("Colour_saffron", true, false).get_node("Action")
+	t.check(not buy.disabled and saffron.disabled and saffron.tooltip_text.contains("9 marks"), "affordable colours can be bought, dearer ones explain why")
+	t.check((panel.find_child("Intro", true, false) as Label).text.contains("for good"), "the dye book explains a purchase is permanent before it is made")
+	buy.pressed.emit()
+	buy.pressed.emit()
+	t.eq(sent, [["buy", "madder"]], "one request while it is in flight")
+	var owned: Dictionary = Protocol.parse(BASE % [2, SHOP % ["false", "true"]]).state.clothier
+	panel.refresh(owned, 1, "home", true, titles)
+	t.check(not panel.pending and buy.text == "Wear" and not buy.disabled, "an owned colour can be worn for free")
+	buy.pressed.emit()
+	t.eq(sent[-1], ["wear", "madder"], "wear request")
+	panel.release("Stand at Iven's window on the east cottage.")
+	t.check((panel.find_child("Note", true, false) as Label).text.begins_with("Stand at Iven"), "a refusal is shown")
+	panel.refresh(owned, 1, "madder", true, titles)
+	t.check(buy.disabled and buy.text == "Wearing", "the worn colour cannot be re-worn")
+	var home: Button = panel.find_child("Colour_home", true, false).get_node("Action")
+	t.check(not home.disabled and home.text == "Wear", "changing back to the villager's own colours is free")
+	panel.refresh({}, 0, "home", false, {})
+	t.check(not panel.visible, "a server without a clothier closes the dye book")
+	panel.free()
