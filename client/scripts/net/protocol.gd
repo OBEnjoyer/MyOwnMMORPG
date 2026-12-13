@@ -11,6 +11,7 @@ const GEAR_SLOTS := ["hand", "trinket", "head", "body", "cape", "amulet", "shiel
 const ACTIONS := ["idle", "walk", "gather", "fish", "forage", "craft", "duel", "equip", "unequip"]
 const NODE_KINDS := ["tree", "rock"]
 const REGIONS := ["bellwater", "bracken", "starwell", "lowmere", "hollow", "larkcross"]
+const MAX_OTHER_MERCHANTS := 4
 const MONSTER_IDS := ["glimmer", "mire", "veil", "weaver"]
 const QUEST_STATUSES := ["locked", "available", "active", "complete"]
 const MAX_TEXT := 400
@@ -297,6 +298,17 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 		state.friends = names
 	if msg.has("merchant"):
 		state.merchant = _parse_merchant(msg.merchant)
+	# DEV-037: other traders, such as Tamsin Rill at her Larkcross window. An
+	# array replaces the list; invalid entries, repeats and Nella herself drop.
+	if msg.get("other_merchants") is Array:
+		var others: Array = []
+		var ids := {str(state.get("merchant", {}).get("id", "")): true}
+		for raw: Variant in (msg.other_merchants as Array).slice(0, MAX_OTHER_MERCHANTS):
+			var m := _parse_merchant(raw)
+			if not m.is_empty() and not ids.has(m.id):
+				ids[m.id] = true
+				others.append(m)
+		state.other_merchants = others
 	if msg.has("bank"):
 		var bank := _parse_bank(msg.bank)
 		if not bank.is_empty():
