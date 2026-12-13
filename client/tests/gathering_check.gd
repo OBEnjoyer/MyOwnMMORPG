@@ -72,6 +72,10 @@ func _run() -> void:
 	_check(parsed.state.players[0].gather.is_empty(), "Invalid timer accepted")
 	scene.free()
 	server.stop()
+	# Let queued frees and the audio server release what the scene played
+	# before quitting, so a clean run reports no leaked instances.
+	for i in 2:
+		await process_frame
 	if errors == 0:
 		print("PASS level gates, progress, peer targets, skill animation, interruption and malformed timers")
 	quit(0 if errors == 0 else 1)
