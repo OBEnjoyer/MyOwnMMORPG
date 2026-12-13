@@ -394,6 +394,32 @@ func test_hud_panels_do_not_overlap() -> void:
 	t.root.size = Vector2i(1600, 900)
 
 
+func test_guide_pages_fit_and_title_music_stops() -> void:
+	var host := Control.new()
+	host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	t.root.add_child(host)
+	var intro: PanelContainer = load("res://scripts/ui/introduction.gd").new()
+	host.add_child(intro)
+	await t.process_frame
+	intro.replay()
+	var tallest := 0.0
+	for p in 5:
+		await t.process_frame
+		await t.process_frame
+		t.check(intro.size.y <= intro.get_combined_minimum_size().y + 1.0, "guide page %d sized to its text (%.0f)" % [p + 1, intro.size.y])
+		tallest = maxf(tallest, intro.size.y)
+		intro._advance()
+	t.check(tallest < 260.0, "guide never grows tall (%.0f)" % tallest)
+	var title: Control = load("res://scripts/ui/welcome.gd").new()
+	host.add_child(title)
+	await t.process_frame
+	var music: AudioStreamPlayer = title.music
+	host.remove_child(title)
+	t.check(music.stream == null and not music.playing, "leaving the title stops and releases its music")
+	title.free()
+	host.free()
+
+
 func test_trader_fits_many_offers() -> void:
 	var offers: Array = []
 	for i in 14:
