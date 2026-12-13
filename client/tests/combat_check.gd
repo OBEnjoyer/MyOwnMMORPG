@@ -62,6 +62,7 @@ func _run() -> void:
 	await test_tell_drawing()
 	test_contact_timing_and_feedback()
 	await test_bonus_marks()
+	await test_label_avoidance()
 	check(errors.count == 0, "no engine errors (%d)" % errors.count)
 	OS.remove_logger(errors)
 	print("%d checks, %d failed" % [checks, failures])
@@ -562,3 +563,77 @@ func test_bonus_marks() -> void:
 	layer.free()
 	root.size = before_size
 	cam.free()
+
+
+## Names, speech and rewards over the field are taken space: the measured
+## label rect matches the label's own mesh on screen, and a splash that
+## would cover one moves clear of it.
+func test_label_avoidance() -> void:
+	var before_size := root.size
+	root.size = Vector2i(1280, 720)
+	var cam := Camera3D.new()
+	cam.fov = 70.0
+	root.add_child(cam)
+	cam.make_current()
+	var plain := Label3D.new()
+	plain.text = "Fern Reedwick"
+	plain.pixel_size = 0.004
+	plain.font_size = 32
+	root.add_child(plain)
+	plain.position = Vector3(0.4, 0.2, -5.0)
+	var fixed := Label3D.new()
+	fixed.text = "Fern Reedwick"
+	fixed.fixed_size = true
+	fixed.pixel_size = 0.0008
+	fixed.font_size = 32
+	root.add_child(fixed)
+	fixed.position = Vector3(0.4, 0.2, -5.0)
+	await process_frame
+	await process_frame
+	var view_h := root.get_visible_rect().size.y
+	var r := HitSplats.label_rect(cam, plain, view_h)
+	var box := plain.get_aabb()
+	var lo := cam.unproject_position(plain.global_transform * Vector3(box.position.x, box.end.y, 0))
+	var hi := cam.unproject_position(plain.global_transform * Vector3(box.end.x, box.position.y, 0))
+	check(r.has_area() and r.position.distance_to(lo) < 1.0 and r.end.distance_to(hi) < 1.0, "a scaled label measures as its projected mesh (%s vs %s-%s)" % [r, lo, hi])
+	var f := HitSplats.label_rect(cam, fixed, view_h)
+	# The measured text also counts the outline, which the mesh leaves out.
+	var ring := float(fixed.outline_size) * fixed.pixel_size * view_h / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))
+	check(f.has_area() and f.grow(0.5).encloses(r) and absf(f.size.x - r.size.x - ring) < 1.0 and absf(f.size.y - r.size.y - ring) < 1.0, "a fixed-size label at depth 5 matches a label 5x larger plus its outline (%s vs %s, ring %.2f)" % [f, r, ring])
+	plain.modulate.a = 0.0
+	check(not HitSplats.label_rect(cam, plain, view_h).has_area(), "a faded label takes no space")
+	plain.modulate.a = 1.0
+	plain.position.z = 5.0
+	check(not HitSplats.label_rect(cam, plain, view_h).has_area(), "a label behind the camera takes no space")
+	plain.free()
+	# A splash right on the name moves clear of it, and would cover it without avoidance.
+	var layer: Control = HitSplats.new()
+	root.add_child(layer)
+	layer.camera = cam
+	layer.anchor = func(_i: Dictionary) -> Variant: return Vector3(0.4, 0.2, -5.0)
+	layer.add_impact({"tick": 700, "index": 0, "monster_id": "glimmer", "player": "Fern", "kind": "hurt", "amount": 3, "absorbed": 1, "healed": 0, "final": false, "mine": true, "target": "player"})
+	layer._live[0].age = 0.2
+	var name_rect := HitSplats.label_rect(cam, fixed, view_h)
+	check(layer.label_rects().size() == 1, "the layer finds the label in the tree (%d)" % layer.label_rects().size())
+	var rows: Array = layer.layout()
+	check(rows.size() == 1 and not rows[0].rect.intersects(name_rect), "the splash keeps clear of the name (%s, %s)" % [rows[0].rect if rows.size() else null, name_rect])
+	check(rows.size() == 1 and rows[0].rect.position.y + rows[0].rect.size.y <= name_rect.position.y + 0.5 or rows[0].rect.position.y >= name_rect.end.y - 0.5, "it moves above or below, not partly over")
+	layer.avoid_labels = false
+	layer._live[0].shift = Vector2.ZERO
+	var bare: Array = layer.layout()
+	check(bare.size() == 1 and bare[0].rect.intersects(name_rect), "without avoidance it would cover the name")
+	# Near the top edge the lane above would leave the screen: it goes another way.
+	layer.avoid_labels = true
+	var edge := cam.project_position(Vector2(root.get_visible_rect().size.x * 0.5, 24.0), 5.0)
+	fixed.global_position = edge
+	layer.anchor = func(_i: Dictionary) -> Variant: return edge
+	layer._live[0].shift = Vector2.ZERO
+	var top: Array = layer.layout()
+	var top_name := HitSplats.label_rect(cam, fixed, view_h)
+	check(top.size() == 1 and not top[0].rect.intersects(top_name) and layer.get_rect().encloses(top[0].rect), "at the top edge it keeps clear of the name and on screen (%s, %s)" % [top[0].rect if top.size() else null, top_name])
+	for frame: int in 3:
+		await process_frame
+	layer.free()
+	fixed.free()
+	cam.free()
+	root.size = before_size

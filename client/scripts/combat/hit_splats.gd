@@ -7,7 +7,8 @@ extends Control
 ## until no two bounds touch, even when two targets project to one point;
 ## a displaced splash draws a leader back to its own target. Contacts in
 ## other villagers' fights show smaller and fainter. Text never drops below
-## MIN_TEXT_PX on screen.
+## MIN_TEXT_PX on screen. Names, speech and reward labels over the field
+## (Label3D) count as taken space, so a mark never covers them.
 
 const AbilityIcon := preload("res://scripts/combat/ability_icon.gd")
 
@@ -35,6 +36,10 @@ var anchor: Callable
 var low_motion := false
 var _live: Array = []
 var _seen := {}   # "tick|index" already shown on this connection
+## Treat visible Label3D text (names, speech, rewards) as taken space.
+var avoid_labels := true
+var _labels: Array = []
+var _label_scan := 0.0
 
 
 func _ready() -> void:
@@ -68,6 +73,8 @@ func add_impact(info: Dictionary) -> void:
 	_seen[seen] = true
 	if _seen.size() > 128:
 		_seen.erase(_seen.keys()[0])
+	if _live.is_empty():
+		_scan_labels()   # then every half second while any splash lives
 	var key := target_key(info)
 	var mine := _live.filter(func(s: Dictionary) -> bool: return s.key == key)
 	if mine.size() >= MAX_PER_TARGET:
@@ -85,6 +92,9 @@ func add_impact(info: Dictionary) -> void:
 func _process(delta: float) -> void:
 	if _live.is_empty():
 		return
+	_label_scan -= delta
+	if _label_scan <= 0.0:
+		_scan_labels()
 	for s: Dictionary in _live:
 		s.age += delta
 	_live = _live.filter(func(s: Dictionary) -> bool: return s.age < LIFE)
@@ -126,6 +136,8 @@ func layout() -> Array:
 			rows.append({"s": s, "anchor": a})
 			if not anchors.has(s.key):
 				anchors[s.key] = a
+	var labels := label_rects()
+	var view := Rect2(Vector2.ZERO, size)
 	var placed: Array[Rect2] = []
 	var k := screen_scale()
 	for row: Dictionary in rows:
@@ -134,24 +146,121 @@ func layout() -> Array:
 		row.geo = geo
 		var base: Vector2 = row.anchor + Vector2(0, -_rise(s.age))
 		var dir := _lane(s, row.anchor, anchors)
-		var want := Vector2.ZERO
 		var rect: Rect2 = geo.rect
-		for n: int in 200:
-			if not _touches(rect.position + base + want, rect.size, placed):
-				break
-			want += dir * LANE_STEP
+		# Field labels are taken space too, but only where the splash still
+		# fits on screen: try the lane, its mirror and the reverse, nearest
+		# first. Otherwise keep the splash-only lane, which always fits.
+		var want: Variant = null
+		var taken: Array[Rect2] = placed
+		var bound := Rect2()
+		if not labels.is_empty() and view.has_area():
+			var with_labels: Array[Rect2] = placed.duplicate()
+			with_labels.append_array(labels)
+			for d: Vector2 in [dir, Vector2(-dir.x, dir.y), Vector2(dir.x, -dir.y), -dir]:
+				var w: Variant = _search(rect, base, d, with_labels, view)
+				if w != null and (want == null or w.length() < want.length() - 0.01):
+					want = w
+			if want != null:
+				taken = with_labels
+				bound = view
+		if want == null:
+			want = _search(rect, base, dir, placed, Rect2())
 		# Snap outward at once; ease back inward only when room opens up.
 		if want.length() >= s.shift.length() - 0.5:
 			s.shift = want
 		else:
 			var eased: Vector2 = s.shift.lerp(want, 0.2)
-			s.shift = eased if not _touches(rect.position + base + eased, rect.size, placed) else s.shift
-			if _touches(rect.position + base + s.shift, rect.size, placed):
+			s.shift = eased if _fits(rect.position + base + eased, rect.size, taken, bound) else s.shift
+			if not _fits(rect.position + base + s.shift, rect.size, taken, bound):
 				s.shift = want
 		row.center = base + s.shift
 		row.rect = Rect2(rect.position + row.center, rect.size)
 		placed.append(row.rect)
 	return rows
+
+
+## The first shift along d (LANE_STEP increments) where the splash touches
+## nothing taken and, given a bound, lies wholly inside it. Without a bound
+## the last step is used when nothing clears; with one, null.
+func _search(rect: Rect2, base: Vector2, d: Vector2, taken: Array[Rect2], bound: Rect2) -> Variant:
+	var w := Vector2.ZERO
+	for n: int in 200:
+		if _fits(rect.position + base + w, rect.size, taken, bound):
+			return w
+		w += d * LANE_STEP
+	return null if bound.has_area() else w
+
+
+func _fits(pos: Vector2, size_: Vector2, taken: Array[Rect2], bound: Rect2) -> bool:
+	return not _touches(pos, size_, taken) and (not bound.has_area() or bound.encloses(Rect2(pos, size_)))
+
+
+## Screen rects of the visible field labels (names, speech, rewards).
+func label_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if not avoid_labels or camera == null:
+		return out
+	var view_h := camera.get_viewport().get_visible_rect().size.y
+	for l: Variant in _labels:
+		if is_instance_valid(l):
+			var r := label_rect(camera, l, view_h)
+			if r.has_area():
+				out.append(r)
+	return out
+
+
+func _scan_labels() -> void:
+	_label_scan = 0.5
+	_labels = camera.get_tree().root.find_children("*", "Label3D", true, false) if avoid_labels and camera != null and camera.is_inside_tree() else []
+
+
+## A Label3D's text block in its own units (pixel_size), with outline,
+## offset and alignment, as its mesh would be laid out.
+static func text_box(l: Label3D) -> AABB:
+	var font: Font = l.font if l.font != null else ThemeDB.fallback_font
+	var lines := l.text.split("\n")
+	var w := 0.0
+	for line: String in lines:
+		w = maxf(w, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, l.font_size).x)
+	var h := lines.size() * font.get_height(l.font_size) + (lines.size() - 1) * l.line_spacing
+	var pad := float(l.outline_size) * 0.5
+	w += pad * 2.0
+	h += pad * 2.0
+	var x := -w * 0.5
+	if l.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT:
+		x = 0.0
+	elif l.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT:
+		x = -w
+	var y := -h * 0.5
+	if l.vertical_alignment == VERTICAL_ALIGNMENT_TOP:
+		y = -h
+	elif l.vertical_alignment == VERTICAL_ALIGNMENT_BOTTOM:
+		y = 0.0
+	var p := l.pixel_size
+	return AABB(Vector3((x + l.offset.x) * p, (y + l.offset.y) * p, 0.0), Vector3(w * p, h * p, 0.0))
+
+
+## Where a billboard Label3D shows on screen, from its own mesh bounds: a
+## fixed-size label keeps its size at any depth, others shrink with it.
+## Empty when hidden, faded out or behind the camera.
+static func label_rect(cam: Camera3D, l: Label3D, view_h: float) -> Rect2:
+	if not l.is_visible_in_tree() or l.text.strip_edges() == "" or l.modulate.a * (1.0 - l.transparency) < 0.05:
+		return Rect2()
+	var at := l.global_position
+	if cam.is_position_behind(at):
+		return Rect2()
+	# A fixed-size label reports only a placeholder cube, so measure its text.
+	var box: AABB = text_box(l) if l.fixed_size else l.get_aabb()
+	var k: float
+	if cam.projection == Camera3D.PROJECTION_ORTHOGONAL:
+		k = view_h / cam.size
+	else:
+		k = view_h / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))
+		if not l.fixed_size:
+			k /= maxf(-(cam.global_transform.affine_inverse() * at).z, 0.01)
+	k *= l.global_transform.basis.get_scale().y
+	var centre := cam.unproject_position(at)
+	return Rect2(centre + Vector2(box.position.x, -box.end.y) * k, Vector2(box.size.x, box.size.y) * k)
 
 
 func _touches(pos: Vector2, size_: Vector2, placed: Array[Rect2]) -> bool:
