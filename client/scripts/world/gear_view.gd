@@ -383,7 +383,7 @@ func _mantle_hem() -> Node3D:
 			glass.tri([mid, r0, r1], [out, out, out], [skin, s0, s1])
 		# silver stitching: a thin band a little above the edge
 		var up := Vector3.UP * STITCH_HEIGHT
-		var band := Vector3.UP * 0.005
+		var band := Vector3.UP * STITCH_WIDTH
 		var pa := p + up + lift * 1.3
 		var qa := q + up + lift * 1.3
 		stitch.tri([pa, qa, qa + band], [out, out, out], [skin, skin_q, skin_q])
@@ -404,6 +404,7 @@ func _mantle_hem() -> Node3D:
 
 const SCALLOP_DEPTH := 0.026   # how far each glass scallop hangs below the hem
 const STITCH_HEIGHT := 0.018
+const STITCH_WIDTH := 0.009   # wide enough to read without shimmering on Low
 
 
 ## The hem of a surface, as vertex index pairs: of the loops of open border
@@ -483,8 +484,8 @@ static func _silver() -> StandardMaterial3D:
 		_silver_mat = StandardMaterial3D.new()
 		_silver_mat.resource_name = "Silver"
 		_silver_mat.albedo_color = Color("d9dee6")
-		_silver_mat.metallic = 0.85
-		_silver_mat.roughness = 0.32
+		_silver_mat.metallic = 0.6
+		_silver_mat.roughness = 0.48   # a soft thread sheen, not a sparkling wire
 	return _silver_mat
 
 

@@ -428,7 +428,7 @@ static func bell_mesh() -> ArrayMesh:
 		for i in segs:
 			var a := j * (segs + 1) + i
 			var c := a + segs + 1
-			for idx in [a, c, a + 1, a + 1, c, c + 1]:
+			for idx in [a, a + 1, c, a + 1, c + 1, c]:   # clockwise from outside: Godot's front face
 				st.add_index(idx)
 	st.generate_normals()
 	return st.commit()

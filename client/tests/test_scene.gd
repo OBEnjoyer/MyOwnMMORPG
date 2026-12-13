@@ -544,6 +544,10 @@ func test_chime_mantle_on_the_bench() -> void:
 	t.check(craft.disabled and (row.find_child("Status", true, false) as Label).text == "Needs Weaving level 4 (you have 3)", "the tier is explained before starting")
 	var mats := (row.find_child("Materials", true, false) as Label).text
 	t.check(mats.contains("Bellglass chitin") and mats.contains("Restored bell fitting") and mats.contains("Sailcloth"), "materials are named (%s)" % mats)
+	var mats_label: Label = row.find_child("Materials", true, false)
+	t.check(mats_label.autowrap_mode != TextServer.AUTOWRAP_OFF and mats_label.text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING, "the ingredient line wraps instead of trimming")
+	t.check(mats_label.get_line_count() >= 2 and mats_label.get_visible_line_count() == mats_label.get_line_count(), "all three ingredients show (%d lines)" % mats_label.get_line_count())
+	t.check(mats_label.tooltip_text.contains("2 Sailcloth (have 2)"), "and the full list is a tooltip")
 	panel.refresh(recipes, {"chitin": 1, "bellwork": 1, "cloth": 2}, {"weaving": 4}, ["wake_cape"])
 	t.check(not craft.disabled, "owning a wake cape does not stop a mantle")
 	hud.set_gear_catalog(recipes)

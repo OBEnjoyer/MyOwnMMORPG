@@ -70,6 +70,13 @@ and [crafting gear](docs/screenshots/bellwater-guide-gear.png).
 The client synthesizes [seven original effects](client/scripts/audio/sfx.gd)
 for chopping, mining, fishing, foraging, trades, crafting and leveling.
 
+Leave your character still for a few seconds. Villagers look around,
+shift their weight, stretch, rub their hands or scratch their heads.
+Equipping a staff during a stretch brings your hands down into the
+[carrying pose](docs/screenshots/bellwater-idle-carry.png).
+
+![Orla stretching in the square while Nella tends the cart](docs/screenshots/bellwater-idle-stretch.png)
+
 ### Your first three stories
 
 1. Press **J** and accept **A Frame for the Bell**. Progress starts at acceptance.
@@ -627,7 +634,7 @@ and a trade from a fresh character, run the extended checks.
 
 ```powershell
 $env:BELLWATER_FULL_TRADES = '1'
-go test ./server -run 'TestClientLoop/(workshop|events|market|gear|ridgegear|mantle|outfit)' -count=1 -timeout 12m -v
+go test ./server -run 'TestClientLoop/(workshop|events|market|gear|ridgegear|mantle|idle|outfit)' -count=1 -timeout 12m -v
 Remove-Item Env:BELLWATER_FULL_TRADES
 ```
 
@@ -642,6 +649,8 @@ The [camera test](tools/tests/orbit_loop.gd) saves `-orbit-wall.png`,
 and `-orbit-mine.png` for inspection.
 The guide adds `-guide-trader.png` and `-guide-gear.png`.
 The strongbox check saves `-strongbox.png`, `-bank.png` and `-stored.png`.
+The [idle check](tools/tests/idle_loop.gd) saves `-idle-trader.png`,
+`-idle-stretch.png` and `-idle-carry.png`.
 The mantle check saves `-mantle-pattern.png`, `-mantle.png`, `-mantle-low.png`,
 `-late-ward.png` and `-mend.png`.
 The exchange check saves `-invite.png`, `-revised.png`, `-exchange.png`

@@ -1207,3 +1207,77 @@ func test_chime_mantle() -> void:
 	gear.apply({})
 	t.eq(gear.part_color("Cape"), own_cape, "and bare shoulders show the villager's own mantle again")
 	view.free()
+
+
+## Idle villagers and traders now and then look round, shift their weight,
+## stretch, rub their hands or scratch their head, each on their own clock.
+func test_idle_gestures() -> void:
+	var views: Array[CharacterView] = []
+	for who: String in ["Fern", "Nella", "Iven"]:
+		var v := CharacterView.new()
+		t.root.add_child(v)
+		v.setup(who, false, Vector2i(10, 8))
+		views.append(v)
+	var seen := {}
+	var first := {}
+	for step in 600:   # a minute in tenths
+		for v: CharacterView in views:
+			v._process(0.1)
+			if v.idle_gesture != "":
+				seen[v.idle_gesture] = true
+				if not first.has(v.player_name):
+					first[v.player_name] = step
+	t.check(seen.size() >= 3, "a minute of standing shows several gestures (%s)" % [seen.keys()])
+	t.eq(first.size(), 3, "every idle villager gestures within a minute")
+	t.check(first.values().min() != first.values().max(), "not in step (%s)" % [first])
+	var v: CharacterView = views[0]
+	var arm := v._joints["ArmR"] as int
+	v.play_gesture("")
+	for k in 20:
+		v._process(0.05)
+	var rest_arm := v._rig.get_bone_pose_rotation(arm)
+	v.play_gesture("stretch")
+	for k in 30:
+		v._process(0.05)
+	t.check(v.idle_gesture == "stretch" and v.gesture_weight() > 0.9, "a stretch blends fully in")
+	t.check(v._rig.get_bone_pose_rotation(arm).angle_to(rest_arm) > 1.6, "and raises the arm overhead (%.2f rad)" % v._rig.get_bone_pose_rotation(arm).angle_to(rest_arm))
+	v.set_server_state(Vector2i(12, 8), "idle")
+	for k in 4:
+		v._process(0.05)
+	t.eq(v.idle_gesture, "", "walking off ends the gesture at once")
+	v.set_server_state(Vector2i(12, 8), "gather")
+	v.position = Grid.tile_to_world(Vector2i(12, 8))
+	v.play_gesture("look")
+	v._process(0.05)
+	t.eq(v.idle_gesture, "", "work never plays an idle gesture")
+	v.set_server_state(v.tile, "idle")
+	v.position = Grid.tile_to_world(v.tile)
+	for k in 10:
+		v._process(0.05)
+	v.play_gesture("stretch")
+	v._process(0.5)
+	v.carry = "reed_staff"
+	v._process(0.05)
+	t.eq(v.idle_gesture, "", "taking up a staff mid-stretch ends the stretch")
+	v.carry = ""
+	for k in 10:
+		v._process(0.05)
+	v.play_gesture("rub")
+	v._process(0.5)
+	v.shield = true
+	v._process(0.05)
+	t.eq(v.idle_gesture, "", "and a guard on the forearm ends a hand rub")
+	v.play_gesture("look")
+	v._process(0.5)
+	t.eq(v.idle_gesture, "look", "looking round goes on with a guard")
+	v.shield = false
+	var armed: CharacterView = views[1]
+	armed.carry = "tidebrand"
+	var picked := {}
+	for k in 400:
+		armed._update_gesture(0.5, true)
+		if armed.idle_gesture != "":
+			picked[armed.idle_gesture] = true
+	t.check(picked.keys().all(func(id: String) -> bool: return CharacterView.CARRY_GESTURES.has(id)) and not picked.is_empty(), "a held blade keeps to looking round and shifting weight (%s)" % [picked.keys()])
+	for x: CharacterView in views:
+		x.free()

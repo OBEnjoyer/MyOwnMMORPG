@@ -15,7 +15,7 @@ progress and level-gated resource tiers. Larger regions and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
 The unsigned ZIP has no public release. The last two-client extraction
-check was reported at 7b682cd. The Windows export of 573f5f8 passed
+check was reported at 7b682cd. The Windows export of f9ba42a passed
 the [two-client runtime test](server/package_windows_test.go). The test
 ran the release binaries directly with temporary settings and a new
 loopback save. Fern finished the first quest and kept the same inventory,
@@ -26,7 +26,7 @@ The ordinary local build has no credential entry or public listener.
 
 The [offline copy command](README.md#copy-and-restore-a-local-village)
 can back up a stopped development village and restore it under a new
-filename. The Windows test used the 573f5f8 client export and format 24
+filename. The Windows test used the f9ba42a client export and format 24
 server to do both operations before rejoining the restored save.
 The server reported local mode, 19 skills, nine stories, a locked
 Kingfisher blue and matching progression across compact and full updates.
@@ -235,14 +235,21 @@ Win a fight with a counter and restore a bell fitting for a one-time
 reward of 40 Attack, 40 Defence and 55 Restoration XP.
 The camera fades the roof on entry, moves closer near solid rock and
 fades individual pillars. The [live test](tools/tests/hollow_loop.gd)
-now checks two views from (37,23) that used to hide Fern. The shell’s
-glowing ribs are visible in all three beats. Its exterior normals
-still point inward, which may explain why the glass looks pale.
+now checks two views from (37,23) that used to hide Fern. With the
+surface normals corrected, the ribs catch the light as the shell
+changes from gold to blue to violet.
 
 DEV-033 adds the [Chime mantle](README.md#the-chime-mantle).
 The ninth pattern uses chitin and a bell fitting. A Ward in the
 last two ticks of a pulse heals up to 2 HP. It shares the cape slot
 with the Wake cape. The bonus lasts only for the current encounter.
+
+DEV-011 adds five idle gestures to players and traders. The
+[live check](tools/tests/idle_loop.gd) observed both traders and clicked
+a staff in the satchel during Orla’s stretch. Orla lowered her hands,
+carried the staff and walked away. The same run covered both mantle
+views, the three Hollow beats, motion, two players and gathering.
+The workbench wraps long effects and the mantle has wider silver stitching.
 
 ## Verification
 
@@ -572,8 +579,8 @@ with the Wake cape. The bonus lasts only for the current encounter.
 
 ## Next integration
 
-Verify that equipping gear interrupts an incompatible idle gesture.
-Test a second staff at Nella’s counter and a longer east road into
+Test the Rainchord staff through a shop purchase and a two-player
+encounter. Check the road east to the proposed bell tower at
 Larkcross. Both are prototypes outside the playable build.
 Recovery UI, notifications, independent protection for checkpoints
 and further equipment animations are pending.

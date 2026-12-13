@@ -47,6 +47,15 @@ var _stride := 0.0
 var _speed := 0.0
 var _activity_time := 0.0
 var _weight := 0.0
+## Idle gestures: after a calm spell an idle villager plays one short
+## gesture, blended over the breathing pose. Timing and choice are seeded
+## by name, so a crowd never moves in step.
+const GESTURES := {"look": 3.2, "weight": 3.6, "stretch": 2.8, "rub": 2.4, "scratch": 2.2}   # name -> seconds
+const CARRY_GESTURES := ["look", "weight"]   # with a staff, blade or guard in hand
+var idle_gesture := ""
+var _gesture_time := 0.0
+var _gesture_wait := 0.0
+var _gesture_rng := RandomNumberGenerator.new()
 
 
 func setup(p_name: String, p_local: bool, p_tile: Vector2i) -> void:
@@ -65,6 +74,8 @@ func setup(p_name: String, p_local: bool, p_tile: Vector2i) -> void:
 	var body: MeshInstance3D = _rig.find_children("*", "MeshInstance3D", true, false)[0]
 	_body = body
 	_seed = seed_value
+	_gesture_rng.seed = seed_value
+	_gesture_wait = 3.0 + float(seed_value % 50) * 0.16
 	_dress(body, seed_value)
 	var grip := BoneAttachment3D.new()
 	_rig.add_child(grip)
@@ -318,8 +329,44 @@ func _process(delta: float) -> void:
 	_activity_time += delta
 	_stride = fmod(_stride + travel.length() * TAU / (3.38 if running else 2.45), TAU)
 	_weight = 1.0 - exp(-delta * 19.0)
+	_update_gesture(delta, not gathering and action == "idle" and _speed < 0.05)
 	_pose(gathering)
 	_fishing_line(gathering and gather_kind == "fish")
+
+
+## Starts a gesture now (tests and scripted moments); "" stops one.
+func play_gesture(id: String) -> void:
+	idle_gesture = id if GESTURES.has(id) else ""
+	_gesture_time = 0.0
+
+
+## How far the current gesture is blended in, 0..1.
+func gesture_weight() -> float:
+	if idle_gesture == "":
+		return 0.0
+	var span: float = GESTURES[idle_gesture]
+	return smoothstep(0.0, 0.55, _gesture_time) * (1.0 - smoothstep(span - 0.65, span, _gesture_time))
+
+
+func _update_gesture(delta: float, calm: bool) -> void:
+	if not calm:
+		idle_gesture = ""   # walking, working or fighting: the pose takes over at once
+		_gesture_wait = maxf(_gesture_wait, 2.5)
+		return
+	if idle_gesture != "" and (carry != "" or shield) and not CARRY_GESTURES.has(idle_gesture):
+		idle_gesture = ""   # a staff, blade or guard taken up mid-stretch ends it
+		_gesture_wait = maxf(_gesture_wait, 2.5)
+		return
+	if idle_gesture != "":
+		_gesture_time += delta
+		if _gesture_time >= GESTURES[idle_gesture]:
+			idle_gesture = ""
+			_gesture_wait = _gesture_rng.randf_range(7.0, 16.0)
+		return
+	_gesture_wait -= delta
+	if _gesture_wait <= 0.0:
+		var pool: Array = CARRY_GESTURES if carry != "" or shield else GESTURES.keys()
+		play_gesture(pool[_gesture_rng.randi() % pool.size()])
 
 
 func _rotate(joint: String, pitch: float, yaw := 0.0, roll := 0.0) -> void:
@@ -497,6 +544,45 @@ func _pose(gathering: bool) -> void:
 		right = -0.08 - 0.26 * stride
 		bend_r = -0.42 - 0.3 * _speed
 		wrist = -0.04 + 0.04 * breath
+	var hip := 0.0
+	var g := gesture_weight()
+	if g > 0.0:
+		var gt := _gesture_time
+		match idle_gesture:
+			"look":   # turn the head one way, then the other, the chest following a little
+				var side := sin(gt * 1.9)
+				gaze = lerpf(gaze, 0.66 * side, g)
+				twist += 0.12 * side * g
+				nod = lerpf(nod, -0.05, g)
+			"weight":   # settle onto one hip and roll the shoulders
+				hip = 0.045 * g
+				twist += 0.07 * g
+				lean = lerpf(lean, 0.0, g)
+				nod = lerpf(nod, 0.04 + 0.03 * sin(gt * 2.6), g)
+			"stretch":   # both arms up, a lean back, eyes to the sky
+				var reach_up := smoothstep(0.2, 1.2, gt)
+				right = lerpf(right, -2.7 * reach_up, g)
+				left = lerpf(left, -2.7 * reach_up, g)
+				bend_r = lerpf(bend_r, -0.3, g)
+				bend_l = lerpf(bend_l, -0.3, g)
+				lean = lerpf(lean, -0.13 * reach_up, g)
+				nod = lerpf(nod, -0.3 * reach_up, g)
+				wrist = lerpf(wrist, -0.3, g)
+			"rub":   # warm the hands together in front of the chest
+				var rub := sin(gt * 10.5)
+				right = lerpf(right, -0.64 + 0.05 * rub, g)
+				left = lerpf(left, -0.64 - 0.05 * rub, g)
+				bend_r = lerpf(bend_r, -1.52, g)
+				bend_l = lerpf(bend_l, -1.52, g)
+				reach = lerpf(reach, 0.44, g)
+				nod = lerpf(nod, 0.2, g)
+			"scratch":   # one hand to the back of the head, a puzzled tilt
+				right = lerpf(right, -2.3, g)
+				bend_r = lerpf(bend_r, -2.2, g)
+				reach = lerpf(reach, 0.22, g)
+				wrist = lerpf(wrist, 0.3 + 0.16 * sin(gt * 13.0), g)
+				nod = lerpf(nod, 0.12, g)
+				gaze = lerpf(gaze, -0.18, g)
 	if shield and not gathering and action != "duel" and not action in ["craft", "inlay", "trade"]:
 		# A buckler rides the left forearm, carried a little forward and
 		# across the body; that arm swings far less than a free one.
@@ -506,7 +592,7 @@ func _pose(gathering: bool) -> void:
 	var pelvis: int = _joints["Pelvis"]
 	var rest := _rig.get_bone_rest(pelvis).origin
 	var bob := (-0.061 + 0.027 * cos(2.0 * _stride)) * _speed
-	var shift := Vector3(0.026 * stride, bob + 0.004 * breath - 0.84 * (1.0 - cos(crouch * 0.5)), -0.08 * crouch)
+	var shift := Vector3(0.026 * stride + hip, bob + 0.004 * breath - 0.84 * (1.0 - cos(crouch * 0.5)), -0.08 * crouch)
 	_rig.set_bone_pose_position(pelvis, _rig.get_bone_pose_position(pelvis).lerp(rest + shift, _weight))
 	_rotate("Pelvis", 0.0, -stride * 0.085, stride * 0.035)
 	_rotate("Chest", lean, twist, 0.022 * sway)

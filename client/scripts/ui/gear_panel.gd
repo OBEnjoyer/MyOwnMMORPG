@@ -153,6 +153,10 @@ func _recipe_row(r: Dictionary) -> Control:
 		l.add_theme_font_size_override("font_size", 13)
 		l.add_theme_color_override("font_color", INK_DIM)
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		if part == "Materials":   # wraps rather than hiding the last ingredients
+			l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.mouse_filter = Control.MOUSE_FILTER_PASS
 		text.add_child(l)
 	var b := Button.new()
 	b.name = "Craft"
@@ -176,7 +180,9 @@ func _update_row(row: Node, r: Dictionary, inventory: Dictionary, levels: Dictio
 	var parts: PackedStringArray = []
 	for item: String in r.inputs:
 		parts.append("%d %s (have %d)" % [int(r.inputs[item]), Hud.ITEM_NAMES.get(item, item.capitalize()), int(inventory.get(item, 0))])
-	(text.get_node("Materials") as Label).text = ", ".join(parts)
+	var mats: Label = text.get_node("Materials")
+	mats.text = ", ".join(parts)
+	mats.tooltip_text = "\n".join(parts)
 	var why := blocker(r, inventory, levels, owned)
 	var status: Label = text.get_node("Status")
 	status.text = why if why != "" else "Ready to craft"
