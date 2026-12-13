@@ -24,6 +24,8 @@ For a local Windows x64 playtest, see the [ZIP build and launch guide](docs/wind
 The package runs a village on the same computer. This repository includes
 the packaging script and export preset. It has no published binary release.
 
+For release checks, see [Test a local Windows build](#test-a-local-windows-build).
+
 Use Go 1.26 or newer and Godot 4.8. Run these from the repository root.
 
 ```sh
@@ -401,6 +403,26 @@ and `-charged.png`. Extended checks add
 and `-coat.png`. Use a fresh
 filename for each run. Tests use temporary villages and leave your
 own save untouched.
+
+### Test a local Windows build
+
+To check a **trusted local build** on Windows, extract the ZIP and run
+the following from the matching source checkout. Set the folder to the
+one containing `Bellwater.exe`, `Bellwater.pck` and `Village.exe`.
+
+```powershell
+$env:BELLWATER_TEST_PACKAGE = (Resolve-Path ./Bellwater).Path
+try {
+    go test ./server -run '^TestWindowsPackage$' -count=1 -v
+} finally {
+    Remove-Item Env:BELLWATER_TEST_PACKAGE
+}
+```
+
+This [headless test](server/package_windows_test.go) runs two release
+clients and a village with temporary settings and a fresh save. It checks
+movement, harvesting, quest XP and recovery after a restart. Test the
+launcher and graphics separately using the [play guide](docs/windows.md).
 
 [Status](CURRENT_STATUS.md) · [Roadmap](DEVELOPMENT_ROADMAP.md) ·
 [Design](GAME_DESIGN_DOCUMENT.md) · [Architecture](TECHNICAL_ARCHITECTURE.md)

@@ -1,0 +1,134 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/OBEnjoyer/MyOwnMMORPG/server/game"
+)
+
+// TestWindowsPackage runs trusted, locally built release binaries. Exercise
+// the extracted PCK and the packaged server without starting the default
+// launcher, using the player's settings or touching an existing village.
+func TestWindowsPackage(t *testing.T) {
+	folder := os.Getenv("BELLWATER_TEST_PACKAGE")
+	if folder == "" {
+		t.Skip("supply the extracted Bellwater directory for this revision")
+	}
+	if !filepath.IsAbs(folder) {
+		t.Fatal("expected an absolute path")
+	}
+	for _, file := range []string{"Village.exe", "Bellwater.exe", "Bellwater.pck"} {
+		if s, err := os.Stat(filepath.Join(folder, file)); err != nil || !s.Mode().IsRegular() || s.Size() == 0 {
+			t.Fatal("missing packaged file", file)
+		}
+	}
+	dir := t.TempDir()
+	t.Setenv("APPDATA", dir)
+	t.Setenv("LOCALAPPDATA", dir)
+	ctx, cancel := context.WithTimeout(t.Context(), 70*time.Second)
+	defer cancel()
+	startVillage := func() (string, func()) {
+		t.Helper()
+		run, stop := context.WithCancel(ctx)
+		t.Cleanup(stop)
+		cmd := exec.CommandContext(run, filepath.Join(folder, "Village.exe"), "-port", "0", "-save", filepath.Join(dir, "fresh.db"))
+		cmd.Dir = dir
+		log, err := cmd.StderrPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		closed := false
+		closeServer := func() {
+			if !closed {
+				closed = true
+				stop()
+				_ = cmd.Wait()
+			}
+		}
+		t.Cleanup(closeServer)
+		scan := bufio.NewScanner(log)
+		if !scan.Scan() {
+			t.Fatal("village did not start")
+		}
+		url := regexp.MustCompile(`ws://127\.0\.0\.1:[0-9]+/ws$`).FindString(scan.Text())
+		if url == "" {
+			t.Fatal("expected an ephemeral loopback listener")
+		}
+		return url, closeServer
+	}
+	type report struct {
+		You       string
+		Players   []string
+		Connected bool
+		XP        game.XP
+		Inventory game.Inventory
+		Position  [2]int
+	}
+	play := func(url, name, label, seconds, script string) func() report {
+		t.Helper()
+		file := filepath.Join(dir, label+".json")
+		cmd := exec.CommandContext(ctx, filepath.Join(folder, "Bellwater.exe"),
+			"--headless", "--audio-driver", "Dummy", "--resolution", "1600x900",
+			"--log-file", filepath.Join(dir, label+".log"),
+			"--", "--url="+url, "--name="+name, "--quit-after="+seconds, "--report="+file, "--auto="+script)
+		cmd.Dir = dir
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		wait := sync.OnceValue(cmd.Wait)
+		t.Cleanup(func() { _ = wait() })
+		return func() report {
+			t.Helper()
+			if err := wait(); err != nil {
+				t.Fatal(label, err)
+			}
+			log, err := os.ReadFile(filepath.Join(dir, label+".log"))
+			if err != nil || strings.Contains(string(log), "ERROR:") {
+				t.Fatal(label, "release client log", err, string(log))
+			}
+			data, err := os.ReadFile(file)
+			var r report
+			if err != nil || json.Unmarshal(data, &r) != nil || !r.Connected || r.You != name {
+				t.Fatal(label, "missing connected report", err)
+			}
+			return r
+		}
+	}
+	url, stop := startVillage()
+	// The first client stays connected while the other finishes a quest.
+	pip := play(url, "Pip", "witness", "23", "move:9:9")
+	fern := play(url, "Fern", "gather", "18", "accept:frame,wait:1,gather:t1,wait:6,gather:r1,wait:8,complete:frame")
+	f := fern()
+	p := pip()
+	if !slices.Contains(f.Players, "Pip") || f.Inventory.Wood != 1 || f.Inventory.Ore != 1 ||
+		f.XP.Woodcutting != 20 || f.XP.Mining != 20 || f.XP.Crafting != 10 ||
+		p.Position != [2]int{9, 9} || p.Inventory != (game.Inventory{}) || p.XP != (game.XP{}) {
+		t.Fatal("check independent progress", f, p)
+	}
+	stop()
+	url, _ = startVillage()
+	back := play(url, "Fern", "resume", "5", "accept:frame,wait:1,complete:frame")()
+	if back.Inventory != f.Inventory || back.XP != f.XP || back.Position != f.Position {
+		t.Fatal("unexpected changes after restart and attempted replay", back)
+	}
+	check := dial(t, url)
+	defer check.conn.CloseNow()
+	if s := check.hello("Fern"); len(s.Quests) == 0 || s.Quests[0].Status != "complete" || s.XP != f.XP {
+		t.Fatal("first quest must stay complete")
+	}
+	t.Log("Two packaged players, movement, harvests, first quest, restart and replay refusal passed")
+}

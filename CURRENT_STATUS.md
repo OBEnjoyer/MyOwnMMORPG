@@ -14,9 +14,14 @@ is local only. Gathering uses skill-only timing, visible interruptible
 progress and level-gated resource tiers. Larger regions and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
-The unsigned ZIP has no public release. The packaging handoff reports a
-two-client extraction and restart test at 7b682cd. That package predates
-the server's run control, trading and optional events. Keep test saves isolated.
+The unsigned ZIP has no public release. The last two-client extraction
+check was reported at 7b682cd. A fresh Windows export of ea84253 passed
+the [two-client runtime test](server/package_windows_test.go). The test
+ran the release binaries directly with temporary settings and a new
+loopback save. Fern finished the first quest and kept the same inventory,
+position and 20 Woodcutting, 20 Mining and 10 Crafting XP after a server
+restart and attempted replay. Pip moved independently and received no
+rewards. The ZIP and launcher have yet to be retested at this revision.
 The ordinary local build has no credential entry or public listener.
 
 DEV-007 adds an [isolated account pilot](docs/account-pilot.md). The
