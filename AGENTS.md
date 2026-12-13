@@ -22,10 +22,16 @@ While paused, limit work to the owner's explicit non-development requests.
    Cancel owned jobs safely, preserve unfinished edits and verify which agents
    stopped. Report any unconfirmed stop.
    Do not finish a feature or push after a stop. No automatic restart or scheduled work.
-5. At a normal session end, finish the authorized checkpoint, pause and update the
-   Orca card. Use `Main · Paused` and `todo` when idle. Show the active task and
-   `in-progress` while working. The script signals intent across local worktrees.
-   It cannot terminate processes or restrict filesystem access.
+5. When the owner explicitly directs continuous work, keep the same verified
+   session across checkpoints. Report each milestone, coordinate the next
+   eligible tasks in the existing chats and continue without a routine pause.
+   The controlling Desktop chat can stop both agents. Honor an owner stop
+   in any pane or a revoked session immediately. Never schedule a restart,
+   create extra agents for this run, or infer permission from this file.
+6. For a bounded assignment, pause at normal completion. Use `Main · Paused`
+   and `todo` when idle. Show the active task and `in-progress` while working.
+   The script signals intent across worktrees. It cannot terminate processes
+   or restrict filesystem access.
 
 The owner's private source brief is in `myownmmorpg/brief.txt` under the directory
 returned by `git rev-parse --path-format=absolute --git-common-dir`. Consult relevant
@@ -42,8 +48,8 @@ Keep the raw brief, local paths, private chat and credentials out of GitHub.
 | Review | Review Claude's changes and run integration checks | Independently review Codex's changes and reproduce defects |
 | Publication | Own shared status, README, screenshots and GitHub pushes | Return findings, test results and local commits |
 
-- Both Orca panes share one checkout. Only one writer may use that checkout at a
-  time. The other reviews read-only. For concurrent edits use separate worktrees
+- Orca panes can share a workspace. Allow one writer per checkout. Review the
+  other checkout read-only. For concurrent edits use separate worktrees
   from the same verified base with disjoint file ownership. Never switch branches
   underneath the other agent or stage unrelated changes.
 - Identify the peer with `orca agent list --worktree current --json`. Match the

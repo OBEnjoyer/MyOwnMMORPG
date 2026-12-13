@@ -1,23 +1,27 @@
 # MyOwnMMORPG
 
-The goal is an original MMORPG where players can learn skills, make goods and
-trade with each other in a persistent world. There is no playable build yet.
+**Bellwater** is a small river settlement where the bellmakers have run
+out of materials. The first goal is to walk across the village with a
+friend, harvest wood and ore, and come back to a character who remembers
+the trip. Later, neighbors will be able to spend those materials together
+to bring the village bells back into service.
 
-## Project status
+## First playable in development
 
-<img align="right" width="274" src="docs/screenshots/orca-workspace.png" alt="Orca workspace showing MyOwnMMORPG paused with both agent checks complete">
+The first checkpoint covers the design and the local connection contract.
+There is no runnable client/server pair yet. The target is a Godot 4
+desktop client and a Go server on the same computer.
 
-**Development is paused.** The owner decides when work begins and can pause both
-agents from either Orca pane.
+[Roadmap](DEVELOPMENT_ROADMAP.md) · [Status and tests](CURRENT_STATUS.md) ·
+[Architecture](TECHNICAL_ARCHITECTURE.md) · [Research](RESEARCH_AND_ANALYSIS.md)
 
-- **Codex** coordinates tasks, reviews changes and publishes verified checkpoints.
-- **Claude Code** handles assigned client work and independently tests changes.
+Development defaults to paused. During an explicitly authorized continuous
+run, the team works through successive verified checkpoints until the owner
+stops work or the session is revoked. See [working agreement](AGENTS.md).
 
-[Current status](CURRENT_STATUS.md) · [Working agreement](AGENTS.md)
+<details>
+<summary>Earlier workspace preview, before development</summary>
 
-<br clear="right">
+![Archived setup view of the two Orca panes](docs/screenshots/orca-workspace.png)
 
-## Screenshots
-
-The image above shows the Orca workspace. Once the client runs, this section
-will show in-game screenshots from the latest verified visual update.
+</details>

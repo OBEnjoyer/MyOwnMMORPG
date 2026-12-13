@@ -1,36 +1,21 @@
-# MyOwnMMORPG
+# Bellwater • development status
 
-**Paused · Awaiting the owner's start instruction**
+**Foundation in progress.** The owner authorized continuous development across
+checkpoints. An owner stop or failed session check takes priority. Outside an
+explicit assignment the default is paused. This file cannot start a session.
 
-The Orca workspace is ready. Game development has not started.
-There is no playable client, server or gameplay screenshot yet.
+## Kickoff from e839de6
 
-## Workspace
+- Codex owns DEV-001 on main. Claude owns DEV-002 under `client/` on a separate
+  branch. Only Codex publishes integrated checkpoints.
+- The checkout was clean and matched origin/main. Git 2.56.1, Go 1.27.5 and
+  Godot 4.8 stable responded locally. PostgreSQL, Docker, Blender and a C
+  compiler were absent from PATH. None is required for the first loop.
+- Updated the working agreement and README. Added the [roadmap](DEVELOPMENT_ROADMAP.md),
+  [research notes](RESEARCH_AND_ANALYSIS.md), [technical plan](TECHNICAL_ARCHITECTURE.md)
+  and [threat model](SECURITY_THREAT_MODEL.md).
+- No gameplay tests or build yet. The setup image predates this work.
 
-| Orca pane | Responsibility |
-| --- | --- |
-| Codex · Integration | Coordinate tasks, integrate changes and publish verified checkpoints |
-| Claude · Client & QA | Implement assigned client work and independently test changes |
-
-Both panes share the main checkout. Only one agent writes here at a time.
-Parallel changes use separate worktrees with agreed file ownership.
-
-## Setup checks
-
-- Both Orca chats loaded their roles. Codex sent Claude a setup message,
-  read the reply and confirmed that both agents would wait for the owner.
-- `./tools/Session.ps1` reported `PAUSED` in the project. In a temporary Git
-  repository, the script rejected duplicate starts, stale IDs and a damaged
-  state file. Pausing twice was safe.
-- No game tests have run. The only screenshot shows the Orca workspace.
-
-## Next handoff
-
-After explicit authorization, confirm the scope and inspect the available tools.
-Use the private brief to identify the first task and its acceptance criteria.
-No work is queued to start automatically.
-
-At the next checkpoint, record task owners, changed files, test commands and
-results, build instructions, blockers and the exact next step here.
-
-See [the working agreement](AGENTS.md) for pause controls and publication checks.
+Next, exercise the v1 join, movement and harvest contract with two real
+WebSocket connections and reopen the saved world. Review and run the client
+against that server before publishing the first gameplay screenshot.
