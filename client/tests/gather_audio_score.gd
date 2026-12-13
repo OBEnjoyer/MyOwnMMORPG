@@ -81,7 +81,7 @@ func _arrangements(score: Score) -> void:
 
 # A compressed phrase test that stops each note can hide a skipped beat.
 # Check playback length after transposition, including the alternate opening.
-func _tails(score: Score) -> void:
+func _tails(score: Score, dt: float) -> void:
 	var notes := 0
 	for region: String in Score.AIRS:
 		for weather: String in Atmosphere.WEATHERS:
@@ -91,7 +91,7 @@ func _tails(score: Score) -> void:
 			score._answer = false
 			for beat in 16:
 				score._wait = 0.0
-				score._process(1.0 / 24.0)
+				score._process(dt)
 				for part in score._parts:
 					if part.playing:
 						var length := part.stream.get_length() / part.pitch_scale
@@ -99,7 +99,33 @@ func _tails(score: Score) -> void:
 						part.stop()
 						notes += 1
 			await process_frame
-	print("Score checked %d pitched note tails at 24 fps" % notes)
+	_check(notes == 462, "both openings and every transposed tail were exercised")
+	print("Score checked %d pitched note tails, %.1f ms frame" % [notes, dt * 1000.0])
+
+
+# Throttle the main thread only in simulation. The mixer still has its
+# usual two voices and cannot play through a backlog of missed beats.
+func _slow_start() -> void:
+	var cold := Score.new()
+	root.add_child(cold)
+	cold.set_music_enabled(true)
+	cold.set_scene("bellwater", 720, "rain")
+	cold.set_process(false)
+	var frames := 0
+	for i in 100:
+		cold._process(1.0 / 12.0)
+		frames += 1
+		if cold._beat == 1:
+			break
+	var gap := cold._wait
+	_check(cold._beat == 1 and cold._parts[0].playing, "late preparation produces an opening")
+	_check(gap > 1.5, "preparation cannot consume the next beat")
+	for i in 4:
+		cold._process(0.25)
+	_check(cold._beat == 1, "no catch-up after cold start")
+	print("Score cold start %d slow frames, first gap %.3f s, beat after 1 s %d" % [frames, gap, cold._beat])
+	cold.stop_all()
+	cold.free()
 
 
 func _sky(score: Score, region: String, weather: String, minute: int) -> void:
@@ -193,7 +219,9 @@ func _run() -> void:
 	score.set_process(false)
 	_render(score)
 	await _arrangements(score)
-	await _tails(score)
+	_slow_start()
+	await _tails(score, 1.0 / 24.0)
+	await _tails(score, 0.25)
 	await _clearing(score)
 	score.stop_all()
 	score.set_scene("lowmere", 720, "clear")

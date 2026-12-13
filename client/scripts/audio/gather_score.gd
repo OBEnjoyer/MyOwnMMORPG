@@ -119,7 +119,9 @@ func _process(delta: float) -> void:
 		"rain": target *= 0.82
 		"cloudy": target *= 0.9
 	_color = move_toward(_color, target, dt * 0.25)
-	_wait -= dt
+	# Keep fractional timing at normal frame rates. A stalled frame or a
+	# late instrument bank must not rush the next note into a playing tail.
+	_wait = maxf(-1.0 / 24.0, _wait - dt)
 	if _wait <= 0.0 and _samples.size() == INSTRUMENTS.size():
 		_step()
 	_volume()
