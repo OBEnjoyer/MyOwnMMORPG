@@ -44,6 +44,15 @@ var _finish_time := 9.0
 var _finish_kind := ""
 var _last_work := {}         # the last chop, mine or fishing pose, for the settle
 const LINE_SEGMENTS := 10
+## MOTION-03: reactions to confirmed contacts, a held finishing strike and
+## exertion that deepens the breath after effort and fades with rest.
+var _react_kind := ""
+var _react_time := 9.0
+var _react_power := 0.0
+var _mend_time := 9.0
+var _final_hold := false
+var exertion := 0.0          # 0 rested .. 1 winded
+var _breath_phase := 0.0
 var _line_tension := 0.0
 var _line_sag := 0.0
 var _recovery := 0
@@ -378,12 +387,45 @@ func _prop(grip: Node3D, kind: String) -> Node3D:
 ## The server's latest technique and its recovery ticks, for the player and
 ## observers alike. A rise in recovery means a newly confirmed move.
 func set_technique(id: String, recovery: int) -> void:
-	if recovery > _recovery and not id.is_empty():
-		_prev_technique = _technique if is_striking() else ""
-		_prev_time = _technique_time
-		_technique = id
-		_technique_time = 0.0
+	# A contact may already have started this move a moment ago: no restart.
+	if recovery > _recovery and not id.is_empty() and not (_technique == id and _technique_time < 0.25):
+		_begin(id)
 	_recovery = recovery
+
+
+func _begin(id: String) -> void:
+	_prev_technique = _technique if is_striking() else ""
+	_prev_time = _technique_time
+	_technique = id
+	_technique_time = 0.0
+	_final_hold = false
+	exertion = minf(1.0, exertion + 0.1)
+
+
+## A confirmed server contact (DEV-039 impact, as the encounter panel's
+## impact signal gives it). Only contacts for this villager move them.
+## A strike starts its motion if the snapshot did not (a finishing blow ends
+## the fight in the same tick) and a final one holds its follow-through.
+func react_to_impact(info: Dictionary) -> void:
+	if str(info.get("player", "")) != player_name:
+		return
+	var kind := str(info.get("kind", ""))
+	var final := bool(info.get("final", false))
+	match kind:
+		"quick", "power", "spark":
+			if not (_technique == kind and is_striking() and _technique_time < CombatMotion.CONTACT[kind] + 0.2):
+				_begin(kind)
+			_final_hold = final
+		"hurt":
+			_react_kind = "down" if final else "hurt"
+			_react_time = 0.0
+			_react_power = 1.0 if final else CombatMotion.reaction_power(info)
+			exertion = minf(1.0, exertion + 0.2)
+		"ward":
+			_react_kind = "block"
+			_react_time = 0.0
+			_react_power = CombatMotion.reaction_power(info)
+			_mend_time = 0.0 if int(info.get("healed", 0)) > 0 else 9.0
 
 
 ## Seconds since the latest move began, and whether its motion is still playing.
@@ -408,7 +450,12 @@ func _track_guard(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_frame = delta
-	_technique_time += delta
+	# A finishing strike lingers at the end of its follow-through.
+	var contact: float = CombatMotion.CONTACT.get(_technique, 0.0)
+	var held := _final_hold and _technique_time > contact and _technique_time < contact + CombatMotion.FINAL_HOLD
+	_technique_time += delta * (CombatMotion.FINAL_RATE if held else 1.0)
+	_react_time += delta
+	_mend_time += delta
 	_prev_time += delta
 	_track_guard(delta)
 	_finish_time += delta
@@ -442,6 +489,11 @@ func _process(delta: float) -> void:
 	if gathering:
 		rate = lerpf(7.0, 19.0, smoothstep(0.0, 0.35, _activity_time))   # ease into the work
 	_weight = 1.0 - exp(-delta * rate)
+	# Effort winds the villager; rest brings the breath back down.
+	if running and travel.length() > 0.001:
+		exertion = minf(1.0, exertion + delta * 0.05)
+	exertion = maxf(0.0, exertion - delta * (0.015 if fighting or gathering else 0.08))
+	_breath_phase += delta * (2.35 + 1.5 * exertion)
 	_update_gesture(delta, not gathering and not fighting and not finishing and action == "idle" and _speed < 0.05)
 	_pose(gathering, fighting, finishing)
 	_fishing_line(gathering and gather_kind == "fish")
@@ -489,13 +541,14 @@ func _rotate(joint: String, pitch: float, yaw := 0.0, roll := 0.0) -> void:
 
 
 func _pose(gathering: bool, fighting := false, finishing := false) -> void:
-	var breath := sin(_clock * 2.35)
+	var breath := sin(_breath_phase)
+	var heave := 1.0 + 2.2 * exertion   # a winded chest moves more
 	var stride := sin(_stride) * _speed
 	var sway := sin(_clock * 1.35)
-	var lean := 0.018 + 0.014 * breath + (0.28 if running else 0.14) * _speed
+	var lean := 0.018 + 0.014 * heave * breath + (0.28 if running else 0.14) * _speed
 	var twist := 0.17 * stride + 0.025 * sway
 	var gaze := sin(1.1 * _clock) * 0.16 * (1.0 - _speed)
-	var nod := 0.035 * breath
+	var nod := 0.035 * breath + 0.03 * exertion * breath
 	var right := -0.51 * stride + 0.06
 	var left := 0.51 * stride + 0.06
 	var bend_r := -0.18 - 0.74 * _speed
@@ -533,6 +586,7 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 				if impact != _impact_index:
 					_impact_index = impact
 					_impact = impact >= 0
+					exertion = minf(1.0, exertion + (0.04 if _impact else 0.0))
 				m = GatherMotion.stroke(gather_kind, _stroke_phase(_activity_time))
 				_last_work = m
 	elif fighting:
@@ -692,12 +746,26 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 		# across the body; that arm swings far less than a free one.
 		left = -0.2 + 0.12 * stride
 		bend_l = -1.02 + 0.04 * breath
+	# Confirmed contacts layer over whatever the body is doing.
+	var rx := CombatMotion.reaction(_react_kind, _react_time, _react_power)
+	var mend := CombatMotion.reaction("mend", _mend_time, 1.0)
+	for ch: String in mend:
+		rx[ch] = rx.get(ch, 0.0) + mend[ch]
+	lean += rx.get("lean", 0.0)
+	nod += rx.get("nod", 0.0)
+	twist += rx.get("twist", 0.0)
+	right += rx.get("right", 0.0)
+	left += rx.get("left", 0.0)
+	bend_r += rx.get("bend_r", 0.0)
+	bend_l += rx.get("bend_l", 0.0)
+	roll_r += rx.get("roll_r", 0.0)
+	roll_l += rx.get("roll_l", 0.0)
 
 	var pelvis: int = _joints["Pelvis"]
 	var rest := _rig.get_bone_rest(pelvis).origin
 	var bob := (-0.061 + 0.027 * cos(2.0 * _stride)) * _speed
-	var sink: float = _stance.get("sink", 0.0)
-	var drive: float = _stance.get("shift_z", 0.0)
+	var sink: float = _stance.get("sink", 0.0) + rx.get("sink", 0.0)
+	var drive: float = _stance.get("shift_z", 0.0) + rx.get("shift_z", 0.0)
 	var shift := Vector3(0.026 * stride + hip + _stance.get("shift_x", 0.0), bob - sink + 0.004 * breath - 0.84 * (1.0 - cos(crouch * 0.5)), -0.08 * crouch + drive)
 	_rig.set_bone_pose_position(pelvis, _rig.get_bone_pose_position(pelvis).lerp(rest + shift, _weight))
 	_rotate("Pelvis", 0.0, -stride * 0.085 + hip_yaw, stride * 0.035)
@@ -709,8 +777,8 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 	_lag_twist = lerpf(_lag_twist, twist + hip_yaw, trail)
 	_rotate("Mantle", 0.05 - 0.74 * _lag_lean + 0.22 * _speed + 0.047 * sin(_clock * 3.3), -(_lag_twist - hip_yaw) * 0.6)
 	var abduct := -0.08 if carry == "tidebrand" and not gathering and not fighting and not finishing and action != "duel" else 0.0
-	_rotate("ArmR", right, 0.18 * reach, -0.058 + abduct + 0.02 * breath + roll_r)
-	_rotate("ArmL", left, -reach, 0.135 - 0.02 * breath + roll_l)
+	_rotate("ArmR", right, 0.18 * reach, -0.058 + abduct + 0.02 * heave * breath + roll_r)
+	_rotate("ArmL", left, -reach, 0.135 - 0.02 * heave * breath + roll_l)
 	_rotate("ElbowR", bend_r, reach, 0.0)
 	_rotate("ElbowL", bend_l, -reach, 0.0)
 	_rotate("WristR", wrist, 0.0, 0.04 * beat)
