@@ -268,6 +268,32 @@ func _initialize() -> void:
 	t.Run("observer", func(t *testing.T) {
 		run(t, "PASS two clients, ordered combat, journal, spectator privacy and reconnect", "--headless", "--audio-driver", "Dummy", "--script", "res://tests/qa_observer.gd", "--", "--url="+realtimeVillage(t))
 	})
+	t.Run("defeat", func(t *testing.T) {
+		run(t, "Quick and four pulses, Down at (4,12)", "--headless", "--audio-driver", "Dummy", "--script", "res://tests/qa_observer.gd", "--", "--url="+realtimeVillage(t), "--defeat")
+	})
+	// Exercise the isolated generators without opening the system audio
+	// device. These checks do not establish how the game sounds in play.
+	t.Run("audio", func(t *testing.T) {
+		for _, test := range []struct {
+			script, want string
+			flags        []string
+		}{
+			{"pulse_audio", "Pulse failures: 0", []string{"--require-overlay"}},
+			{"workshop_audio", "Workshop failures: 0", nil},
+			{"gather_audio", "Gather audio: 0 failures", []string{"--require-motion", "--require-kneel"}},
+			{"gather_audio_mix", "Gather mix: 0 failures", nil},
+			{"gather_audio_score", "Score: 0 failures", nil},
+			{"travel_audio", "Travel failures: 0", []string{"--require-encounter"}},
+			{"river_audio", "River audio: 0 failures", nil},
+			{"river_combat", "River combat: 0 failures", []string{"--require-encounter"}},
+			{"river_sound_study", "mist: ", nil},
+		} {
+			t.Run(test.script, func(t *testing.T) {
+				args := []string{"--headless", "--audio-driver", "Dummy", "--script", "res://tests/" + test.script + ".gd", "--"}
+				run(t, test.want, append(args, test.flags...)...)
+			})
+		}
+	})
 	t.Run("gear", func(t *testing.T) {
 		if !extended {
 			t.Skip("set BELLWATER_FULL_TRADES=1 to make the coat")

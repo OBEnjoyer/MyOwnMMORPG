@@ -3,6 +3,7 @@ extends SceneTree
 ## Requires confirmed contacts (DEV-039 + combat scene hookup). Use only a new
 ## village on a disposable loopback port. Example after importing the client:
 ## godot --headless --audio-driver Dummy --path client --script res://tests/qa_observer.gd -- --url=ws://127.0.0.1:18797/ws
+## Append --defeat after the URL for the live disconnect and loss case.
 
 const FIGHTER := "Fern"
 const WATCHER := "Oak"
@@ -114,7 +115,7 @@ func _snapshot(state: Dictionary, who: String) -> void:
 			_check(point is Vector2 and scene.get_viewport().get_visible_rect().has_point(point), "splash off screen")
 			var label := str(hit.absorbed if hit.kind == "ward" else hit.amount)
 			if hit.final:
-				label += "  Felled"
+				label += "  Down" if hit.kind == "hurt" else "  Felled"
 			_check(scene.splats.get_script().label(mark.info) == label, "wrong splash number")
 		_check(matches == 1, "%s has %d splashes for %s" % [who, matches, hit.kind])
 	_check(cues[who].size() == contacts[who].size() and reports[who].size() == contacts[who].size(), "extra feedback")
@@ -162,7 +163,7 @@ func _journal(watcher) -> void:
 	_check(cues[watcher.state.you].size() == before, "journal replayed a cue")
 
 
-func _rejoin(scene, who: String, count: int) -> void:
+func _rejoin(scene, who: String, count: int, phase := "rest") -> void:
 	# Close only the test socket, then allow NetClient's regular retry.
 	var xp: Dictionary = scene.state.xp.duplicate()
 	var bag: Dictionary = scene.state.inventory.duplicate()
@@ -177,8 +178,56 @@ func _rejoin(scene, who: String, count: int) -> void:
 	if not await _until(func(): return scene.state.tick >= resumed + 3, "post-reconnect state"):
 		return
 	_check(scene.splats.live_count() == 0 and cues[who].size() == count, "replayed hit on rejoin")
-	_check(scene.state.monsters.glimmer.phase == "rest", "rejoin lost victory state")
+	_check(scene.state.monsters.glimmer.phase == phase, "rejoin changed encounter phase")
 	_check(scene.state.xp == xp and scene.state.inventory == bag, "rejoin altered " + who + " progress")
+
+
+# Lose deliberately. A retry during the live fight must resume the next
+# pulse, without replaying the previous one or erasing the fighter's duel.
+func _defeat(fern, oak) -> void:
+	var initial_bag: Dictionary = fern.state.inventory.duplicate()
+	var initial_xp: Dictionary = fern.state.xp.duplicate()
+	fern.combat.choose("quick")
+	if not await _until(func(): return shown[WATCHER].size() >= 2, "missing first pulse"):
+		return
+	var dropped: int = oak.state.tick
+	oak.net._ws.close(1001, "spectator retry during duel")
+	if not await _until(func(): return not oak.state.has_state, "spectator disconnect"):
+		return
+	_check(oak.splats.live_count() == 0, "first pulse survived disconnect")
+	if not await _until(func(): return oak.state.has_state and oak.state.players.size() == 2, "spectator retry"):
+		return
+	var resumed: int = oak.state.tick
+	_check(oak.state.monsters.glimmer.phase == "duel" and oak.state.monsters.glimmer.player_hp == 9, "did not resume between pulses")
+	_check(cues[WATCHER].size() == 2 and oak.splats.live_count() == 0, "replayed first pulse")
+	await _journal(oak)
+	if not await _until(func(): return shown[WATCHER].size() >= 5 and shown[FIGHTER].size() >= 5, "missing knockdown"):
+		return
+	_check(contacts[FIGHTER] == contacts[WATCHER], "contact stream changed across spectator retry")
+	for i in 5:
+		var hit: Dictionary = contacts[WATCHER][i]
+		_check(hit.kind == ("quick" if i == 0 else "hurt") and hit.amount == (2 if i == 0 else 3), "unexpected knockdown sequence")
+		_check(hit.final == (i == 4) and hit.x == 4 and hit.y == 12, "knockdown moved to spawn")
+		if i >= 2:
+			_check(hit.tick == contacts[WATCHER][i - 1].tick + 10, "pulse cadence changed")
+	for scene in [fern, oak]:
+		_check(scene.state.monsters.glimmer.phase == "ready", "defeat consumed the encounter")
+		_check(scene.characters.Fern.tile == Grid.SPAWN, "defeated player did not return to spawn")
+	# The snapshot has already moved Fern to spawn. Check the actual
+	# spectator projection after the visual actor catches up as well.
+	if not await _until(func(): return oak.characters.Fern.global_position.distance_to(Grid.tile_to_world(Grid.SPAWN)) < 0.1, "visual respawn"):
+		return
+	var down: Dictionary = reports[WATCHER][4]
+	var expected := Grid.tile_to_world(Vector2i(4, 12)) + Vector3.UP * 2.0
+	var point: Variant = oak.splats.anchor.call(down)
+	_check(point is Vector3 and point.distance_to(expected) < 0.01, "Down followed the respawn")
+	_check(not fern.combat.visible, "controls survived defeat")
+	await _rejoin(fern, FIGHTER, 5, "ready")
+	_check(fern.characters.Fern.tile == Grid.SPAWN and fern.state.inventory == initial_bag and fern.state.xp == initial_xp, "defeat changed private progress")
+	for who in [FIGHTER, WATCHER]:
+		_check(popups[who].is_empty() and gains[who].is_empty(), "defeat granted rewards")
+		_check(cues[who].size() == 5 and shown[who].size() == 5, "extra knockdown feedback")
+	print("Live retry ticks ", dropped, " to ", resumed, " | Quick and four pulses, Down at (4,12), spawn ", Grid.SPAWN)
 
 
 func _fight(fern, oak) -> void:
@@ -192,6 +241,9 @@ func _fight(fern, oak) -> void:
 	await create_timer(0.6).timeout
 	_check(fern.net.send_intent("engage", TARGET), "engage")
 	if not await _until(func(): return fern.combat.visible, "duel"):
+		return
+	if "--defeat" in OS.get_cmdline_user_args():
+		await _defeat(fern, oak)
 		return
 	# Take the first pulse, block the second, then leave 1 HP for the last Power.
 	for move in ["power", "ward", "spark", "power", "power"]:

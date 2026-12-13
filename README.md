@@ -840,14 +840,25 @@ For a shorter check, keep the two environment variables above and run
 the playfield fights. The first starts two clients and compares every
 contact. The second takes on the Glimmer moth and Mireback in sequence.
 The observer test checks both views after closing the journal and
-reconnecting.
+reconnecting. The defeat test drops the spectator between pulses
+and checks that the final hit stays where the fight ended.
 
 The full run includes `TestClientLoop/checks` for the standalone
 client suite, gathering, keyboard input and the local selector.
 Targeted runs import the client and verify its collision map first.
 
 ```powershell
-go test ./server -run 'TestClientLoop/(field|observer)' -count=1 -timeout 8m -v
+go test ./server -run 'TestClientLoop/(field|observer|defeat)' -count=1 -timeout 8m -v
+```
+
+The [audio tests](server/client_test.go) use Godot's silent driver.
+They exercise nine scripts for river ambience, music, walking,
+workshop gestures, gathering and creature warnings. These new cues
+are still being tested separately from the live game. The checks
+measure timing and signal levels. A listening pass remains open.
+
+```powershell
+go test ./server -run 'TestClientLoop/audio' -count=1 -timeout 5m -v
 ```
 
 For the original 15 skills, all four ferry deliveries, two event choices

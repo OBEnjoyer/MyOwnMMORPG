@@ -88,6 +88,18 @@ remaining 3. The mixer reserves one channel for the local player's
 guard and damage responses. Only Fern receives dust and
 practice XP. Milo sees the same fight with an unchanged inventory.
 
+The [defeat check](client/tests/qa_observer.gd) lets the moth
+answer Quick with four pulses. The spectator disconnects after
+the first and rejoins before the second. Both players must see
+each contact once. The last number stays over the fight at (4,12)
+even after the fighter appears back at spawn. Neither character
+earns XP or loot. Reconnecting the fighter must keep that result.
+
+The separate [warning sound test](client/tests/pulse_audio.gd)
+follows the Ward window in the overlay. Its 14 openings match the
+visual cue, while all 27 sampled approach frames remain silent.
+The game still uses the original contact sounds during live fights.
+
 The [audio check](client/tests/combat_audio.gd) drives a test signal.
 The [sound generator](client/scripts/audio/combat_sfx.gd) has four
 variations for each of five effects. One of four voices stays available

@@ -312,6 +312,17 @@ strongbox. No story needs a rare drop.
 
 ## Verification
 
+- Two clients verified [defeat and reconnect](client/tests/qa_observer.gd).
+  The spectator rejoined during the fight, saw all five contacts
+  once and kept the final number at the moth. Both inventories and
+  XP totals stayed unchanged. [Rollback tests](tools/tests/qa_progress_test.go)
+  cover simultaneous movement and victory, followed by a separate
+  quest claim and gate unlock.
+- The [sound checks](server/client_test.go) measured 42 travel contacts,
+  39 workshop contacts and 14 warning openings. The [fishing check](client/tests/gather_audio.gd)
+  now waits for the playback signal with a wall-clock deadline. Three
+  runs finished the release in 118–179 ms. The new generators still
+  need connections in the live scene and a listening pass.
 - [Shop receipts](TECHNICAL_ARCHITECTURE.md#merchant-receipts)
   now accompany committed orders. [Two players](server/game/market_test.go)
   sold at separate counters on the same tick. Each saw only their
