@@ -492,6 +492,7 @@ func _on_state(s: Dictionary) -> void:
 	_sync_bank()
 	hud.exchange.refresh(state.exchange, state.inventory, state.tick)
 	_sync_clothier()
+	_sync_millrace()
 	_sync_gear()
 	workshop.refresh(state)
 	sprite.refresh(state.encounter)
@@ -1701,3 +1702,13 @@ func _npc_say(id: String, kind: String) -> void:
 	if kind == "greet":
 		_npc_greeted[id] = _now()
 	SpeechBubble.say(figure, text)
+
+
+## DEV-040: the millrace trail and Iven's window show the local character's
+## own stage of A Knock in the Millrace, from their journal entry.
+func _sync_millrace() -> void:
+	var stage := MillraceTrail.stage_of(state.quest("millrace"))
+	if world.millrace != null and world.millrace.stage != stage:
+		world.millrace.apply(stage)
+	if clothier_view != null and clothier_view.millrace_stage != stage:
+		clothier_view.set_millrace(stage)

@@ -1536,3 +1536,34 @@ func test_rare_patterns_on_the_bench() -> void:
 	hud.set_equipment({"cape": "wake_cape"})
 	t.eq(hud._gear_box.get_node("Cape").find_child("Icon", true, false).modulate, Color.WHITE, "a common cape drops the tint")
 	hud.free()
+
+
+## DEV-040: the millrace trail and Iven's window follow the local journal
+## entry from the snapshots, and nothing changes on a server without it.
+func test_millrace_follows_the_journal_in_the_scene() -> void:
+	var server = MockServer.new()
+	t.eq(server.start(), OK, "fixture listens")
+	t.root.size = Vector2i(1600, 900)
+	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	main.config = ClientConfig.from_args(PackedStringArray(["--name=Fern", "--url=ws://127.0.0.1:%d/ws" % server.port]))
+	t.root.add_child(main)
+	t.check(await _pump(server, 400, func() -> bool: return server.received.size() >= 1), "hello sent")
+	var s := MockServer.state(4, "Fern", 10, 8)
+	s.clothier = {"x": 12, "y": 4, "name": "Iven Pell", "options": [{"id": "home", "name": "Village colours", "price": 0, "owned": true}]}
+	server.send_all(s)
+	await _pump(server, 300, func() -> bool: return main.state.has_state)
+	await _pump(server, 3)
+	var trail: MillraceTrail = main.world.millrace
+	t.check(trail.stage == "" and not trail.threads.visible and main.clothier_view.millrace_stage == "", "no story on the server: the trail stays bare")
+	var steps := [[5, "active", 1, 0, 0, "open"], [6, "active", 1, 1, 0, "found"], [7, "complete", 1, 1, 1, "done"]]
+	for step: Array in steps:
+		s.tick = step[0]
+		s.quests = [{"id": "millrace", "title": "A Knock in the Millrace", "description": "d", "status": step[1], "requires": "colours", "rewards": {"fishing": 25},
+			"objectives": [{"label": "Follow the blue thread upriver", "current": step[2], "required": 1}, {"label": "Find where the thread goes", "current": step[3], "required": 1}, {"label": "Drive off whatever lives there", "current": step[4], "required": 1}]}]
+		server.send_all(s)
+		await _pump(server, 200, func() -> bool: return main.state.tick == step[0])
+		await _pump(server, 3)
+		t.eq([trail.stage, main.clothier_view.millrace_stage], [step[5], step[5]], "tick %d: trail and window show %s" % [step[0], step[5]])
+	t.check(trail.basket.visible and not trail.threads.visible and main.clothier_view._mended.visible and not main.clothier_view._stray.visible, "claimed: basket on the bank and the mended sill")
+	main.free()
+	server.stop()
