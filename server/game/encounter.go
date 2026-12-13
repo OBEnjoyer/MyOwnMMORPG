@@ -69,6 +69,7 @@ func (w *World) encounter(now time.Time) Encounter {
 		e.HP = d.hp
 		e.PlayerHP = d.playerHP
 		e.PulseIn = sprite.PulseSteps - d.elapsed%sprite.PulseSteps
+		e.GuardSteps = w.save.Slots[k].guardWindow()
 		e.Guarding = d.guarding
 	}
 	return e
@@ -79,7 +80,7 @@ func (w *World) guard(k string) error {
 	if p.duel.hp == 0 {
 		return errors.New("Challenge the reed sprite first.")
 	}
-	if sprite.PulseSteps-p.duel.elapsed%sprite.PulseSteps > sprite.GuardSteps {
+	if sprite.PulseSteps-p.duel.elapsed%sprite.PulseSteps > w.save.Slots[k].guardWindow() {
 		return errors.New("Guard when the sprite starts to glow.")
 	}
 	p.duel.guarding = true
@@ -107,6 +108,7 @@ func fight(p *plan, c *Character, next *Save, now time.Time) bool {
 		}
 		if d.hp <= 0 {
 			c.Inventory.Chime++
+			c.record("duel")
 			c.XP.Harmony += sprite.XP
 			next.ReedReadyAt = now.Add(time.Duration(sprite.RestSeconds) * time.Second).UnixMilli()
 			*p = plan{}

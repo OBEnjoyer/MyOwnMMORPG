@@ -1,0 +1,11 @@
+[
+  {"id":"stew","name":"Simmer silverfin stew","skill":"cooking","x":4,"y":6,"inputs":{"fish":1,"herbs":1},"steps":6,"xp":15},
+  {"id":"flax","name":"Tend the flax beds","skill":"gardening","x":5,"y":9,"inputs":{"herbs":1},"steps":6,"xp":15},
+  {"id":"cloth","name":"Weave sailcloth","skill":"weaving","x":5,"y":6,"inputs":{"flax":1},"steps":8,"xp":20},
+  {"id":"board","name":"Plane an alder board","skill":"carpentry","x":9,"y":6,"inputs":{"wood":1},"steps":6,"xp":15},
+  {"id":"rivets","name":"Forge copper rivets","skill":"smithing","x":11,"y":6,"inputs":{"ore":1},"steps":6,"xp":15},
+  {"id":"plate","name":"Engrave the ferry crest","skill":"engraving","x":10,"y":6,"inputs":{"inlay":1},"steps":8,"xp":20},
+  {"id":"skiff","name":"Fit out a survey skiff","skill":"boatbuilding","x":14,"y":7,"inputs":{"board":1,"cloth":1,"rivets":1},"steps":12,"xp":30},
+  {"id":"chart","name":"Chart the eastern shoals","skill":"navigation","x":16,"y":9,"inputs":{"stew":1},"tool":"skiff","steps":8,"xp":20},
+  {"id":"bellwork","name":"Restore a bell fitting","skill":"restoration","x":10,"y":6,"inputs":{"chart":1,"plate":1},"steps":10,"xp":25}
+]

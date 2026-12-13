@@ -18,6 +18,15 @@ type Resource struct {
 }
 
 func resource(id string) (Resource, bool) {
+	for _, a := range activities {
+		if a.ID == id {
+			kind := "fish"
+			if a.Skill == "foraging" {
+				kind = "forage"
+			}
+			return Resource{a.ID, kind, a.Tile}, true
+		}
+	}
 	for _, r := range resources {
 		if r.ID == id {
 			return r, true

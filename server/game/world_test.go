@@ -160,7 +160,7 @@ func TestSaveFailureRollsBack(t *testing.T) {
 	if _, err := w.Advance(epoch); !errors.Is(err, ErrStorage) {
 		t.Fatal(err)
 	}
-	if w.save.Slots[a] != before || len(w.save.ReadyAt) != 0 || w.active[a].action() != "idle" {
+	if !reflect.DeepEqual(w.save.Slots[a], before) || len(w.save.ReadyAt) != 0 || w.active[a].action() != "idle" {
 		t.Fatal("partial commit")
 	}
 	if _, err := w.Join("Bea"); !errors.Is(err, ErrStorage) || len(w.save.Slots) != 1 {

@@ -206,7 +206,10 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			err = h.world.Order(k, cmd, time.Now())
 			h.mu.Unlock()
 		}
-		if err != nil {
+		if errors.Is(err, game.ErrStorage) {
+			log.Printf("order: %v", err)
+			p.send(problem{"error", "storage", "Save failed. No changes made."})
+		} else if err != nil {
 			p.send(problem{"error", "invalid", err.Error()})
 		}
 	}
