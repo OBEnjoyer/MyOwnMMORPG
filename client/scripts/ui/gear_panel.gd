@@ -15,7 +15,7 @@ const GOLD := Color("e2b664")
 const WARN := Color("ffac86")
 const GOOD := Color("9fe0a0")
 const TICK_SECONDS := 0.25
-const SCREEN_MARGIN := 240.0
+const EDGE_CLEAR := 150.0   # kept free above and below the centred panel (action bar, banner)
 const SLOT_TITLES := {"hand": "Hand", "body": "Body", "amulet": "Amulet", "boots": "Boots",
 	"gloves": "Gloves", "cape": "Cape", "trinket": "Trinket", "head": "Head", "shield": "Shield"}
 
@@ -194,7 +194,8 @@ func _fit() -> void:
 	var room := 420.0
 	if is_inside_tree():
 		_fitted_height = get_viewport_rect().size.y
-		room = maxf(_fitted_height - SCREEN_MARGIN, 160.0)
+		var chrome := get_combined_minimum_size().y - _scroll.get_combined_minimum_size().y   # header and padding
+		room = maxf(_fitted_height - 2.0 * EDGE_CLEAR - chrome, 160.0)
 	_scroll.custom_minimum_size.y = minf(want, room)
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if want > room else ScrollContainer.SCROLL_MODE_DISABLED
 	if is_inside_tree():

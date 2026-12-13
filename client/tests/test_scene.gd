@@ -301,6 +301,15 @@ func test_main_scene_renders_state_and_sends_intents() -> void:
 	var fern_gear: GearView = main.characters["Fern"].get_node("Gear")
 	t.check(fern_gear.pieces().has("tidebrand") and fern_gear.part_color("Cape") == Color("2a5873"), "worn gear shows on the avatar")
 	t.check((main.characters["Wren"].get_node("Gear") as GearView).pieces().is_empty(), "other villagers wear only their own gear")
+	var own_tag: Label3D = main._name_label(main.characters["Fern"])
+	var keep_pitch: float = main.rig.pitch
+	main.rig.pitch = -20.0
+	main._sky_view_tag()
+	t.check(not own_tag.visible, "own name hidden while looking up at the sky")
+	main.rig.pitch = 40.0
+	main._sky_view_tag()
+	t.check(own_tag.visible and main._name_label(main.characters["Wren"]).visible, "names return when the view tilts down")
+	main.rig.pitch = keep_pitch
 	var key := InputEventKey.new()
 	key.keycode = KEY_G
 	key.pressed = true
@@ -511,6 +520,30 @@ func test_gear_crafting_panel_and_slots() -> void:
 	_click(body)
 	t.eq(wears, [["equip", "reed_coat"], ["unequip", "reed_coat"]], "satchel click equips, slot click removes")
 	hud.free()
+
+
+func test_centre_panels_clear_the_action_bar() -> void:
+	var offers: Array = []
+	for i in 14:
+		offers.append({"id": "item%d" % i, "name": "Offer %d" % i, "side": "sell" if i < 7 else "buy", "price": i + 1})
+	for res: Vector2i in [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1024, 600), Vector2i(2560, 1080)]:
+		t.root.size = res
+		var hud := Hud.new()
+		t.root.add_child(hud)
+		for i in 3:
+			await t.process_frame
+		var bar: Rect2 = hud._root.get_node("ActionBar").get_global_rect()
+		hud.gear_panel.visible = true
+		hud.gear_panel.refresh(GEAR_RECIPES, {}, {}, [])
+		for i in 3:
+			await t.process_frame
+		t.check(not hud.gear_panel.get_global_rect().intersects(bar), "gear bench clears the action bar at %s (%s / %s)" % [res, hud.gear_panel.get_global_rect(), bar])
+		hud.trader.open({"id": "nella", "name": "Nella", "x": 8, "y": 4, "offers": offers}, {})
+		for i in 3:
+			await t.process_frame
+		t.check(not hud.trader.get_global_rect().intersects(bar), "trader clears the action bar at %s (%s / %s)" % [res, hud.trader.get_global_rect(), bar])
+		hud.free()
+	t.root.size = Vector2i(1600, 900)
 
 
 func test_trader_fits_many_offers() -> void:
