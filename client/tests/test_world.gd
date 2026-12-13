@@ -204,6 +204,97 @@ func test_worn_gear_shows_on_the_villager() -> void:
 	view.free()
 
 
+func _bone_xf(view: CharacterView, bone: String) -> Transform3D:
+	return view._rig.global_transform * view._rig.get_bone_global_pose(view._rig.find_bone(bone))
+
+
+func _bone_at(view: CharacterView, bone: String) -> Vector3:
+	return _bone_xf(view, bone).origin
+
+
+## Sample a held item over an idle second and a walked stride.
+func _carry_samples(view: CharacterView, gear: GearView, probe: Callable) -> Array:
+	var out := []
+	for walking in [false, true]:
+		for i in 40:
+			var target := Grid.tile_to_world(view.tile)
+			if walking and Vector2(target.x - view.position.x, target.z - view.position.z).length() < 1.5:
+				view.set_server_state(view.tile + Vector2i(1, 0), "idle")   # keep walking
+			gear._process(0.025)
+			view._process(0.025)
+			if i >= 10:
+				out.append(probe.call())
+	return out
+
+
+func _segment_distance(p: Vector3, a: Vector3, b: Vector3) -> float:
+	var ab := b - a
+	var k := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+	return p.distance_to(a + ab * k)
+
+
+func test_gear_has_its_own_carry_motion() -> void:
+	var view := CharacterView.new()
+	t.root.add_child(view)
+	view.setup("Fern", true, Vector2i(10, 8))
+	var gear := GearView.new()
+	gear.attach(view)
+	gear.apply({"hand": "reed_staff"})
+	gear._process(0.0)
+	t.eq(view.carry, "reed_staff", "the villager knows it holds the staff")
+	var holder: Node3D = gear._pieces["reed_staff"].get_child(0)
+	var shaft: MeshInstance3D = holder.get_child(0)
+	var worst_tilt := 1.0
+	var lowest := 9.0
+	var highest := -9.0
+	for s: Array in _carry_samples(view, gear, func() -> Array:
+			var xf := _bone_xf(view, "WristR") * holder.transform * shaft.transform
+			var axis := xf.basis.y.normalized()
+			var foot := xf.origin - axis * 0.85 * signf(axis.y)
+			return [absf(axis.y), foot.y - view.global_position.y]):
+		worst_tilt = minf(worst_tilt, s[0])
+		lowest = minf(lowest, s[1])
+		highest = maxf(highest, s[1])
+	t.check(worst_tilt > 0.9, "the staff stays upright, idle and walking (worst cos %.2f)" % worst_tilt)
+	t.check(lowest > -0.08 and highest < 0.4, "its foot stays near the ground, never through it (%.2f..%.2f m)" % [lowest, highest])
+	var orb: Node3D = holder.get_child(1)
+	var orb_at := (_bone_xf(view, "WristR") * holder.transform * orb.transform).origin
+	t.check(orb_at.y > _bone_at(view, "Head").y - 0.35, "the glass head rides near head height (%.2f vs head %.2f)" % [orb_at.y, _bone_at(view, "Head").y])
+
+	view.position = Grid.tile_to_world(view.tile)
+	gear.apply({"hand": "tidebrand"})
+	gear._process(0.0)
+	t.eq(view.carry, "tidebrand", "and switches to the blade pose")
+	var blade_holder: Node3D = gear._pieces["tidebrand"].get_child(0)
+	var nearest := 9.0
+	var tip_low := 9.0
+	var ahead := 0
+	var samples := _carry_samples(view, gear, func() -> Array:
+			var hold := _bone_xf(view, "WristR") * blade_holder.transform
+			var tip := hold * Vector3(0, -0.66, 0)
+			var hand := hold.origin
+			var thigh := _segment_distance(tip, _bone_at(view, "HipR"), _bone_at(view, "KneeR"))
+			var shin := _segment_distance(tip, _bone_at(view, "KneeR"), _bone_at(view, "AnkleR"))
+			return [minf(thigh, shin), tip.y - view.global_position.y, view.to_local(tip).z > view.to_local(hand).z])
+	for s: Array in samples:
+		nearest = minf(nearest, s[0])
+		tip_low = minf(tip_low, s[1])
+		ahead += 1 if s[2] else 0
+	t.check(nearest > 0.06, "the blade point stays clear of the right leg (closest %.3f m)" % nearest)
+	t.check(tip_low > 0.05, "and never touches the ground (lowest %.2f m)" % tip_low)
+	t.check(ahead == samples.size(), "carried point forward (%d of %d)" % [ahead, samples.size()])
+	view.position = Grid.tile_to_world(view.tile)
+	view.set_server_state(view.tile, "gather")
+	for i in 20:
+		view._process(0.05)
+	gear._process(0.1)
+	t.check(not gear._pieces["tidebrand"].visible and view.carry == "tidebrand", "put away while gathering")
+	gear.apply({})
+	gear._process(0.0)
+	t.eq(view.carry, "", "an empty hand walks normally")
+	view.free()
+
+
 func test_sound_effects_are_synthesised_cleanly() -> void:
 	var seen := {}
 	for id: String in Sfx.SOUNDS:
