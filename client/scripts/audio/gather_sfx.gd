@@ -2,6 +2,8 @@ extends Node
 ## Local gathering only. observe() follows accepted snapshots. Motion can
 ## mark work, never a reward. No timers or playback loops survive a job.
 
+const Render := preload("res://scripts/audio/gather_render.gd")
+const FIRST := {"woodcutting": "wood", "mining": "stone", "foraging": "pluck", "fishing": "cast"}
 const FINISH := {"woodcutting": "split", "mining": "chips", "foraging": "bundle", "fishing": "catch"}
 const PITCH := {"wood": 1.0, "willow": 0.92, "rowan": 1.08, "yew": 0.84,
 	"ore": 1.0, "tin": 1.12, "sunstone": 1.19, "shale": 0.81,
@@ -14,6 +16,8 @@ var _work := AudioStreamPlayer.new()
 var _result := AudioStreamPlayer.new()
 var _enabled := false
 var _bank := {}
+var _remaining := LENGTH.keys()
+var _render: Render
 var _rng := RandomNumberGenerator.new()
 var _last := {}
 var _tick := -1
@@ -32,10 +36,12 @@ var _tugged := false
 func _ready() -> void:
 	add_child(_work)
 	add_child(_result)
+	set_process(false)
 
 
 func set_enabled(on: bool) -> void:
 	_enabled = on
+	set_process(on and _tick >= 0 and not _remaining.is_empty())
 	if not on:
 		_quiet()
 
@@ -48,6 +54,8 @@ func _quiet() -> bool:
 
 
 func stop_all() -> bool:
+	set_process(false)
+	_render = null
 	_tick = -1
 	_owner = ""
 	_id = ""
@@ -72,6 +80,7 @@ func observe(state: WorldState, events: Array) -> String:
 		return ""
 	var gap := state.tick - _tick
 	_tick = state.tick
+	set_process(_enabled and not _remaining.is_empty())
 	var me := state.local_player()
 	var job: Dictionary = me.get("gather", {})
 	var target: String = job.get("id", "")
@@ -103,6 +112,9 @@ func observe(state: WorldState, events: Array) -> String:
 		_elapsed = elapsed
 		_steps = steps
 		_contacts = 0
+		# Render the first contact before less urgent sounds.
+		if _enabled and not _bank.has(FIRST[skill]):
+			_render = Render.new(FIRST[skill], LENGTH[FIRST[skill]])
 		_last_contact = -1.0
 		# Skip past markers on a late join, even if the scene redraws.
 		_last_motion = elapsed * 0.25 if elapsed > 1 else -1.0
@@ -170,7 +182,9 @@ func _play(voice: AudioStreamPlayer, cue: String, db: float, squeeze := 1.0) -> 
 	if not _enabled or not is_inside_tree():
 		return
 	if not _bank.has(cue):
-		_bank[cue] = synthesize(cue)
+		# A late join or very early interruption may beat preparation.
+		var render := _render if _render != null and _render.cue == cue else Render.new(cue, LENGTH[cue])
+		_cache(render, render.advance(Sfx.RATE * 2))
 	var take := (int(_last.get(cue, 0)) + _rng.randi_range(1, 3)) % 4
 	_last[cue] = take
 	voice.stream = _bank[cue]
@@ -182,54 +196,29 @@ func _play(voice: AudioStreamPlayer, cue: String, db: float, squeeze := 1.0) -> 
 	voice.play()
 
 
+func _process(_delta: float) -> void:
+	if not _enabled or _tick < 0 or _remaining.is_empty():
+		set_process(false)
+		return
+	if _render == null:
+		var cue: String = _remaining.front()
+		_render = Render.new(cue, LENGTH[cue])
+	# Encoding is cheaper than the oscillator pass.
+	var wav := _render.advance(1216 if _render.sampling() else 4096)
+	if wav != null:
+		_cache(_render, wav)
+
+
+func _cache(render: Render, wav: AudioStreamWAV) -> void:
+	_bank[render.cue] = wav
+	_remaining.erase(render.cue)
+	if render == _render:
+		_render = null
+	if _remaining.is_empty():
+		set_process(false)
+
+
 static func synthesize(cue: String) -> AudioStreamWAV:
 	if not LENGTH.has(cue):
 		return null
-	var noise := RandomNumberGenerator.new()
-	noise.seed = hash(cue)
-	var smooth := 0.56
-	var sample: Callable
-	match cue:
-		"wood", "split":
-			var split := cue == "split"
-			sample = func(t: float, n: float) -> float:
-				var u := maxf(0.0, t - 0.043)
-				var knock := sin(TAU * 174.0 * t) + 0.38 * sin(TAU * 461.0 * t)
-				var fibre := (0.68 + 0.32 * sin(190.0 * t)) * n
-				var crack := sin(TAU * 307.0 * u) * exp(-24.0 * u) if split else 0.0
-				return (knock + fibre) * exp(-33.0 * t) + crack * 0.67
-		"stone", "chips":
-			var chips := cue == "chips"
-			sample = func(t: float, n: float) -> float:
-				var u := maxf(0.0, t - 0.077)
-				var seam := (sin(TAU * 653.0 * t) + 0.34 * sin(TAU * 1472.0 * t)) * exp(-18.0 * t)
-				var grit := sin(TAU * 945.0 * u) * exp(-25.0 * u) if chips else 0.0
-				return 0.56 * seam + n * exp(-63.0 * t) + 0.39 * grit
-		"pluck", "bundle", "release":
-			var brush := cue == "bundle"
-			var snap := cue == "pluck"
-			smooth = 0.76 if cue == "release" else 0.27
-			sample = func(t: float, n: float) -> float:
-				var cloth := smoothstep(0.0, 0.018, t) * exp(-26.0 * t)
-				if brush:
-					cloth += smoothstep(0.06, 0.1, t) * exp(-24.0 * maxf(0.0, t - 0.1))
-				var stem := 0.24 * sin(TAU * 612.0 * t) * exp(-45.0 * t) if snap else 0.0
-				return n * cloth + stem
-		"cast":
-			# A line unspools, then the float touches the water.
-			sample = func(t: float, n: float) -> float:
-				var u := maxf(0.0, t - 0.26)
-				var line := n * smoothstep(0.0, 0.09, t) * (1.0 - smoothstep(0.13, 0.23, t))
-				return line + 0.54 * sin(TAU * (483.0 + 1950.0 * u) * u) * exp(-46.0 * u)
-		"taut":
-			sample = func(t: float, n: float) -> float:
-				var thread := sin(TAU * (296.0 + 372.0 * t) * t)
-				return (thread * 0.37 + n) * (0.66 + 0.34 * sin(139.0 * t)) * exp(-13.0 * t)
-		"catch":
-			smooth = 0.74
-			sample = func(t: float, n: float) -> float:
-				var u := maxf(t - 0.094, 0.0)
-				var splash := n * (exp(-15.0 * t) + 0.58 * smoothstep(0.0, 0.03, u) * exp(-11.0 * u))
-				var bead := sin(TAU * (429.0 + 760.0 * u) * u) * exp(-19.0 * u)
-				return splash + 0.26 * bead + 0.4 * sin(TAU * 152.0 * t) * exp(-28.0 * t)
-	return Sfx._to_wav(Sfx._render(LENGTH[cue], sample, noise, smooth))
+	return Render.new(cue, LENGTH[cue]).advance(Sfx.RATE * 2)

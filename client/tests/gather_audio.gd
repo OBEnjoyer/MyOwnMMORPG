@@ -55,6 +55,37 @@ func _start(job: Array, elapsed := 0) -> void:
 	_update(job, 11, "gather", elapsed)
 
 
+func _preparation() -> void:
+	# A warm-up in flight may be interrupted or needed immediately.
+	_start(JOBS[0])
+	audio._process(1.0 / 60.0)
+	_check(audio._render != null, "began contact preparation")
+	audio.stop_all()
+	_check(audio._render == null and not audio.is_processing(), "disconnect clears work buffer")
+	_start(JOBS[1])
+	audio._process(1.0 / 60.0)
+	audio.sync_motion("r4", 0.94, true)
+	_check(audio._work.playing and audio._render == null, "immediate fallback")
+	_start(JOBS[3])
+	var costs: Array[int] = []
+	var cast_frame := 0
+	for i in 150:
+		var start := Time.get_ticks_usec()
+		audio._process(1.0 / 24.0)
+		costs.append(Time.get_ticks_usec() - start)
+		if cast_frame == 0 and audio._bank.has("cast"):
+			cast_frame = i + 1
+		if not audio.is_processing():
+			break
+	costs.sort()
+	_check(cast_frame > 0 and cast_frame <= 8, "first cast ready before 24 fps release")
+	_check(audio._bank.size() == 10 and not audio.is_processing(), "preparation stops")
+	_check(audio._render == null and not audio._work.playing, "preparation silent and scratch released")
+	_check(costs[int(0.95 * costs.size())] < 2500, "small preparation steps")
+	print("Gather render frames %d, first cast %d, p95 %d us, max %d us" % [
+		costs.size(), cast_frame, costs[int(0.95 * costs.size())], costs.back()])
+
+
 func _confirmations() -> void:
 	for job: Array in JOBS:
 		for flags in 8:
@@ -240,8 +271,9 @@ func _rig_checks() -> void:
 func _run() -> void:
 	root.add_child(audio)
 	audio.set_enabled(true)
+	_preparation()
 	_confirmations()
-	# Discard startup deltas from importing the rig and synthesizing
+	# Discard startup deltas from loading the rig and synthesizing
 	# the first sounds before timing a real Dummy-driver release.
 	await process_frame
 	await process_frame
