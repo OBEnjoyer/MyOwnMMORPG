@@ -210,11 +210,12 @@ func _edge_labels(rig: CameraRig) -> void:
 				if not screen.has_point(row.anchor):
 					continue
 				visible += 1
+				_projected(splats, row.anchor, main._impact_anchor(row.s.info))
 				var font := ThemeDB.fallback_font
 				var size: int = row.geo.fs
 				var top := Vector2(-row.geo.w * 0.5, size * 0.36 - font.get_ascent(size))
 				var rect := Rect2(row.center + top, Vector2(row.geo.w, font.get_height(size)))
-				if not screen.encloses(rect):
+				if not screen.encloses(splats.get_global_transform_with_canvas() * rect):
 					if clipped == 0:
 						print("Clipped edge ", yaw, " / ", pitch, " ", row.s.key, " ", rect)
 					clipped += 1
@@ -456,7 +457,43 @@ func _field_moves(s: Dictionary) -> void:
 		_check(peer.received.slice(start) == [{"type": "technique", "id": id}], "field input for " + id)
 
 
+# A valid viewport coordinate can still draw in the wrong place if
+# inherited HUD transforms scale it again. Compare final pixel positions.
+func _projected(layer: Control, point: Vector2, body: Vector3) -> void:
+	var screen := root.get_screen_transform()
+	var drawn := screen * (layer.get_global_transform_with_canvas() * point)
+	var expected: Vector2 = screen * main.rig.camera.unproject_position(body)
+	_check(drawn.distance_to(expected) < 1.0, "detached world mark " + layer.name)
+
+
+func _warning(s: Dictionary) -> void:
+	var tell = main.combat.find_child("TellOverlay", true, false)
+	if tell == null:
+		_check(not ResourceLoader.exists("res://scripts/combat/tell_overlay.gd"), "missing creature warning")
+		return
+	var before := peer.received.size()
+	var m: Dictionary = s.monsters[0]
+	m.recovery = 0
+	for pulse in range(7, 0, -1):
+		s.tick += 1
+		m.pulse_in = pulse
+		if not await _send(s):
+			return
+		var state: Dictionary = tell.get_script().tell_state(tell.fight, tell.since)
+		var phase := "window" if pulse <= 4 else ("gather" if pulse <= 6 else "calm")
+		_check(state.phase == phase and state.steps == (pulse if pulse <= 4 else 0), "warning count at pulse %d" % pulse)
+		_check(main.combat.buttons.ward.disabled == (pulse > 4), "Ward disagrees with body warning")
+		_check(tell.is_visible_in_tree() and tell.mouse_filter == Control.MOUSE_FILTER_IGNORE, "warning intercepts input or is hidden")
+		var at: Variant = tell.creature_point()
+		if not at is Vector2:
+			_check(false, "warning lost Glimmer")
+			return
+		_projected(tell, at, main.monster_views.glimmer.aim_point())
+	_check(peer.received.size() == before and cues.is_empty(), "warning predicted an impact or command")
+
+
 func _controls(s: Dictionary) -> void:
+	await _warning(s)
 	var m: Dictionary = s.monsters[0]
 	s.tick += 1
 	m.pulse_in = 8
