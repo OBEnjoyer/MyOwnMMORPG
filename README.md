@@ -205,7 +205,8 @@ Gathering puts the held item away.
 
 Click the [oak chest](docs/screenshots/bellwater-strongbox.png) against
 the west cottage, just across the lane from Nella. Your character
-walks up to the strongbox and opens it.
+walks up to the strongbox and opens it. The number in the bottom right
+of each slot shows how many items the stack holds.
 
 ![Fern splitting alder logs and marks between Satchel and Strongbox](docs/screenshots/bellwater-bank.png)
 

@@ -305,7 +305,10 @@ client controls and a two-player Godot playthrough are pending.
   the satchel and withdrew supplies. A second character saw an empty
   strongbox. The first still owned the same goods after reconnect.
 - The strongbox panel fit 64 test stacks per side at 1024×600,
-  1280×720 and 2560×1080. A stale transfer showed a reason and
+  1280×720 and 2560×1080. Icons and counts stayed inside their slots.
+  The live chest click, transfer and reconnect passed both headless and
+  at 1600×900. On square viewports the test zooms out to keep the chest
+  clear of the satchel. A stale transfer showed a reason and
   released the controls. Client tests also checked that a stored
   Reedglass staff cannot be bought a second time. After a live
   reconnect, the player put the badge away. The workshop showed

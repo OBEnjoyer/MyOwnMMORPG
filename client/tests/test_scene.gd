@@ -899,5 +899,12 @@ func test_strongbox_fits_every_stack() -> void:
 			var reachable := scroll.get_global_rect().encloses(grid.get_global_rect()) or scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO
 			t.check(reachable and scroll.size.y >= BankPanel.MIN_ROOM - 1.0, "every %s stack visible or reachable by scrolling at %s" % [scroll_name, res])
 			t.check(grid.size.x <= scroll.size.x, "%s columns are not clipped sideways at %s" % [scroll_name, res])
+		var cell: Button = hud.bank.find_child("withdraw_wood", true, false)
+		var box := cell.get_global_rect()
+		var icon := (cell.get_node("Icon") as Control).get_child(0) as Control
+		var count: Label = cell.get_node("Count")
+		var digits := count.get_theme_font("font").get_string_size(count.text, HORIZONTAL_ALIGNMENT_LEFT, -1, count.get_theme_font_size("font_size"))
+		t.check(box.encloses(icon.get_global_rect()) and icon.get_global_rect().get_center().distance_to(box.get_center()) < 3.0, "the icon is centred inside its cell at %s (%s in %s)" % [res, icon.get_global_rect(), box])
+		t.check(box.encloses(count.get_global_rect()) and count.text == "3" and digits.x < box.size.x * 0.5, "the count is drawn inside its own cell at %s" % res)
 		hud.free()
 	t.root.size = Vector2i(1600, 900)

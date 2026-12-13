@@ -87,9 +87,15 @@ func _initialize() -> void:
 	await _wait(func(): return witness.has_state and state.players.has("Pip"), "observer")
 	scene.rig._yaw_goal = 158.0
 	scene.rig._pitch_goal = 36.0
-	scene.rig._dist_goal = 3.9
+	# A square viewport leaves less horizontal room beside the satchel.
+	# Zoom out enough to put the chest in the playable part of that view.
+	var screen := root.get_visible_rect()
+	scene.rig._dist_goal = 5.8 if screen.size.aspect() < 1.4 else 3.9
 	await create_timer(1.8).timeout
 	var at: Vector2 = scene.rig.camera.unproject_position(scene.strongbox_view.aim_point())
+	if not screen.has_point(at) or scene.hud.is_over_ui(at) or not scene._pick_strongbox(at) or scene._pick_merchant(at):
+		_fail("unreachable chest at %s in %s" % [at, screen])
+		return
 	await _point(at)
 	await create_timer(0.35).timeout
 	await _capture("strongbox")
