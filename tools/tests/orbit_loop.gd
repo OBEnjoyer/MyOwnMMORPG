@@ -39,6 +39,29 @@ func _pose(tile: Vector2i, yaw: float, pitch: float, distance: float, tag: Strin
 			return
 
 
+## Aim at the ground under an alder through the north cottage. A ground
+## request must not recover a target that the first sight test rejected.
+func _hidden_alder() -> void:
+	var camera: Camera3D = scene.rig.camera
+	var saved := camera.global_transform
+	camera.global_position = Vector3(4, 2.6, 1)
+	var target := Vector3(4, 0, 10)
+	camera.look_at(target, Vector3.UP)
+	var pos := camera.unproject_position(target)
+	var origin := camera.project_ray_origin(pos)
+	var dir := camera.project_ray_normal(pos)
+	var wall: float = scene.world.ray_sight(origin, dir)
+	var ground: Variant = scene.rig.ground_point(pos)
+	if ground == null or Grid.world_to_tile(ground) != Vector2i(4, 10) or wall + 1.0 >= origin.distance_to(target):
+		_fail("test ray must meet the cottage before the alder")
+		return
+	var hovered: bool = scene._pick_node(pos) == scene.node_views.t2
+	scene._click(pos)
+	camera.global_transform = saved
+	if hovered or scene._gather_target == "t2":
+		_fail("alder through cottage, hover=%s, gather=%s, wall=%.2f" % [hovered, scene._gather_target, wall])
+
+
 func _initialize() -> void:
 	var cfg := ClientConfig.from_args(OS.get_cmdline_user_args())
 	if not cfg.url.begins_with("ws://127.0.0.1:") or cfg.url == ClientConfig.DEFAULT_URL or cfg.screenshot_path.is_empty() or DisplayServer.get_name() == "headless":
@@ -58,6 +81,7 @@ func _initialize() -> void:
 			return
 		await process_frame
 	await _pose(Vector2i(29, 4), 211, 32, 6.6, "wall")
+	_hidden_alder()
 	await _pose(Vector2i(30, 3), 132, 26, 5.7, "seam")
 	await _pose(Vector2i(10, 8), 16, 17, 4.3, "square")
 	await _pose(Vector2i(10, 10), 45, 25, 4.6, "south")

@@ -163,7 +163,15 @@ func (s *Save) MigrateOccupancy() error {
 			}
 		}
 	}
+	if s.Version < 22 {
+		if _, found := s.MonsterReadyAt["weaver"]; found {
+			return errors.New("unexpected early Cairnweaver timer")
+		}
+	}
 	for k, c := range s.Slots {
+		if s.Version < 22 && (c.X >= ValleyWidth || c.Inventory.Chitin != 0 || c.Inventory.StarOpal != 0 || c.Bank.Items.Chitin != 0 || c.Bank.Items.StarOpal != 0) {
+			return errors.New("unexpected early Hollow progress")
+		}
 		if _, present := c.Quests["coldlight"]; s.Version < 21 && present {
 			return errors.New("unexpected early lantern eel survey")
 		}

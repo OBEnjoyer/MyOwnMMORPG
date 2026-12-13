@@ -61,8 +61,8 @@ func _initialize() -> void:
 		return
 	var scenery: Dictionary = scene.state.scenery
 	var solids := Grid.permanent_solids()
-	if scenery.size() != solids.size() + 2 or not scenery.has(Grid.GATE) or not scenery.has(Grid.SOUTH_GATE):
-		_fail("new character needs both gates closed and %d solids, got %d entries" % [solids.size(), scenery.size()])
+	if scenery.size() != solids.size() + 3 or not scenery.has(Grid.GATE) or not scenery.has(Grid.SOUTH_GATE) or not scenery.has(Vector2i(33, 23)):
+		_fail("new character needs three gates closed and %d solids, got %d entries" % [solids.size(), scenery.size()])
 		return
 	if not solids.all(func(tile: Vector2i) -> bool: return scenery.has(tile)):
 		_fail("missing solid scenery")

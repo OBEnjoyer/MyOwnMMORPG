@@ -10,8 +10,10 @@ import (
 var (
 	starwellDoor      = Tile{29, 6}
 	lowmereDoor       = Tile{10, 17}
+	hollowDoor        = Tile{ValleyWidth, 23}
 	errStarwellLocked = errors.New("Finish A Lantern for the Ridge to enter Starwell.")
 	errLowmereLocked  = errors.New("Finish Beneath the Ferry Wake to enter Lowmere.")
+	errHollowLocked   = errors.New("Finish The Cold Light Below to enter Bellglass Hollow.")
 )
 
 type Gate struct {
@@ -22,11 +24,12 @@ type Gate struct {
 }
 
 type MapView struct {
-	Width     int    `json:"width"`
-	Height    int    `json:"height"`
-	Region    string `json:"region"`
-	Gate      Gate   `json:"gate"`
-	SouthGate Gate   `json:"south_gate"`
+	Width      int    `json:"width"`
+	Height     int    `json:"height"`
+	Region     string `json:"region"`
+	Gate       Gate   `json:"gate"`
+	SouthGate  Gate   `json:"south_gate"`
+	HollowGate Gate   `json:"hollow_gate"`
 }
 
 func (p Tile) ridge() bool {
@@ -34,7 +37,24 @@ func (p Tile) ridge() bool {
 }
 
 func (p Tile) beyondGate() bool {
-	return p == starwellDoor || p.X >= 28 && p.Y < 6
+	return p == starwellDoor || p.X >= 28 && p.X < ValleyWidth && p.Y < 6
+}
+
+func (p Tile) hollowWall() bool {
+	if !p.InBounds() {
+		return false
+	}
+	switch p.X {
+	case ValleyWidth:
+		return p != hollowDoor
+	case 36:
+		return p.Y == 21 || p.Y == 22 || p.Y == 24 || p.Y == 25
+	case 38:
+		return p.Y < 21 || p.Y > 25
+	case 40:
+		return p.Y == 22 || p.Y == 24
+	}
+	return false
 }
 
 func (p Tile) scarp() bool {
@@ -46,6 +66,9 @@ func (p Tile) southern() bool {
 }
 
 func (p Tile) region() string {
+	if p.X > hollowDoor.X {
+		return "hollow"
+	}
 	if p.Y > lowmereDoor.Y {
 		return "lowmere"
 	}
@@ -66,6 +89,10 @@ func (j Journal) lowmere() bool {
 	return j["soundings"].Status == "complete"
 }
 
+func (j Journal) hollow() bool {
+	return j["coldlight"].Status == "complete"
+}
+
 func (j Journal) restricted(p Tile) error {
 	return j.locks().restricted(p)
 }
@@ -76,6 +103,9 @@ func (locks gateLocks) restricted(p Tile) error {
 	}
 	if p.southern() && locks&lockSouth != 0 {
 		return errLowmereLocked
+	}
+	if p.X >= hollowDoor.X && locks&lockHollow != 0 {
+		return errHollowLocked
 	}
 	return nil
 }
@@ -97,8 +127,9 @@ func (j Journal) route(start Tile, goal func(Tile) bool) ([]Tile, bool) {
 func (c Character) mapView() MapView {
 	return MapView{
 		Width: Width, Height: Height, Region: c.Tile.region(),
-		Gate:      Gate{starwellDoor, "starwell", "lantern", c.Quests.starwell()},
-		SouthGate: Gate{lowmereDoor, "lowmere", "soundings", c.Quests.lowmere()},
+		Gate:       Gate{starwellDoor, "starwell", "lantern", c.Quests.starwell()},
+		SouthGate:  Gate{lowmereDoor, "lowmere", "soundings", c.Quests.lowmere()},
+		HollowGate: Gate{hollowDoor, "hollow", "coldlight", c.Quests.hollow()},
 	}
 }
 
@@ -107,6 +138,7 @@ type gateLocks uint8
 const (
 	lockRidge gateLocks = 1 << iota
 	lockSouth
+	lockHollow
 	lockCombinations
 )
 
@@ -129,6 +161,9 @@ func (j Journal) locks() gateLocks {
 	if !j.lowmere() {
 		locks |= lockSouth
 	}
+	if !j.hollow() {
+		locks |= lockHollow
+	}
 	return locks
 }
 
@@ -137,12 +172,12 @@ func (j Journal) blocked() []Tile {
 }
 
 func scenery(locks gateLocks) []Tile {
-	out := make([]Tile, 0, 62)
+	out := make([]Tile, 0, 81)
 	for y := range Height {
 		for x := range Width {
 			p := Tile{x, y}
 			if p.solid() || p == starwellDoor && locks&lockRidge != 0 ||
-				p == lowmereDoor && locks&lockSouth != 0 {
+				p == lowmereDoor && locks&lockSouth != 0 || p == hollowDoor && locks&lockHollow != 0 {
 				out = append(out, p)
 			}
 		}

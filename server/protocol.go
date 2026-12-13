@@ -143,6 +143,9 @@ func decode(data []byte) (game.Command, error) {
 			return cmd, invalid
 		}
 		cmd.Tile = game.Tile{X: int(x), Y: int(y)}
+		if !cmd.Tile.InBounds() {
+			return cmd, invalid
+		}
 	default:
 		return cmd, invalid
 	}

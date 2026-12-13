@@ -145,7 +145,7 @@ func TestWindowsPackage(t *testing.T) {
 	if len(s.Players) != 1 || len(s.Skills) != 19 || !s.MotionSupported || len(s.Clothier.Options) != 4 || s.Clothier.Options[1].Owned {
 		t.Fatal("missing skills, compact updates or wardrobe locks")
 	}
-	if s.Map.Width != 33 || s.Map.Height != 29 || s.Map.Gate.Open || s.Map.SouthGate.Open || s.Map.SouthGate.Quest != "soundings" || len(s.Blocked) != 62 {
+	if s.Map.Width != 43 || s.Map.Height != 29 || s.Map.Gate.Open || s.Map.SouthGate.Open || s.Map.SouthGate.Quest != "soundings" || len(s.Blocked) != 81 || s.Map.HollowGate.Open {
 		t.Fatal("missing expanded map or unexpected gate access")
 	}
 	check.send(`{"type":"move","x":15,"y":23}`)
@@ -186,7 +186,7 @@ func TestWindowsPackage(t *testing.T) {
 		t.Fatal("release harvest", basin)
 	}
 	stop()
-	url, _ = startVillage("basin.db")
+	url, stop = startVillage("basin.db")
 	last := dial(t, url)
 	defer last.conn.CloseNow()
 	resumed := last.hello("Fern")
@@ -194,5 +194,31 @@ func TestWindowsPackage(t *testing.T) {
 		len(resumed.Quests) != 8 || resumed.Quests[7].Status != "active" || len(resumed.Quests[7].Objectives) != 4 || resumed.Quests[7].Objectives[0].Current != 1 {
 		t.Fatal("lost Lowmere task after restart")
 	}
-	t.Log("Two release players, restore, replay refusal, motion fallback and a Lowmere harvest with persistent story credit passed")
+	if resumed.Map.HollowGate.Open || len(resumed.Monsters) != 4 || !resumed.Monsters[3].Locked {
+		t.Fatal("partial story opened Bellglass Hollow")
+	}
+	last.send(`{"type":"move","x":37,"y":23}`)
+	last.until(func(r response) bool { return r.Code == "invalid" })
+	last.conn.CloseNow()
+	stop()
+
+	// A completed save at the mouth predates the expansion. Walk the
+	// exported client through the new gate, then restart in the chamber.
+	hollowLegacy(t, filepath.Join(dir, "hollow.db"), false)
+	url, stop = startVillage("hollow.db")
+	inside := play(url, "Fern", "cave", "7", "move:37:23")()
+	if inside.Position != [2]int{37, 23} || inside.XP.Fishing != 340 || inside.Inventory.Chitin != 0 {
+		t.Fatal("could not walk into the Hollow", inside)
+	}
+	stop()
+	url, _ = startVillage("hollow.db")
+	observer := dial(t, url)
+	defer observer.conn.CloseNow()
+	cave := observer.hello("Fern")
+	if cave.Map.Region != "hollow" || !cave.Map.HollowGate.Open || !cave.Map.SouthGate.Open || cave.Map.Gate.Open ||
+		len(cave.Monsters) != 4 || cave.Monsters[3].Locked || cave.Monsters[3].Rhythm != "toll" ||
+		cave.XP != inside.XP || cave.Inventory != inside.Inventory || cave.Players[0].Tile != (game.Tile{X: 37, Y: 23}) {
+		t.Fatal("wrong position, eligibility or progress after Hollow restore")
+	}
+	t.Log("Two release players, restore, replay refusal, motion fallback, Lowmere harvest and earned Hollow entry passed")
 }

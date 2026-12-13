@@ -34,13 +34,13 @@ const PANEL := Color(0.13, 0.1, 0.075, 0.86)
 const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore", "fish": "Silverfin trout", "herbs": "Meadow herbs", "inlay": "Brass inlay", "badge": "Bellmaker badge", "willow": "Willow logs", "tin": "Tin ore", "perch": "River perch", "sage": "Wild sage", "dust": "Glimmer dust", "marks": "Marks", "reed_staff": "Reedglass staff",
 	"rowan": "Rowan logs", "sunstone": "Sunstone", "heather": "Ridge heather", "dace": "Pool dace",
 	"yew": "Bog yew", "shale": "Blue shale", "eel": "Lantern eel", "myrtle": "Bog myrtle",
-	"peat": "Mire peat", "heartwood": "Bog heartwood", "moon_glass": "Moon glass", "veil_scale": "Veil scale", "night_pearl": "Night pearl",
+	"peat": "Mire peat", "heartwood": "Bog heartwood", "moon_glass": "Moon glass", "veil_scale": "Veil scale", "night_pearl": "Night pearl", "chitin": "Bellglass chitin", "star_opal": "Star opal",
 	"tidebrand": "Tidebrand", "reed_coat": "Reed coat", "toll_amulet": "Toll amulet", "fen_boots": "Fen boots", "kiln_gloves": "Kiln gloves", "wake_cape": "Wake cape",
 	"dusk_circlet": "Dusk circlet", "bracken_guard": "Bracken guard", "plate": "Ferry crest plate", "rivets": "Copper rivets", "board": "Alder board", "cloth": "Sailcloth", "stew": "Silverfin stew", "bellwork": "Restored bell fitting", "chime": "Reed chime"}
 const ITEM_GLYPHS := {"wood": "wood", "ore": "ore", "fish": "fish", "herbs": "herb", "inlay": "bell", "badge": "bell", "willow": "wood", "tin": "ore", "perch": "fish", "sage": "herb", "dust": "dust", "marks": "coin", "reed_staff": "magic",
 	"rowan": "wood", "sunstone": "ore", "heather": "herb", "dace": "fish",
 	"yew": "wood", "shale": "ore", "eel": "fish", "myrtle": "herb",
-	"peat": "herb", "heartwood": "wood", "moon_glass": "dust", "veil_scale": "scale", "night_pearl": "pearl",
+	"peat": "herb", "heartwood": "wood", "moon_glass": "dust", "veil_scale": "scale", "night_pearl": "pearl", "chitin": "scale", "star_opal": "pearl",
 	"tidebrand": "blade", "reed_coat": "coat", "toll_amulet": "amulet", "fen_boots": "boots", "kiln_gloves": "gloves", "wake_cape": "cape",
 	"dusk_circlet": "circlet", "bracken_guard": "shield"}
 ## Placeholder icon for an empty slot or an unknown piece, by server slot.
@@ -56,7 +56,8 @@ const GEAR_SLOTS := ["head", "cape", "amulet", "weapon", "body", "shield", "glov
 const TIER_TINTS := {"willow": Color(0.86, 1.0, 0.78), "tin": Color(0.82, 0.9, 1.05), "perch": Color(1.05, 0.95, 0.8), "sage": Color(0.85, 0.95, 1.0),
 	"rowan": Color(1.08, 0.82, 0.76), "sunstone": Color(1.12, 0.96, 0.62), "heather": Color(1.02, 0.8, 1.08), "dace": Color(0.8, 0.95, 1.1),
 	"yew": Color(0.98, 0.72, 0.66), "shale": Color(0.78, 0.88, 1.15), "eel": Color(0.82, 1.08, 1.02), "myrtle": Color(1.06, 0.98, 0.72),
-	"peat": Color(0.7, 0.6, 0.45), "heartwood": Color(0.78, 0.6, 0.5), "moon_glass": Color(0.85, 0.9, 1.15)}
+	"peat": Color(0.7, 0.6, 0.45), "heartwood": Color(0.78, 0.6, 0.5), "moon_glass": Color(0.85, 0.9, 1.15),
+	"chitin": Color(0.88, 0.98, 1.12), "star_opal": Color(1.12, 1.0, 1.18)}
 const BASE_ITEMS := ["wood", "ore"]
 ## Items the player can wear, by HUD gear slot. Clicking one asks to equip it.
 const EQUIPPABLE := {"reed_staff": "weapon", "badge": "trinket", "tidebrand": "weapon", "reed_coat": "body",
@@ -521,7 +522,7 @@ func set_world(world: Dictionary) -> void:
 
 
 ## DEV-023: the named area the player stands in, under the world name.
-const REGION_NAMES := {"bellwater": "Village", "bracken": "Bracken Rise", "starwell": "The Starwell", "lowmere": "Lowmere"}
+const REGION_NAMES := {"bellwater": "Village", "bracken": "Bracken Rise", "starwell": "The Starwell", "lowmere": "Lowmere", "hollow": "Bellglass Hollow"}
 
 
 func set_region(region: String) -> void:

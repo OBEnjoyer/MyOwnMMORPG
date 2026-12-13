@@ -45,7 +45,7 @@ func TestStarwellPathsAndPersonalGate(t *testing.T) {
 	c.Quests = reachedRidge()
 	w.save.Slots[k] = c
 	before := w.Snapshot(k, epoch)
-	if before.Map.Width != 33 || before.Map.Height != 29 || before.Map.Region != "bracken" || before.Map.Gate.Open || len(before.Blocked) != 62 || !slices.Contains(before.Blocked, starwellDoor) {
+	if before.Map.Width != 43 || before.Map.Height != 29 || before.Map.Region != "bracken" || before.Map.Gate.Open || len(before.Blocked) != 81 || !slices.Contains(before.Blocked, starwellDoor) {
 		t.Fatal("locked view", before.Map)
 	}
 	before.Blocked[0] = Tile{-1, -1}
@@ -54,7 +54,7 @@ func TestStarwellPathsAndPersonalGate(t *testing.T) {
 	if w.Snapshot(k, epoch).Blocked[0].X < 0 || Scenery()[0].X < 0 {
 		t.Fatal("shared mutable scenery")
 	}
-	for x := 0; x < Width; x++ {
+	for x := 0; x < ValleyWidth; x++ {
 		if !c.Quests.walkable(Tile{x, 8}) {
 			t.Fatal("east road blocked", x)
 		}
@@ -97,7 +97,7 @@ func TestStarwellPathsAndPersonalGate(t *testing.T) {
 	if err := w.save.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.Snapshot(k, epoch); got.Map.Region != "starwell" || !got.Map.Gate.Open || !slices.Equal(got.Blocked, sceneryByLocks[lockSouth]) || got.Map.SouthGate.Open {
+	if got := w.Snapshot(k, epoch); got.Map.Region != "starwell" || !got.Map.Gate.Open || !slices.Equal(got.Blocked, sceneryByLocks[lockSouth|lockHollow]) || got.Map.SouthGate.Open {
 		t.Fatal("unlocked view")
 	}
 	if err := w.Order(k, Command{Type: "move", Tile: Tile{10, 8}}, epoch); err != nil {

@@ -7,8 +7,8 @@ The characters wear textured clothing and move on an original animated
 mesh. The round map shows the crossing. Satchel and Gear sit above the
 skill grid. For these captures the test client shows the ridge gate at
 dusk and the Starwell mosaic at night. The other ridge scenes, village
-square, gear, strongbox, shoals, Lowmere and clothier use clear daylight. The clock and weather
-icon still follow the server.*
+square, gear, strongbox, shoals, Lowmere, Hollow and clothier use clear
+daylight. The clock and weather icon still follow the server.*
 
 Bellwater is an original, classless human sandbox MMORPG in development.
 One character can learn every skill. The playable build is a local world
@@ -162,9 +162,9 @@ can walk straight through. You can leave your skiff in the strongbox.
 
 Follow the lane to the fork at (10,23). Turn west toward the
 [marsh pools](docs/screenshots/bellwater-marsh.png) or cross the bridge
-to see the [cairn on the eastern hill](docs/screenshots/bellwater-hills.png).
-You can log out on either bank and return there. The pools and cairn
-lie beyond the fence. The harvest sites are inside it.
+to see the [strands of bellglass beneath the hill](docs/screenshots/bellwater-hills.png).
+You can log out on either bank and return there. The marsh pools
+lie beyond the fence. Follow the road east to reach the Hollow.
 
 ### The Cold Light Below
 
@@ -188,6 +188,39 @@ each skill to level 5. You can [sell the shale](docs/screenshots/bellwater-shale
 [store the yew](docs/screenshots/bellwater-stored-yew.png) or exchange
 your finds before claiming. Receiving another player's items gives no
 story credit.
+
+### Bellglass Hollow
+
+The eels disappear into a crack beneath the hill. Head east along the
+Lowmere road to (33,23). The [curtain of glass](docs/screenshots/bellwater-hollow-sealed.png)
+lifts when you claim **The Cold Light Below**. If you finished it in a
+previous build, [the passage](docs/screenshots/bellwater-hollow-gate.png)
+is already open. Starwell has its own gate. If a pillar blocks the
+view, drag with the right mouse button to turn toward the central aisle.
+
+![Fern following the stone aisle toward the Cairnweaver](docs/screenshots/bellwater-hollow.png)
+
+The **Cairnweaver** waits between the pillars at (41,23). Open **M**
+to challenge it. Its pulse follows a three-beat pattern.
+
+| Beat | Interval | What to try |
+| --- | ---: | --- |
+| [Toll](docs/screenshots/bellwater-toll.png) | 3 s | Use Quick early and leave time to Ward |
+| Echo | 1.75 s | Watch the shorter countdown |
+| [Aftertone](docs/screenshots/bellwater-aftertone.png) | 1.5 s | Ward as soon as the warning appears |
+
+Block three pulses in a row and your [next Quick](docs/screenshots/bellwater-counter.png)
+deals six extra damage. An unguarded hit breaks the chain.
+Each [victory](docs/screenshots/bellwater-weaver-loot.png) grants 65 XP once per
+skill used successfully, one Bellglass chitin and a separate 1 in 625
+chance of a Star opal. Nella pays 18 marks for chitin and 360 for an
+opal. You can return for another fight after the 15-second rest.
+
+![The Cairnweaver signals the next beat with a cyan glow](docs/screenshots/bellwater-echo.png)
+
+*The strip above the fight shows your recovery time and Ward chain.
+The shell glows orange before each pulse. Use Ward as soon as it lights up
+and your recovery ends.*
 
 ### Take the east road
 
@@ -222,6 +255,8 @@ Press **M** to open the field guide. Hover over a creature to check the
 rare drop odds. Select it in the guide or click its model to approach.
 Use **1** Quick, **2** Power or **4** Spark when ready. Watch the pulse
 bar and press **3** Ward during the warning. **Esc** retreats.
+The Veilfin guards Starwell. The [Cairnweaver](#bellglass-hollow) waits
+under the eastern hill in Lowmere. Both require personal quest progress.
 
 ![The Glimmer moth signals its pulse while Fern prepares a ward](docs/screenshots/bellwater-glimmer.png)
 
@@ -426,9 +461,11 @@ click the visible trunk to gather. The faded area can look grainy.
 ![Fern on the crossing in evening rain](docs/screenshots/bellwater-rain.png)
 
 *The distant hills beyond the water are scenery. Play stays within the
-village, Bracken Rise, Starwell and Lowmere. The [frame time measurements](docs/performance.md)
-cover the [square](docs/screenshots/bellwater-square.png) and
-[riverbank](docs/screenshots/bellwater-shore.png) with eight players
+village, Bracken Rise, Starwell, Lowmere and Bellglass Hollow.
+The [frame time measurements](docs/performance.md)
+cover the [square](docs/screenshots/bellwater-square.png),
+[riverbank](docs/screenshots/bellwater-shore.png) and
+[Hollow](docs/screenshots/bellwater-cave.png) with eight players
 connected to one village. Distant trees still have simple silhouettes.*
 
 ## Direction
@@ -493,15 +530,15 @@ Only use trusted local saves. Copies contain the whole village.
 ## Network performance
 
 The server plans movement with a [grid search](docs/performance.md#route-searches).
-On the test PC, the east road took about 8.5 microseconds per search.
-A route from the square to the far corner of Lowmere took about 16.5.
+On the expanded map the east road took about 9.3 microseconds per search.
+The median trip to the far corner of the Hollow took 20.3 on the same PC.
 The server still checks each step against the character’s current access.
 
 In a [16-player walking test](docs/performance.md#server-traffic), an
-optional server update reduced JSON traffic from 72.32 to 15.84 KiB/s
+optional server update reduced JSON traffic from 85.95 to 16.42 KiB/s
 per player. With eight players gathering and eight walking, it fell from
-72.90 to 22.55 KiB/s. These measurements used Go clients before the
-seventh story. Godot requests compact updates after a full snapshot and
+86.52 to 24.54 KiB/s. The test used Go clients on the Hollow map.
+Godot requests compact updates after a full snapshot and
 returns to full snapshots if an update falls out of sequence.
 Changes to inventory, quest progress and combat can require
 more data.
@@ -565,11 +602,15 @@ The skiff route adds `-shoals.png`, `-soundings.png` and `-soundings-done.png`.
 The Lowmere route adds `-lock.png`, `-pass.png`, `-marsh.png`, `-lowmere.png`
 and `-hills.png`. Harvesting in Lowmere adds `-yew.png`, `-shale.png`,
 `-myrtle.png`, `-eel.png`, `-stored-yew.png`, `-shale-sale.png`,
-`-coldlight.png` and `-coldlight-done.png`.
+`-coldlight.png`, `-coldlight-done.png` and `-hollow-sealed.png`.
+The [Hollow test](tools/tests/hollow_loop.gd) saves `-hollow-gate.png`,
+`-hollow-fade.png`, `-hollow.png`, `-toll.png`, `-echo.png`, `-aftertone.png`, `-counter.png`
+and `-weaver-loot.png`.
 The eastern route adds `-bracken.png`, `-lantern.png`, `-starwell.png` and `-rowan.png`.
 The fifth story adds `-starlight.png`, `-veilfin.png`, `-rush.png`, `-thread.png` and `-dace.png`.
-The optional [performance checks](docs/performance.md) save `-square.png`
-and `-shore.png` on High, plus `-square-low.png` and `-shore-low.png` on Low.
+The optional [performance checks](docs/performance.md) save `-square.png`,
+`-shore.png` and `-cave.png` on High, plus `-square-low.png`, `-shore-low.png`
+and `-cave-low.png` on Low.
 The gear routes add `-outfit.png`, `-cape.png`, `-staff-walk.png`,
 `-tidebrand-walk.png`, `-ridge-patterns.png`, `-ridge-gear.png`
 and `-charged.png`. Extended checks add
@@ -596,7 +637,7 @@ try {
 This [headless test](server/package_windows_test.go) runs two release
 clients and a village with temporary settings and a fresh save. It checks
 movement, harvesting, quest XP and recovery from an offline copy.
-After the restore it checks both gates and attempts to enter Lowmere
+After the restore it checks all three gates and attempts to enter Lowmere
 without the required story. The village must refuse that move.
 The restored server must still offer local mode, eight journal entries,
 19 skills and the expected dye locks. The test switches to compact
@@ -606,7 +647,10 @@ launcher and graphics separately using the [play guide](docs/windows.md).
 The test earns access to Lowmere in a second village through ordinary
 server actions. A release client accepts the eighth story and cuts bog yew.
 After another restart, the server must report that objective, the yew
-and the character’s Woodcutting XP.
+and the character’s Woodcutting XP. The incomplete story must still
+block entry to the Hollow. A third village starts with a completed
+format 21 save. A release client walks through the gate, then the test
+restarts the server and checks the saved position and creature access.
 
 [Status](CURRENT_STATUS.md) · [Roadmap](DEVELOPMENT_ROADMAP.md) ·
 [Design](GAME_DESIGN_DOCUMENT.md) · [Architecture](TECHNICAL_ARCHITECTURE.md)

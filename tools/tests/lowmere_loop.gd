@@ -91,7 +91,7 @@ func _initialize() -> void:
 	current_scene = scene
 	var state: WorldState = scene.state
 	await _wait_for(func(): return state.has_state and scene.characters.has("Fern"), "join")
-	if state.map.height != 29 or state.map.width != 33 or state.south_gate_open() == locked or state.gate_open():
+	if state.map.height != 29 or state.map.width != 43 or state.south_gate_open() == locked or state.gate_open():
 		_fail("map size or wrong gate")
 		return
 	var route := Grid.find_path(Vector2i(10, 15), Vector2i(21, 23), state.blocked_tiles())

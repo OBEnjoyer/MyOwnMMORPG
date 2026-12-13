@@ -67,10 +67,17 @@ func TestMarshOccupancyUpgrade(t *testing.T) {
 }
 
 func TestMarshTradeDoesNotBuyAccess(t *testing.T) {
-	for _, id := range []string{"yew", "shale", "eel", "myrtle"} {
+	for _, lot := range []struct {
+		id    string
+		price int
+	}{
+		{"yew", 8}, {"shale", 8}, {"eel", 8}, {"myrtle", 8},
+		{"chitin", 18}, {"star_opal", 360},
+	} {
+		id := lot.id
 		w, a, b := exchangePair(t)
 		c := w.save.Slots[a]
-		c.Quests = lowmereJournal(false, true)
+		c.Quests = hollowJournal(false)
 		*c.Inventory.stack(id) = 2
 		w.save.Slots[a] = c
 		sendDeal(t, w, a, "invite", b, 0)
@@ -81,11 +88,15 @@ func TestMarshTradeDoesNotBuyAccess(t *testing.T) {
 		sendDeal(t, w, b, "confirm", "", 0)
 		receiver := w.save.Slots[b]
 		seller := w.save.Slots[a]
-		if *seller.Inventory.stack(id) != 0 || *receiver.Inventory.stack(id) != 2 || receiver.Inventory.Marks != 6 || receiver.Quests.lowmere() || receiver.XP != (XP{}) {
+		if *seller.Inventory.stack(id) != 0 || *receiver.Inventory.stack(id) != 2 || receiver.Inventory.Marks != 6 ||
+			receiver.Quests.lowmere() || receiver.Quests.hollow() || receiver.XP != (XP{}) {
 			t.Fatal("trade changed access or XP", id)
 		}
+		if err := w.Order(b, Command{Type: "engage", ID: "weaver"}, epoch); !errors.Is(err, errLowmereLocked) {
+			t.Fatal("unearned encounter", id, err)
+		}
 		receiver.Tile = Tile{8, 5}
-		if receiver.exchange("sell", id) != nil || receiver.Inventory.Marks != 14 || *receiver.Inventory.stack(id) != 1 {
+		if receiver.exchange("sell", id) != nil || receiver.Inventory.Marks != 6+lot.price || *receiver.Inventory.stack(id) != 1 {
 			t.Fatal("market", id)
 		}
 	}

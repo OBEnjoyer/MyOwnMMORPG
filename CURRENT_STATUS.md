@@ -15,7 +15,7 @@ progress and level-gated resource tiers. Larger regions and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
 The [Windows package](docs/windows.md) is for a local playtest on one PC.
 The unsigned ZIP has no public release. The last two-client extraction
-check was reported at 7b682cd. The Windows export of 0fdec7d passed
+check was reported at 7b682cd. The Windows export of 32e3ced passed
 the [two-client runtime test](server/package_windows_test.go). The test
 ran the release binaries directly with temporary settings and a new
 loopback save. Fern finished the first quest and kept the same inventory,
@@ -26,15 +26,18 @@ The ordinary local build has no credential entry or public listener.
 
 The [offline copy command](README.md#copy-and-restore-a-local-village)
 can back up a stopped development village and restore it under a new
-filename. The Windows test used the 0fdec7d client export and format 21
+filename. The Windows test used the 32e3ced client export and format 22
 server to do both operations before rejoining the restored save.
 The server reported local mode, 19 skills, eight stories, a locked
 Kingfisher blue and matching progression across compact and full updates.
-The restored 33 × 29 world still had both gates locked for Fern. The
+The restored village still had all three gates locked for Fern. The
 server rejected a direct order to move to the southern bridge.
 In a second village, the Windows client accepted **The Cold Light Below**
 and cut bog yew. One log, 265 Woodcutting XP and the first objective
-survived a server restart.
+survived a server restart. The unfinished story left Bellglass Hollow
+closed. A third village started with a format 21 save and a completed
+story. The release client walked to (37,23) inside the Hollow. Another
+restart preserved the position, access, inventory and XP.
 The [copy tests](server/copy_test.go) cover a live database lock, a
 partial write, a destination collision, mode mismatch, migration and
 independent play after restoring a character with two unlocked colours.
@@ -75,8 +78,8 @@ with the HUD on one GPU. The horizon is scenery.
 
 The [eight permanent quests and 19 independent skills](SKILL_PROGRESSION.md)
 share one character. Successful actions advance only active quests.
-Completion and all quest XP commit together. Save format 21 migrates
-formats 1 through 20. Existing quests, equipment, items, timers and XP
+Completion and all quest XP commit together. Save format 22 migrates
+formats 1 through 21. Existing quests, equipment, items, timers and XP
 survive. Back up the database while the server is stopped before upgrading.
 
 DEV-026 adds [A Colour for the Crossing](README.md#a-colour-for-the-crossing).
@@ -154,7 +157,7 @@ opens Starwell for one character. Rowan, heather, dace and sunstone
 each require level 3 and grant 45 XP. The ridge is a small outdoor
 area. A continuous drystone wall marks the boundary. Look for red berries
 on [rowan](docs/screenshots/bellwater-rowan.png) and amber crystals at the seam.
-Larger cities and underground dungeons are still planned.
+The first underground room lies beyond Lowmere. Cities remain planned.
 
 DEV-024 adds the [Veilfin](docs/screenshots/bellwater-veilfin.png)
 and the fifth story, [A Thread of Night](README.md#a-thread-of-night).
@@ -210,19 +213,29 @@ DEV-030 adds [The Cold Light Below](README.md#the-cold-light-below).
 Four new sites require level 4 in their respective skills. Each gives
 70 XP per harvest and sells for eight marks. The story grants 70 more
 XP once in each skill. A player can keep or sell the items at any
-stage of the story. New encounters in Lowmere are pending.
+stage of the story. Completion opens the eastern gate, even if the
+character finished the story before the gate was added.
+
+DEV-031 adds [Bellglass Hollow](README.md#bellglass-hollow) beyond the
+eastern bank. The passage and cavern add 71 walkable tiles. Three
+consecutive Wards against the Cairnweaver prepare a stronger Quick.
+The server awards 65 XP per successful technique on victory, one
+Bellglass chitin and a 1 in 625 chance of a Star opal.
+The camera fades the roof as you enter. Some angles still put a pillar
+between you and your character. Rotate with the right mouse button
+or use the wheel to move the camera closer.
 
 ## Verification
 
 - Go 1.27.5 and Godot 4.8 stable on Windows. `go test -cover -count=3 ./...`
-  passed with 84.1% server and 94.5% game coverage. `go vet ./...` and
+  passed with 84.1% server and 94.8% game coverage. `go vet ./...` and
   `go mod verify` passed.
 - Ten runs of the travel tests covered identical two-socket snapshots,
   a weather transition at midnight, restart, bridge traffic, blocked
   steps and unchanged gathering times. A [live scene test](tools/tests/arrival_loop.gd)
   joined through the title, advanced through the guide, ran across the bridge
   and tried to leave the bridge over water. The exported world manifest
-  matched all 60 permanent scenery cells on the expanded server map.
+  matched all 78 permanent scenery cells on the expanded server map.
 - The [migration test](server/regions_test.go) used both local names
   and temporary WSS accounts. It checked a version 13 save, a locked
   observer, personal gate access, new harvests, gear, friends, XP,
@@ -331,29 +344,30 @@ stage of the story. New encounters in Lowmere are pending.
   interruption, duplicate orders, failed writes and a version 11 save
   on the trader’s tile. Gear and marks survived restart.
 - The [frame time tests](docs/performance.md) measured 600 frames at
-  each of four quality settings in two locations with eight connections.
+  each of four quality settings in three locations with eight connections.
   On High at 1600×900 on an RTX 3080, the median and 95th percentile
-  were 5.53 and 6.67 ms in the square, 3.53 and 4.34 ms looking south
-  from the Lowmere riverbank. The seven other players stayed in the
-  square. Distant trees still use simple silhouettes. Some views from
-  Lowmere can show a hint for a creature hidden behind terrain.
+  were 6.05 and 7.18 ms in the square, 3.84 and 4.65 ms on the
+  Lowmere bank and 3.00 and 3.44 ms in Bellglass Hollow. The seven
+  other players stayed in the square. Distant trees still use simple
+  silhouettes.
 - Ten runs of gear, merchant and monster tests covered six skill gates,
   one copy per character, failed saves, two clients, a version 12
   upgrade, reconnect, restart and combat effects. The [earned set](server/gear_test.go)
   route starts empty, dismisses gifts and needs no rare drops. A
   16-player starting snapshot before Lowmere occupied 19,191 bytes.
   The same test on the larger map measured 19,738 bytes, then 21,190
-  bytes with the four new sites and eighth story.
+  bytes with the four new sites and eighth story. The fourth creature
+  and underground chamber brought it to 22,136 bytes.
 - The [route benchmark](docs/performance.md#route-searches) measured
-  8.49 microseconds and 352 heap bytes per east-road request. The
-  longest trip measured in Lowmere took 16.52 microseconds. All 3,828
+  9.26 microseconds and 352 heap bytes per east-road request. The
+  trip from the square to (42,27) took 20.31 microseconds. All 7,482
   combinations of destination and gate access agreed with a search
   using the original obstacle rules. Tests cover a tied destination,
   a route starting on newly occupied ground and every tile in the grid.
 - [Sixteen live sockets](docs/performance.md#server-traffic) received
   all 48 ticks in each sample and agreed on every position. Three
-  paired runs measured about 78% fewer JSON bytes with motion enabled.
-  Three more pairs with eight gatherers and eight walkers saved 69%.
+  paired runs measured about 81% fewer JSON bytes with motion enabled.
+  Three more pairs with eight gatherers and eight walkers saved 72%.
   All observers agreed on resource availability and each gatherer
   received their own item and 10 XP.
   [Stream checks](server/motion_test.go) covered quest progress, offer
@@ -390,6 +404,10 @@ stage of the story. New encounters in Lowmere are pending.
   terrain. The [Lowmere client](tools/tests/lowmere_loop.gd) aimed at
   village alder and herbs from (4,23). Both rays reached the escarpment
   first. Neither selected a resource through the bank.
+  A second test aimed at the base of an alder through the northwest
+  cottage. The cursor stayed clear and a click sent no gather order.
+  The [merchant test](tools/tests/market_loop.gd) checked that a wall
+  hid Nella from the initial view, then turned the camera and traded.
   The [river test](tools/tests/marsh_loop.gd) checks that the
   blue lantern eel surfaces during the cast.
 - During the long walk to an alder, the [reconnect check](server/integration_test.go)
@@ -494,10 +512,28 @@ stage of the story. New encounters in Lowmere are pending.
   in Lowmere. It checked the new labels and icons, then verified the
   satchel, strongbox, quest status and all four XP balances after login.
 
+- [Hollow tests](server/game/hollow_test.go) compare access under
+  all six valid gate combinations. They exercise unearned entry,
+  step and run, a failed claim and a failed victory save. With two
+  ticks of input delay the test won in 203 ticks without equipment
+  and in 178 with Kiln gloves.
+- [Two-socket tests](server/hollow_test.go) verify the chamber with
+  a format 21 upgrade, separate local slots and temporary WSS accounts.
+  A locked observer saw the duel without gaining access. Disconnecting
+  mid-fight kept the position without rewards. A victory saved chitin,
+  Attack and Defence XP and a 15-second rest across a restart.
+- The [rendered encounter](tools/tests/hollow_loop.gd) used the field
+  guide, Ward and Quick. It checked the three countdowns, a full chain,
+  chitin, 65 XP in both Attack and Defence, a reconnect during the
+  creature’s rest and a walk through both gates back to the square.
+  The test also checked an intermediate roof fade on the way in and
+  a solid roof after leaving. It keeps frames in memory until the
+  fight ends so saving a screenshot cannot delay a timed input.
+
 ## Next integration
 
-Retest camera clearance on new terrain, including moving viewpoints.
-Connect the story of the lantern eels to a new underground encounter.
+Give the ferryman a story about the three notes under the hill.
+Test new weaving patterns and equipment choices for dungeon materials.
 Recovery UI, notifications, independent protection for checkpoints
 and further equipment animations are pending.
 No public access or deployment.

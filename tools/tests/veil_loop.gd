@@ -3,6 +3,7 @@ extends SceneTree
 ## ingredients. Exercise the field guide, timing windows and journal in Godot.
 var scene
 var prefix := ""
+var captured := {}
 var tick := -1
 var until: int
 var slow := false
@@ -27,8 +28,11 @@ func _capture(tag: String) -> void:
 		return
 	await RenderingServer.frame_post_draw
 	var path := prefix + "-" + tag + ".png"
-	if FileAccess.file_exists(path) or root.get_texture().get_image().save_png(path) != OK:
+	if FileAccess.file_exists(path) or captured.has(path):
 		_fail("unused screenshot path required")
+		return
+	# Encoding during the duel can delay the next command by a tick.
+	captured[path] = root.get_texture().get_image()
 
 
 func _click(button: Button) -> void:
@@ -71,6 +75,8 @@ func _initialize() -> void:
 	current_scene = scene
 	await _wait(func(): return scene.state.has_state and scene.characters.has("Fern"), "join")
 	var state: WorldState = scene.state
+	scene.net.server_error.connect(func(code: String, message: String) -> void:
+		_fail("command rejected at tick %d (%s) %s" % [state.tick, code, message]))
 	if state.region() != "starwell" or state.quest("thread").get("status") != "active":
 		_fail("missing fifth story")
 		return
@@ -176,6 +182,10 @@ func _initialize() -> void:
 	if state.quest("thread").status != "complete" or state.xp.magic != 75 or state.xp.foraging != 190:
 		_fail("repeated award")
 		return
+	for path: String in captured:
+		if FileAccess.file_exists(path) or captured[path].save_png(path) != OK:
+			_fail("saving captured frame")
+			return
 	scene.queue_free()
 	await create_timer(0.4).timeout
 	print("PASS Veilfin, two rhythms, ward, loot and final story")

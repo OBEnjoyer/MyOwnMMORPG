@@ -128,11 +128,19 @@ func _initialize() -> void:
 	var xp: Dictionary = scene.state.xp.duplicate()
 	scene._request_move(Vector2i(8, 6))
 	await _wait_for(func(): return scene.state.local_player().x == 8 and scene.state.local_player().y == 6, "approach trader")
-	await create_timer(0.9).timeout
+	# The initial 43 degree view puts the cottage between us and Nella.
+	await create_timer(1.4).timeout
 	var aim: Vector3 = scene.merchant_view.aim_point()
+	var blocked: Vector2 = scene.rig.camera.unproject_position(aim)
+	if not root.get_visible_rect().has_point(blocked) or scene._pick_merchant(blocked):
+		_fail("merchant target behind cottage")
+		return
+	scene.rig._yaw_goal = 0.0
+	scene.rig._pitch_goal = 34.0
+	await create_timer(1.5).timeout
 	var screen: Vector2 = scene.rig.camera.unproject_position(aim)
-	if not root.get_visible_rect().has_point(screen):
-		_fail("trader not on screen")
+	if not root.get_visible_rect().has_point(screen) or not scene._pick_merchant(screen):
+		_fail("missing clear view of trader")
 		return
 	await _click(screen)
 	await _wait_for(func(): return scene.hud.trader.visible, "click merchant")

@@ -86,6 +86,8 @@ func TestClientLoop(t *testing.T) {
 			"-soundings", "-shoals", "-soundings-done", "-lock", "-pass", "-marsh", "-lowmere", "-hills",
 			"-yew", "-myrtle", "-eel", "-shale",
 			"-coldlight", "-coldlight-done", "-stored-yew", "-shale-sale",
+			"-hollow-gate", "-hollow", "-toll", "-echo", "-aftertone", "-counter", "-weaver-loot",
+			"-cave", "-cave-low", "-hollow-sealed", "-hollow-fade",
 		} {
 			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
 				t.Fatal("choose new capture paths")
@@ -106,7 +108,7 @@ func TestClientLoop(t *testing.T) {
 			// Use dusk at the gate and daylight for material comparisons.
 			// The server clock, inventory and player poses remain live.
 			switch filepath.Base(script) {
-			case "market_loop.gd", "scene_loop.gd", "veil_loop.gd", "bank_loop.gd", "orbit_loop.gd", "exchange_loop.gd", "colours_loop.gd", "soundings_loop.gd", "lowmere_loop.gd", "marsh_loop.gd":
+			case "market_loop.gd", "scene_loop.gd", "veil_loop.gd", "bank_loop.gd", "orbit_loop.gd", "exchange_loop.gd", "colours_loop.gd", "soundings_loop.gd", "lowmere_loop.gd", "marsh_loop.gd", "hollow_loop.gd":
 				args = append(args, "--sky=630,clear")
 			case "starwell_loop.gd":
 				args = append(args, "--sky=1080,clear")
@@ -168,6 +170,7 @@ func TestClientLoop(t *testing.T) {
 	}
 	t.Run("crowd", func(t *testing.T) { probe(t, "square") })
 	t.Run("shore", func(t *testing.T) { probe(t, "shore", earnMarshRanks) })
+	t.Run("cave", func(t *testing.T) { probe(t, "cave", earnHollow) })
 	t.Run("arrival", func(t *testing.T) {
 		scene(t, realtimeVillage(t), filepath.Join(testDir, "arrival_loop.gd"), "PASS local title, guide, shared scenery, run, keyboard and bridge")
 	})
@@ -246,6 +249,9 @@ func TestClientLoop(t *testing.T) {
 	})
 	t.Run("marsh", func(t *testing.T) {
 		scene(t, realtimeVillage(t, earnMarshRanks), filepath.Join(testDir, "marsh_loop.gd"), "PASS four Lowmere harvests, progress, rewards and reconnect")
+	})
+	t.Run("hollow", func(t *testing.T) {
+		scene(t, realtimeVillage(t, earnHollow), filepath.Join(testDir, "hollow_loop.gd"), "PASS Bellglass Hollow, three beats, counter, reconnect and return")
 	})
 	t.Run("motion", func(t *testing.T) {
 		scene(t, realtimeVillage(t), "res://tests/motion_loop.gd", "PASS motion frames")

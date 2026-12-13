@@ -28,6 +28,7 @@ var monsters = []Monster{
 	{"glimmer", "Glimmer moth", Tile{3, 12}, 12, 12, 10, 4, 3, "dust", "moon_glass", 100000, 10},
 	{"mire", "Mireback", Tile{18, 11}, 30, 12, 8, 4, 5, "peat", "heartwood", 5000, 25},
 	{"veil", "Veilfin", Tile{31, 4}, 48, 12, 10, 4, 7, "veil_scale", "night_pearl", 1250, 45},
+	{"weaver", "Cairnweaver", Tile{41, 23}, 60, 12, 12, 4, 8, "chitin", "star_opal", 625, 65},
 }
 
 type MonsterState struct {
@@ -35,6 +36,7 @@ type MonsterState struct {
 	Requires   string `json:"requires,omitempty"`
 	Locked     bool   `json:"locked"`
 	Rhythm     string `json:"rhythm,omitempty"`
+	WardChain  int    `json:"ward_chain,omitempty"`
 	Charged    bool   `json:"charged"`
 	GuardReady bool   `json:"guard_ready"`
 	Phase      string `json:"phase"`
@@ -52,7 +54,7 @@ type battle struct {
 	hp, playerHP, pulseIn, recovery, inactive int
 	pending, last                             string
 	guarding                                  bool
-	rushing                                   bool
+	beat, wardChain                           int
 	charged, guardReady                       bool
 	usedQuick, usedPower, usedWard, usedSpark bool
 }
@@ -87,24 +89,38 @@ func (m Monster) facing(c Character) Monster {
 	return m
 }
 
-// A Veilfin alternates a slow swell and a short rush. Advertise the
-// actual interval for the current pulse, including to spectators.
-func (m Monster) interval(rushing bool) int {
-	if m.ID == "veil" && rushing {
-		return 7
+// The server resolves the same beat the player and spectators see.
+func (m Monster) rhythm(beat int) (string, int) {
+	switch m.ID {
+	case "veil":
+		if beat%2 == 1 {
+			return "rush", 7
+		}
+		return "swell", m.PulseSteps
+	case "weaver":
+		switch beat % 3 {
+		case 1:
+			return "echo", 7
+		case 2:
+			return "aftertone", 6
+		}
+		return "toll", m.PulseSteps
 	}
-	return m.PulseSteps
+	return "", m.PulseSteps
 }
 
 func (w *World) opponents(now time.Time, journal Journal) []MonsterState {
 	out := make([]MonsterState, 0, len(monsters))
 	for _, m := range monsters {
 		view := MonsterState{Monster: m, Phase: "ready", HP: m.MaxHP}
-		if m.ID == "veil" {
+		switch m.ID {
+		case "veil":
 			view.Requires = "lantern"
-			view.Locked = !journal.starwell()
-			view.Rhythm = "swell"
+		case "weaver":
+			view.Requires = "coldlight"
 		}
+		view.Locked = journal.restricted(m.Tile) != nil
+		view.Rhythm, view.PulseSteps = m.rhythm(0)
 		if left := w.save.MonsterReadyAt[m.ID] - now.UnixMilli(); left > 0 {
 			view.Phase = "rest"
 			view.RestMS = left
@@ -112,10 +128,8 @@ func (w *World) opponents(now time.Time, journal Journal) []MonsterState {
 		} else if k := w.fighter(m.ID); k != "" {
 			b := w.active[k].battle
 			view.Monster = m.facing(w.save.Slots[k])
-			if b.rushing {
-				view.Rhythm = "rush"
-				view.PulseSteps = m.interval(true)
-			}
+			view.Rhythm, view.PulseSteps = m.rhythm(b.beat)
+			view.WardChain = b.wardChain
 			view.Phase = "duel"
 			view.Opponent = w.save.Slots[k].Name
 			view.HP = b.hp
@@ -223,6 +237,10 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 			if c.Gloves == "kiln_gloves" {
 				b.hp--
 			}
+			if b.wardChain == 3 {
+				b.hp -= 6
+				b.wardChain = 0
+			}
 			b.recovery = 2
 			b.usedQuick = true
 		case "power":
@@ -271,7 +289,11 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 			b.usedWard = true
 			// A single stored charge. Unused charges disappear with the duel.
 			b.charged = c.Head == "dusk_circlet"
+			if m.ID == "weaver" {
+				b.wardChain = min(3, b.wardChain+1)
+			}
 		} else {
+			b.wardChain = 0
 			protection := min(2, skillLevel(c.XP.Defence)/2)
 			if c.Equipped == "badge" {
 				protection++
@@ -286,10 +308,8 @@ func (w *World) playBattle(k string, p *plan, c *Character, next *Save, now time
 			b.playerHP -= max(1, m.Damage-protection)
 		}
 		b.guarding = false
-		if m.ID == "veil" {
-			b.rushing = !b.rushing
-		}
-		b.pulseIn = m.interval(b.rushing)
+		b.beat++
+		_, b.pulseIn = m.rhythm(b.beat)
 		if b.playerHP <= 0 {
 			c.Tile = Tile{10, 8}
 			*p = plan{}

@@ -71,7 +71,7 @@ func TestRunStepCollisionSpeedAndReconnect(t *testing.T) {
 		t.Fatal("ran into building or accepted non-cardinal step")
 	}
 	s := w.Snapshot(b, epoch)
-	if len(s.Blocked) != 62 || !s.Players[0].Running || s.Players[1].Running {
+	if len(s.Blocked) != 81 || !s.Players[0].Running || s.Players[1].Running {
 		t.Fatal("running not visible or shared incorrectly")
 	}
 	if err := step(Tile{0, 1}); err != nil {

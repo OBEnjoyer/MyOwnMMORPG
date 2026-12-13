@@ -82,7 +82,12 @@ disappear beneath blue shale. Follow their trail across both banks.
 Each of the four harvests needs level 4 in its own skill. With the story
 award, a player starting at the threshold can reach level 5 in all four
 skills. Only a successful harvest while the story is active counts.
-The underground destination is still planned.
+Claiming the reward opens [Bellglass Hollow](README.md#bellglass-hollow).
+A previous completion also grants admission. The Cairnweaver's warning
+speeds up twice, then returns to a long toll. Players who follow the
+rhythm with three successful Wards can counter with Quick. Victories
+remain repeatable for skill practice and loot. Buying chitin or a Star
+opal from another villager grants no admission or story credit.
 
 A quest can teach an activity without restricting future practice. Create original settings,
 characters, dialogue and rules. Document all licensed inputs. Other games

@@ -27,7 +27,7 @@ func TestLowmereReachability(t *testing.T) {
 				t.Fatal(err)
 			}
 			blocked := j.blocked()
-			if len(Scenery()) != 60 || slices.Contains(blocked, lowmereDoor) == south || slices.Contains(blocked, starwellDoor) == star {
+			if len(Scenery()) != 78 || slices.Contains(blocked, lowmereDoor) == south || slices.Contains(blocked, starwellDoor) == star {
 				t.Fatal("gate manifest", star, south)
 			}
 			seen := map[Tile]bool{{10, 8}: true}
@@ -43,7 +43,7 @@ func TestLowmereReachability(t *testing.T) {
 			}
 			count := 0
 			for y := range Height {
-				for x := range Width {
+				for x := range ValleyWidth {
 					p := Tile{x, y}
 					if (y >= 18 || p == lowmereDoor) && seen[p] {
 						count++
@@ -111,7 +111,7 @@ func TestLowmereRunUnlockRollbackAndRestore(t *testing.T) {
 	w.commit = commit
 	issue(t, w, k, "complete", "soundings")
 	s, peer := w.Snapshot(k, epoch), w.Snapshot(other, epoch)
-	if !s.Map.SouthGate.Open || s.Map.Gate.Open || peer.Map.SouthGate.Open || peer.Map.Gate.Open || len(s.Blocked) != 61 || len(peer.Blocked) != 62 {
+	if !s.Map.SouthGate.Open || s.Map.Gate.Open || peer.Map.SouthGate.Open || peer.Map.Gate.Open || len(s.Blocked) != 80 || len(peer.Blocked) != 81 {
 		t.Fatal("personal unlocks")
 	}
 	s.Blocked[0].X = -1

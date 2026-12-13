@@ -19,20 +19,26 @@ one player per ready node. A new valid destination replaces the old plan.
 
 ## Coordinates
 
-The grid has 33 columns and 29 rows, indexed from zero. Tile centers map to
+The map fits in 43 columns and 29 rows, indexed from zero. The valley
+occupies x=0–32. In columns 33–42, only rows 19–27 exist. The server
+and client reject destinations in the unused corners. Tile centers map to
 Godot (x, 0, y). East increases x, south increases y. Spawn at (10,8) or a
 nearby free tile. River column 15 has bridges at rows 8 and 23. The two
 houses occupy columns 3–5 and 9–11 on rows 3–5. Resource tiles remain solid
 during regrowth. Creature tiles remain solid even while resting.
 `state.blocked` contains solid scenery cells in row order. `TestClientLoop`
-compares the 60 permanent cells with the Godot manifest. Both cottages
+compares the 78 permanent cells with the Godot manifest. Both cottages
 occupy 18 cells in total. The ridge occupies 11 cells along x=27 from
 y=0 through 6, then y=6 from x=28 through 32 except (29,6). The 31 escarpment cells
-at y=17 leave a gap for a gate at x=10 and water at x=15.
+at y=17 leave a gap for a gate at x=10 and water at x=15. The Hollow
+adds eight wall tiles at x=33, leaving y=23 open. Ten more cells form
+pillars at x=36 (rows 21, 22, 24, 25), x=38 (rows 19, 20, 26, 27)
+and x=40 (rows 22 and 24).
 The other buildings, crates, barrels and decorative trees
 sit outside the walkable grid. Check this manifest again when expanding it.
 
-`state.map` supplies `width`, `height`, `region`, `gate` and `south_gate`. The village
+`state.map` supplies `width`, `height`, `region`, `gate`, `south_gate` and
+`hollow_gate`. The village
 (`bellwater`) ends at x=20. The east road runs through Bracken Rise
 (`bracken`) on y=8. The north spur at x=29 reaches Starwell (`starwell`),
 which occupies x=28–32, y=0–5. The gate itself is on Bracken Rise.
@@ -44,11 +50,17 @@ visitor cannot harvest through the ridge or follow another player inside.
 
 The second gate sits at (10,17), on the village side. Its `south_gate`
 object has the same fields, with `id` set to `lowmere` and `quest` set to
-`soundings`. All tiles on rows 18–28 belong to `lowmere`. Access depends
+`soundings`. Valley rows 18–28 belong to `lowmere`. Access depends
 only on completing Beneath the Ferry Wake, regardless of the Starwell
 gate or current inventory. Each closed gate adds its own tile to
-`blocked` in row order, for 60–62 entries. Reconnecting on either side
+`blocked` in row order, for 78–81 entries. Reconnecting on either side
 of a gate preserves the character's position and checks the journal again.
+
+The third gate at (33,23) belongs to Lowmere. Its `hollow_gate` object
+has `id` set to `hollow`, `quest` set to `coldlight` and `open` set
+from the journal. Inside, `map.region` is `hollow`. The entrance and
+70 more walkable tiles require The Cold Light Below. That story already
+requires Beneath the Ferry Wake. The ridge gate remains independent.
 Use a matching client and server build so their grid bounds agree.
 
 | Kind | IDs and tile centers | Reward |
@@ -233,6 +245,14 @@ specific to the encounter. The current `pulse_steps` matches `swell`
 resets the countdown to that interval. Reconnecting ends the fight.
 Access and earned items survive it.
 
+The Cairnweaver (`weaver`) requires `coldlight`. Its `rhythm` alternates
+among `toll` (12 ticks), `echo` (7) and `aftertone` (6) in that order.
+`ward_chain` counts pulses in a row that Ward blocked, up to three.
+A missing field means zero. An unguarded pulse clears it. At three,
+the next Quick deals six extra damage and clears the chain. The active
+player and observers see the same timing and chain. A spectator's
+`locked` value still comes from their own journal.
+
 The [encounter contract](COMBAT_DESIGN.md#creatures-of-the-crossing)
 accepts one pending move per player. Targets and earned skill flags remain
 transient. Only the server chooses items, damage, XP and rest timers.
@@ -256,13 +276,16 @@ adds 70 XP to each gathering skill. A player can store, trade or sell
 the materials before claiming the award.
 
 The server uses a versioned JSON record in a local bbolt database.
-Save format 21 upgrades formats 1 through 20 in a transaction. The
+Save format 22 upgrades formats 1 through 21 in a transaction. The
 journal determines southern access without a separate unlock flag.
 Saves through format 19 cannot contain a position south of row 16.
 Format 20 characters standing on a new tree, rock or myrtle tile move to
 the nearest free neighbor. The eel site was already river. Reject an
 old position there, early Lowmere items in either storage location,
 premature site timers and premature `coldlight` progress.
+Formats before 22 cannot contain a position east of column 32,
+Cairnweaver rest time, chitin or star opal in either storage location.
+Earlier completions of The Cold Light Below grant access on login.
 Characters with a missing friend list get an empty one. The upgrade
 preserves shared monster rest deadlines, timers, items, XP, journals
 and ferry contributions. A character on ground now occupied by a resource,

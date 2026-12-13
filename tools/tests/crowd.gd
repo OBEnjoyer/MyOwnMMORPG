@@ -18,7 +18,7 @@ func _initialize() -> void:
 			site = arg.trim_prefix("--probe=")
 			args.erase(arg)
 			break
-	if site not in ["square", "shore"]:
+	if site not in ["square", "shore", "cave"]:
 		printerr("Unknown location")
 		quit(1)
 		return
@@ -42,14 +42,14 @@ func _initialize() -> void:
 			return
 		await process_frame
 	until = Time.get_ticks_msec() + 12000
-	if site == "shore":
-		scene.rig._yaw_goal = 149.0
-		scene.rig._pitch_goal = 18.0
-		scene.rig._dist_goal = 6.8
-		scene._request_move(Vector2i(14, 26))
-		while not _on_bank(scene.state):
+	if site != "square":
+		scene.rig._yaw_goal = 149.0 if site == "shore" else -88.0
+		scene.rig._pitch_goal = 18.0 if site == "shore" else 27.0
+		scene.rig._dist_goal = 6.8 if site == "shore" else 4.5
+		scene._request_move(Vector2i(14, 26) if site == "shore" else Vector2i(37, 23))
+		while not _on_site(scene.state, site):
 			if Time.get_ticks_msec() > until:
-				printerr("Missing Lowmere riverbank")
+				printerr("Could not reach " + site)
 				quit(1)
 				return
 			await process_frame
@@ -72,13 +72,22 @@ func _initialize() -> void:
 	quit(0)
 
 
-func _on_bank(state: WorldState) -> bool:
+func _on_site(state: WorldState, site: String) -> bool:
 	var p := state.local_player()
+	if site == "cave":
+		return state.region() == "hollow" and p.get("x") == 37 and p.get("y") == 23 and p.get("action") == "idle"
 	return state.region() == "lowmere" and p.get("x") == 14 and p.get("y") == 26 and p.get("action") == "idle"
 
 
 func _sample(scene, site: String, level: String) -> bool:
 	await create_timer(2.0).timeout
+	if site == "cave":
+		var eye: Vector3 = scene.rig.camera.global_position
+		var chest: Vector3 = scene.characters[scene.state.you].global_position + Vector3.UP
+		var reach: float = scene.world.ray_sight(eye, eye.direction_to(chest))
+		if reach < eye.distance_to(chest) or not scene.rig.camera.is_position_in_frustum(chest):
+			printerr("View into the Hollow is obstructed")
+			return false
 	var frame: Array[float] = []
 	var gpu: Array[float] = []
 	var tick: int = scene.state.tick
@@ -89,7 +98,7 @@ func _sample(scene, site: String, level: String) -> bool:
 		frame.append((now - previous) / 1000.0)
 		gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()))
 		previous = now
-		if scene.characters.size() != 8 or not scene.hud.visible or (site == "shore" and not _on_bank(scene.state)):
+		if scene.characters.size() != 8 or not scene.hud.visible or (site != "square" and not _on_site(scene.state, site)):
 			printerr("Lost a player or HUD")
 			return false
 	if scene.state.tick <= tick or gpu.max() <= 0:

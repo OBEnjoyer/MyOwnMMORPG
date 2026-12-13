@@ -9,6 +9,7 @@ func TestDecode(t *testing.T) {
 	for _, s := range []string{
 		`{}`, `123`, `null`, `[]`, `{"type":"move"}`, `{"type":"move","x":1.1,"y":0}`,
 		`{"type":"move","x":0,"y":-1}`, `{"type":"move","x":33,"y":0}`, `{"type":"move","x":"1","y":2}`,
+		`{"type":"move","x":42,"y":28}`, `{"type":"move","x":43,"y":20}`, `{"type":"move","x":38,"y":18}`,
 		`{"type":"hello","name":"a","xp":1}`, `{"type":"hello","name":null}`, `{"type":"gather","id":{}}`,
 		`{"type":"stop","type":"stop"}`, `{"type":"stop"}{}`, `{"type":"gather","id":"t1","name":"Bea"}`,
 		`{"type":"stop"}x`, `{"type":"move","x":1e999,"y":0}`, `{"type":"stop"`, `{"type":"give"}`,
@@ -32,7 +33,7 @@ func FuzzDecode(f *testing.F) {
 			return
 		}
 		cmd, err := decode(p)
-		if err == nil && cmd.Type == "move" && (cmd.X < 0 || cmd.X >= game.Width || cmd.Y < 0 || cmd.Y >= game.Height) {
+		if err == nil && cmd.Type == "move" && !cmd.Tile.InBounds() {
 			t.Fatal(cmd)
 		}
 	})

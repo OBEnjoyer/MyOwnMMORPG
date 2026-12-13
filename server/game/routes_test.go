@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Keep the old end points alongside routes through the southern pass.
+// Keep the old end points alongside routes through both new gates.
 func BenchmarkVillageRoutes(b *testing.B) {
 	start := Tile{10, 8}
 	for _, test := range []struct {
@@ -18,6 +18,7 @@ func BenchmarkVillageRoutes(b *testing.B) {
 		{"east", Tile{32, 8}, true, nil},
 		{"locked", Tile{29, 4}, false, nil},
 		{"lowmere", Tile{32, 28}, true, lowmereJournal(false, true)},
+		{"hollow", Tile{42, 27}, true, hollowJournal(false)},
 	} {
 		b.Run(test.name, func(b *testing.B) {
 			b.ReportAllocs()
@@ -32,7 +33,8 @@ func BenchmarkVillageRoutes(b *testing.B) {
 	}
 }
 
-// Compare cached geometry to the live catalog, including a one-tile border outside its bounds.
+// Compare cached geometry to the live catalog, including the holes
+// in the expanded map and a one-tile border outside its bounds.
 func TestOpenGroundMatchesCatalog(t *testing.T) {
 	for y := -1; y <= Height; y++ {
 		for x := -1; x <= Width; x++ {
@@ -45,15 +47,15 @@ func TestOpenGroundMatchesCatalog(t *testing.T) {
 }
 
 // Exercise every destination for each attainable combination of
-// gates. The reference reads obstacles and the two story states
+// gates. The reference reads obstacles and the three story states
 // directly, without using the compiled grid or journal mask.
 func TestRouteMatchesDirectAccess(t *testing.T) {
 	start := Tile{10, 8}
 	for _, star := range []bool{false, true} {
-		for stage, journal := range []Journal{lowmereJournal(star, false), lowmereJournal(star, true)} {
+		for stage, journal := range []Journal{lowmereJournal(star, false), lowmereJournal(star, true), hollowJournal(star)} {
 			allowed := func(p Tile) bool {
 				return p.unoccupied() && (star || !p.beyondGate()) &&
-					(stage >= 1 || !p.southern())
+					(stage >= 1 || !p.southern()) && (stage == 2 || p.X < ValleyWidth)
 			}
 			for y := range Height {
 				for x := range Width {

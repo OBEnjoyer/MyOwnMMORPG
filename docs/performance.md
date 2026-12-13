@@ -36,15 +36,17 @@ isolate the cost of rain or establish a minimum GPU for multiplayer.
 A crowded street, shoreline, dungeon, startup and memory use need
 separate measurements. Compare the same camera and weather on each device.
 
-## Village square and Lowmere riverbank
+## Village square, Lowmere and Bellglass Hollow
 
-The [connected probe](../tools/tests/crowd.gd) ran client 11769f3 on
+The [connected probe](../tools/tests/crowd.gd) ran client ead5f92 on
 the same RTX 3080 at 1600 × 900 with vertical sync off. Each location
 started in its own village on the same PC. Seven idle connections stayed
 in the [square](screenshots/bellwater-square.png). The rendered client
-kept the HUD open and either stood with them or walked to the
-[riverbank](screenshots/bellwater-shore.png) at (14,26). The second view
-includes moving water, reeds and marsh mist. Its camera faces south.
+kept the HUD open in three locations. The first view includes all eight
+players. At the [riverbank](screenshots/bellwater-shore.png) at (14,26),
+the camera faces south over moving water, reeds and marsh mist. In
+[Bellglass Hollow](screenshots/bellwater-cave.png), Fern stands between
+the stone pillars at (37,23) facing the Cairnweaver.
 
 Each preset had two seconds to settle, followed by 600 frames with all
 eight connections present. The sky preview stayed at 10:30 in clear
@@ -54,14 +56,18 @@ is Godot's reported video memory in use at the end of a sample.
 
 | Location | Preset | Frame (ms) | GPU (ms) | MiB | Ticks |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Square | Low | 4.83 / 6.48 | 1.11 / 1.75 | 203 | 12 |
-| Square | Medium | 5.32 / 6.47 | 2.32 / 3.30 | 269 | 13 |
-| Square | High | 5.53 / 6.67 | 2.79 / 3.76 | 298 | 14 |
-| Square | Ultra | 5.81 / 6.89 | 4.34 / 4.97 | 450 | 14 |
-| Lowmere | Low | 2.89 / 3.73 | 0.99 / 1.58 | 203 | 7 |
-| Lowmere | Medium | 3.10 / 3.97 | 2.23 / 3.19 | 268 | 8 |
-| Lowmere | High | 3.53 / 4.34 | 2.76 / 3.75 | 297 | 9 |
-| Lowmere | Ultra | 4.63 / 5.17 | 4.55 / 5.07 | 449 | 11 |
+| Square | Low | 5.08 / 6.27 | 1.10 / 1.73 | 205 | 12 |
+| Square | Medium | 5.81 / 7.57 | 2.34 / 3.31 | 271 | 14 |
+| Square | High | 6.05 / 7.18 | 2.82 / 3.77 | 300 | 15 |
+| Square | Ultra | 6.08 / 6.93 | 4.30 / 4.90 | 452 | 15 |
+| Lowmere | Low | 3.34 / 3.79 | 0.98 / 1.57 | 205 | 8 |
+| Lowmere | Medium | 3.82 / 5.32 | 2.19 / 3.11 | 271 | 9 |
+| Lowmere | High | 3.84 / 4.65 | 2.71 / 3.67 | 300 | 10 |
+| Lowmere | Ultra | 4.66 / 5.12 | 4.52 / 5.02 | 452 | 11 |
+| Hollow | Low | 2.86 / 3.52 | 0.76 / 1.20 | 205 | 7 |
+| Hollow | Medium | 2.89 / 3.46 | 2.00 / 2.82 | 271 | 8 |
+| Hollow | High | 3.00 / 3.44 | 2.42 / 3.24 | 300 | 7 |
+| Hollow | Ultra | 3.97 / 4.61 | 3.87 / 4.48 | 452 | 10 |
 
 These short samples cover one GPU. They exclude startup and peak memory.
 The camera, visible players and scenery differ between locations. The
@@ -114,39 +120,61 @@ The shorter searches have less work to save. The single step cost about
 | Locked Starwell tile | 19.34 µs | 9.45 µs | 0 |
 | Lowmere corner at (32,28) | 66.65 µs | 16.52 µs | 704 |
 
+### Bellglass Hollow
+
+The larger map fits a 43 × 29 rectangle and leaves the corners outside
+the eastern chamber unused. The same command measured median time in
+microseconds across three runs on the same machine. The first column
+uses the expanded map before either optimization. The middle one
+caches only static obstacles and the last one also reads the gate
+states once per search. The test opens the two southern gates for the
+Hollow trip and keeps Starwell closed.
+
+| Destination | Direct checks | Cached terrain | Cached terrain and gates | Heap bytes |
+| --- | ---: | ---: | ---: | ---: |
+| One step | 0.533 | 0.450 | 0.461 | 16 |
+| East road | 18.18 | 9.87 | 9.26 | 352 |
+| Locked Starwell | 19.89 | 10.61 | 10.47 | 0 |
+| Lowmere corner | 71.27 | 49.81 | 18.27 | 704 |
+| Hollow corner at (42,27) | 88.41 | 65.50 | 20.31 | 896 |
+
+The reference search checked 1,247 possible destinations under each of
+six attainable gate combinations. All 7,482 results agreed on the exact
+sequence of tiles or the lack of a route.
+
 ## Server traffic
 
-Before the seventh story, the [traffic test](../server/traffic_test.go)
-used 16 loopback
-WebSockets and a fresh on-disk village. After synchronizing every reader,
+The [traffic test](../server/traffic_test.go) used the Hollow map,
+16 loopback WebSockets and a fresh on-disk village. After synchronizing every reader,
 it sampled 48 ticks at 250 ms each. Characters stood still for four ticks
 and then walked in opposite directions, reversing every seven ticks.
 Every reader checked identity, tick order and all 16 player positions.
-Each of three paired runs delivered 768 updates per mode.
+Each of three paired runs delivered 768 updates per mode. Rates are
+medians across those runs. The last row gives the range of 95th percentiles.
 
 | Per 12-second sample | Full snapshots | [Motion enabled](../TECHNICAL_ARCHITECTURE.md#optional-motion-updates) |
 | --- | ---: | ---: |
 | Full states across all clients | 768 | 32 |
 | Motion frames | 0 | 736 |
-| JSON per client, KiB/s | 72.32 | 15.84 |
-| Total JSON, MiB/s | 1.13 | 0.25 |
-| 95th percentile interval between completed ticks, ms | 253–257 | 253–254 |
+| JSON per client, KiB/s | 85.95 | 16.42 |
+| Total JSON, MiB/s | 1.34 | 0.26 |
+| 95th percentile interval between completed ticks, ms | 252–255 | 252–253 |
 
-The smaller frames saved about 78% of payload bytes on this route.
+The smaller frames saved about 81% of payload bytes on this route.
 
 In a second test eight players continued walking. The other eight
 chopped three alders, mined three rocks, fished and picked herbs.
 Every reader agreed on availability throughout the sample. Each gatherer
 finished with one item and 10 XP in the corresponding skill. Walkers
-received neither. The median data rate across three pairs fell by 69%.
+received neither. The median data rate across three pairs fell by 72%.
 
 | Walking and gathering over 12 seconds | Full snapshots | Motion enabled |
 | --- | ---: | ---: |
 | Full states across all clients | 768 | 112 |
 | Motion frames | 0 | 656 |
-| JSON per client, KiB/s | 72.90 | 22.55 |
-| Total JSON, MiB/s | 1.14 | 0.35 |
-| 95th percentile interval between completed ticks, ms | 252–254 | 252–254 |
+| JSON per client, KiB/s | 86.52 | 24.54 |
+| Total JSON, MiB/s | 1.35 | 0.38 |
+| 95th percentile interval between completed ticks, ms | 252–253 | 253–262 |
 
 These measurements count JSON text and its trailing newline. They exclude
 transport framing. The sample uses Go clients on one machine. Frequent
@@ -155,10 +183,9 @@ The interval includes reading all 16 messages. It is not a measure of
 network latency or rendering speed.
 
 The separate snapshot benchmark constructs all 16 states without JSON
-encoding, socket traffic or disk writes. Preallocating the player, activity
-and node lists reduced allocations from about 509,440 to 357,380 bytes per
-batch. The median of three runs went from 238 to 201 µs on the same Windows
-machine. Timing varies with other work on the host.
+encoding, socket traffic or disk writes. With the Hollow map, the median
+of three runs on the same Windows machine was 234 µs and 412,162 bytes
+per batch. Timing varies with other work on the host.
 
 ```powershell
 go test ./server/game -run '^$' -bench '^BenchmarkSnapshots16$' -benchmem -benchtime=600ms -count=3
@@ -187,7 +214,7 @@ saved preset. A one-run override such as `--quality=low` goes after `--`.
 The presets adjust render scale, grass, shadows, fog, light effects and
 rain. The server uses the same timing and collision rules at every level.
 
-For the two connected runs, use PowerShell with a fresh output path.
+For the three connected runs, use PowerShell with a fresh output path.
 Each location produces one screenshot on Low and one on High. The log
 reports frame time, GPU time and final video memory use for each preset.
 
@@ -196,6 +223,6 @@ $env:GODOT_BIN = (Get-Command godot).Source
 $env:BELLWATER_CLIENT_TEST = '1'
 $env:BELLWATER_CROWD = '1'
 $env:BELLWATER_CAPTURE = Join-Path $env:TEMP ("bellwater-" + [guid]::NewGuid() + ".png")
-go test ./server -run 'TestClientLoop/(crowd|shore)' -count=1 -timeout 6m -v
+go test ./server -run 'TestClientLoop/(crowd|shore|cave)' -count=1 -timeout 6m -v
 Remove-Item Env:BELLWATER_CROWD, Env:BELLWATER_CAPTURE, Env:BELLWATER_CLIENT_TEST
 ```

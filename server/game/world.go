@@ -15,7 +15,7 @@ const (
 	Regrowth    = 8 * time.Second
 	HarvestXP   = 10
 	MaxSlots    = 256
-	SaveVersion = 21
+	SaveVersion = 22
 )
 
 var validName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,15}$`)
@@ -68,6 +68,8 @@ type Inventory struct {
 	Shale        int `json:"shale"`
 	Eel          int `json:"eel"`
 	Myrtle       int `json:"myrtle"`
+	Chitin       int `json:"chitin"`
+	StarOpal     int `json:"star_opal"`
 }
 type XP struct {
 	Woodcutting  int `json:"woodcutting"`

@@ -52,6 +52,7 @@ Each accepts one challenger. The reed sprite remains independent.
 | Glimmer moth (`glimmer`) | (3,12) | 12 | 3 every 10 ticks | Dust | Moon glass, 1 in 100,000 | 10 |
 | Mireback (`mire`) | (18,11) | 30 | 5 every 8 ticks | Peat | Heartwood, 1 in 5,000 | 25 |
 | Veilfin (`veil`) | (31,4) | 48 | 7 alternating every 10 and 7 ticks | Veil scale | Night pearl, 1 in 1,250 | 45 |
+| Cairnweaver (`weaver`) | (41,23) | 60 | 8 every 12, 7 and 6 ticks in turn | Bellglass chitin | Star opal, 1 in 625 | 65 |
 
 Finish **A Lantern for the Ridge** before approaching the Veilfin.
 Its first swell lasts 2.5 seconds, followed by a rush of 1.75 seconds.
@@ -59,6 +60,20 @@ It alternates between these rhythms for the rest of the encounter.
 Watch the warning before choosing a move with a long recovery.
 Every observer sees the same countdown. The gate checks each
 character’s journal independently.
+
+The Cairnweaver in Bellglass Hollow requires **The Cold Light Below**.
+Its three beats run from a three-second toll to a 1.75-second echo
+and a 1.5-second aftertone. Ward three pulses in a row to add six
+damage to the next Quick. The chain stays at three until you use
+Quick or miss a Ward. Power and Spark leave it intact. The Dusk
+circlet still charges Spark separately.
+
+The [timing test](server/game/hollow_test.go) simulates a player whose
+choice arrives two ticks after seeing the warning. Waiting to use Ward
+when a move would leave too little recovery time allowed a win with
+no equipment. Kiln gloves shortened that fight from 203 ticks to 178.
+This tests one strategy under fixed delay. It does not model network
+jitter or guarantee every sequence of moves will win.
 
 Send `{"type":"engage","id":"glimmer"}`. The server approaches a
 neighboring tile. When the creature names you as its opponent and

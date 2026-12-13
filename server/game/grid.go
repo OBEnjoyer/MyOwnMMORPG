@@ -4,7 +4,10 @@ package game
 
 import "slices"
 
-const Width, Height = 33, 29
+// The bounding box includes a spur into Bellglass Hollow below the
+// eastern hills. The village and ridge still end at column 32.
+const Width, Height = 43, 29
+const ValleyWidth = 33
 
 type Tile struct {
 	X int `json:"x"`
@@ -38,6 +41,9 @@ func (p Tile) Cardinal() bool {
 }
 
 func (p Tile) solid() bool {
+	if p.X >= ValleyWidth {
+		return p.hollowWall()
+	}
 	return p.ridge() || p.scarp() || p.Y >= 3 && p.Y <= 5 && ((p.X >= 3 && p.X <= 5) || (p.X >= 9 && p.X <= 11))
 }
 
@@ -48,7 +54,7 @@ func Scenery() []Tile {
 }
 
 func (p Tile) ground() bool {
-	if !p.inBounds() {
+	if !p.InBounds() {
 		return false
 	}
 	if p.X == 15 && p.Y != 8 && p.Y != 23 {
@@ -62,7 +68,7 @@ func (p Tile) ground() bool {
 var openGround [Height][Width]bool
 
 func (p Tile) open() bool {
-	return p.inBounds() && openGround[p.Y][p.X]
+	return p.InBounds() && openGround[p.Y][p.X]
 }
 
 func (p Tile) unoccupied() bool {
@@ -109,7 +115,7 @@ func route(start Tile, goal func(Tile) bool) ([]Tile, bool) {
 func routeVia(start Tile, goal, walkable func(Tile) bool) ([]Tile, bool) {
 	// A migration may start on occupied ground. Only the neighbors
 	// need to be walkable, but all indices must be inside the grid.
-	if !start.inBounds() {
+	if !start.InBounds() {
 		return nil, false
 	}
 	// Visit a cell once. Queue entries double as the path's parent
@@ -141,7 +147,7 @@ func routeVia(start Tile, goal, walkable func(Tile) bool) ([]Tile, bool) {
 			return path, true
 		}
 		for _, n := range p.neighbors() {
-			if n.inBounds() && !seen[n.Y][n.X] && walkable(n) {
+			if n.InBounds() && !seen[n.Y][n.X] && walkable(n) {
 				seen[n.Y][n.X] = true
 				queue[tail] = visit{n, head}
 				tail++
@@ -151,6 +157,9 @@ func routeVia(start Tile, goal, walkable func(Tile) bool) ([]Tile, bool) {
 	return nil, false
 }
 
-func (p Tile) inBounds() bool {
-	return p.X >= 0 && p.X < Width && p.Y >= 0 && p.Y < Height
+// InBounds checks the outline of the valley and the narrower eastern spur.
+// It includes occupied tiles but excludes the unused corners of the grid.
+func (p Tile) InBounds() bool {
+	return p.X >= 0 && p.X < Width && p.Y >= 0 && p.Y < Height &&
+		(p.X < ValleyWidth || p.Y >= 19 && p.Y <= 27)
 }

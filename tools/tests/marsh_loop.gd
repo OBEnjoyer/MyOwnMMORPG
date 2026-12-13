@@ -136,8 +136,8 @@ func _shop() -> void:
 	await _shot("stored-yew")
 	_click(panel.find_child("Close", true, false).get_global_rect().get_center())
 	await _wait(func(): return not panel.visible, "close strongbox")
-	scene.rig._yaw_goal = 25.0
-	scene.rig._pitch_goal = 25.0
+	scene.rig._yaw_goal = 0.0
+	scene.rig._pitch_goal = 34.0
 	scene.rig._dist_goal = 6.2
 	scene._request_move(Vector2i(8, 6))
 	await _wait(func(): return _at(Vector2i(8, 6)), "approach Nella")
@@ -174,6 +174,16 @@ func _shop() -> void:
 	await create_timer(0.6).timeout
 
 
+func _entry_is_open(state: WorldState, expected: bool) -> bool:
+	var gate: Dictionary = state.map.get("hollow_gate", {})
+	if gate.get("open") != expected or gate.get("quest") != "coldlight" or gate.get("id") != "hollow":
+		return false
+	if state.monsters.get("weaver", {}).get("locked") != (not expected):
+		return false
+	var path := Grid.find_path(Vector2i(32, 23), Vector2i(37, 23), state.blocked_tiles())
+	return path.has(Vector2i(33, 23)) and path.size() == 5 if expected else path.is_empty()
+
+
 func _initialize() -> void:
 	var cfg := ClientConfig.from_args(OS.get_cmdline_user_args())
 	if not cfg.url.begins_with("ws://127.0.0.1:") or cfg.url == ClientConfig.DEFAULT_URL:
@@ -188,7 +198,7 @@ func _initialize() -> void:
 	current_scene = scene
 	await _wait(func(): return scene.state.has_state and scene.characters.has("Fern"), "join")
 	var state: WorldState = scene.state
-	if state.region() != "lowmere" or state.gate_open() or not state.south_gate_open():
+	if state.region() != "lowmere" or state.gate_open() or not state.south_gate_open() or not _entry_is_open(state, false):
 		_fail("wrong starting region")
 		return
 	var book: QuestJournal = scene.hud.journal
@@ -215,6 +225,16 @@ func _initialize() -> void:
 	await _work("herbs4", "myrtle", "foraging", 17, Vector2i(7, 26), 154.0)
 	await _work("pool4", "eel", "fishing", 21, Vector2i(14, 26), 335.0)
 	await _work("r6", "shale", "mining", 21, Vector2i(25, 20), 320.0)
+	scene._request_move(Vector2i(32, 23))
+	await _wait(func(): return _at(Vector2i(32, 23)), "walk to the sealed Hollow")
+	if not _entry_is_open(state, false):
+		_fail("earned access without claiming the story")
+		return
+	scene.rig._yaw_goal = -85.0
+	scene.rig._pitch_goal = 15.0
+	scene.rig._dist_goal = 6.2
+	await create_timer(1.6).timeout
+	await _shot("hollow-sealed")
 	await _shop()
 	var bag: Dictionary = state.inventory.duplicate()
 	var xp: Dictionary = state.xp.duplicate()
@@ -232,7 +252,7 @@ func _initialize() -> void:
 	await _wait(func(): return state.quest("coldlight").status == "complete", "claim")
 	for skill in ["woodcutting", "mining", "fishing", "foraging"]:
 		xp[skill] += 70
-	if xp != state.xp or bag != state.inventory or book.action_button() != null:
+	if xp != state.xp or bag != state.inventory or book.action_button() != null or not _entry_is_open(state, true):
 		_fail("quest payout or replay")
 		return
 	detail.scroll_vertical = int(detail.get_v_scroll_bar().max_value)
@@ -242,7 +262,7 @@ func _initialize() -> void:
 	scene.net._ws.close(1000, "Return to Lowmere")
 	await _wait(func(): return not state.has_state, "disconnect")
 	await _wait(func(): return state.has_state and _at(Vector2i(25, 20)), "return")
-	if bag != state.inventory or xp != state.xp or state.region() != "lowmere" or state.quest("coldlight").get("status") != "complete" or state.bank.items.get("yew") != 1:
+	if bag != state.inventory or xp != state.xp or state.region() != "lowmere" or state.quest("coldlight").get("status") != "complete" or state.bank.items.get("yew") != 1 or not _entry_is_open(state, true):
 		_fail("changed progress")
 		return
 	scene.queue_free()

@@ -173,6 +173,8 @@ func apply(s: Dictionary) -> Array:
 				events.append({"type": "gate_opened", "id": s.map.gate.id})
 			if s.map.has("south_gate") and map.has("south_gate") and s.map.south_gate.open and not map.south_gate.open:
 				events.append({"type": "gate_opened", "id": s.map.south_gate.id})
+			if s.map.has("hollow_gate") and map.has("hollow_gate") and s.map.hollow_gate.open and not map.hollow_gate.open:
+				events.append({"type": "gate_opened", "id": s.map.hollow_gate.id})
 		if s.has("activities"):
 			for a: Dictionary in s.activities:
 				if activities.has(a.id) and activities[a.id].ready != a.ready:
@@ -246,6 +248,15 @@ func south_gate_open() -> bool:
 	if map.has("south_gate"):
 		return bool(map.south_gate.open)
 	return not scenery.has(Grid.SOUTH_GATE)
+
+
+## DEV-031: the mouth of Bellglass Hollow is open for this character. Only
+## the server opens it (state.map.hollow_gate, or the tile missing from
+## state.blocked on a server without map).
+func hollow_gate_open() -> bool:
+	if map.has("hollow_gate"):
+		return bool(map.hollow_gate.open)
+	return not scenery.has(Grid.HOLLOW_GATE)
 
 
 ## The player's region from the server, or from the local tile.
@@ -329,6 +340,8 @@ func blocked_tiles() -> Dictionary:
 		out[Vector2i(map.gate.x, map.gate.y)] = "gate"
 	if map.has("south_gate") and not map.south_gate.open:
 		out[Vector2i(map.south_gate.x, map.south_gate.y)] = "south_gate"
+	if map.has("hollow_gate") and not map.hollow_gate.open:
+		out[Vector2i(map.hollow_gate.x, map.hollow_gate.y)] = "hollow_gate"
 	return out
 
 

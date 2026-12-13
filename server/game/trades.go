@@ -179,6 +179,10 @@ func (b *Inventory) stack(id string) *int {
 		return &b.Eel
 	case "myrtle":
 		return &b.Myrtle
+	case "chitin":
+		return &b.Chitin
+	case "star_opal":
+		return &b.StarOpal
 	}
 	return nil
 }

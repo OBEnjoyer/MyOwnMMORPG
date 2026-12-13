@@ -58,8 +58,8 @@ var _clothier_on_arrival := false   # open the dye book once the walk to the win
 ## Picks may reach this far past where the pointer ray met the ground: a
 ## trunk or a pool rim stands a little behind its own base.
 const PICK_GROUND_MARGIN := 0.6
-const REGION_NEWS := {"bellwater": "You are back among the cottages of Bellwater.", "bracken": "Bracken and heather climb toward the ridge: Bracken Rise.", "starwell": "Beyond the ridge, the Starwell glimmers.", "lowmere": "Below the escarpment, mist lies on the reeds: Lowmere."}
-const GATE_NEWS := {"starwell": "The Starwell gate swings open for you.", "lowmere": "The escarpment gate swings open: the way down to Lowmere is yours."}
+const REGION_NEWS := {"bellwater": "You are back among the cottages of Bellwater.", "bracken": "Bracken and heather climb toward the ridge: Bracken Rise.", "starwell": "Beyond the ridge, the Starwell glimmers.", "lowmere": "Below the escarpment, mist lies on the reeds: Lowmere.", "hollow": "Cold air and a far chiming: Bellglass Hollow."}
+const GATE_NEWS := {"starwell": "The Starwell gate swings open for you.", "lowmere": "The escarpment gate swings open: the way down to Lowmere is yours.", "hollow": "The cold light shows you the way under the hill, into Bellglass Hollow."}
 const WEATHER_NEWS := {"clear": "The sky clears over Bellwater.", "cloudy": "Clouds gather over the village.", "rain": "Rain begins to fall.", "mist": "Mist rolls in from the river."}
 
 
@@ -487,6 +487,7 @@ func _sync_world() -> void:
 	hud.set_region(state.region())
 	world.set_gate_open(state.gate_open())
 	world.set_south_gate_open(state.south_gate_open())
+	world.set_hollow_gate_open(state.hollow_gate_open())
 	if state.has_friends:
 		var online: Array = []
 		for n: String in state.friends:
@@ -615,10 +616,7 @@ func _sync_merchant() -> void:
 func _pick_merchant(screen_pos: Vector2) -> bool:
 	if merchant_view == null:
 		return false
-	var origin := rig.camera.project_ray_origin(screen_pos)
-	var dir := rig.camera.project_ray_normal(screen_pos)
-	var offset := merchant_view.aim_point() - origin
-	return offset.dot(dir) > 0 and offset.cross(dir).length() < 0.6
+	return _aimed_at(screen_pos, merchant_view.aim_point(), 0.6)
 
 
 # --- DEV-008 strongbox ---------------------------------------------------------
@@ -663,10 +661,7 @@ func open_strongbox() -> void:
 func _pick_strongbox(screen_pos: Vector2) -> bool:
 	if strongbox_view == null:
 		return false
-	var origin := rig.camera.project_ray_origin(screen_pos)
-	var dir := rig.camera.project_ray_normal(screen_pos)
-	var offset := strongbox_view.aim_point() - origin
-	return offset.dot(dir) > 0 and offset.cross(dir).length() < 0.4
+	return _aimed_at(screen_pos, strongbox_view.aim_point(), 0.4)
 
 
 func _bank_transfer(kind: String, id: String, count: int, revision: int) -> void:
@@ -744,10 +739,7 @@ func open_clothier() -> void:
 func _pick_clothier(screen_pos: Vector2) -> bool:
 	if clothier_view == null:
 		return false
-	var origin := rig.camera.project_ray_origin(screen_pos)
-	var dir := rig.camera.project_ray_normal(screen_pos)
-	var offset := clothier_view.aim_point() - origin
-	return offset.dot(dir) > 0 and offset.cross(dir).length() < 0.55
+	return _aimed_at(screen_pos, clothier_view.aim_point(), 0.55)
 
 
 func _dye_sent(ok: bool) -> void:
@@ -1154,7 +1146,7 @@ func _click(screen_pos: Vector2) -> void:
 	if av != null:
 		_request_activity(av)
 		return
-	var gp: Variant = rig.ground_point(screen_pos)
+	var gp: Variant = _visible_ground(screen_pos)
 	if gp == null:
 		return
 	var t := Grid.world_to_tile(gp)
@@ -1215,14 +1207,14 @@ func _pick_node(screen_pos: Vector2) -> ResourceNodeView:
 		if nv.ray_distance(origin, dir, world.occlusion.cleared) >= best_d:
 			continue
 		if not measured:
-			ground = world.ray_ground(origin, dir) + PICK_GROUND_MARGIN
+			ground = _sight(origin, dir) + PICK_GROUND_MARGIN
 			measured = true
 		var d := nv.ray_distance(origin, dir, world.occlusion.cleared, ground)   # never through the see-through channel or the ground
 		if d < best_d:
 			best_d = d
 			best = nv
 	if best == null:
-		var gp: Variant = rig.ground_point(screen_pos)
+		var gp: Variant = _visible_ground(screen_pos)
 		if gp != null:
 			var tiles := state.node_tiles()
 			var t := Grid.world_to_tile(gp)
@@ -1289,7 +1281,7 @@ func _update_hover() -> void:
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 		return
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
-	var gp: Variant = rig.ground_point(mouse)
+	var gp: Variant = _visible_ground(mouse)
 	if gp == null:
 		overlay.hide_hover()
 		hud.hide_tooltip()
@@ -1431,7 +1423,7 @@ func _pick_activity(screen_pos: Vector2) -> ActivityView:
 		if av.ray_distance(origin, dir) >= best_d:
 			continue
 		if not measured:
-			ground = world.ray_ground(origin, dir) + PICK_GROUND_MARGIN
+			ground = _sight(origin, dir) + PICK_GROUND_MARGIN
 			measured = true
 		var d := av.ray_distance(origin, dir, ground)
 		if d < best_d:
@@ -1459,15 +1451,48 @@ func _sync_monsters() -> void:
 		model.refresh(m, source, state.players.get(m.opponent, {}).get("technique", ""))
 
 
+var _sight_ray := [-1, Vector3.INF, Vector3.INF, INF]   # frame, origin, dir, distance
+
+## The ground under the pointer, or null when a wall, roof or cottage hides
+## it: a click or hover never reaches a tile, node or activity out of sight.
+func _visible_ground(screen_pos: Vector2) -> Variant:
+	var gp: Variant = rig.ground_point(screen_pos)
+	if gp == null:
+		return null
+	var origin := rig.camera.project_ray_origin(screen_pos)
+	var dir := rig.camera.project_ray_normal(screen_pos)
+	if _sight(origin, dir) + 0.05 < origin.distance_to(gp):
+		return null
+	return gp
+
+
+## World.ray_sight for a pointer ray, measured once however many targets
+## (trader, strongbox, window, monsters, nodes, activities) test against it.
+func _sight(origin: Vector3, dir: Vector3) -> float:
+	var frame := Engine.get_process_frames()   # buildings fade from frame to frame
+	if _sight_ray[0] != frame or _sight_ray[1] != origin or _sight_ray[2] != dir:
+		_sight_ray = [frame, origin, dir, world.ray_sight(origin, dir)]
+	return _sight_ray[3]
+
+
+## True when the pointer ray passes within radius of point before anything
+## hides it (ground, ridge wall or an unfaded building: World.ray_sight).
+func _aimed_at(screen_pos: Vector2, point: Vector3, radius: float) -> bool:
+	var origin := rig.camera.project_ray_origin(screen_pos)
+	var dir := rig.camera.project_ray_normal(screen_pos)
+	var offset := point - origin
+	var along := offset.dot(dir)
+	if along <= 0 or offset.cross(dir).length() >= radius:
+		return false
+	return along <= _sight(origin, dir) + PICK_GROUND_MARGIN
+
+
 func _pick_monster(screen_pos: Vector2) -> String:
 	if monster_views.is_empty():
 		return ""
-	var origin := rig.camera.project_ray_origin(screen_pos)
-	var dir := rig.camera.project_ray_normal(screen_pos)
 	for id: String in monster_views:
 		var model: MonsterView = monster_views[id]
-		var offset := model.aim_point() - origin
-		if model.visible and offset.dot(dir) > 0 and offset.cross(dir).length() < 0.55:
+		if model.visible and _aimed_at(screen_pos, model.aim_point(), 0.55):
 			return id
 	return ""
 
