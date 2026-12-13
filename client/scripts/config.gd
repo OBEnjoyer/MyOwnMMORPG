@@ -13,6 +13,8 @@ extends RefCounted
 ##   --camera=x,z,yaw,pitch,distance  fixed QA camera (CameraRig)
 ##   --sky=minute,weather   QA preview of a time (0-1439) and weather; overrides
 ##                          server time for captures only
+##   --quality=high         graphics preset low|medium|high|ultra for this run
+##                          (otherwise the level saved in user://graphics.cfg)
 
 const DEFAULT_URL := "ws://127.0.0.1:8787/ws"
 const DEFAULT_NAME := "Fern"
@@ -69,6 +71,9 @@ static func from_args(args: PackedStringArray) -> ClientConfig:
 					cfg.quit_after = clampf(value.to_float(), 0.0, 3600.0)
 			"camera":
 				pass   # read by CameraRig for QA captures
+			"quality":
+				if not Quality.valid(value):
+					cfg.warnings.append("Unknown quality '%s'; use low, medium, high or ultra" % value)
 			"sky":
 				pass   # --sky=minute,weather QA preview, read by Atmosphere
 			_:

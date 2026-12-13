@@ -36,6 +36,9 @@ var blend := {}
 var night := 0.0
 var dusk := 0.0
 var _preview := false
+## Quality controls: rain particle share and whether lamps cast light.
+var rain_scale := 1.0
+var lamps_enabled := true
 
 
 func _init() -> void:
@@ -298,13 +301,13 @@ func _apply(delta: float, snap: bool) -> void:
 	var glow := clampf(night * 1.3 + dusk * 0.4, 0.0, 1.0)
 	for l in lamp_lights:
 		l.light_energy = 1.8 * glow
-		l.visible = glow > 0.02
+		l.visible = glow > 0.02 and lamps_enabled
 	var glass := Pbr.plain(LIT_GLASS, 0.3, 0.0, 1.4)
 	glass.emission_energy_multiplier = lerpf(1.4, 4.5, glow)
 
 	var r := float(blend.rain)
 	rain.emitting = r > 0.03
-	rain.amount_ratio = r
+	rain.amount_ratio = r * rain_scale
 
 
 ## Keeps a light direction off the vertical so looking_at stays defined.

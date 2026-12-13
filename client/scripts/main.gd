@@ -68,6 +68,8 @@ func _ready() -> void:
 	hud.minimap_clicked.connect(_request_move)
 	hud.run_toggled.connect(_request_run)
 	hud.chat_sent.connect(_send_chat)
+	hud.quality_requested.connect(_set_quality)
+	_set_quality(Quality.chosen(), false)
 	hud.friend_add_requested.connect(func(n: String) -> void: _send_friend(true, n))
 	hud.friend_remove_requested.connect(func(n: String) -> void: _send_friend(false, n))
 	hud.accept_requested.connect(func(id: String) -> void: _send_quest("accept", id))
@@ -307,6 +309,14 @@ func _on_state(s: Dictionary) -> void:
 	workshop.refresh(state)
 	sprite.refresh(state.encounter)
 	_update_action_text()
+
+
+func _set_quality(level: String, remember: bool = true) -> void:
+	var used := Quality.apply(level, world, get_viewport())
+	hud.set_quality(used.level)
+	if remember:
+		Quality.save_level(used.level)
+		hud.log_event("Graphics set to %s." % Quality.TITLES[used.level])
 
 
 ## Shared sky, clock, weather and friends from the latest snapshot.
