@@ -55,8 +55,8 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(WIDTH, 0)
 	# Quiet when idle: a light veil behind outlined text; firmer while in use.
-	_quiet_box = UiStyle.box(Color(0.08, 0.06, 0.045, 0.42), Color(0.7, 0.54, 0.29, 0.28), 10, 1, 10.0)
-	_active_box = UiStyle.box(Color(0.12, 0.09, 0.07, 0.88), Color("b48a4a"), 10, 2, 10.0)
+	_quiet_box = UiStyle.box(Color(0.04, 0.065, 0.058, 0.42), Color(0.7, 0.54, 0.29, 0.28), 10, 1, 10.0)
+	_active_box = UiStyle.box(Hud.PANEL, Color("b48a4a"), 10, 2, 10.0)
 	add_theme_stylebox_override("panel", _quiet_box)
 	mouse_entered.connect(_set_active.bind(true))
 	mouse_exited.connect(_refresh_active)

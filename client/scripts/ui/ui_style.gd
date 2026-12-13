@@ -1,7 +1,8 @@
 class_name UiStyle
 extends RefCounted
-## Shared look for the compact HUD: warm dark wood panels, a single brass
-## accent and clear hover, focus and selection states. Kept in one place so
+## Shared look for the compact HUD: dark river green surfaces (Hud.PANEL),
+## hammered bronze and brass for anything usable, linen text, and clear
+## hover, focus and selection states. Kept in one place so
 ## tabs, page buttons and tooltips stay consistent.
 
 const WOOD := Color(0.11, 0.085, 0.065, 0.92)

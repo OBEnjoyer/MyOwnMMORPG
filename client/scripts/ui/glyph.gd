@@ -71,6 +71,12 @@ func _draw() -> void:
 			_circle(c + Vector2(0, -s * 0.26), s * 0.07, Color("c77dd9"))
 		"bell":
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.3, s * 0.22), c + Vector2(-s * 0.2, -s * 0.12), c + Vector2(0, -s * 0.3), c + Vector2(s * 0.2, -s * 0.12), c + Vector2(s * 0.3, s * 0.22)]), Color("d9a441"))
+			# old bronze: a verdigris patch on the shoulder and a bright worn lip
+			draw_colored_polygon(PackedVector2Array([c + Vector2(s * 0.06, -s * 0.24), c + Vector2(s * 0.18, -s * 0.12), c + Vector2(s * 0.12, -s * 0.04)]), Color(0.42, 0.7, 0.6, 0.75))
+			_line(c + Vector2(-s * 0.28, s * 0.2), c + Vector2(s * 0.28, s * 0.2), Color("f2cf7a"), 1.6)
+			# the embossed double ripple just above the lip
+			_arc(c + Vector2(0, s * 0.5), s * 0.42, deg_to_rad(250), deg_to_rad(290), 8, Color("8a6420"), 1.3)
+			_arc(c + Vector2(0, s * 0.58), s * 0.42, deg_to_rad(252), deg_to_rad(288), 8, Color("8a6420"), 1.3)
 			_circle(c + Vector2(0, s * 0.28), s * 0.07, Color("8a6420"))
 		"crafting":
 			# hammer over a chisel
@@ -198,13 +204,20 @@ func _draw() -> void:
 				for k in 3:
 					_line(c + Vector2(-s * 0.44, -s * 0.12 + k * s * 0.12), c + Vector2(-s * 0.3, -s * 0.12 + k * s * 0.12), Color(ink, 0.6), 1.5)
 		"coin":
-			# a stamped bronze mark with a raised rim and a bell
+			# a struck ferry token: raised rim worn bright on one side, the
+			# double ripple of the landing bell stamped in the middle
 			_circle(c + Vector2(s * 0.03, s * 0.04), s * 0.34, Color(0.25, 0.16, 0.07))
 			_circle(c, s * 0.34, Color("c48a3a"))
 			_circle(c, s * 0.27, Color("e0a955"))
 			_arc(c, s * 0.27, 0, TAU, 24, Color("9c6a2c"), 1.4)
-			_circle(c + Vector2(0, -s * 0.02), s * 0.09, Color("9c6a2c"))
-			_line(c + Vector2(-s * 0.1, s * 0.08), c + Vector2(s * 0.1, s * 0.08), Color("9c6a2c"), 2.0)
+			_arc(c, s * 0.33, deg_to_rad(200), deg_to_rad(290), 10, Color(1, 0.9, 0.66, 0.85), 1.6)
+			for k in 2:
+				var y := c.y - s * 0.03 + k * s * 0.11
+				var pts := PackedVector2Array()
+				for i in 9:
+					var x := -s * 0.15 + i * s * 0.0375
+					pts.append(Vector2(c.x + x, y + sin(i * 0.8) * s * 0.03))
+				_polyline(pts, Color("8a5a22"), 1.6)
 			_circle(c + Vector2(-s * 0.12, -s * 0.14), s * 0.04, Color(1, 0.93, 0.75, 0.9))
 		"dust":
 			# a pinch of luminous moth dust: soft glow and bright motes

@@ -115,6 +115,11 @@ func add_page(id: String, title: String, icon_kind: String, shortcut: String, pa
 	badge.position = Vector2(-18, 2)
 	b.add_child(badge)
 	b.pressed.connect(press.bind(id))
+	# Name the tab on keyboard focus too (hover already has the tooltip).
+	if "accessibility_name" in b:
+		b.set("accessibility_name", title)
+	b.focus_entered.connect(func() -> void: _info_label.text = "%s (%s), Enter opens" % [title, shortcut] if shortcut != "" else title)
+	b.focus_exited.connect(func() -> void: _info_label.text = _info.get(current, ""))
 	_strip.add_child(b)
 	if _collapse.get_parent() == null:
 		_strip.add_child(_collapse)
