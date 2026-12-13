@@ -13,6 +13,15 @@ describes player voting and [RuneScape](https://store.steampowered.com/app/13434
 describes solo and group progression. These descriptions establish design
 patterns. They offer limited evidence about retention.
 
+[Ultima Online's progression notes](https://uo.com/wiki/ultima-online-wiki/technical/skill-gain-systems/)
+describe a guarantee for skill gains. [Tibia's onboarding update](https://www.tibia.com/news/?id=7720&subtopic=newsarchive)
+documents changes for beginners. [Ravendawn](https://ravendawn.online/en/)
+offers activities from crafting to encounters on a mission board. The
+[RuneScape Classic community chronology](https://classic.runescape.wiki/w/2001)
+records a small opening quest catalog. For this prototype, make each
+successful action grant predictable XP and teach the second skill through
+one useful recipe. Test this with new players before expanding the catalog.
+
 **Design hypothesis.** A short walk from a village square to resources, a
 visible result after each click and a shared repair goal can make strangers'
 progress meaningful to each other. Start with Bellwater's silent ferry bell.
@@ -45,8 +54,11 @@ particular tax or sink stabilizes a new economy.
 - Follow [OWASP WebSocket guidance](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html)
   on origins and input limits. A loopback prototype cannot establish internet
   readiness. [PostgreSQL transaction isolation](https://www.postgresql.org/docs/current/transaction-iso.html)
-  offers a path to multi-writer consistency with retries. A file keeps this
-  first two-client experiment reproducible without a database service.
+  offers a path to multi-writer consistency with retries. For now,
+  [bbolt](https://github.com/etcd-io/bbolt#transactions) (MIT) permits one
+  write transaction at a time, matching the simulation. One file allows
+  local restart tests without installing a database service. The tradeoff
+  is rewriting the entire village record on each changed step.
 
 Open questions include accessibility, quitting points, trade abuse, long-term
 balance and content costs. Use consented playtests and measured simulation

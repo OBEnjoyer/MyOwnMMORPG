@@ -6,11 +6,28 @@ friend, harvest wood and ore, and come back to a character who remembers
 the trip. Later, neighbors will be able to spend those materials together
 to bring the village bells back into service.
 
-## First playable in development
+## Try the local server
 
-The first checkpoint covers the design and the local connection contract.
-There is no runnable client/server pair yet. The target is a Godot 4
-desktop client and a Go server on the same computer.
+The Go server supports shared movement, woodcutting, mining and saved progress.
+Two headless Godot peers have completed the gathering loop. The graphical
+client is still in development.
+
+With Go 1.26 or newer, run these from the repository root.
+
+```sh
+go test ./...
+go run ./server
+```
+
+The server listens on `ws://127.0.0.1:8787/ws` and stores the village in
+`data/bellwater.db`. Stop it with Ctrl+C. Use `go run ./server -port 8791
+-save data/second.db` to start a separate village. Character names select
+local save slots without passwords. Keep the server on your computer.
+
+To include the Godot 4.8 smoke test in PowerShell, set
+`$env:GODOT_BIN = (Get-Command godot).Source` and run
+`go test ./server -run TestGodotPeer -count=1 -v`. This starts a temporary
+server on a free loopback port and leaves your village alone.
 
 [Roadmap](DEVELOPMENT_ROADMAP.md) · [Status and tests](CURRENT_STATUS.md) ·
 [Architecture](TECHNICAL_ARCHITECTURE.md) · [Research](RESEARCH_AND_ANALYSIS.md)

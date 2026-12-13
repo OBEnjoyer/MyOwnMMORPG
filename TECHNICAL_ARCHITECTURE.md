@@ -44,10 +44,20 @@ inventory and XP appear. Actions are `idle`, `walk` and `gather`.
 
 ## Storage boundary
 
-Start with one versioned local world save, one simulation writer and
-commit-before-broadcast for rewards and position. Save resource cooldowns
-alongside gains. Throw away paths and pending actions on disconnect. Refuse
-unreadable saves and surface failed writes. Full snapshots and synchronous
-local saves bound this design to a small village. Before multiple hosts or
+The server uses a versioned JSON record in a local bbolt database.
+A mutex serializes joins, commands, steps and disconnects. Each step with
+movement or rewards commits once before sending snapshots. Resource timers
+are absolute milliseconds on the server clock. Four gathering steps award
+one material and ten skill XP. A node recovers after eight seconds, including
+time spent offline. Disconnecting clears all pending actions. A failed save
+cancels plans and keeps the prior in-memory positions, cooldowns and rewards.
+Unsupported versions, empty files and invalid slot values fail startup.
+
+The listener accepts up to 16 local sockets. Hello has a five-second deadline.
+Each connection has a 512-byte input limit per message, a 20-command
+one-second window and eight queued outgoing messages. A slow reader is
+disconnected. A village holds 256 case-insensitive character slots.
+Full snapshots and synchronous local saves bound this design to a small
+village. Before multiple hosts or
 market operations, move ownership transfers to transactions with constraints,
 idempotency keys and tested restore procedures.

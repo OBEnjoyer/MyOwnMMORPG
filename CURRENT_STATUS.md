@@ -14,8 +14,24 @@ explicit assignment the default is paused. This file cannot start a session.
 - Updated the working agreement and README. Added the [roadmap](DEVELOPMENT_ROADMAP.md),
   [research notes](RESEARCH_AND_ANALYSIS.md), [technical plan](TECHNICAL_ARCHITECTURE.md)
   and [threat model](SECURITY_THREAT_MODEL.md).
-- No gameplay tests or build yet. The setup image predates this work.
+- The setup image predates this work.
 
-Next, exercise the v1 join, movement and harvest contract with two real
-WebSocket connections and reopen the saved world. Review and run the client
-against that server before publishing the first gameplay screenshot.
+## DEV-001 • local server
+
+Added the Go module, ignore rules, `server/game` simulation, WebSocket hub,
+bbolt persistence and tests under `server/`. Run `go run ./server` from
+the root. See [README](README.md) for the optional Godot check.
+
+- Go build, `go mod verify` and `go vet ./...` passed. With GODOT_BIN set,
+  `go test -cover -count=3 ./...` passed. Coverage was 70.2% in server and
+  92.4% in game. The four-second decoder fuzz run passed 5,941 executions.
+- Two Godot peers saw each other, gathered different materials and received
+  10 XP each. Go socket tests verified movement across the bridge, duplicate
+  login rejection, private rewards, disconnect, relog and database restart.
+  Simulation tests covered competing claims and rollback on write failure.
+- Race testing is outstanding. The installed Go environment has cgo disabled
+  and no C compiler on PATH. No external exposure, accounts or trade.
+
+Next, finish independent server review and integrate the reviewed DEV-002
+client commits. Verify two visible characters, click controls, progression
+and reconnect in the running 3D scene before publishing a gameplay image.

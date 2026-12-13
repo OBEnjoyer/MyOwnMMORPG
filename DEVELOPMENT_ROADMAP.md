@@ -5,7 +5,7 @@ defines the evidence needed to advance. The first slice is local only.
 
 | Task | Priority | Depends on | Scope, owner and verification gate | State and evidence |
 | --- | --- | --- | --- | --- |
-| DEV-001 | P0 | Kickoff | Codex • Go world, saves and transport. Two sockets must see each other, walk around obstacles, contest a node and retain progress after restart. | In progress • [v1 design](TECHNICAL_ARCHITECTURE.md) |
+| DEV-001 | P0 | Kickoff | Codex • Go world, saves and transport. Two sockets must see each other, walk around obstacles, contest a node and retain progress after restart. | Testing • [Go and Godot checks passed](CURRENT_STATUS.md), peer review pending |
 | DEV-002 | P0 | v1 contract | Claude • 3D client, input, camera and HUD. Verify two names, movement, gathering feedback and reconnect with a real server. | In progress • separate client checkout |
 | DEV-003 | P0 | 001, 002 | Codex • integration. Review both sides, run two clients, check saved XP, inspect a gameplay capture and reproduce from the README. | Not started |
 | DEV-004 | P1 | 003 | Production and equipment. Turn wood and ore into a wearable bellmaker's badge. Test insufficient inputs, repeated intent, equip and reload. | Not started |
