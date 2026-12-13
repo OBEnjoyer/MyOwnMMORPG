@@ -7,6 +7,7 @@ extends SceneTree
 
 const Encounter := preload("res://scripts/ui/encounter.gd")
 const HitSplats := preload("res://scripts/combat/hit_splats.gd")
+const AbilityIcon := preload("res://scripts/combat/ability_icon.gd")
 const MovePlan := preload("res://scripts/combat/move_plan.gd")
 
 const MOTH := '{"id":"glimmer","name":"Glimmer moth","x":3,"y":12,"max_hp":12,"player_max_hp":12,"pulse_steps":10,"guard_steps":4,"damage":3,"common":"dust","rare":"moon_glass","rare_one_in":100000,"xp":10,"locked":false,"charged":false,"guard_ready":false,"phase":"%s","opponent":"%s","hp":%d,"player_hp":%d,"pulse_in":%d,"guarding":%s,"recovery":%d,"rest_ms":0}'
@@ -63,6 +64,7 @@ func _run() -> void:
 	test_contact_timing_and_feedback()
 	await test_bonus_marks()
 	await test_label_avoidance()
+	await test_tiny_window()
 	check(errors.count == 0, "no engine errors (%d)" % errors.count)
 	OS.remove_logger(errors)
 	print("%d checks, %d failed" % [checks, failures])
@@ -293,7 +295,6 @@ func test_splats() -> void:
 ## Draws every icon state and every splash kind for a few frames, so a
 ## shape that cannot triangulate shows up as an engine error.
 func test_drawing() -> void:
-	var AbilityIcon := load("res://scripts/combat/ability_icon.gd")
 	var box := HBoxContainer.new()
 	root.add_child(box)
 	for id: String in Encounter.MOVES:
@@ -362,7 +363,6 @@ func test_reconnect_gate() -> void:
 ## QA repro 3: keycap digits stay at least 14 px on screen and the tile at
 ## least 46 px, at the four QA window sizes, without leaving the tile.
 func test_keycaps() -> void:
-	var AbilityIcon := load("res://scripts/combat/ability_icon.gd")
 	var before := root.size
 	for res: Vector2i in [Vector2i(1024, 576), Vector2i(1024, 600), Vector2i(1280, 720), Vector2i(3440, 1440)]:
 		root.size = res
@@ -636,4 +636,27 @@ func test_label_avoidance() -> void:
 	layer.free()
 	fixed.free()
 	cam.free()
+	root.size = before_size
+
+
+## A window far too small to play (Godot's 64 px headless default) must not
+## grow icons, keycaps or splash text past the screen.
+func test_tiny_window() -> void:
+	var before_size := root.size
+	root.size = Vector2i(64, 64)
+	var made := _panel()
+	var panel: Control = made[0]
+	for frame: int in 3:
+		await process_frame
+	var cap := ceilf(AbilityIcon.MIN_TILE_PX / AbilityIcon.MIN_SCALE)
+	for id: String in panel.buttons:
+		var b: Control = panel.buttons[id]
+		check(b.screen_scale() >= AbilityIcon.MIN_SCALE and b.custom_minimum_size.x <= cap, "%s tile stays bounded (%s)" % [id, b.custom_minimum_size])
+		check(b.key_font_size() <= ceili(AbilityIcon.MIN_KEY_PX / AbilityIcon.MIN_SCALE), "%s keycap stays bounded (%d)" % [id, b.key_font_size()])
+	var layer: Control = HitSplats.new()
+	root.add_child(layer)
+	var geo := HitSplats.geometry({"kind": "power", "amount": 9, "absorbed": 0, "healed": 0, "final": true, "mine": true}, layer.screen_scale())
+	check(geo.fs <= ceili(HitSplats.MIN_TEXT_PX / HitSplats.MIN_SCALE), "splash text stays bounded (%d)" % geo.fs)
+	layer.free()
+	panel.free()
 	root.size = before_size

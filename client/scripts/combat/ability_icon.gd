@@ -4,6 +4,7 @@ extends Button
 ## would leave no time to Ward the coming pulse. Shape and outline change
 ## with each state, so colour is never the only cue.
 
+const MIN_SCALE := 0.35   # about a 560 x 315 window; smaller ones stop growing
 const SIZE := 58.0
 ## On-screen minimums (QA: 14 px keycap digits at 1024x600).
 const MIN_KEY_PX := 14.0
@@ -98,7 +99,9 @@ func _process(delta: float) -> void:
 func screen_scale() -> float:
 	if not is_inside_tree():
 		return 1.0
-	return maxf(0.05, (get_viewport().get_final_transform() * get_global_transform_with_canvas()).get_scale().y)
+	# Floor at MIN_SCALE: a window too small to play (the 64 px headless
+	# default) must not grow controls and text past the screen.
+	return maxf(MIN_SCALE, (get_viewport().get_final_transform() * get_global_transform_with_canvas()).get_scale().y)
 
 
 ## The keycap digit's font size in canvas units: never under MIN_KEY_PX on
@@ -122,6 +125,8 @@ func _fit_screen() -> void:
 	if not is_equal_approx(custom_minimum_size.x, side):
 		custom_minimum_size = Vector2(side, side)
 		queue_redraw()
+
+
 func _draw() -> void:
 	var art: Dictionary = ART[move]
 	var tint: Color = art.tint

@@ -10,6 +10,7 @@ extends Control
 ## MIN_TEXT_PX on screen. Names, speech and reward labels over the field
 ## (Label3D) count as taken space, so a mark never covers them.
 
+const MIN_SCALE := 0.35   # about a 560 x 315 window; smaller ones stop growing
 const AbilityIcon := preload("res://scripts/combat/ability_icon.gd")
 
 const OPEN := 0.07
@@ -105,7 +106,9 @@ func _process(delta: float) -> void:
 func screen_scale() -> float:
 	if not is_inside_tree():
 		return 1.0
-	return maxf(0.05, (get_viewport().get_final_transform() * get_global_transform_with_canvas()).get_scale().y)
+	# Floor at MIN_SCALE: a window too small to play (the 64 px headless
+	# default) must not grow controls and text past the screen.
+	return maxf(MIN_SCALE, (get_viewport().get_final_transform() * get_global_transform_with_canvas()).get_scale().y)
 
 
 ## The target's point on screen, or null when it is behind the camera.
