@@ -74,9 +74,10 @@ class Batch:
 		m.rings = 1
 		add(m, Transform3D(Basis.from_euler(rot_deg * (PI / 180.0)), pos), mat)
 
-	## A box spanning two points with a square cross-section; used for beams,
-	## braces and rafters so lengths stay exact under rotation.
-	func beam(from: Vector3, to: Vector3, thickness: float, mat: Material, depth: float = -1.0) -> void:
+	## A box spanning two points; used for beams, braces and rafters so lengths
+	## stay exact under rotation. thickness runs along side_hint (projected off
+	## the beam axis) when given, depth across both.
+	func beam(from: Vector3, to: Vector3, thickness: float, mat: Material, depth: float = -1.0, side_hint: Vector3 = Vector3.ZERO) -> void:
 		var d := to - from
 		var length := d.length()
 		if length < 0.001:
@@ -85,6 +86,10 @@ class Batch:
 		m.size = Vector3(thickness, length, thickness if depth < 0.0 else depth)
 		var up := d / length
 		var side := up.cross(Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.95 else Vector3.RIGHT).normalized()
+		if side_hint != Vector3.ZERO:
+			var projected := side_hint - up * side_hint.dot(up)
+			if projected.length() > 0.001:
+				side = projected.normalized()
 		var fwd := side.cross(up).normalized()
 		add(m, Transform3D(Basis(side, up, fwd), (from + to) * 0.5), mat)
 

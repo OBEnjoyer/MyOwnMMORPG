@@ -78,5 +78,45 @@ scalable visual settings for less powerful PCs.
 
 ## Scope
 
+### Opening the game
+
+Write an original melodic instrumental theme with a medieval adventure
+feel. In the planned account build, offer **Create account** and **Log in**
+each launch, with a one-entry selector for **Bellwater 1**. Never remember
+passwords or sign anyone in automatically. New accounts start at the green
+with an empty journal. A returning player keeps every earned item, level,
+quest and unlock on the server. Offer a short, skippable guide to the
+interface, quests, gathering XP, encounter XP and selling loot.
+
+### Finding your way
+
+Keep click-to-walk and add WASD and arrow movement. Put an obvious,
+clickable run toggle beside a round high-resolution terrain minimap.
+Keep paths clear even when the camera passes behind a lamp or a roof.
+Buildings should stand well above human height. Include porch steps,
+crates, barrels and other solid scenery in shared collision data. Walk
+every road and bridge in tests. Fix clipping and misaligned props at
+their source. Train natural starts, turns, stops and changes of pace in
+the animation system. Give each piece of fantasy gear its own handling.
+
+### A shared horizon
+
+All players should see the same weather and time. Follow the sun through
+dawn and sunset. Let the camera look up into star fields and distant
+galaxies at night. Let birds cross the sky, fish breach and boats pass
+in the distance at irregular intervals. Expand the playable landscape
+beyond the village with connected, navigable regions.
+
+### Company on the road
+
+Local chat follows nearby characters. Global chat reaches the world.
+Both collapse out of the way. Overhead speech fades smoothly. Let players
+add and remove friends, with green names in the scene and on the minimap.
+Occasional optional events offer randomized server rewards and an obvious
+dismiss action. Declining one must never block progress. Loot traders
+give repeated excursions a purpose.
+
+### Current limits
+
 Keep the prototype local. Names identify save slots on a trusted computer.
 Identity security must precede any external access or sensitive account data.

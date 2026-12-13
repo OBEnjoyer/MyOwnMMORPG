@@ -4,8 +4,8 @@
 
 *Fern and Milo in the village square, captured in the running Godot client.
 The characters wear textured clothing and move on an original animated
-mesh. The square has textured cobbles, earth paths and moving grass.
-The houses and distant trees still use early models.*
+mesh. Timber-framed cottages, slate roofs and a wooden bridge now surround
+the square. Distant trees still use early models.*
 
 Bellwater is an original, classless human sandbox MMORPG in development.
 One character can learn every skill. The playable build is a local village
@@ -49,7 +49,7 @@ player. Each name selects a persistent character on this computer.
    challenge the reed sprite. When it glows gold, press **Space** or
    click **Guard now**. After the win, complete the story in the journal.
 
-![The journal after finishing A Frame for the Bell, with skill levels and rewards](docs/screenshots/bellwater-journal.png)
+![The journal after finishing A Frame for the Bell, with objectives and rewards](docs/screenshots/bellwater-journal.png)
 
 *The first story is complete. Where the Water Turns is now available.
 The server saves completion and all quest XP in one transaction.*
@@ -98,10 +98,17 @@ shortens the wait for depleted resources to return for everyone.*
 ## Direction
 
 The [roadmap](DEVELOPMENT_ROADMAP.md) covers active monster encounters,
-equipment, connected regions,
-quest-gated dungeons, graphics settings and a Windows download for friends.
-These are planned features. Private multiplayer across computers needs
-secure character ownership first.
+gear and loot traders, connected regions, quest-gated dungeons and scalable
+graphics. The next controls include WASD, arrows and a run toggle beside
+a round terrain map. The [world design](GAME_DESIGN_DOCUMENT.md) calls
+for original instrumental title music, an optional guide, synchronized
+weather and skies, wildlife, friends, chat and optional random events.
+These features are planned.
+
+Future account play will offer **Bellwater 1** with manual sign-in or
+account creation on every launch. A returning account will resume its
+server save. New accounts will start fresh. The current local test mode
+has no passwords. It cannot host friends on other computers.
 
 Black Desert Online is a reference for natural 3D detail and animation
 quality. Old School RuneScape is a reference for progression and practical

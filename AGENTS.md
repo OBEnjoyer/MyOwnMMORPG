@@ -16,7 +16,7 @@ materials, full-body animation, characters, lore and sound. Never copy
 game content or pursue a low-poly aesthetic. Review licenses and provenance.
 Publish genuine current gameplay captures at each visible milestone.
 
-First make each gathering activity interruptible, with clear progress and
+Keep each gathering activity interruptible, with clear progress and
 its own motion. Only its matching skill level may shorten its duration.
 No equipment, badge, other stat or settlement bonus affects action time.
 Gate richer resources by level. Follow with active PvE, five combat skills,
@@ -25,6 +25,20 @@ the shared ferry and all existing saves. Measure performance at multiple
 quality levels. Plan Windows distribution for separate PCs without opening
 ports, changing firewall rules or exposing name-only saves. Never commit
 credentials. No public hosting or spending.
+
+Keep the default local test village separate from account storage. Never
+collect credentials on an insecure build. A future account build must offer
+manual sign-in or creation on every launch and one world, Bellwater 1.
+Use verified encrypted transport, unique salts, memory-hard password hashes
+and server-bound identities. Never store passwords or auto-login. Preserve
+progress across devices without exposing local development slots.
+
+Plan original instrumental title music, an optional guide, a compact round
+terrain minimap with run control, click movement, WASD and arrows. Keep
+shared time, weather and scenery collision authoritative. Test walkways,
+porches, bridge approaches and prop clearance. Follow the design for
+natural animation, a much larger living world, traders, optional events,
+collapsible chat and friends. Track actual playability separately from goals.
 
 Keep skills independent, individually levelled and persistent. Repeatable
 activities and specific quest rewards grant XP. Each quest can be completed

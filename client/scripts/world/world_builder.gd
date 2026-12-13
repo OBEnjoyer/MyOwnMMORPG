@@ -30,8 +30,8 @@ var sun: DirectionalLight3D
 var splat: Image
 var grass_maps := {}
 var grass_clumps := 0
-## Footprints (x, z, w, d in metres) that grass and scatter must avoid.
-const BUILDING_RECTS := [Rect2(2.5, 2.5, 3.0, 3.0), Rect2(8.5, 2.5, 3.0, 3.0)]
+## Building footprints (world x/z rects) that grass and scatter avoid.
+var footprints: Array[Rect2] = []
 var _time := 0.0
 
 
@@ -44,7 +44,7 @@ func build() -> void:
 	_build_terrain()
 	_build_water()
 	_build_cottages()
-	Props.build_bridge(self, Vector3(Grid.BRIDGE.x, 0, Grid.BRIDGE.y))
+	Buildings.bridge(self, Vector3(Grid.BRIDGE.x, 0, Grid.BRIDGE.y))
 	_build_border()
 	_build_beyond()
 	_build_ground_detail()
@@ -365,82 +365,77 @@ func _build_water() -> void:
 # --- Paths, cottages, fence ---------------------------------------------------
 
 func _build_cottages() -> void:
-	# The two contract houses occupy x3..5 and x9..11 over y3..5; doors face the lane at y=6.
-	Props.build_cottage(self, Vector3(4, 0, 4), 0.0, Palette.ROOF_TEAL, 0, 11)
-	Props.build_cottage(self, Vector3(10, 0, 4), 0.0, Palette.ROOF_TERRACOTTA, 1, 12)
+	# The two contract houses fill tiles x3..5 and x9..11 over y3..5; doors face the lane at y=6.
+	_house(Vector3(4, 0, 4), 0.0, {"name": "CottageWest", "plaster": Color("eee5d2"), "shutter": Color("56786f")})
+	_house(Vector3(10, 0, 4), 0.0, {"name": "CottageEast", "plaster": Color("e9d8b9"), "shutter": Color("8a4b3a"), "roof": Color(0.8, 0.84, 0.9), "cupola": true})
+
+
+## Places a cottage and records its footprint so grass and scatter avoid it.
+func _house(pos: Vector3, yaw: float, o: Dictionary) -> Node3D:
+	var root := Buildings.cottage(self, pos, yaw, o)
+	var w: float = o.get("w", 2.9) + 0.6
+	var d: float = o.get("d", 2.9) + 1.4
+	var size := Vector2(w, d) if absf(fmod(yaw, 180.0)) < 45.0 else Vector2(d, w)
+	footprints.append(Rect2(Vector2(pos.x, pos.z) - size * 0.5, size))
+	return root
 
 
 func _build_border() -> void:
-	var b := LowPoly.new(41)
+	var b := Pbr.Batch.new()
+	var mats := Buildings._m()
 	var e := 0.75
 	var x0 := -e
 	var x1 := Grid.WIDTH - 1 + e
 	var z0 := -e
 	var z1 := Grid.HEIGHT - 1 + e
-	# north and south edges with gaps for the lanes at x=7 and the river
-	_fence_run(b, Vector3(x0, 0, z0), Vector3(6.4, 0, z0))
-	_fence_run(b, Vector3(7.6, 0, z0), Vector3(14.2, 0, z0))
-	_fence_run(b, Vector3(15.8, 0, z0), Vector3(x1, 0, z0))
-	_fence_run(b, Vector3(x0, 0, z1), Vector3(6.4, 0, z1))
-	_fence_run(b, Vector3(7.6, 0, z1), Vector3(14.2, 0, z1))
-	_fence_run(b, Vector3(15.8, 0, z1), Vector3(x1, 0, z1))
-	# west and east edges with gaps for the road at y=8
-	_fence_run(b, Vector3(x0, 0, z0), Vector3(x0, 0, 7.4))
-	_fence_run(b, Vector3(x0, 0, 8.6), Vector3(x0, 0, z1))
-	_fence_run(b, Vector3(x1, 0, z0), Vector3(x1, 0, 7.4))
-	_fence_run(b, Vector3(x1, 0, 8.6), Vector3(x1, 0, z1))
-	# gate posts with lanterns
-	var glow := LowPoly.new(42)
-	for p in [Vector3(x0, 0, 7.3), Vector3(x0, 0, 8.7), Vector3(x1, 0, 7.3), Vector3(x1, 0, 8.7), Vector3(6.3, 0, z0), Vector3(7.7, 0, z0)]:
-		b.add(LowPoly.box(Vector3(0.18, 0.8, 0.18)), LowPoly.at(p + Vector3(0, 0.4, 0)), Palette.STONE, 0.02)
-		glow.add(LowPoly.box(Vector3(0.12, 0.12, 0.12)), LowPoly.at(p + Vector3(0, 0.87, 0)), Palette.WINDOW_GLOW, 0, 0)
-	Palette.mesh_instance(b.commit(), Palette.solid(), self).name = "Fence"
-	Palette.mesh_instance(glow.commit(), Palette.glow(), self, false)
-
-
-func _fence_run(b: LowPoly, from: Vector3, to: Vector3) -> void:
-	var length := from.distance_to(to)
-	var steps := maxi(1, int(round(length / 1.6)))
-	for i in steps:
-		var a := from.lerp(to, float(i) / steps)
-		var c := from.lerp(to, float(i + 1) / steps)
-		a.y = maxf(height_at(a.x, a.z), 0.0)
-		c.y = maxf(height_at(c.x, c.z), 0.0)
-		Props.add_fence(b, a, c, 1.6)
+	var runs := [
+		# north and south edges with gaps for the lane at x=7 and the river
+		[Vector3(x0, 0, z0), Vector3(6.3, 0, z0)], [Vector3(7.7, 0, z0), Vector3(14.0, 0, z0)], [Vector3(16.0, 0, z0), Vector3(x1, 0, z0)],
+		[Vector3(x0, 0, z1), Vector3(6.3, 0, z1)], [Vector3(7.7, 0, z1), Vector3(14.0, 0, z1)], [Vector3(16.0, 0, z1), Vector3(x1, 0, z1)],
+		# west and east edges with gaps for the road at y=8
+		[Vector3(x0, 0, z0), Vector3(x0, 0, 7.2)], [Vector3(x0, 0, 8.8), Vector3(x0, 0, z1)],
+		[Vector3(x1, 0, z0), Vector3(x1, 0, 7.2)], [Vector3(x1, 0, 8.8), Vector3(x1, 0, z1)],
+	]
+	for r in runs:
+		Buildings.fence(b, mats, r[0], r[1], height_at)
+	# masonry gate piers where the road and lane pass the fence
+	for p in [Vector3(x0, 0, 7.15), Vector3(x0, 0, 8.85), Vector3(x1, 0, 7.15), Vector3(x1, 0, 8.85), Vector3(6.25, 0, z0), Vector3(7.75, 0, z0)]:
+		p.y = maxf(height_at(p.x, p.z), 0.0)
+		b.box(Vector3(0.36, 1.25, 0.36), p + Vector3(0, 0.55, 0), mats.masonry)
+		b.box(Vector3(0.44, 0.08, 0.44), p + Vector3(0, 1.21, 0), mats.masonry)
+	b.commit(self, "Fence")
 
 
 # --- Beyond the playable grid --------------------------------------------------
 
 func _build_beyond() -> void:
-	bell = Props.build_bell_tower(self, Vector3(9.5, height_at(9.5, -4.0), -4.0)).get_node("Bell")
-	var wheel := Props.build_watermill(self, Vector3(17.6, height_at(17.6, -3.2), -3.2))
-	animated.append({"node": wheel, "axis": Vector3.BACK, "speed": -0.6})
-	var sails := Props.build_windmill(self, Vector3(25.0, height_at(25.0, 2.0), 2.0), -70.0)
-	animated.append({"node": sails, "axis": Vector3.BACK, "speed": 0.5})
-	Props.build_cottage(self, Vector3(3.0, height_at(3.0, -3.8), -3.8), 0.0, Palette.ROOF_SLATE, 0, 13, 1.2)
-	Props.build_cottage(self, Vector3(23.5, height_at(23.5, 12.0), 12.0), -90.0, Palette.ROOF_TEAL, 1, 14, 1.4)
-	Props.build_cottage(self, Vector3(-3.6, height_at(-3.6, 4.0), 4.0), 90.0, Palette.ROOF_TERRACOTTA, 0, 15, 1.4)
-	Props.build_cottage(self, Vector3(13.6, height_at(13.6, -4.4), -4.4), 0.0, Palette.ROOF_TEAL, 0, 16, 1.2)
+	bell = Buildings.bell_tower(self, Vector3(9.5, height_at(9.5, -4.0), -4.0)).get_node("Bell")
+	footprints.append(Rect2(7.9, -5.6, 3.2, 3.2))
+	var wheel := Buildings.watermill(self, Vector3(17.6, height_at(17.6, -3.2), -3.2), -90.0)
+	footprints.append(Rect2(15.8, -5.6, 3.8, 4.8))
+	animated.append({"node": wheel, "axis": Vector3.BACK, "speed": -0.55})
+	var sails := Buildings.windmill(self, Vector3(25.0, height_at(25.0, 2.0), 2.0), -70.0)
+	animated.append({"node": sails, "axis": Vector3.BACK, "speed": 0.35})
+	_house(Vector3(2.6, height_at(2.6, -4.0), -4.0), 0.0, {"name": "SquareWest", "w": 4.0, "d": 3.2, "storeys": 2, "plaster": Color("f0e8d8"), "shutter": Color("3f5d7a"), "lit": true})
+	_house(Vector3(12.8, height_at(12.8, -4.6), -4.6), 0.0, {"name": "SquareEast", "w": 3.4, "d": 3.0, "storeys": 2, "plaster": Color("e4cfa8"), "shutter": Color("5d7a4a")})
+	_house(Vector3(23.5, height_at(23.5, 12.0), 12.0), -90.0, {"name": "EastFarm", "w": 4.4, "d": 3.6, "storeys": 2, "plaster": Color("ece0c8"), "shutter": Color("7a3f34"), "lit": true})
+	_house(Vector3(-3.6, height_at(-3.6, 4.0), 4.0), 90.0, {"name": "WestCroft", "w": 3.6, "d": 3.0, "plaster": Color("e6dcc6"), "shutter": Color("4c6b66")})
 
-	var b := LowPoly.new(71)
-	var glow := LowPoly.new(72)
-	Props.build_well(b, Vector3(6.0, 0.0, -2.4))
-	Props.build_market_stall(b, Vector3(11.8, 0.0, -2.0), 180.0, Color("c2483d"))
-	Props.build_market_stall(b, Vector3(5.2, 0.0, -5.2), 90.0, Color("2f7378"))
-	for p in [Vector3(6.0, 0, -0.9), Vector3(8.6, 0, -0.9), Vector3(4.5, 0, -2.5), Vector3(14.4, 0, -2.5)]:
-		Props.add_lamp(b, glow, p)
+	var b := Pbr.Batch.new()
+	var mats := Buildings._m()
+	Buildings.well(b, mats, Vector3(6.0, 0.0, -2.4))
+	Buildings.market_stall(b, mats, Vector3(11.8, 0.0, -1.9), 180.0, Color("a8382f"))
+	Buildings.market_stall(b, mats, Vector3(5.6, 0.0, -5.4), 90.0, Color("2f6a6c"))
+	for p in [Vector3(6.2, 0, -0.95), Vector3(8.4, 0, -0.95), Vector3(4.4, 0, -1.9), Vector3(14.4, 0, -2.2), Vector3(14.3, 0, 7.1), Vector3(-0.3, 0, 9.0)]:
+		Buildings.lamp_post(b, mats, p, 90.0)
 	for i in 4:
-		Props.add_barrel(b, Vector3(12.9 + (i % 2) * 0.38, 0, -2.6 - (i / 2) * 0.38))
-	# field fences and haystacks to the south
-	Props.add_fence(b, Vector3(0.5, 0, 17.4), Vector3(6.4, 0, 17.4))
-	Props.add_fence(b, Vector3(7.6, 0, 17.4), Vector3(13.5, 0, 17.4))
-	for p in [Vector3(3.0, 0, 24.2), Vector3(10.5, 0, 24.5)]:
-		b.add(LowPoly.cyl(0.45, 0.6, 0.8, 8), LowPoly.at(p + Vector3(0, 0.4, 0)), Palette.WHEAT, 0.03)
-		b.add(LowPoly.cone(0.45, 0.4, 8), LowPoly.at(p + Vector3(0, 1.0, 0)), Palette.WHEAT.darkened(0.1), 0.02)
-	Palette.mesh_instance(b.commit(), Palette.solid(), self).name = "Square"
-	Palette.mesh_instance(glow.commit(), Palette.glow(), self, false)
+		Buildings.barrel(b, mats, Vector3(13.4 + (i % 2) * 0.55, 0, -1.4 - (i / 2) * 0.55))
+	Buildings.crate(b, mats, Vector3(4.6, 0, -2.9), 25.0)
+	# fenced field to the south
+	Buildings.fence(b, mats, Vector3(0.5, 0, 17.6), Vector3(6.3, 0, 17.6), height_at)
+	Buildings.fence(b, mats, Vector3(7.7, 0, 17.6), Vector3(13.5, 0, 17.6), height_at)
+	b.commit(self, "Square")
 	_scatter_trees()
-
 
 func _reserved(x: float, z: float) -> bool:
 	if x > -1.4 and x < 21.4 and z > -1.4 and z < 17.4:
@@ -523,8 +518,8 @@ func _grass_amount(x: float, z: float) -> float:
 	var bare := maxf(maxf(g.r, g.g), maxf(g.b, g.a))
 	if bare > 0.45 or height_at(x, z) < -0.05:
 		return 0.0
-	for c: Rect2 in BUILDING_RECTS:
-		if c.grow(0.1).has_point(Vector2(x, z)):
+	for c: Rect2 in footprints:
+		if c.has_point(Vector2(x, z)):
 			return 0.0
 	if Vector2(x, z).distance_to(POND) < 3.0:
 		return 0.0

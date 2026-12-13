@@ -14,6 +14,10 @@ is local only. Gathering uses skill-only timing, visible interruptible
 progress and level-gated resource tiers. Active
 monster encounters, larger regions, scalable quality and Windows delivery
 for separate PCs remain on the [roadmap](DEVELOPMENT_ROADMAP.md).
+Manual accounts, title music, a guide, keyboard movement, run toggle,
+round terrain map, shared weather, scenery collision, chat, friends,
+traders and random events remain planned. Keep test saves isolated.
+The current build has no credential entry or public listener.
 
 The desktop client has [two connected villagers](docs/screenshots/bellwater-villagers.png),
 click movement, gathering, fishing, foraging, a scrollable inventory and
@@ -22,8 +26,10 @@ reconnect. Characters have skinned animation and PBR clothing. There is one
 base body and hairstyle. Extreme poses may show clothing intersections.
 The alders have wind-animated foliage and the ore uses textured stone
 with copper seams. The terrain pass from e775772 adds textured ground,
-moving grass, clouds, lighting and refractive water. Houses and distant
-trees still use early models. GPU performance has yet to be measured.
+moving grass, clouds, lighting and refractive water. The buildings pass
+from 3e5cdd8 adds timber framing, slate roofs, lamps, bridge railings,
+fences and village landmarks. Distant trees still use early models.
+GPU performance has yet to be measured.
 
 DEV-010 and DEV-012 add [three permanent quests and 15 skills](SKILL_PROGRESSION.md)
 to the game. Successful actions advance only active quests. A single
@@ -87,6 +93,6 @@ can push skills below the fold. Scroll the panel to see all skills.
 
 ## Next integration
 
-Review the new village buildings, improve panel readability, and add
+Verify the local Windows packaging, improve panel readability, and add
 active PvE with independent combat skills. Test character ownership in isolation.
 No public access or deployment.

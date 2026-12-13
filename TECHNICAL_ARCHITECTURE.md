@@ -175,6 +175,24 @@ idempotency keys and tested restore procedures.
 
 ## Future boundaries
 
+The following additions are proposals for v1. The current server accepts
+only local name-based slots. A read-only `availability` request will return
+`mode`, `auth_available` and a single world `bellwater_1` named Bellwater 1.
+The local mode must reject account commands. In account mode, require
+verified WSS and an explicit `login` or `register` on every launch.
+Bind the session to the server's authenticated character, never to a
+client-supplied slot after login. Store only salted memory-hard verifiers.
+Keep account databases separate from name-only test villages. Never log
+passwords or save them for automatic sign-in.
+
+The proposed `state.world` carries day, fractional minute, day duration,
+weather and the next weather boundary. Clients interpolate from the same
+server tick. Keep `move` for click navigation. Add cardinal `step` inputs
+and `run` with a boolean `enabled` value. Route and validate all three
+against the same scenery blockers the client uses for previews. Validate
+clearance along roads and across the bridge. Client camera occlusion
+must never change server collision.
+
 The classless server owns skill gates, encounter timing, gear effects,
 loot rolls and permanent quest access. Publish loot odds with the content
 catalog. The client interpolates progress, plays original animation and
