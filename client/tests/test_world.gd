@@ -942,6 +942,8 @@ func test_lowmere_resources_have_their_own_looks() -> void:
 	t.eq([Hud.ITEM_NAMES.yew, Hud.ITEM_NAMES.shale, Hud.ITEM_NAMES.eel, Hud.ITEM_NAMES.myrtle], ["Bog yew", "Blue shale", "Lantern eel", "Bog myrtle"], "item names match the server's")
 	var main_script := load("res://scripts/main.gd")
 	t.check(main_script.GAIN_SOUNDS.get("eel") == "splash" and main_script.GAIN_SOUNDS.get("myrtle") == "rustle", "eel and myrtle sound like their skills")
+	for id: String in ["moon_pendant", "briar_boots", "pearl_gloves", "star_cape"]:
+		t.eq(main_script.GAIN_SOUNDS.get(id), "craft", "finishing %s rings the bench (DEV-038)" % id)
 	holder.free()
 
 
