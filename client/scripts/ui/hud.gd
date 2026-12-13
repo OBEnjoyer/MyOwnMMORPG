@@ -31,13 +31,13 @@ const INK := Color("f6ead2")
 const INK_DIM := Color("cbb994")
 const GOLD := Color("e2b664")
 const PANEL := Color(0.13, 0.1, 0.075, 0.86)
-const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore", "fish": "Silverfin trout", "herbs": "Meadow herbs", "inlay": "Brass inlay", "badge": "Bellmaker badge", "willow": "Willow logs", "tin": "Tin ore", "perch": "River perch", "sage": "Wild sage", "dust": "Glimmer dust", "marks": "Marks", "reed_staff": "Reedglass staff",
+const ITEM_NAMES := {"wood": "Alder logs", "ore": "Russet ore", "fish": "Silverfin trout", "herbs": "Meadow herbs", "inlay": "Brass inlay", "badge": "Bellmaker badge", "willow": "Willow logs", "tin": "Tin ore", "perch": "River perch", "sage": "Wild sage", "dust": "Glimmer dust", "marks": "Marks", "reed_staff": "Reedglass staff", "rain_staff": "Rainchord staff",
 	"rowan": "Rowan logs", "sunstone": "Sunstone", "heather": "Ridge heather", "dace": "Pool dace",
 	"yew": "Bog yew", "shale": "Blue shale", "eel": "Lantern eel", "myrtle": "Bog myrtle",
 	"peat": "Mire peat", "heartwood": "Bog heartwood", "moon_glass": "Moon glass", "veil_scale": "Veil scale", "night_pearl": "Night pearl", "chitin": "Bellglass chitin", "star_opal": "Star opal",
 	"tidebrand": "Tidebrand", "reed_coat": "Reed coat", "toll_amulet": "Toll amulet", "fen_boots": "Fen boots", "kiln_gloves": "Kiln gloves", "wake_cape": "Wake cape", "chime_mantle": "Chime mantle",
 	"dusk_circlet": "Dusk circlet", "bracken_guard": "Bracken guard", "plate": "Ferry crest plate", "rivets": "Copper rivets", "board": "Alder board", "cloth": "Sailcloth", "stew": "Silverfin stew", "bellwork": "Restored bell fitting", "chime": "Reed chime"}
-const ITEM_GLYPHS := {"wood": "wood", "ore": "ore", "fish": "fish", "herbs": "herb", "inlay": "bell", "badge": "bell", "willow": "wood", "tin": "ore", "perch": "fish", "sage": "herb", "dust": "dust", "marks": "coin", "reed_staff": "magic",
+const ITEM_GLYPHS := {"wood": "wood", "ore": "ore", "fish": "fish", "herbs": "herb", "inlay": "bell", "badge": "bell", "willow": "wood", "tin": "ore", "perch": "fish", "sage": "herb", "dust": "dust", "marks": "coin", "reed_staff": "magic", "rain_staff": "rainstaff",
 	"rowan": "wood", "sunstone": "ore", "heather": "herb", "dace": "fish",
 	"yew": "wood", "shale": "ore", "eel": "fish", "myrtle": "herb",
 	"peat": "herb", "heartwood": "wood", "moon_glass": "dust", "veil_scale": "scale", "night_pearl": "pearl", "chitin": "scale", "star_opal": "pearl",
@@ -60,7 +60,7 @@ const TIER_TINTS := {"willow": Color(0.86, 1.0, 0.78), "tin": Color(0.82, 0.9, 1
 	"chitin": Color(0.88, 0.98, 1.12), "star_opal": Color(1.12, 1.0, 1.18)}
 const BASE_ITEMS := ["wood", "ore"]
 ## Items the player can wear, by HUD gear slot. Clicking one asks to equip it.
-const EQUIPPABLE := {"reed_staff": "weapon", "badge": "trinket", "tidebrand": "weapon", "reed_coat": "body",
+const EQUIPPABLE := {"reed_staff": "weapon", "rain_staff": "weapon", "badge": "trinket", "tidebrand": "weapon", "reed_coat": "body",
 	"toll_amulet": "amulet", "fen_boots": "boots", "kiln_gloves": "gloves", "wake_cape": "cape", "chime_mantle": "cape",
 	"dusk_circlet": "head", "bracken_guard": "shield"}
 ## Server gear slot -> HUD slot (the HUD calls the hand slot "weapon").
@@ -116,7 +116,10 @@ var bank: BankPanel
 var exchange: ExchangePanel
 var clothier: ClothierPanel
 var gear_panel: GearPanel
-var _gear_effects := {}   # item id -> battle effect text from state.gear_recipes
+var _gear_effects := SHOP_EFFECTS.duplicate()   # item id -> battle effect text from state.gear_recipes
+## Effects of gear bought from a trader rather than crafted (no recipe row
+## carries them). DEV-034 adds the Rainchord staff.
+const SHOP_EFFECTS := {"reed_staff": "Spark deals 2 more damage.", "rain_staff": "Two Sparks add a note each; the third adds 6."}
 
 
 func _ready() -> void:
@@ -889,9 +892,10 @@ func _build_social() -> void:
 		)
 
 
-## Battle effects by item from state.gear_recipes, for slot and satchel tooltips.
+## Battle effects by item from state.gear_recipes and SHOP_EFFECTS, for slot
+## and satchel tooltips.
 func set_gear_catalog(recipes: Array) -> void:
-	var effects := {}
+	var effects := SHOP_EFFECTS.duplicate()
 	for r: Dictionary in recipes:
 		if str(r.get("effect", "")) != "":
 			effects[r.id] = str(r.effect)

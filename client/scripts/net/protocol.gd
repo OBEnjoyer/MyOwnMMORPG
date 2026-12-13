@@ -866,6 +866,9 @@ static func _parse_monsters(raw: Array) -> Array:
 		# DEV-031: the Cairnweaver's ward chain, 0..3 (omitted at 0).
 		if _is_integral(row.get("ward_chain")) and int(row.ward_chain) >= 0 and int(row.ward_chain) <= 3:
 			m.ward_chain = int(row.ward_chain)
+		# DEV-034: Rainchord staff notes, 0..2 (omitted at 0); 2 means the next Spark adds 6.
+		if _is_integral(row.get("rain_notes")) and int(row.rain_notes) >= 0 and int(row.rain_notes) <= 2:
+			m.rain_notes = int(row.rain_notes)
 		# DEV-025 held gear bonuses; absent from older servers.
 		for key: String in ["charged", "guard_ready"]:
 			if row.get(key) is bool:
