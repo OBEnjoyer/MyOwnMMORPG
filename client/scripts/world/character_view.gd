@@ -723,6 +723,17 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 		_stance = m
 	var hip := 0.0
 	var g := gesture_weight()
+	# MOTION-06: standing at rest, the weight sits on the right leg; the left
+	# knee eases forward with the heel just lifted, the hip on that side drops
+	# and the chest tilts back against it. The "weight" gesture swaps sides.
+	var hip_roll := 0.0
+	var chest_roll := 0.0
+	if m.is_empty() and action == "idle" and not gathering:
+		var poise := clampf(1.0 - _speed * 2.0, 0.0, 1.0) * (1.0 - (g if idle_gesture == "weight" else 0.0))
+		if poise > 0.0:
+			_stance = {"shift_x": -0.03 * poise, "foot_l": 0.07 * poise, "lift_l": 0.022 * poise, "toe_l": 0.3 * poise}
+			hip_roll = -0.05 * poise
+			chest_roll = 0.035 * poise
 	if g > 0.0:
 		var gt := _gesture_time
 		match idle_gesture:
@@ -794,8 +805,8 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 	var drive: float = _stance.get("shift_z", 0.0) + rx.get("shift_z", 0.0)
 	var shift := Vector3(0.026 * stride + hip + _stance.get("shift_x", 0.0), bob - sink + 0.004 * breath - 0.84 * (1.0 - cos(crouch * 0.5)), -0.08 * crouch + drive)
 	_rig.set_bone_pose_position(pelvis, _rig.get_bone_pose_position(pelvis).lerp(rest + shift, _weight))
-	_rotate("Pelvis", 0.0, -stride * 0.085 + hip_yaw, stride * 0.035 + 0.4 * bank)
-	_rotate("Chest", lean, twist, 0.022 * sway + 0.6 * bank)
+	_rotate("Pelvis", 0.0, -stride * 0.085 + hip_yaw, stride * 0.035 + 0.4 * bank + hip_roll)
+	_rotate("Chest", lean, twist, 0.022 * sway + 0.6 * bank + chest_roll)
 	_rotate("Head", nod - 0.62 * lean, gaze - 0.65 * twist, -0.025 * sway)
 	# The mantle trails the chest, so a fast turn or lunge leaves it settling.
 	var trail := 1.0 - exp(-_frame * 9.0)
@@ -816,11 +827,11 @@ func _pose(gathering: bool, fighting := false, finishing := false) -> void:
 	if not _stance.is_empty():
 		leg_bob -= 0.84 * (1.0 - cos(crouch * 0.5))
 		leg_crouch = 0.0
-	_leg("R", _stride, leg_crouch, leg_bob, _stance.get("foot_r", 0.0) - drive, _stance.get("lift_r", 0.0))
-	_leg("L", _stride + PI, leg_crouch, leg_bob, _stance.get("foot_l", 0.0) - drive, _stance.get("lift_l", 0.0))
+	_leg("R", _stride, leg_crouch, leg_bob, _stance.get("foot_r", 0.0) - drive, _stance.get("lift_r", 0.0), _stance.get("toe_r", 0.0))
+	_leg("L", _stride + PI, leg_crouch, leg_bob, _stance.get("foot_l", 0.0) - drive, _stance.get("lift_l", 0.0), _stance.get("toe_l", 0.0))
 
 
-func _leg(side: String, phase: float, crouch: float, bob: float, plant := 0.0, raise := 0.0) -> void:
+func _leg(side: String, phase: float, crouch: float, bob: float, plant := 0.0, raise := 0.0, toe := 0.0) -> void:
 	# Solve the thigh and shin angles from ankle travel and pelvis height.
 	# Rest pose already has a small knee bend. Lift only the returning foot.
 	# plant and raise place a fighting foot ahead of (or behind) the hip.
@@ -833,4 +844,4 @@ func _leg(side: String, phase: float, crouch: float, bob: float, plant := 0.0, r
 	var thigh := -atan2(reach, drop) - 0.5 * knee
 	_rotate("Hip" + side, thigh)
 	_rotate("Knee" + side, knee)
-	_rotate("Ankle" + side, -thigh - knee + (0.32 * lift - 0.12 * sin(phase)) * _speed)
+	_rotate("Ankle" + side, -thigh - knee + (0.32 * lift - 0.12 * sin(phase)) * _speed + toe)   # toe > 0 lifts the heel

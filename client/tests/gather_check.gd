@@ -198,7 +198,7 @@ func _completion_and_repeat() -> void:
 	_check(v.idle_gesture == "", "finish: no idle gesture interrupts the settle")
 	for i in roundi(GatherMotion.FINISH / DT):
 		v._process(DT)
-	_check(not v._props.tree.visible and v._stance.is_empty(), "finish: then the axe is put away and the stance released")
+	_check(not v._props.tree.visible and not v._stance.has("foot_r"), "finish: then the axe is put away and the stance released")
 	# Repeat on the next tree: a fresh cycle from its first frame.
 	v.gather_target = v.position + Vector3(1.0, 0, 0)
 	_start(v, "a2", 8)
@@ -233,7 +233,7 @@ func _interruption() -> void:
 	for i in 90:
 		v._process(DT)
 	var knee := v._rig.get_bone_pose_rotation(v._rig.find_bone("KneeR")).get_angle()
-	_check(knee < 0.02 and v._stance.is_empty(), "interrupt: standing again straightens the knees (%.3f)" % knee)
+	_check(knee < 0.02 and not v._stance.has("foot_r"), "interrupt: standing again straightens the knees (%.3f)" % knee)
 	v.free()
 
 

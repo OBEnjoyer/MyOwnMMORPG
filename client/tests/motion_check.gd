@@ -215,7 +215,7 @@ func _run() -> void:
 	_step(v, CombatMotion.CONTACT.quick)
 	_check(_at(v, "WristR").z > 0.4, "the last Quick still lands after victory (z %.2f)" % _at(v, "WristR").z)
 	_step(v, 1.2)
-	_check(not v.is_striking() and v._stance.is_empty(), "then the body leaves the fight stance")
+	_check(not v.is_striking() and not v._stance.has("foot_r"), "then the body leaves the fight stance")
 
 	# Gear: the staff aims, the blade thrusts, the guard leads the Ward.
 	var s := _fighter("Rowan", Grid.SPAWN + Vector2i(0, 2))
