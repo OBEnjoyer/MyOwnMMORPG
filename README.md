@@ -3,8 +3,9 @@
 ![Two connected players in Bellwater wearing textured clothing](docs/screenshots/bellwater-villagers.png)
 
 *Fern and Milo in the village square, captured in the running Godot client.
-The characters use an original animated mesh and textured clothing. The
-surrounding village still uses the earlier scenery.*
+The characters wear textured clothing and move on an original animated
+mesh. Harvestable trees and ore have new materials. The houses and ground
+are still being rebuilt.*
 
 The ferry bell has fallen silent. Help the village workshop test a new
 frame, follow silverfin along the river and learn why a reed sprite keeps
@@ -33,8 +34,10 @@ player. Each name selects a persistent character on this computer.
 2. Click an alder and a russet ore rock. Your character walks into range
    and gathers. Click open ground to walk, scroll to zoom, right-drag
    to orbit and press Esc to stop.
-3. Open the journal and complete the quest. Check the skill levels, then
-   follow the next story to the silverfin pool and river mint.
+3. Open the journal and complete the quest. Accept **Where the Water
+   Turns**. Click the silverfin pool south of the bridge, then the herbs
+   southwest of the square. Finish the story in the journal to reach
+   level 2 in Fishing and Foraging.
 
 ![The journal after finishing A Frame for the Bell, with skill levels and rewards](docs/screenshots/bellwater-journal.png)
 
@@ -60,6 +63,15 @@ on open. To run a separate village use `go run ./server -port 8791 -save data/se
 The [villager](client/assets/characters/README.md) has a 16-joint skeleton
 and animated walking, idle and work poses. It currently has one body and
 hairstyle with color variations. Clothing can intersect at extreme angles.
+
+![Fern mining a textured copper seam with Milo nearby](docs/screenshots/bellwater-ore.png)
+
+*Fern mines russet ore after her first woodcutting reward.
+[View the alders before harvest](docs/screenshots/bellwater-alder.png).*
+
+Each harvestable [alder](client/assets/nature/harvest.gd) has 2,940
+wind-animated leaves. Harvested nodes show a cut stump or scattered
+rock until the server reports regrowth.
 The [material library](docs/materials.md) includes 33 ambientCG texture maps
 by Lennart Demes under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 The goal is a richly detailed, realistic world with expressive people and
@@ -79,8 +91,8 @@ go test ./server -run 'TestGodotPeer|TestClientLoop' -count=1 -v
 
 For real frames, set `BELLWATER_CAPTURE` to a new absolute PNG filename
 before running the Go tests. The scene test saves the connected players
-there and the journal beside it with a `-journal.png` suffix. It runs on
-a temporary village and leaves your own save untouched.
+there and adds `-alder.png`, `-ore.png` and `-journal.png` beside it.
+It uses a temporary village and leaves your own save untouched.
 
 [Status](CURRENT_STATUS.md) · [Roadmap](DEVELOPMENT_ROADMAP.md) ·
 [Design](GAME_DESIGN_DOCUMENT.md) · [Architecture](TECHNICAL_ARCHITECTURE.md)

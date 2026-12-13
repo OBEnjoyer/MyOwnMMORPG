@@ -87,17 +87,16 @@ func TestClientLoop(t *testing.T) {
 				t.Errorf("second client:\n%s", log.String())
 			}
 		}()
-		args := []string{"--headless"}
+		args := []string{"--headless", "--resolution", "1600x900"}
 		capture := os.Getenv("BELLWATER_CAPTURE")
 		if capture != "" {
 			if !filepath.IsAbs(capture) || filepath.Ext(capture) != ".png" {
 				t.Fatal("BELLWATER_CAPTURE must be an absolute .png path")
 			}
-			if _, err := os.Stat(capture); !os.IsNotExist(err) {
-				t.Fatal("choose a new capture path")
-			}
-			if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + "-journal.png"); !os.IsNotExist(err) {
-				t.Fatal("choose a new journal capture path")
+			for _, suffix := range []string{"", "-journal", "-alder", "-ore"} {
+				if _, err := os.Stat(strings.TrimSuffix(capture, ".png") + suffix + ".png"); !os.IsNotExist(err) {
+					t.Fatal("choose new capture paths")
+				}
 			}
 			args = []string{"--windowed", "--resolution", "1600x900"}
 		}
@@ -105,7 +104,7 @@ func TestClientLoop(t *testing.T) {
 		if capture != "" {
 			args = append(args, "--screenshot="+capture)
 		}
-		run(t, "PASS two character views", args...)
+		run(t, "PASS two character views, four activities, two quests", args...)
 	})
 }
 
