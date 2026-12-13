@@ -2,12 +2,16 @@ class_name CameraRig
 extends Node3D
 ## Elevated orbit camera that follows a target. Close zoom frames the 1.82 m
 ## villager at chest height and allows a low pitch for material close-ups.
+## Tilting below the lowest orbit at near zoom keeps the camera above the
+## ground and turns the view upward, so the sky and stars can be watched.
 ##   Right- or middle-drag: rotate and tilt.   Wheel / + -: zoom.
 ##   Q/E: rotate.   R/F: tilt.   Home: reset view.
 
 const MIN_DIST := 2.2
 const MAX_DIST := 26.0
-const MIN_PITCH := 6.0
+const MIN_PITCH := 6.0          # lowest orbit: the camera never sinks further
+const LOOK_UP_PITCH := -38.0    # tilt goal at the closest zoom: look up to the sky
+const LOOK_UP_RANGE := 3.0      # metres past MIN_DIST over which look-up fades out
 const MAX_PITCH := 78.0
 const DEFAULT_YAW := 32.0
 const DEFAULT_PITCH := 42.0
@@ -81,7 +85,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _dragging:
 		var mm := event as InputEventMouseMotion
 		_yaw_goal -= mm.relative.x * 0.3
-		_pitch_goal = clampf(_pitch_goal + mm.relative.y * 0.2, MIN_PITCH, MAX_PITCH)
+		_pitch_goal = clampf(_pitch_goal + mm.relative.y * 0.2, min_pitch_for(_dist_goal), MAX_PITCH)
 		_drag_moved += mm.relative.length()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
@@ -111,7 +115,7 @@ func _process(delta: float) -> void:
 		tilt += 1.0
 	if Input.is_key_pressed(KEY_F):
 		tilt -= 1.0
-	_pitch_goal = clampf(_pitch_goal + tilt * 50.0 * delta, MIN_PITCH, MAX_PITCH)
+	_pitch_goal = clampf(_pitch_goal + tilt * 50.0 * delta, min_pitch_for(_dist_goal), MAX_PITCH)
 	if target != null and is_instance_valid(target):
 		focus = focus.lerp(target.global_position + Vector3(0, focus_height(), 0), clampf(delta * 6.0, 0.0, 1.0))
 	_apply(clampf(delta * 8.0, 0.0, 1.0))
@@ -122,9 +126,17 @@ func focus_height() -> float:
 	return lerpf(1.3, 0.75, clampf((distance - MIN_DIST) / 10.0, 0.0, 1.0))
 
 
-## Steepest pitch allowed for a distance; close views may look across the ground.
+## Lowest tilt allowed for a distance. Close views may look across the ground
+## and, nearest of all, up into the sky; far views stay elevated.
 func min_pitch_for(dist: float) -> float:
-	return lerpf(MIN_PITCH, 22.0, clampf((dist - MIN_DIST) / 8.0, 0.0, 1.0))
+	var orbit := lerpf(MIN_PITCH, 22.0, clampf((dist - MIN_DIST) / 8.0, 0.0, 1.0))
+	var sky := lerpf(LOOK_UP_PITCH - MIN_PITCH, 0.0, clampf((dist - MIN_DIST) / LOOK_UP_RANGE, 0.0, 1.0))
+	return orbit + sky
+
+
+## Degrees the view is turned upward beyond the lowest orbit (0 when orbiting).
+func look_up() -> float:
+	return maxf(MIN_PITCH - pitch, 0.0)
 
 
 func _apply(t: float) -> void:
@@ -133,11 +145,13 @@ func _apply(t: float) -> void:
 	pitch = lerpf(pitch, _pitch_goal, t)
 	distance = lerpf(distance, _dist_goal, t)
 	var y := deg_to_rad(yaw)
-	var p := deg_to_rad(pitch)
+	var p := deg_to_rad(maxf(pitch, MIN_PITCH))
 	var offset := Vector3(sin(y) * cos(p), sin(p), cos(y) * cos(p)) * distance
 	global_position = focus
 	camera.global_position = focus + offset
 	camera.look_at(focus, Vector3.UP)
+	if pitch < MIN_PITCH:
+		camera.rotate_object_local(Vector3.RIGHT, deg_to_rad(look_up()))
 
 
 ## Projects the mouse onto the ground plane (y = 0). Returns null when missed.
