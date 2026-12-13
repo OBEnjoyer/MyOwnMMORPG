@@ -80,6 +80,34 @@ func update(eye: Vector3, focus: Vector3) -> void:
 		e.target = FADED if hit else 0.0
 
 
+## Other villagers' name tags (CharacterView). They draw on top of the
+## scene, so a tag is hidden whole while a solid building stands between it
+## and the camera: never floating through a wall, never cut at its edge.
+const TAGS := &"name_tags"
+const WALL_INSET := 0.38   # roof rects include the eaves; tags test the walls
+
+
+func hide_tags(eye: Vector3) -> void:
+	for tag: Node in get_tree().get_nodes_in_group(TAGS):
+		var label := tag as Node3D
+		if label != null:
+			label.visible = not walled(eye, label.global_position)
+
+
+## True when an unfaded building's walls cross the segment from eye to point.
+func walled(eye: Vector3, point: Vector3) -> bool:
+	for e in entries:
+		if float(e.target) > 0.0:
+			continue   # a faded building lets names through, like the villager
+		var rect: Rect2 = (e.rect as Rect2).grow(-WALL_INSET)
+		var top: float = e.top
+		for i in range(1, SAMPLES):
+			var p := eye.lerp(point, float(i) / SAMPLES)
+			if p.y < top and rect.has_point(Vector2(p.x, p.z)):
+				return true
+	return false
+
+
 func faded() -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	for e in entries:
@@ -100,6 +128,7 @@ func _process(delta: float) -> void:
 			else:
 				for leaves in foliage:
 					leaves.set_shader_parameter("clear_radius", 0.0)   # looking at the sky: nothing to clear
+			hide_tags(cam.global_position)
 	for e in entries:
 		var a: float = e.alpha
 		var target: float = e.target
