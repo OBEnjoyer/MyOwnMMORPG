@@ -688,6 +688,49 @@ func test_lowmere_resources_in_the_scene() -> void:
 	server.stop()
 
 
+func test_nothing_out_of_sight_by_the_ground() -> void:
+	# Codex's orbit_loop _hidden_alder: from behind the north-west cottage an
+	# alder at (4, 10) lies on the ground under the pointer, but the cottage
+	# hides it. Neither hover, click, gather nor a walk may reach it.
+	var server = MockServer.new()
+	t.eq(server.start(), OK, "fixture listens")
+	t.root.size = Vector2i(1600, 900)
+	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	main.config = ClientConfig.from_args(PackedStringArray(["--name=Fern", "--url=ws://127.0.0.1:%d/ws" % server.port]))
+	t.root.add_child(main)
+	t.check(await _pump(server, 400, func() -> bool: return server.received.size() >= 1), "hello sent")
+	var s := MockServer.state(3, "Fern", 29, 4)
+	s.nodes.append({"id": "t2", "kind": "tree", "x": 4, "y": 10, "ready": true})
+	s.activities = [{"id": "herbs9", "name": "Wild sage", "skill": "foraging", "x": 6, "y": 10, "ready": true}]
+	server.send_all(s)
+	await _pump(server, 300, func() -> bool: return main.state.has_state)
+	await _pump(server, 3)
+	var cam: Camera3D = main.rig.camera
+	main.rig.set_process(false)
+	var sent: int = server.raw.size()
+	for target: Vector3 in [Vector3(4, 0, 10), Vector3(6, 0, 10), Vector3(5, 0, 8)]:
+		cam.global_position = Vector3(4, 2.6, 1)
+		cam.look_at(target, Vector3.UP)
+		var pos := cam.unproject_position(target)
+		var origin := cam.project_ray_origin(pos)
+		var dir := cam.project_ray_normal(pos)
+		t.check(main.world.ray_sight(origin, dir) + 1.0 < origin.distance_to(target), "the cottage stands in front of %s" % target)
+		t.check(main._pick_node(pos) == null and main._pick_activity(pos) == null and main._visible_ground(pos) == null, "nothing behind it is hovered (%s)" % target)
+		main._click(pos)
+		main._step_tick = -1   # let each click through the one-intent-per-tick guard
+	await _pump(server, 20)
+	t.eq(server.raw.size(), sent, "no gather, forage or walk is sent through the cottage")
+	t.eq(main._gather_target, "", "no gather target")
+	cam.global_position = Vector3(4, 2.6, 15)
+	cam.look_at(Vector3(4, 0, 10), Vector3.UP)
+	t.eq(main._pick_node(cam.unproject_position(Vector3(4, 0, 10))), main.node_views["t2"], "in plain view the alder is picked by its tile")
+	t.check(main._visible_ground(cam.unproject_position(Vector3(5, 0, 12))) != null, "and the open ground answers")
+	main.rig.set_process(true)
+	main.free()
+	await t.process_frame
+	server.stop()
+
+
 func test_bellglass_hollow_in_the_scene() -> void:
 	var server = MockServer.new()
 	t.eq(server.start(), OK, "fixture listens")

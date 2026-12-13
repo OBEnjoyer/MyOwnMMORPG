@@ -1146,7 +1146,7 @@ func _click(screen_pos: Vector2) -> void:
 	if av != null:
 		_request_activity(av)
 		return
-	var gp: Variant = rig.ground_point(screen_pos)
+	var gp: Variant = _visible_ground(screen_pos)
 	if gp == null:
 		return
 	var t := Grid.world_to_tile(gp)
@@ -1214,7 +1214,7 @@ func _pick_node(screen_pos: Vector2) -> ResourceNodeView:
 			best_d = d
 			best = nv
 	if best == null:
-		var gp: Variant = rig.ground_point(screen_pos)
+		var gp: Variant = _visible_ground(screen_pos)
 		if gp != null:
 			var tiles := state.node_tiles()
 			var t := Grid.world_to_tile(gp)
@@ -1281,7 +1281,7 @@ func _update_hover() -> void:
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)
 		return
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
-	var gp: Variant = rig.ground_point(mouse)
+	var gp: Variant = _visible_ground(mouse)
 	if gp == null:
 		overlay.hide_hover()
 		hud.hide_tooltip()
@@ -1452,6 +1452,19 @@ func _sync_monsters() -> void:
 
 
 var _sight_ray := [-1, Vector3.INF, Vector3.INF, INF]   # frame, origin, dir, distance
+
+## The ground under the pointer, or null when a wall, roof or cottage hides
+## it: a click or hover never reaches a tile, node or activity out of sight.
+func _visible_ground(screen_pos: Vector2) -> Variant:
+	var gp: Variant = rig.ground_point(screen_pos)
+	if gp == null:
+		return null
+	var origin := rig.camera.project_ray_origin(screen_pos)
+	var dir := rig.camera.project_ray_normal(screen_pos)
+	if _sight(origin, dir) + 0.05 < origin.distance_to(gp):
+		return null
+	return gp
+
 
 ## World.ray_sight for a pointer ray, measured once however many targets
 ## (trader, strongbox, window, monsters, nodes, activities) test against it.
