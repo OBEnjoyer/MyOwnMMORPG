@@ -5,6 +5,8 @@ extends Sfx
 ## Full local emphasis during the windup and on contact. Observers only
 ## lower the soundscape when a voice actually plays, scaled by proximity.
 signal combat_focus(strength: float)
+## Connect location-dependent layers' stop_all before their next observation.
+signal listener_returned
 
 const Render := preload("res://scripts/audio/pcm_render.gd")
 const TAKES := 4
@@ -12,13 +14,19 @@ const VOICES := 4
 const MAX_PENDING := 16
 const EARSHOT := 8.0
 const DETACHED := Vector2i(-1, -1)
-const LENGTH := {"quick": 0.14, "power": 0.26, "ward": 0.32, "spark": 0.36, "hurt": 0.22}
+# First pass starts with the two replies that can arrive without a windup.
+const LENGTH := {"ward": 0.32, "hurt": 0.22, "quick": 0.14, "power": 0.26, "spark": 0.36}
+# Sampling in blocks of 640 frames, then packing 2048 at a time.
+# The overlap test checks all five counts against actual render deadlines.
+const BLOCKS := {"quick": 7, "hurt": 11, "ward": 16, "power": 12, "spark": 17}
 # Even four coincident peaks at maximum gain sum to less than 0.64.
 const TRIM_DB := {"quick": -18.0, "power": -16.0, "ward": -18.0, "spark": -19.0, "hurt": -17.0}
 
 var _spatial := false
 var _ear := DETACHED
+var _listener_tick := -1
 var _bake: Render
+var _priority: Render
 var _warming := false
 var _next := 0
 var _tick := -1
@@ -47,6 +55,29 @@ func set_listener(tile: Vector2i) -> void:
 	_ear = tile if Grid.in_bounds(tile) else DETACHED
 
 
+## Call after WorldState.apply, before refreshing ambience or consuming hits.
+## On defeat the player is already home, but the last hit is still at the duel.
+## Clear only older contacts. The current packet still plays in server order.
+func observe_listener(state: WorldState) -> void:
+	var me := state.local_player()
+	if not state.has_state or me.is_empty():
+		stop_all()
+		return
+	if state.tick <= _listener_tick:
+		return
+	_listener_tick = state.tick
+	set_listener(Vector2i(me.x, me.y))
+	# The isolated pre-encounter client has no impacts property.
+	var hits: Variant = state.get("impacts")
+	if not hits is Array:
+		return
+	for hit: Dictionary in hits:
+		if hit.tick == state.tick and hit.player == state.you and hit.kind == "hurt" and hit.final:
+			_clear_impacts()
+			listener_returned.emit()
+			return
+
+
 func _reach(source: Vector2i) -> float:
 	if _ear == DETACHED or not Grid.in_bounds(source):
 		return 0.0
@@ -69,7 +100,7 @@ func confirmed_impact(info: Dictionary) -> void:
 	var kind: String = info.get("kind", "")
 	var amount: int = info.get("amount", -1)
 	var wait: float = info.get("contact", 0.0)
-	if tick < 0 or tick < _tick or index < 0 or index >= 32 or not LENGTH.has(kind):
+	if tick < 0 or tick < _listener_tick or tick < _tick or index < 0 or index >= 32 or not LENGTH.has(kind):
 		return
 	if not is_finite(wait) or wait < 0.0 or wait > 0.5 or amount < 0 or (amount == 0) != (kind == "ward"):
 		return
@@ -98,7 +129,7 @@ func confirmed_impact(info: Dictionary) -> void:
 	if _pending.size() >= (MAX_PENDING if mine else MAX_PENDING - 2):
 		return
 	_pending.append({"left": _barrier, "kind": kind, "amount": amount, "local": local_target,
-		"source": source})
+		"source": source, "windup": _barrier})
 	set_process(true)
 	if mine:
 		combat_focus.emit(1.0)
@@ -122,12 +153,80 @@ func _prepare_block() -> void:
 			if not _bank.has(kind + str(take)):
 				_bake = _renderer(kind, take)
 				break
-	if _bake != null:
-		var wav := _bake.advance(640 if _bake.sampling() else 2048)
-		if wav != null:
-			_bank[_bake.cue] = wav
-			_bake = null
+	if _bake != null and (_bank.has(_bake.cue) or _advance_clip(_bake)):
+		_bake = null
 	_warming = _bake != null or _next < TAKES * kinds.size()
+
+
+func _advance_clip(clip: Render) -> bool:
+	var wav := clip.advance(640 if clip.sampling() else 2048)
+	if wav == null:
+		return false
+	_bank[clip.cue] = wav
+	return true
+
+
+# Only accepted contacts can interrupt the background order. Keep at
+# most one additional renderer, and resume an in-progress take if possible.
+func _next_contact(contacts: Array[Dictionary]) -> Render:
+	# Consecutive voices of the same kind cannot share an articulation.
+	# Two suffice even if a third source comes into range mid-frame.
+	var seen := {}
+	for hit in contacts:
+		var kind: String = hit.kind
+		var take := 1 if _previous.get(kind, -1) == 0 else 0
+		if seen.has(kind):
+			take = 1 - take
+		seen[kind] = true
+		var key := kind + str(take)
+		if not _bank.has(key):
+			return _bake if _bake != null and _bake.cue == key else _renderer(kind, take)
+	return null
+
+
+# Mirror the two observer slots in _play_impact. Extra observers stay
+# queued in case someone leaves earshot, but cannot displace local work.
+func _preparation_order() -> Array[Dictionary]:
+	if _pending.size() <= VOICES:
+		return _pending
+	var contacts: Array[Dictionary] = []
+	var observers := 0
+	for hit in _pending:
+		if hit.source != DETACHED:
+			if observers >= VOICES - 2 or _reach(hit.source) == 0.0:
+				continue
+			observers += 1
+		contacts.append(hit)
+		if contacts.size() == VOICES:
+			break
+	return contacts
+
+
+func _prepare_windup(delta: float) -> void:
+	var contacts := _preparation_order()
+	if contacts.is_empty():
+		_prepare_block()
+		return
+	var blocks := 0
+	for hit in contacts:
+		blocks += int(BLOCKS[hit.kind])
+	# Leave room for the next frame to drop to 24 fps. Never spend more
+	# than one guard's worth of work, even after a stalled frame.
+	var windup: float = contacts[0].windup
+	var dt := maxf(delta, 0.001)
+	var frames := maxf(1.0, ceilf((windup - maxf(dt, 1.0 / 24.0)) / dt - 0.00001))
+	var budget := clampi(ceili(blocks / frames), 1, 16)
+	for block in budget:
+		if _priority == null:
+			_priority = _next_contact(contacts)
+		if _priority == null:
+			if block == 0:
+				_prepare_block()
+			return
+		if _advance_clip(_priority):
+			if _priority == _bake:
+				_bake = null
+			_priority = null
 
 
 func _process(delta: float) -> void:
@@ -143,9 +242,21 @@ func _process(delta: float) -> void:
 		else:
 			_pending[keep] = hit
 			keep += 1
+	var dispatched := keep < _pending.size()
 	_pending.resize(keep)
+	if keep == 0:
+		_priority = null
 	if _warming:
-		_prepare_block()
+		if keep > 0:
+			_prepare_windup(delta)
+		elif not dispatched:
+			# Aim for both immediate replies within one server tick. Return
+			# to one block per frame as soon as the two samples are ready.
+			var budget := clampi(ceili(delta * 110.0), 1, 5)
+			for block in budget:
+				_prepare_block()
+				if not _warming or (_bank.has("ward0") and _bank.has("hurt0")):
+					break
 	if keep == 0 and not _warming:
 		set_process(false)
 
@@ -194,22 +305,29 @@ func _play_impact(kind: String, amount: int, local_target: bool, reach: float) -
 		return
 
 
-func stop_all() -> bool:
-	_ear = DETACHED
-	set_process(false)
+func _clear_impacts() -> bool:
 	_pending.clear()
-	_bake = null
-	_next = 0
-	_warming = false
-	_tick = -1
-	_index = -1
+	_priority = null
 	_barrier = 0.0
-	var sounding := super()
+	set_process(_warming)
+	var sounding := false
 	for voice in _impacts:
 		if voice.playing:
 			sounding = true
 			voice.stop()
 	return sounding
+
+
+func stop_all() -> bool:
+	_ear = DETACHED
+	_listener_tick = -1
+	_bake = null
+	_next = 0
+	_warming = false
+	_tick = -1
+	_index = -1
+	var sounding := super()
+	return _clear_impacts() or sounding
 
 
 func _exit_tree() -> void:

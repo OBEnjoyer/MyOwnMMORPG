@@ -164,3 +164,20 @@ func test_merchant_receipt() -> void:
 	t.eq(ws.merchant_receipt.get("item"), "wood", "the state keeps this tick's receipt")
 	ws.apply(Protocol.parse(base % [8, ""]).state)
 	t.check(ws.merchant_receipt.is_empty(), "the next tick without one clears it")
+
+
+## players[].harvest_id (server v1): the resource a player actually won on
+## this tick, only for that player. Absent, empty or malformed means none.
+func test_harvest_id() -> void:
+	var line := '{"type":"state","v":1,"tick":9,"you":"Fern","players":[{"name":"Fern","x":7,"y":8,"action":"idle","harvest_id":"t1"},{"name":"Wren","x":8,"y":8,"action":"idle"},{"name":"Oak","x":6,"y":8,"action":"idle","harvest_id":7},{"name":"Ash","x":5,"y":8,"action":"idle","harvest_id":""}],"nodes":[],"inventory":{},"xp":{}}'
+	var r := Protocol.parse(line)
+	var by_name := {}
+	for p: Dictionary in r.state.players:
+		by_name[p.name] = p
+	t.eq(by_name.Fern.get("harvest_id"), "t1", "the winner's harvest parses")
+	t.check(not by_name.Wren.has("harvest_id") and not by_name.Oak.has("harvest_id") and not by_name.Ash.has("harvest_id"), "absent, numeric or empty: none")
+	var ws := WorldState.new()
+	ws.apply(r.state)
+	t.eq([ws.players.Fern.harvest_id, ws.players.Wren.harvest_id], ["t1", ""], "the state keeps it per player, empty for the rest")
+	ws.apply(Protocol.parse(line.replace(',"harvest_id":"t1"', '').replace('"tick":9', '"tick":10')).state)
+	t.eq(ws.players.Fern.harvest_id, "", "the next tick without it clears it")

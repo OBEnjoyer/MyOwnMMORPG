@@ -21,6 +21,23 @@ const AIRS := {
 	"larkcross": [[72, 76, 79, 74, 0, 77, 76, 72], [48, 55, 0, 50, 0, 53, 0, 48]],
 }
 
+# The first four beats after rain replace the next opening, never an
+# extra phrase. A glass drop and its reed answer at the landing, a lower
+# descent at the southern crossing. In mist, strings answer from below.
+const AFTER_RAIN := {
+	"bellwater": [76, 69, 74, 65],
+	"lowmere": [72, 67, 69, 62],
+}
+# Bracken's reed clears a fifth, drops behind the ridge, then resolves
+# on string. Larkcross answers a short high bell first on wood, then air.
+# Each pair selects a shared instrument and MIDI pitch. Zero is a rest.
+const AFTER_MIST := {
+	"bracken": [[1, 62], [1, 69], [0, 0], [0, 55]],
+	"larkcross": [[2, 84], [0, 55], [0, 0], [1, 64]],
+}
+enum Opening { IDLE, ARMED, WAITING, PLAYING }
+var _opening := Opening.IDLE
+
 var _parts: Array[AudioStreamPlayer] = []
 var _samples: Array[AudioStreamWAV] = []
 var _pcm := PackedByteArray()
@@ -60,21 +77,41 @@ func set_scene(region: String, minute: float, weather: String) -> void:
 	if region != _region:
 		# Let an outgoing note decay naturally. Repeated boundary crossings
 		# cannot pile up downbeats or restart the score on each snapshot.
+		_opening = Opening.IDLE
 		_region = region
 		_beat = 0
 		_wait = maxf(3.0, _wait)
 	if Atmosphere.WEATHERS.has(weather):
 		_weather = weather
+		if _music and (AFTER_RAIN.has(region) or AFTER_MIST.has(region)):
+			var hills := AFTER_MIST.has(region)
+			if weather == ("mist" if hills else "rain"):
+				_opening = Opening.ARMED
+			elif hills and weather != "clear":
+				_opening = Opening.IDLE
+			elif _opening == Opening.ARMED:
+				_opening = Opening.WAITING
 	_night = Atmosphere.sun_direction(fposmod(minute, 1440.0)).y < -0.1
 	set_process(_music)
 
 
 func impact_cue(_kind: String, _amount: int, _local_target: bool) -> void:
-	if _music and not _region.is_empty():
-		_hold = 0.45
-		_duck = 0.36
+	combat_focus(1.0)
+
+
+## Local combat gets a rest before the next note. Nearby voices can
+## soften a phrase briefly without pushing its next beat off time.
+func combat_focus(strength: float) -> void:
+	if not _music or _region.is_empty() or not is_finite(strength) or strength <= 0.0 or strength > 1.0:
+		return
+	var target := 1.0 - 0.64 * strength * strength
+	if target > _duck:
+		return
+	_hold = 0.45 * strength
+	_duck = target
+	if strength == 1.0:
 		_wait = maxf(_wait, 2.0)
-		_volume()
+	_volume()
 
 
 func _process(delta: float) -> void:
@@ -92,7 +129,9 @@ func _process(delta: float) -> void:
 		"rain": target *= 0.82
 		"cloudy": target *= 0.9
 	_color = move_toward(_color, target, dt * 0.25)
-	_wait -= dt
+	# Keep fractional timing at normal frame rates. A stalled frame or a
+	# late instrument bank must not rush the next note into a playing tail.
+	_wait = maxf(-1.0 / 24.0, _wait - dt)
 	if _wait <= 0.0 and _samples.size() == INSTRUMENTS.size():
 		_step()
 	_volume()
@@ -119,7 +158,34 @@ func _step() -> void:
 			span = 1.55 if _beat % 2 == 0 else 1.86
 			if not glass:
 				instrument = 0
+	if _beat == 0 and _opening == Opening.WAITING:
+		_opening = Opening.PLAYING
 	var gain := 0.026
+	if _opening == Opening.PLAYING:
+		bass = 0
+		gain = 0.018
+		if AFTER_MIST.has(_region):
+			var pair: Array = AFTER_MIST[_region][_beat]
+			instrument = pair[0]
+			lead = pair[1]
+			if _night and _beat < 2 and lead > 0 and instrument != 0:
+				lead -= 5
+			if instrument == 0:
+				bass = lead
+				lead = 0
+		else:
+			var note: int = AFTER_RAIN[_region][_beat]
+			if _beat % 2 == 0:
+				lead = note
+				instrument = 1 if _night else 2
+			elif _weather == "mist":
+				lead = 0
+				bass = note - 12
+			else:
+				lead = note
+				instrument = 1
+		if _beat == 3:
+			_opening = Opening.IDLE
 	if _region == "hollow":
 		gain *= pow(0.64, slot % 4)
 		if lead > 0:
@@ -197,6 +263,7 @@ func _silence() -> bool:
 			active = true
 			part.stop()
 	_wait = 3.0
+	_opening = Opening.IDLE
 	_beat = 0
 	_duck = 1.0
 	_hold = 0.0

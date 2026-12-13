@@ -99,7 +99,11 @@ func observe(state: WorldState, events: Array) -> String:
 			_elapsed = elapsed
 			return ""
 		_work.stop()
-		var success: bool = me.action == "idle" and _elapsed + gap >= _steps and _confirmed(events)
+		# New WorldState rows always carry the winning resource or an empty
+		# string. A different worker can deplete the same site on this tick.
+		# Only clients predating that field rely on the three deltas alone.
+		var winner: bool = not me.has("harvest_id") or me.harvest_id == _id
+		var success: bool = winner and me.action == "idle" and _elapsed + gap >= _steps and _confirmed(events)
 		_id = ""
 		if success:
 			_play(_result, FINISH[_skill], -22.0)

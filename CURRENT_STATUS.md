@@ -337,7 +337,7 @@ overhead. Iven offers a clue for the current stage of the story.
 - The [contact audio check](client/tests/combat_contact_audio.gd)
   passed 18 timing cases and compared a spectator at one, five
   and eight tiles. Preparing 20 clips took 252 blocks and 229,320
-  bytes of sample data. The full silent suite now covers eleven
+  bytes of sample data. The full silent suite now covers thirteen
   scripts. The new timing and distance controls await a live
   connection. Existing game sound and mute still passed.
 - [Two connections](tools/tests/social_loop.gd) verified immediate
@@ -420,7 +420,11 @@ overhead. Iven offers a clue for the current stage of the story.
   measured running step went from 172 mm below the planks to 1 mm.
   A last-tick stop left zero frames of the finishing pose. The server
   identifies the successful player when two people target one tree.
-  The client still needs to use that signal for a successful finish.
+  Both clients [tested the same alder](tools/tests/alder_race.gd).
+  Milo stopped after 11 of 12 ticks. On regrowth both workers stayed
+  until the end. In each round both clients showed only the winner
+  finishing. One wood and 10 Woodcutting XP went to that character
+  alone. The next frame cleared the result.
 
 - [Gathering motion](client/tests/gather_check.gd) passed 83 checks
   covering chop, mine, fish, line tension, observers and interruption.
@@ -847,9 +851,8 @@ overhead. Iven offers a clue for the current stage of the story.
 
 Check the finishing pose and peer reaction timing in a rendered fight.
 Review the Hollow camera turn and bridge footing in a rendered scene.
-Connect the [harvest result](TECHNICAL_ARCHITECTURE.md#timed-gathering)
-to the worker's follow-through. The trade pose and pre-pulse stance
-also have isolated tests and still need live connections.
+The trade pose and pre-pulse stance have isolated tests and still
+need live connections.
 Rendered review and new captures remain pending.
 Recovery UI, notifications, independent protection for checkpoints
 and further equipment animations are pending.

@@ -253,6 +253,10 @@ produces no marker for that player. Two villagers may work the same tree,
 so the stump alone cannot identify who earned the wood. Inventory and XP
 remain private. [Simultaneous harvest tests](server/game/gathering_test.go)
 cover the contested finish and a cancellation on the last turn.
+The [paired client test](tools/tests/alder_race.gd) verifies both
+players' views. On a transition to idle the avatar matches its last
+target against its own `harvest_id` and consumes the confirmation.
+Missing, stale or mismatched results leave the tool stowed.
 
 ## Active encounters
 

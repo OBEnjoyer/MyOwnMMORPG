@@ -147,6 +147,14 @@ back to its target. The [independent check](client/tests/qa_battle.gd)
 measures the label bounds and repeats the first move at a tick seen
 before reconnecting. Accept it once on the new connection.
 
+The [overlap check](client/tests/combat_overlap_audio.gd) starts
+two fights before the sound bank has finished loading. It compares
+the prepared clips with the delay on each damage label. A second
+pass changes the frame rate during contact and tests which clips
+the mixer prepares first when nearby fights compete for voices.
+These checks use the silent driver. Live contact playback still
+uses the first set of sounds.
+
 ### Current controls
 
 Open **M** or click a creature. During a duel, click for Quick,

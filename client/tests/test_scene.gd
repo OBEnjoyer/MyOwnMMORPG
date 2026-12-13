@@ -1587,3 +1587,39 @@ func test_millrace_follows_the_journal_in_the_scene() -> void:
 	t.check(trail.basket.visible and not trail.threads.visible and main.clothier_view._mended.visible and not main.clothier_view._stray.visible, "claimed: basket on the bank and the mended sill")
 	main.free()
 	server.stop()
+
+
+## MOTION-14 with the server's players[].harvest_id: two villagers work the
+## same tree and the node goes unready for both, but only the one the server
+## names finishes with the completion pose. The other simply stops.
+func test_only_the_named_harvester_settles() -> void:
+	var server = MockServer.new()
+	t.eq(server.start(), OK, "fixture listens")
+	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	main.config = ClientConfig.from_args(PackedStringArray(["--name=Fern", "--url=ws://127.0.0.1:%d/ws" % server.port]))
+	t.root.add_child(main)
+	t.check(await _pump(server, 400, func() -> bool: return server.received.size() >= 1), "hello sent")
+	var s := MockServer.state(4, "Fern", 7, 8)
+	s.players[0].action = "gather"
+	s.players[0].gather = {"id": "t1", "skill": "woodcutting", "elapsed": 11, "steps": 12}
+	s.players.append({"name": "Wren", "x": 6, "y": 7, "action": "gather", "gather": {"id": "t1", "skill": "woodcutting", "elapsed": 11, "steps": 12}})
+	server.send_all(s)
+	await _pump(server, 300, func() -> bool: return main.state.tick == 4)
+	for i in 30:
+		await t.process_frame
+	s.tick = 5
+	s.nodes[0].ready = false
+	s.players[0].action = "idle"
+	s.players[0].erase("gather")
+	s.players[0].harvest_id = "t1"
+	s.players[1].action = "idle"
+	s.players[1].erase("gather")
+	server.send_all(s)
+	await _pump(server, 200, func() -> bool: return main.state.tick == 5)
+	var fern: CharacterView = main.characters["Fern"]
+	var wren: CharacterView = main.characters["Wren"]
+	t.check(fern._finish_time < GatherMotion.FINISH, "Fern, named by the server, settles from her harvest (%.2f)" % fern._finish_time)
+	t.check(wren._finish_time >= GatherMotion.FINISH, "Wren saw the same tree fall but was not named: no completion pose (%.2f)" % wren._finish_time)
+	t.check(fern.harvest_node() == "" and wren.harvest_node() == "", "both confirmations are spent")
+	main.free()
+	server.stop()

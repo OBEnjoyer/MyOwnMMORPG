@@ -468,8 +468,9 @@ The current cast leaves slack in the line until the float dips.
 Watch the line tighten before the character reels in. Chopping and
 mining now include a weight shift before contact and a brief rest
 between swings. Stopping just before the last swing puts the tool away.
-If two villagers finish at once, only one gets the resource. The server
-now identifies the winner for a future follow-through pose. The screenshots
+If two villagers finish at once, only one gets the resource. Watch
+whose character follows through on the swing. Both players see the
+winner finish and the other worker put the tool away. The screenshots
 above predate these changes.
 
 At level 2, try [willow](docs/screenshots/bellwater-willow.png) and tin
@@ -904,11 +905,12 @@ environment variables are set.
 
 ```powershell
 go test ./server/game -run '^TestCrowdedJournalFrame$' -count=1 -v
+go test ./server -run 'TestClientLoop/alder' -count=1 -timeout 3m -v
 go test ./server -run 'TestClientLoop/(panels|field|observer|defeat)' -count=1 -timeout 8m -v
 ```
 
 The [audio tests](server/client_test.go) use Godot's silent driver.
-They exercise eleven scripts for river ambience, music, walking,
+They exercise thirteen scripts for river ambience, music, walking,
 workshop gestures, gathering and creature warnings. These new cues
 are still being tested separately from the live game. The checks
 measure timing and signal levels. A listening pass remains open.

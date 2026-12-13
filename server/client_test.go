@@ -234,13 +234,16 @@ func _initialize() -> void:
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Second)
 		defer cancel()
-		driver, flag := "gear_witness.gd", mode
-		if mode == "--field" {
-			driver, flag = "field_loop.gd", "--watch"
-		} else if mode == "--millrace" {
-			driver, flag = "millrace_loop.gd", "--watch"
+		driver, script, flag := "gear_witness.gd", "market_loop.gd", mode
+		paired := map[string]string{
+			"--field": "field_loop.gd", "--millrace": "millrace_loop.gd", "--alder": "alder_race.gd",
 		}
-		witness := exec.CommandContext(ctx, bin, "--headless", "--path", project, "--script", filepath.Join(testDir, driver), "--", "--url="+url, "--name=Milo", flag)
+		if shared, ok := paired[mode]; ok {
+			script, driver, flag = shared, shared, "--watch"
+		} else if mode == "--wardrobe" {
+			script = "colours_loop.gd"
+		}
+		witness := exec.CommandContext(ctx, bin, "--headless", "--audio-driver", "Dummy", "--path", project, "--script", filepath.Join(testDir, driver), "--", "--url="+url, "--name=Milo", flag)
 		var output bytes.Buffer
 		witness.Stdout, witness.Stderr = &output, &output
 		if err := witness.Start(); err != nil {
@@ -251,22 +254,16 @@ func _initialize() -> void:
 				cancel()
 			}
 			if err := witness.Wait(); err != nil || bytes.Contains(output.Bytes(), []byte("ERROR:")) || !bytes.Contains(output.Bytes(), []byte(other)) {
-				t.Errorf("gear observer: %v\n%s", err, output.String())
+				t.Errorf("second client: %v\n%s", err, output.String())
 			} else {
 				t.Log(other)
 			}
 		}()
-		script := "market_loop.gd"
-		if mode == "--field" {
-			script = "field_loop.gd"
-		} else if mode == "--millrace" {
-			script = "millrace_loop.gd"
-		}
-		if mode == "--wardrobe" {
-			script = "colours_loop.gd"
-		}
 		scene(t, url, filepath.Join(testDir, script), expect, mode)
 	}
+	t.Run("alder", func(t *testing.T) {
+		gearRoute(t, realtimeVillage(t), "--alder", "PASS alder race Fern", "PASS alder race Milo")
+	})
 	t.Run("field", func(t *testing.T) {
 		gearRoute(t, realtimeVillage(t), "--field", "PASS field pointer, Ward, six contacts and one victory", "PASS field observer, six contacts and private rewards")
 	})
@@ -308,9 +305,11 @@ func _initialize() -> void:
 		}{
 			{"combat_audio", "four voices, mute and shutdown, 0 failures", nil},
 			{"combat_contact_audio", "Contact failures: 0", []string{"--require-contact"}},
+			{"combat_overlap_audio", "Contact overlap failures 0", []string{"--require-encounter", "--require-splats"}},
+			{"arrival_audio", "Arrival failures: 0", []string{"--require-encounter", "--require-deck"}},
 			{"pulse_audio", "Pulse failures: 0", []string{"--require-overlay"}},
-			{"workshop_audio", "Workshop failures: 0", nil},
-			{"gather_audio", "Gather audio: 0 failures", []string{"--require-motion", "--require-kneel"}},
+			{"workshop_audio", "Workshop failures: 0", []string{"--require-patterns"}},
+			{"gather_audio", "Gather audio: 0 failures", []string{"--require-motion", "--require-kneel", "--require-harvest", "--require-winner"}},
 			{"gather_audio_mix", "Gather mix: 0 failures", nil},
 			{"gather_audio_score", "Score: 0 failures", nil},
 			{"travel_audio", "Travel failures: 0", []string{"--require-encounter"}},
