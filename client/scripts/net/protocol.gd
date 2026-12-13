@@ -26,6 +26,14 @@ static func encode_hello(player_name: String) -> String:
 	return _encode({"type": "hello", "name": player_name})
 
 
+static func encode_step(step: Vector2i) -> String:
+	return _encode({"type": "step", "dx": step.x, "dy": step.y})
+
+
+static func encode_run(enabled: bool) -> String:
+	return _encode({"type": "run", "enabled": enabled})
+
+
 static func encode_move(tile: Vector2i) -> String:
 	return _encode({"type": "move", "x": int(tile.x), "y": int(tile.y)})
 
@@ -120,6 +128,8 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 		if action == "duel" and p.get("monster_id") in ["glimmer", "mire"]:
 			player.monster_id = p.monster_id
 			player.technique = _as_text(p.get("technique"), "").left(12)
+		if p.get("running") is bool:
+			player.running = p.running
 		players.append(player)
 
 	var nodes: Array = []
@@ -163,6 +173,12 @@ static func _parse_state(msg: Dictionary) -> Dictionary:
 	}
 	# Additive v1 sections. Present only when the server sent them, so a
 	# server that sends them on change only keeps the last known values.
+	if msg.get("blocked") is Array:
+		state.blocked = []
+		for row: Variant in msg.blocked.slice(0, MAX_ENTITIES):
+			var prop := _station(row, [])
+			if not prop.is_empty():
+				state.blocked.append(Vector2i(prop.x, prop.y))
 	if msg.has("project"):
 		state["project"] = _parse_project(msg.project)
 	if msg.has("workshop"):
