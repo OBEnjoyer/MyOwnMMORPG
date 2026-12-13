@@ -57,6 +57,7 @@ var _mend_time := 9.0
 var _final_hold := false
 var _won := false            # MOTION-08: this villager landed the finishing blow
 var _victory_time := 9.0     # seconds of settle since that strike played out
+var _engage_time := 9.0      # MOTION-09: seconds since the fight began
 var exertion := 0.0          # 0 rested .. 1 winded
 var _breath_phase := 0.0
 ## MOTION-04: locomotion that leans into turns, shifts weight on starting and
@@ -140,6 +141,7 @@ func set_server_state(p_tile: Vector2i, p_action: String) -> void:
 		threat = false
 		if p_action != "idle":
 			_won = false   # only a fight ending where the villager stands settles
+		_engage_time = 0.0 if p_action == "duel" else 9.0
 	action = p_action
 
 
@@ -456,6 +458,10 @@ func is_striking() -> bool:
 	return _technique_time < CombatMotion.LENGTH.get(_technique, 0.0)
 
 
+func _squaring_up() -> bool:
+	return action == "duel" and _engage_time < CombatMotion.ENGAGE and not is_striking() and _guard_time < 0.0 and not guarding
+
+
 func _track_guard(delta: float) -> void:
 	if guarding:
 		_guard_time = maxf(_guard_time, 0.0) + delta
@@ -479,6 +485,7 @@ func _process(delta: float) -> void:
 	_prev_time += delta
 	_track_guard(delta)
 	_finish_time += delta
+	_engage_time += delta
 	var target := Grid.tile_to_world(tile)
 	var offset := target - position
 	var flat := Vector2(offset.x, offset.z)
@@ -522,6 +529,8 @@ func _process(delta: float) -> void:
 	_stride = fmod(_stride + travel.length() * TAU / (3.38 if running else 2.45), TAU)
 	# Fighting blends faster so a strike keeps its snap.
 	var rate := 30.0 if fighting else 19.0
+	if _squaring_up():
+		rate = 14.0   # arriving mid-stride, the step absorbs the difference
 	if gathering:
 		rate = lerpf(5.0, 19.0, smoothstep(0.0, 0.45, _activity_time))   # ease into the work
 	_weight = 1.0 - exp(-delta * rate)
@@ -626,6 +635,9 @@ func _pose(gathering: bool, fighting := false, finishing := false, settling := f
 		if _prev_technique != "" and _technique_time < CombatMotion.BLEND:
 			var was := CombatMotion.pose(_prev_technique, _prev_time, _guard_time, _release_time, carry, shield, _clock)
 			m = CombatMotion.mix(was, m, smoothstep(0.0, CombatMotion.BLEND, _technique_time))
+		if _squaring_up():
+			# MOTION-09: step into the stance; a move or Ward cuts straight in.
+			m = CombatMotion.engage(m, carry, shield, _engage_time)
 		if _alert > 0.0:   # reading the creature's warning, less so mid-strike
 			m = CombatMotion.alert(m, _alert * (0.4 if is_striking() else 1.0), _clock)
 		# A staff is aimed: the wrist takes whatever keeps the shaft at the

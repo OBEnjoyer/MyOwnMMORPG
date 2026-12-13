@@ -318,6 +318,30 @@ static func settle(carry: String, shield: bool, t: float) -> Dictionary:
 	return out
 
 
+## MOTION-09: squaring up as a fight begins. From the idle carry the lead
+## foot steps out and lands, the weight drops a touch, and the hands (or
+## the gear) come up into guard just behind the feet.
+const ENGAGE := 0.4
+const LEG_CHANNELS := ["foot_r", "foot_l", "lift_r", "lift_l", "toe_l", "toe_r", "shift_x", "shift_z", "sink", "crouch", "hip_yaw"]
+
+
+## The fight pose eased in from the idle carry, t seconds into the fight.
+static func engage(fight: Dictionary, carry: String, shield: bool, t: float) -> Dictionary:
+	var from: Dictionary = (REST[""] as Dictionary).duplicate()
+	from.merge(REST.get(carry, {}), true)
+	if shield:
+		from.merge(SHIELD_REST, true)
+	var legs := smoothstep(0.0, 0.26, t)
+	var arms := smoothstep(0.05, ENGAGE, t)
+	var out := fight.duplicate()
+	for ch: String in from:
+		out[ch] = lerpf(from[ch], fight.get(ch, 0.0), legs if LEG_CHANNELS.has(ch) else arms)
+	out.lift_l += 0.045 * sin(clampf(t / 0.24, 0.0, 1.0) * PI)   # the lead foot's step
+	out.sink += 0.015 * sin(clampf(t / 0.32, 0.0, 1.0) * PI)
+	out.gaze = -0.9 * out.hip_yaw - 0.3 * out.twist
+	return out
+
+
 ## How strongly a confirmed contact moves the body, 0..1.
 static func reaction_power(info: Dictionary) -> float:
 	var amount := float(info.get("amount", 0))
